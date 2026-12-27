@@ -11,6 +11,16 @@ becomes its release notes.
 
 **What every project will notice**
 
+- **A big screen look gets smaller.** `<P>-UI-LOOK.md` has one line for each picture, width and rule. When it is over `planning_max_kib` (64 KB),
+  `gsdt-ui look <N>`, run again after all lines have their answer, moves the `ok` lines word for word to `<P>-UI-LOOK-ok.md`. The open, bad and fixed
+  lines stay, with the number and the hash of the moved ones. Every gate reads both files. If the second file is missing or was changed, the look is not
+  done: bring it back from git, or answer again. A rule with the owner's word on one of its lines keeps all its lines. A look under the limit, and
+  `planning_size = off`: nothing changes. Commit both files.
+- **A file in a phase folder that no step reads is named.** One line, once: "`03-LAYOUT-DARK.md` is not a file the flow reads; its content belongs in
+  `03-LAYOUT.md`". `gsdt-flow-next` says it, `gsdt-doctor` lists it for open phases, `gsdt-flow-next --json` has them in `extra`. More than three files:
+  one line with the count. Only `.md` files directly in the phase folder count. Nothing is blocked, moved or deleted.
+- A project's own kinds stay quiet with `phase_files = NOTES, RUNBOOK` in `.gsd.conf`. This line does not open a screen check or a video again.
+- The design, layout and code-review texts now say where a second round goes: one `DESIGN-REVIEW`, one `LAYOUT`, one `REVIEW-FIX` for a phase.
 - **A phase that takes in a newer base keeps its screen checks when only harmless lines of `.gsd.conf` changed.** Before, any change in that file opened
   the check again, and with new pictures the look too. Now the lines that no screen depends on are left out: `planner`, `study`, `start_mode`, `film`,
   the session, `foreman_*`, `tracker*`, `flow_since`, `flow_skip`, `planning_*` and `batch_finish` keys of today. The same holds for a phase's video.
@@ -35,6 +45,14 @@ becomes its release notes.
 - The README and `gsdt-finish --help` now say that a pre-merge script has to go to `$GSDT_VALIDATION_DIR`. One that goes to its own folder tests the old
   code in the run before the merge. The run on the merged code, before the push, was and is right.
 
+- **A yes to a screen that the plan changed no longer needs an edit of the plan.** The change goes into the UI-SPEC only, and `gsdt-ui agree` keeps in
+  `<P>-UI-AGREED.md` which changes of the plans the yes was for (`changes:`). Another change asks again, when the plan says it in its part "Changes to the agreed screens".
+  A plan without that part (gsd-core may write one) counts by the spec it departs from: a new change there is seen only when it names the spec agreed last. A plan from before with
+  `ui_deviation_resolved: true` still counts.
+- **What a plan changes in the agreed screens is asked about once: after the review and the replan, right before the build.** It came before the review, and
+  that made the replan a whole new plan. The question names each change. A no (`gsdt-ui agree <N> --no "<who: their words>"`) goes to the planner as one
+  finding, in `<P>-UI-NO.md`; the agreed words of the screens come back, and nothing is built until the plan is another one. A serious finding of the
+  design review about such a change goes the same way (`--review-no`), twice at most; then the user decides.
 - **`gsdt-flow-next` says when a file of the phase is too big**, one line for each file, once for each size: a file over `planning_max_kib` (64 KiB), and a
   plan with more words than one builder can hold (8,000 at the default compact point of 300,000). It says the biggest parts and what to do. It only warns: no
   gate and no file changes. `--json` has them in a new field, `sizes`. `gsdt-doctor` names the same files for each open phase. `planning_size = off` silences it.
@@ -57,7 +75,8 @@ becomes its release notes.
 - **A phase that is too big for one plan run is planned in groups.** From 150 promises on, or with `--groups`, Claude first
   splits it into `<P>-GROUPS.md`: 2 to 8 groups, each promise in exactly one. You may change that file. Then one group is planned after the other, and
   the plans are written when all are planned. A stop keeps the finished groups: the same command goes on. The plan review has a part for each group and
-  one for where they meet, and counts only with all of them. A replan asks only the groups it concerns. A smaller phase is planned as before.
+  one for where they meet, and counts only with all of them. A replan asks only the groups it concerns; your no to a changed screen goes to each group
+  that changes one. A smaller phase is planned as before.
 - **A plan with far more words than one builder can hold goes back to be split.** The limit is 8,000 at the default compact point of 300,000. Up to a
   quarter over it the plan is saved with a warning, and also when it is still too long after two tries: a paid plan is never thrown away for its size.
   No limit with a compact point under 260,000 (one task alone is often bigger there), with none known, or where Claude does not build. A plan that was
@@ -67,8 +86,19 @@ becomes its release notes.
 
 **The foreman (still for a fake project only)**
 
+- **Only the planner changes a plan.** Any other job that does is stopped, and its question is held back. In a real run the job at the screens rewrote the
+  plans, and the part "not ready to build" was gone.
+- Only the design steps may renew the stamp of the design review. That such a job really looked, no program can know: its words stand under `comparison:`.
+- **Your no to a changed screen goes to the planner by itself**, in your words; no job stands between. What nobody asked for is named, with "Leave it out"
+  recommended.
+- The list of what is not tested reads only the tests of the UAT file. It took the headings of its runs for tests.
+- The yes to the screens is asked after the design review saw the same text, not before; and it is about the findings that were put off too.
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are
   left, the program writes your words into the plan and the build starts, with no planner run. With one to mend, `gsdt-plan --replan` gets each answer.
+- **The stop after two gap rounds also counts the gap plans that gsd-core writes from its own template.** The template has a note behind the mark
+  (`gap_closure: true     # Flag for tracking`), and such a plan was not counted: the stop came too late, or never. A phase that has more than two rounds
+  behind it already gets the same stop when its verification still reports gaps: `gsdt-flow-next` then names no command but both ways on, one more round
+  or leave it out of the phase, and the owner picks.
 
 ## 0.47.0
 

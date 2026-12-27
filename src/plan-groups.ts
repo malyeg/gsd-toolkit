@@ -216,9 +216,26 @@ function around(parts: (PlanData | null)[], at: number): { before: string; after
 export function groupOfFinding(f: Finding, under: string, gs: Group[]): number {
   const nr = Number(/\(group (\d+)\)\s*$/i.exec(under)?.[1] ?? 0);
   if (gs.some((g) => g.nr === nr)) return nr;
-  const named = gs.filter((g) => new RegExp(`\\bgroup ${g.nr}\\b`, 'i').test(f.text) || g.plans.some((p) => {
-    const id = p.replace(/-PLAN\.md$/, ''), n = String(Number(id.split('-').at(-1)));
-    return new RegExp(`(?<![\\w.-])${id.replace(/\./g, '\\.')}(?!\\d)|\\b(plan|task) 0*${n}(?!\\d)`, 'i').test(f.text);
-  }));
-  return (named.at(-1) ?? gs.at(-1) as Group).nr;
+  return (namedIn(f.text, gs).at(-1) ?? gs.at(-1) as Group).nr;
+}
+/**
+ * What is left open gets a number that no review has, and keeps it: an answer to F4 of a review never lands on it. One run
+ * and group 1 count from F101 on, a no of the owner from F201 on, so group 2 goes from F2001 on, group 3 from F3001 on.
+ */
+export function openId(id: string, group = 1): string {
+  const n = Number(id.slice(1)), from = group === 1 ? 100 : 1000 * group;
+  return n > from ? id : `F${from + n}`;
+}
+/** the groups that a text names: by a plan, a task or the number */
+const namedIn = (text: string, gs: Group[]): Group[] => gs.filter((g) => new RegExp(`\\bgroup ${g.nr}\\b`, 'i').test(text) || g.plans.some((p) => {
+  const id = p.replace(/-PLAN\.md$/, ''), n = String(Number(id.split('-').at(-1)));
+  return new RegExp(`(?<![\\w.-])${id.replace(/\./g, '\\.')}(?!\\d)|\\b(plan|task) 0*${n}(?!\\d)`, 'i').test(text);
+}));
+/**
+ * The groups that answer a no to what the plans change in the agreed screens (`changed` = the plan files that change one).
+ * The no is to all of these changes, so each such group gets it, or the ones its words name.
+ */
+export function groupsOfNo(f: Finding, gs: Group[], changed: string[]): number[] {
+  const mine = gs.filter((g) => g.plans.some((p) => changed.includes(p))), from = mine.length > 0 ? mine : gs, named = namedIn(f.text, from);
+  return (named.length > 0 ? named : from).map((g) => g.nr);
 }

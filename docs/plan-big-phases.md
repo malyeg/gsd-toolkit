@@ -190,6 +190,10 @@ switch for one group, and a second run writes a new file over the first. So:
   changed test alone is no reason. That question is the program's own: it does not go into `<P>-FINDINGS.md`.
 - A part of the review that code cannot read goes to its group whole, never as "found nothing".
 - A group whose plans were changed by hand is made again whole, as a phase without groups is today.
+- **A no to what the plans change in the agreed screens** goes to every group that changes a screen, for the no is to all of these changes. When its words
+  name a plan, a task or a group that does, only that one gets it. No group can answer it with "not real".
+- What the last look leaves open in group 2 counts from F2001 on, in group 3 from F3001 on: a no of the owner has F201 and up.
+- The warning for a plan over the word limit comes once, at the end, for all groups, counted in the saved files.
 
 ### 3. One file for each page of the UI-SPEC
 
@@ -333,6 +337,21 @@ for each saved phase before and after the move.
   advice for skills and reference documents, the count on the board, and its
   four separate follow-ups.
 
+**As built, the side files** (`src/look-split.ts`; `uiLookRead` in `src/ui.ts` is the one reader):
+- The move runs in `gsdt-ui look <N>` when the look is for this capture, every line has its answer (`complete` or `bad`) and no sentence stands on too
+  many lines. That is the one moment our code has the answered file. The step text says to run it again. Once for each look.
+- An `ok` line stays when its line has a second answer, or when its rule has the owner's word on any line (the foreman reads the look alone).
+- `planning_size = off`: nothing moves. A side file that git does not hold as it is, is not written over.
+- A lost side file is its own state (`lost`). `gsdt-ui look` then writes a new look; the old answers stand under `was:`.
+- **`DESIGN-REVIEW` and `UX-AUDIT`: nothing built.** The design says "code moves closed rounds out", but no code of ours writes these files after it
+  makes the empty one, and our template has no round to move: one table of findings (the gates read every row) and at most two one-line `round:` rows.
+  Biggest saved: `UX-AUDIT` 54,781 bytes (11 files), `DESIGN-REVIEW` 23,909 (133). None over 65,536.
+  By size only, in real projects: of 13 looks one is over the limit (71 KB); two `DESIGN-REVIEW`s are (97 and 79 KB), both from before the scope rule and the limit of two retests. The size line warns. Look again after the next real phase with screens.
+- **`UI-CHECK`, `PROOF`, `UI-ROUNDS`: nothing built.** Biggest saved: 3,234 bytes (293 files), 16,716 (3), 1,055 (8).
+- `UI-LOOK`: 292 saved files, the biggest 27,386 bytes, none over the limit.
+  Forced (limit 1 KiB) on copies of all 292: 15,588 `ok` lines moved, and for each phase the look's state and answers, `ui status`, the UI gate,
+  the finish gates, the guard (`verify-work`, `ui-review`, `execute-phase`) and `gsdt-flow-next` (text and `--json`) answered as before. 0 differences.
+
 ## A list of files for a phase
 
 The owner's requirement of 2026-12-26: many projects had several files with the
@@ -453,6 +472,18 @@ for a file that is not on the list. Proof on saved phases: each extra file of th
 three projects is named, no file on the list is, and a project's own kinds are quiet.
 Then one phase of the made-up project with screens makes no extra file.
 
+**As built** (`src/phase-files.ts`):
+- The list holds more than the table: what gsd-core writes (`AI-SPEC`, `DISCOVERY`, `SKELETON`, `COVERAGE`, `DEEP-VERIFY`, the `.iterN` copies of its
+  code fix, and more), our older `TICKET`, `STORY` and `SHOTS`, the film's versions, and `GROUPS` and `UI-LOOK-ok` of the steps above. **A new kind of
+  file must be added here.**
+- A plan, a summary, an old ticket, the brief and a side file are no home for more text: a file that starts like one gets "no step reads it".
+- A review of one plan (`03-01-REVIEW.md`) belongs in `03-REVIEW.md`. Every `<P>-*UAT.md` counts as read, as in the flow. Hidden files never count.
+- One line for each file up to three; over it, one line with the count, the first three, and where the rest is (`--json`, field `extra`).
+- Said once for each file, in the same record as the sizes. `planning_size = off` does not silence it: it is not about size.
+- Saved phases of the made-up project: 520 folders, 7,945 `.md` files, none named. File names of real projects: 1,685 phases, 64,511 files, 1,457 named
+  in 614 phases (81 phases with more than three); 562 of them have a home, most often `REVIEW-FIX`, `REVIEW` and `LAYOUT`.
+- Not checked yet: a new phase with screens that makes no extra file.
+
 ## Later: the foreman
 
 - Its own review prompt (`reviewPrompt`) holds the plan files only. It should add `<P>-PLAN-LEDGER.md`, so that a second
@@ -501,3 +532,10 @@ from $8.32 for a small phase), plus reviews. The build is not priced yet.
 - Cause 7 rests on one saved squeeze.
 - What a real planner does with today's dead-end advice was not tried.
 - If a Sonnet builder is cheaper on a big phase. The 140,000 of the size rule comes from Sonnet builders.
+
+## Later: the foreman
+
+- `leftNamed` (`src/foreman-leave.ts`) reads `<P>-UI-LOOK.md` alone. A rule with the owner's word keeps all its lines there, so it sees what it saw
+  before. One case is left: the owner's word comes after the move, and their later words name a moved `ok` line of that rule. The foreman then asks
+  about the left line of another picture. It only asks. Reading through `uiLookRead` would end it.
+

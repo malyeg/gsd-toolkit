@@ -9,7 +9,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { startProgram } from './ai-run.ts';
-import { chomp, eolOf, git, lf, PLAN_OPEN, toEol, wordCount } from './common.ts';
+import { chomp, eolOf, git, lf, PLAN_OPEN, SCREEN_CHANGES, toEol, wordCount } from './common.ts';
 import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
@@ -833,6 +833,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   before?: PlanData;
   /** the findings the owner said no to */
   declined?: string[];
+  /** a no to what the plan changes in the agreed screens: no answer can wave it away */
+  must?: string[];
   /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
   agreed?: string;
   /** the findings that `before` belongs to; not given = all of `ask` (older ones changed the plan earlier) */
@@ -904,8 +906,9 @@ const SPARE = 1.25;
 export function overWords(d: PlanData, c: Pick<PlanCtx, 'items' | 'size'>, by = SPARE): { file: string; words: number }[] {
   const s = c.size;
   if (s === undefined) return [];
-  return [...renderPlans(d, c.items, s.meta)].map(([file, text]) => ({ file, words: wordCount(text) })).filter((x) => x.words > s.most * by);
+  return longFiles(renderPlans(d, c.items, s.meta), s.most * by);
 }
+export const longFiles = (files: Map<string, string>, most: number): { file: string; words: number }[] => [...files].map(([file, text]) => ({ file, words: wordCount(text) })).filter((x) => x.words > most);
 /** the plans that are too long, as the checks say it: the limit, never the spare part */
 export function sizeProblems(d: PlanData, c: PlanCtx): string[] {
   return overWords(d, c).filter((x) => !c.size?.over.includes(x.file)).map((x) => `plan ${x.file.slice((c.size?.meta.P.length ?? 0) + 1, -'-PLAN.md'.length)}: ${x.words} words in the file its builder reads, the most is ${c.size?.most}: more does not fit in its memory beside the code. Move tasks to another plan or split a task; leave no id, proof or hard case out`);
@@ -1097,6 +1100,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     const wrong = answerProblem(mine);
     if (a === undefined || mine.length > 1) bad(`finding ${f} ${wrong}`);
     else if (a.real && c.declined?.includes(f)) bad(`finding ${f}: the owner declined it: real is false, and the plan changes nothing for it`);
+    else if (!a.real && c.must?.includes(f)) bad(`finding ${f}: what the plan changes in the agreed screens was refused, so real is true: take that change back, or do it the way they said`);
     else if (a.real && !known(a.task)) {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
     } else if (wrong !== '') bad(`finding ${f}: ${wrong}`);
@@ -1148,7 +1152,15 @@ const agreed = (name: string, text: string): boolean => name !== '' && new RegEx
 /** The ledger section of an older plan file ('' = none). */
 export function ledgerOf(planText: string): string {
   const s = section(planText, /^##\s+Review Dispositions Ledger/);
-  return s.trim() === '' ? '' : `## Review Dispositions Ledger\n${s.replace(/\n*(<threat_model>[\s\S]*)?$/, '')}`;
+  if (s.trim() === '') return '';
+  // down to the next part of the plan; the same tag in a code block is an example in an answer
+  const ls = s.split('\n');
+  let fence = false;
+  const end = ls.findIndex((l) => {
+    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    return !fence && /^\s*<(?:threat_model|verification|success_criteria|output)>/.test(l);
+  });
+  return `## Review Dispositions Ledger\n${(end < 0 ? ls : ls.slice(0, end)).join('\n').replace(/\n+$/, '')}`;
 }
 
 // The answers to the reviews stand in a file of their own: a builder does not need them, and they grow with each round.
@@ -1161,7 +1173,7 @@ const NOTE = /^How each finding of the plan reviews was answered: \S+-PLAN-LEDGE
 
 /** The rounds so far, by plan file: those of the ledger file (`text`), and what a plan holds itself: one from before, or one that gsd-core folded a review into. */
 export function oldLedger(plans: Record<string, string>, text: string): { oldLedgers: Record<string, string>; ledgerHead: string } {
-  const [head = '', ...parts] = lf(text).split(/^(?=## \S+-PLAN\.md$)/m);
+  const [head = '', ...parts] = `\n${lf(text)}`.split(/^(?=## \S+-PLAN\.md$)/m); // the line break: a file with nothing above its first plan is split there too
   const out: Record<string, string> = {};
   for (const p of parts) {
     const file = (p.split('\n')[0] as string).slice(3), rounds = p.slice(p.indexOf('\n') + 1).trim();
@@ -1171,7 +1183,7 @@ export function oldLedger(plans: Record<string, string>, text: string): { oldLed
     const inside = ledgerOf(plan).slice(LEDGER.length).replace(NOTE, '');
     for (const r of inside.split(/^(?=### Round \d+ — )/m).map((x) => x.trim()).filter((x) => x !== '')) {
       const kept = out[file] ?? '', title = /^### Round \d+ — .*/.exec(r)?.[0] ?? '', body = r.slice(title.length).trim();
-      if (kept.split('\n').includes(title) && kept.includes(body)) continue;
+      if (kept.split(/^(?=### Round \d+ — )/m).some((x) => x.split('\n').includes(title) && x.includes(body))) continue;
       out[file] = kept === '' ? r : `${kept}\n\n${r}`;
     }
   }
@@ -1287,7 +1299,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     L.push('</tasks>', '');
     // "EX 1", not its id: what follows an example's id in a plan is read as its outcome (exampleCoverage)
     if (pi === 0 && (meta.open ?? []).length > 0) L.push(PLAN_OPEN, '', 'The last look at this plan found what is not closed yet. Do not build it: fold these in first, and take this part out with them.', '', ...(meta.open ?? []).map((x) => `- ${x.id}: ${line(x.text).replace(/\bEX-(?=\d)/g, 'EX ')}`), '');
-    if (changes.length > 0) L.push('## Changes to the agreed screens', '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
+    if (changes.length > 0) L.push(SCREEN_CHANGES, '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
     const no = (id: string): string => id.split('.')[1] ?? '';
     // each proof gets an id: the hard cases point at it, and nothing about it is said twice
     const every = p.tasks.flatMap((t) => t.proves.map((q) => ({ q, task: no(t.id) }))).map((x, i) => ({ ...x, id: `P${i + 1}` }));

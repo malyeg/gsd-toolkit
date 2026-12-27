@@ -1,6 +1,6 @@
 # Build plan: gsdt-foreman part 3, the finish after the owner's yes
 
-Status: **B is built** (2026-12-25) on `task/foreman-part3` and tried for real in the fake project (2026-12-26, below); in 0.47.0. Codex read the plan once: 8 serious, 3 medium, 1 small, all taken in below. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
+Status: **B is built** (2026-12-25) on `task/foreman-part3` and tried for real in the fake project (2026-12-26, below); in 0.47.0. **C is built** and on `main`, not released; no real run has shown it yet. Codex read the plan once: 8 serious, 3 medium, 1 small, all taken in below. Vision: [plan-foreman.md](plan-foreman.md), "How it works" 7. Before it:
 [part 2](plan-foreman-part2.md), ["leave it"](plan-foreman-leave-it.md). Stubs only, no paid run. `gsdt-foreman` stays "for a fake
 project only".
 
@@ -105,7 +105,7 @@ its fast-forward there are some milliseconds in which somebody could switch it; 
   `.planning/`: two jobs, about $3.55, then stopped by hand. In the ROADMAP.
 - `run4` could not be used: the session had run `gsdt-flow-next` there and so held its lock.
 
-### C as built (2026-12-26, `task/foreman-open-faults`)
+### C as built (2026-12-26, on `main` as 77bac42)
 
 `gsdt-foreman` shows the open faults of a plan that is not ready to build: one question for each, asked by code, no job.
 
@@ -129,6 +129,87 @@ review name them too, as before. A question is saved with the hash and the commi
 middle of its files is a stop. Nobody has reviewed these last mends. Known and left: when the watcher of a planner job dies right after the planner's
 commit, the review is asked about once more and the planner may run again; between the last comparison and the writing of the plan
 there are some milliseconds in which somebody could change the file.
+
+**Tested, never seen in a real run** (2026-12-27): no paid run is made for it alone; we look for these questions in the next whole foreman run in the fake project.
+
+### The first whole run, from the brief to the landing (fake project, 2026-12-26)
+
+`gsdt-foreman` took one phase ("a person changes their own name") from a brief of 40 words to `main`, with the toolkit as merged (77bac42). It landed after
+7 h 38 min; no job failed, no limit was reached. All 18 answers were given by the session that builds this, not by the owner.
+
+| Part | Work | Cost known | Jobs | Questions: real / half / needless |
+|---|---|---|---|---|
+| before the plan | 69 min | $24.69 + 1 Codex job | 13 | 6 / 0 / 1 |
+| plan and review | 146 min | $57.32 + 1 Codex job | 9 | 3 / 3 / 1 |
+| build | 100 min | $20.18 | 1 | 0 |
+| late steps | 134 min | $45.01 | 17 | 1 / 0 / 2 |
+| finish | under 1 min | 0 | 0 | 1 / 0 / 0 |
+| **all** | **448 min** | **$147.19** | **40** | **11 / 3 / 4** |
+
+| New part | In this run |
+|---|---|
+| The look at the planner's last answer, its mend, the second look | works: 3 serious findings, one stayed open, the plan was marked "not ready to build" |
+| The cheap replan | did not happen: the whole plan was made again (fault 11) |
+| C, the questions about open faults | not seen: a job had taken the mark away (fault 7) |
+| "Leave it" at the review | half: the finding stayed out of the plan and the code, but it is written down as "wrong" (fault 12) |
+| "Mend it", and free words of the owner | work: 12 of 12 findings folded in; a plan nobody wanted was taken out |
+| The clash check before the finish question | ran without a clash; a clash was not seen |
+| The finish after the yes | works: one merge, tests before and after it (92, 130), pushed, worktree and branch gone |
+| A kill, a usage limit, a finish that fails | not seen |
+
+Where the time and money went:
+
+1. The build: 100 min, $20.18, about 3,500 new lines, more than half of them browser walks. The cause is the size of the plan.
+2. The plan and the replan: 61 min, $31.10. The replan was a whole new plan because of fault 7.
+3. `design-validate` twice and `ui-agree` five times: 101 min, $32.23. A check adds a rare case, the next check finds a hole in it and adds more.
+4. Late checks done again: 52 min, $17.90. A mend of one line of CSS (5px) brought back five jobs (42 min, $14.36).
+
+#### Faults: serious
+
+| Fault | Cause | Smallest mend |
+|---|---|---|
+| 7. A job that is not the planner (`ui-agree`) rewrote the plans, and "Open: not ready to build" was gone. C never asked | Our own text tells that job to bring the plans along (`earlyWords`, `src/foreman-run.ts`) | No job but the planner changes a plan; a wish for the plan goes to `gsdt-plan --replan` |
+| 8. A job renewed the design review's stamp for text that no reviewer saw | The job writes the stamp itself | The stamp comes only from a review or comparison that ran |
+| 9. A yes to the screens was thrown away: `design-validate` was old and ran after it (46 min), and the owner was asked again | The question comes before the check | First the check, then the question |
+| 11. The cheap replan was switched off | Follows from 7: the plans no longer fit the data the planner keeps | Gone with 7 |
+| 20. The proof page says "database: no change seen" while the phase makes and fills a table | `src/proof.ts` looks for a database change only in file names | Look at the added lines too (`CREATE`, `ALTER`, `DROP TABLE`); "by file name" when nothing is found |
+
+7, 8 and 9 are to be mended on one branch; a test there shows that 11 is gone with 7. 20 is mended apart, with 21 and 22 below.
+
+#### The mend of 7, 8 and 9: known and left (2026-12-27)
+
+From a last look by a fresh reader. None of them is known to stop a normal run. "Read only" = seen in the code, not
+shown by a run.
+
+- Killed after `gsdt-ui agree --no` wrote its files and before the commit, and then a plan changes: the owner is asked again, but the old no stays
+  in `<P>-UI-NO.md`, not committed, and a later no is added to it (shown; `carryOut` in `src/foreman-run.ts`).
+- The commit of a no takes along a change of `<P>-DESIGN-REVIEW.md` that somebody had not committed yet (read only; `commitOwn`).
+- `kill -9` of the foreman alone, while `gsdt-ui agree --no` runs, leaves that command running (read only).
+- A no to the screens and answers to findings of the design review, open at the same time: the no would not wait for the answers. `agreeWaits` seems
+  to keep the two from being open together (read only; `recordNo`).
+- The test "two noes in one, killed after the first question was closed" is also green without the part that finishes a saved no after a restart: it
+  does not guard that part.
+
+#### Faults: fewer needless questions, fresh pictures
+
+| Fault | Cause | Smallest mend |
+|---|---|---|
+| 1. A question speaks of a list "below" that is not shown | The foreman shows only the question and its options | Name the file, or show the list |
+| 2. The advice stands in the words, not at the option | The job left `recommended` out | Ask the job once more when the words advise and no option is marked |
+| 3. "Has the phase screens?" although the agreed requirements name a screen | A job may not answer it, and code does not read the requirements | Code takes the answer from the owner's yes to the requirements |
+| 4. The yes to the screens is asked with an old picture | `ui-agree` may not use the browser | Give it the browser like `layout`, or show the pictures of the step before |
+| 12. A finding the owner declined stands as "wrong", and the proof page repeats it | The planner's words are written down, not the owner's | Code writes "declined" with the owner's words |
+| 13. The owner was asked about the screens four times before the build, each time for rare moments | Each check adds behavior nobody asked for | Additions are listed, "leave out" is recommended |
+| 14. One line of CSS brings all screen checks back | Every change of a page makes all pictures old | Take the pictures again; judge only those that changed |
+| 15. The jobs in the picture page are shown in English only | The walks have one language | Walk one job in each language |
+| 16. "0 of 7 requirements seen working on a screen" stands next to "passed" | The page counts only the owner test | Count what the other checks proved, or say which test is meant |
+| 18. The yes to the screens is asked a second time for the same pictures | The yes is bound to the code, not to what was seen | Same pictures and same findings: the yes stays |
+| 19. An old fault, in `main` too, is shown as "left for later" without saying so | The line leaves out the "outside this phase" of its finding | Show it |
+| 21. The proof page counts only the newest code review: 3 findings, the 7 of the first one are missing | The second review overwrites the file of the first | Count from `<P>-FINDINGS.md` |
+| 22. "Not tested" lists headings of the test file, and 8 lines that were tested by another step | Each heading counts as a test; the owner test is counted alone | Read only tests; leave out what the test list passed |
+
+Too much paper and code (5, 6, 10, 17): 40 words became over 21,000 before the plan, 26,859 words of plans and 3,500 lines of code. Nothing asked "did the
+owner want this at all?". The first cure is a rule for the scope in the design steps; the long plans are looked at after it was tried.
 
 ### Not in it
 

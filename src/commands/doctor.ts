@@ -56,6 +56,7 @@ import {
   gsdStackBlockBytes,
   PLANNING_READ_FILES,
   phaseSizes,
+  phaseStrays,
   planningSize,
   sizeLines,
   agentHome,
@@ -66,6 +67,7 @@ import {
   listingSize,
   tokensFmt,
 } from '../context.ts';
+import { ownKinds, strayLines } from '../phase-files.ts';
 import {
   compactResolve,
   GSD_GEMINI_GONE,
@@ -1326,7 +1328,7 @@ class Doctor {
       }
     }
 
-    // Files of an open phase that are too big, as gsdt-flow-next says them (words only), and T037 (a warning): a
+    // Files of an open phase that are too big or not on the list, as gsdt-flow-next says them (words only), and T037 (a warning): a
     // worktree keeps the compact point it was made with. Only gsdt-start writes it, so the project's newer one is not there.
     if (IS_GSD_REPO) {
       const want = compactResolve(MAIN);
@@ -1339,7 +1341,7 @@ class Doctor {
         if (pm === null || !isDir(wt)) continue;
         const br = pm[1] as string;
         const sizes = phaseSizes(wt, phaseDir(wt, br)?.pd ?? '').filter((s) => !s.rel.endsWith('/design/DESIGN.md') || fileBytes(`${MAIN}/${s.rel}`) !== s.bytes); // the same one is named above
-        for (const l of sizeLines(wt, sizes)) note(`${br}: ${l}`);
+        for (const l of [...sizeLines(wt, sizes), ...strayLines(phaseStrays(wt, phaseDir(wt, br)?.pd ?? ''))]) note(`${br}: ${l}`);
         for (const s of sizes) {
           const bytes = s.bytes;
           ctxFilesJson += `${ctxFilesJson !== '' ? ',' : ''}{"path":"${jstr(`${br}/${s.rel}`)}","kib":${Math.floor(bytes / 1024)},"tokens":${Math.floor(bytes / 4)},"fix":"${jstr(sizeLines(wt, [s])[0] as string)}"}`;
@@ -1558,7 +1560,7 @@ class Doctor {
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
-      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files film film_dir planner experimental_memory'.split(' '),
+      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files film film_dir planner experimental_memory phase_files'.split(' '),
       ...'foreman_model foreman_files foreman_hosts foreman_check foreman_until foreman_job_minutes foreman_silent_minutes'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model codex_helper_model codex_exec_model'.split(' '),
     ]);
@@ -1599,6 +1601,9 @@ class Doctor {
     v = confGet(MAIN, 'planning_max_kib');
     if (v !== '' && !(/^[0-9]+$/.test(v) && Number.parseInt(v, 10) > 0)) {
       fail(`planning_max_kib = '${v}' is not a size in KiB`, 'edit .gsd.conf (e.g. planning_max_kib = 64)', 'T018');
+    }
+    for (const k of ownKinds(confGet(MAIN, 'phase_files'))) {
+      if (!/^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(k)) fail(`phase_files has '${k}', which is not a kind of file`, 'edit .gsd.conf (e.g. phase_files = NOTES, RUNBOOK for 03-NOTES.md and 03-RUNBOOK.md)', 'T018');
     }
     v = confGet(MAIN, 'ui_min_font');
     if (v === '') return;

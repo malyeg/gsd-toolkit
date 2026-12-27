@@ -21,7 +21,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WIN, relUnder } from './spawn.ts';
-import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run, type Gate } from './common.ts';
+import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, plansHash, run, SCREEN_CHANGES, SCREENS_NO, screensNo, type Gate } from './common.ts';
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
@@ -288,16 +288,67 @@ export function uiAgreeState(checkout: string, pdir: string, p: string): AgreeSt
   return h !== '' && h === domainHashFile(spec) && fileKey(rec, 'later') === designPutOffDigest(pdir, p) ? 'ok' : 'changed';
 }
 
-/** A plan can record the agreed revision its proposed material UI change departs from. */
-export function uiPlanDeviationProblem(pdir: string, p: string): string {
-  const revision = domainHashFile(`${pdir}/${p}-UI-SPEC.md`);
-  for (const name of uiPlanFiles(pdir, p)) {
-    const metadata = frontmatterValues(lines(readText(`${pdir}/${name}`) ?? ''));
+/** the plans that change the agreed screens, and what they change: the part about it (a table without its task numbers, else its words).
+    A plan without that part (gsd-core): only the revision it departs from; a new change departs from the one agreed last. Never the whole plan: a ticked task is no change of a screen. */
+function uiPlanChanges(pdir: string, p: string): { name: string; from: string; marked: boolean; what: string }[] {
+  return uiPlanFiles(pdir, p).flatMap((name) => {
+    const text = lf(readText(`${pdir}/${name}`) ?? '');
+    const metadata = frontmatterValues(lines(text));
     const from = metadata.get('ui_deviation_from');
-    if (from === undefined) continue;
-    if (!/^[0-9a-f]{64}$/.test(from)) return `${name} has an invalid ui_deviation_from value — use the spec hash from ${p}-UI-AGREED.md`;
-    if (revision === '' || from === revision || metadata.get('ui_deviation_resolved') !== 'true') {
-      return `${name} proposes a material change to the agreed screens — reconcile ${p}-UI-SPEC.md with the plan and its acceptance criteria`;
+    if (from === undefined) return [];
+    const part = text.split(`\n${SCREEN_CHANGES}\n`)[1]?.split(/^(?:## |<)/m)[0]?.trim() ?? '';
+    const table = part.split('\n').filter((l) => l.startsWith('|')), rows = table.slice(2), task = /^\|\s*Task\s*\|/i.test(table[0] ?? '');
+    // the mark in the plan itself: phases from before the agreement named the changes
+    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => (task ? l.replace(/^\|\s*[\d.]*\s*\|/, '') : l)).join('\n') : part || from }];
+  });
+}
+/** the plan files that change the agreed screens */
+export const uiChangingPlans = (pdir: string, p: string): string[] => uiPlanChanges(pdir, p).filter((x) => !x.marked).map((x) => x.name);
+/** each change a plan names, for the question: what was agreed, and what the plan does; '' = none is named in a part of its own */
+export function uiPlanChangeWords(pdir: string, p: string): string {
+  const flat = (t: string): string => t.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
+  const all = uiPlanChanges(pdir, p).filter((x) => !x.marked && x.what !== x.from).flatMap((x) => x.what.split('\n')).map((l) => flat(l.replace(/\s*\|\s*$/, ''))).filter((l) => l !== '');
+  return all.length === 0 ? '' : `Ask about each change (agreed | this plan): ${all.map((l, i) => `(${i + 1}) ${l}`).join('; ')}. Say which of them nobody asked for, and recommend to leave those out. `;
+}
+/** the owner's no to exactly what the plans change now ('' = none): asked again, it is said */
+export function uiSaidNo(pdir: string, p: string): string {
+  const now = uiPlanChangesDigest(pdir, p);
+  return now === '' ? '' : (screensNo(pdir, p).filter((x) => x.changes === now && x.by !== DESIGN_NO).at(-1)?.by ?? '');
+}
+export const DESIGN_NO = 'the design review';
+/** how often the design review may send a plan back before the owner decides; the owner's own no starts the count again */
+export const DESIGN_NO_LIMIT = 2;
+export function designNoRounds(pdir: string, p: string): number {
+  const all = screensNo(pdir, p), own = all.map((x) => x.by !== DESIGN_NO).lastIndexOf(true);
+  return all.length - own - 1;
+}
+/** the design review's no to these very plans stands already: killed between its writes, it is finished, and is no new round */
+export function designNoHalf(pdir: string, p: string): boolean {
+  const last = screensNo(pdir, p).at(-1);
+  return last !== undefined && last.by === DESIGN_NO && last.plans === plansHash(pdir, p);
+}
+/** <P>-UI-NO.md with one no more; the same no about the same plans is one */
+export function uiNoText(pdir: string, n: string, p: string, by: string, items: string[]): string {
+  const file = `${pdir}/${p}-${SCREENS_NO}`, all = screensNo(pdir, p), last = all.at(-1), plans = plansHash(pdir, p);
+  const was = isFile(file) ? lf(readText(file) ?? '') : `# Phase ${n}: a change of the agreed screens that goes back to the planner\n\nWritten by gsdt-ui agree. While the plans are still the ones a no is about, the planner has it as a finding and nothing is built.\n`;
+  if (last !== undefined && last.by === by && last.plans === plans) return was;
+  const from = 201 + all.reduce((s, x) => s + x.items.length, 0);
+  return `${was}\n## No ${all.length + 1}, ${domainToday()}\n\nby: ${by}\nplans: ${plans}\nchanges: ${uiPlanChangesDigest(pdir, p)}\n\n${items.map((x, i) => `- F${from + i}: ${x}`).join('\n')}\n`;
+}
+/** What the plans change in the agreed screens, as one hash; '' = nothing. <P>-UI-AGREED.md keeps it: the yes is for these changes, and nobody writes it into a plan. */
+export function uiPlanChangesDigest(pdir: string, p: string): string {
+  const all = uiPlanChanges(pdir, p).filter((x) => !x.marked).map((x) => x.what);
+  return all.length === 0 ? '' : createHash('sha256').update(JSON.stringify(all)).digest('hex');
+}
+/** A plan names the agreed revision that its change of the screens departs from. Settled: the owner agreed to exactly these changes. `agreeing`: that yes is being written now. */
+export function uiPlanDeviationProblem(pdir: string, p: string, agreeing = false): string {
+  const revision = domainHashFile(`${pdir}/${p}-UI-SPEC.md`);
+  const settled = fileKey(`${pdir}/${p}-UI-AGREED.md`, 'changes') === uiPlanChangesDigest(pdir, p);
+  for (const x of uiPlanChanges(pdir, p)) {
+    if (!/^[0-9a-f]{64}$/.test(x.from)) return `${x.name} has an invalid ui_deviation_from value — use the spec hash from ${p}-UI-AGREED.md`;
+    if (settled && !x.marked) continue;
+    if (revision === '' || x.from === revision || (!x.marked && !agreeing)) {
+      return `${x.name} proposes a material change to the agreed screens — reconcile ${p}-UI-SPEC.md with the plan and its acceptance criteria`;
     }
   }
   return '';
@@ -328,8 +379,8 @@ export function uiAgree(checkout: string, pdir: string, p: string, existingOnly 
 }
 
 /** the text of <P>-UI-AGREED.md */
-export function uiAgreeText(n: string, p: string, specHash: string, by: string, later = ''): string {
-  return `spec: ${specHash}\n${later && `later: ${later}\n`}by: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThis record covers the screens described in this revision of ${p}-UI-SPEC.md.\n`;
+export function uiAgreeText(n: string, p: string, specHash: string, by: string, later = '', changes = ''): string {
+  return `spec: ${specHash}\n${later && `later: ${later}\n`}${changes && `changes: ${changes}\n`}by: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThis record covers the screens described in this revision of ${p}-UI-SPEC.md.\n`;
 }
 
 // ── does the phase have screens? (<P>-SCREENS.md) ───────────────────────────
@@ -681,7 +732,7 @@ export function uiMinFont(checkout: string, env?: NodeJS.ProcessEnv): number {
 const CONF_APART = new Set([
   'planner', 'study', 'start_mode', 'batch_finish', // how the work is planned and started
   'session_name', 'session_prefix', 'remote_control', 'compact_at', 'experimental_memory', // the session itself
-  'flow_since', 'flow_skip', 'planning_size', 'planning_max_kib', // reports about .planning/
+  'flow_since', 'flow_skip', 'planning_size', 'planning_max_kib', 'phase_files', // reports about .planning/
   'film', // is there a video at all; a film has its own state for it
   'foreman_model', 'foreman_files', 'foreman_hosts', 'foreman_check', 'foreman_until', 'foreman_job_minutes', 'foreman_silent_minutes', // read from the main checkout only
   'tracker', 'tracker_command', 'tracker_profile', 'tracker_status_start', 'tracker_status_finish', 'tracker_list', // gsdt-tracker only
@@ -909,7 +960,7 @@ export const uiQuestions = (check: string): { page: string; w: string; id: strin
     An older answer above a newer one says nothing any more. */
 export function uiLookReused(check: string, look: string): boolean {
   const now = uiQuestions(check);
-  return uiLookLast(readText(look) ?? '').some((x) => x.verdict === 'bad' && ownersWord(x.text) && now.some((q) => awkEq(q.page, x.page) && awkEq(q.w, x.w) && q.id === x.id && q.asks.trim() !== x.asks));
+  return uiLookNewest(uiLookRead(look).answers).some((x) => x.verdict === 'bad' && ownersWord(x.text) && now.some((q) => awkEq(q.page, x.page) && awkEq(q.w, x.w) && q.id === x.id && q.asks.trim() !== x.asks));
 }
 
 /** `page` '' = it stands under no picture; `asks` = the question of the check that stands under it; `at` = its place in the lines of the text; `was` = an answer from before, kept under the line */
@@ -943,16 +994,26 @@ export function uiLookAll(t: string): LookLine[] {
 export const uiLookLines = (t: string): LookLine[] => uiLookAll(t).filter((x) => !x.was && x.page !== '');
 
 /** the answers that count: one with a text, and of two to the same line the later one (uiLookState) */
-export const uiLookLast = (t: string): LookLine[] =>
-  [...new Map(uiLookLines(t).filter((x) => Buffer.byteLength(x.text, 'utf8') >= 3).map((x) => [`${x.page}|${x.w}|${x.id}`, x])).values()];
+export const uiLookNewest = (lines: LookLine[]): LookLine[] =>
+  [...new Map(lines.filter((x) => Buffer.byteLength(x.text, 'utf8') >= 3).map((x) => [`${x.page}|${x.w}|${x.id}`, x])).values()];
+export const uiLookLast = (t: string): LookLine[] => uiLookNewest(uiLookLines(t));
+
+/** <P>-UI-LOOK-ok.md of a look: where src/look-split.ts moves the ok lines of a big one */
+export const okFileOf = (look: string): string => look.replace(/\.md$/, '-ok.md');
+/** THE answers of a look, for every reader: those moved to its side file first, so a line in the look itself counts over
+ *  them. `lost` = the look names a side file that is not there as it was written. */
+export function uiLookRead(look: string): { answers: LookLine[]; lost: boolean } {
+  const want = uiFm(look, 'ok-file');
+  const side = want === '' ? '' : readText(okFileOf(look)) ?? '';
+  return { answers: [...uiLookAll(side), ...uiLookAll(readText(look) ?? '')].filter((x) => !x.was && x.page !== ''), lost: want !== '' && domainHashFile(okFileOf(look)) !== want };
+}
 
 /** gsd_ui_look_answers — `page|width|id|verdict|text` for every answered line */
 export function uiLookAnswers(file: string): string[] {
-  const t = readText(file);
-  return t === null || !isFile(file) ? [] : uiLookLines(t).map((x) => `${x.page}|${x.w}|${x.id}|${x.verdict}|${x.text}`);
+  return isFile(file) ? uiLookRead(file).answers.map((x) => `${x.page}|${x.w}|${x.id}|${x.verdict}|${x.text}`) : [];
 }
 
-export type LookState = 'missing' | 'stale' | 'open' | 'bad' | 'repeated' | 'complete';
+export type LookState = 'missing' | 'stale' | 'lost' | 'open' | 'bad' | 'repeated' | 'complete';
 
 /**
  * The boilerplate test of a look file: one and the same answer text (trimmed, lower case) on more
@@ -1001,6 +1062,7 @@ export function uiLookState(checkout: string, pdir: string, p: string): LookStat
   if (!isFile(f)) return 'missing';
   const cap = uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture');
   if (cap === '' || uiFm(f, 'capture') !== cap) return 'stale';
+  if (uiLookRead(f).lost) return 'lost'; // before the questions are compared: a changed answer can look like an old one
   if (uiFm(f, 'probes') !== uiProbeDigest(`${pdir}/${p}-UI-CHECK.md`) || uiLookReused(`${pdir}/${p}-UI-CHECK.md`, f)) return 'stale';
   const want = new Set<string>();
   let n = 0;
@@ -1082,6 +1144,8 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
         return `ui-look|missing|nobody wrote down what the pictures show (no ${p}-UI-LOOK.md)`;
       case 'stale':
         return `ui-look|stale|${p}-UI-LOOK.md describes older pictures`;
+      case 'lost':
+        return `ui-look|lost|${p}-UI-LOOK-ok.md is missing or was changed, and the ok lines of ${p}-UI-LOOK.md are in it — bring it back as it was committed (git log -- ${relUnder(checkout, `${pdir}/${p}-UI-LOOK-ok.md`)}), or run gsdt-ui look ${p.replace(/^0+(?=\d)/, '')} to answer them again`;
       case 'bad':
         return `ui-look|bad|${p}-UI-LOOK.md has a line marked bad — fix the page, then check again`;
       case 'repeated': {
