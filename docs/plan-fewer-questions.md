@@ -266,7 +266,9 @@ words would be asked about again.
 
 **Open:**
 
-- Own words given just while another sheet is made may be lost: read in the code, not reproduced, older than this step.
+- Own words may reach no job: at the question about the screens, when another sheet is made or a report changes before the next start (older than this step); and at a
+  question about one finding that was left, when a report changes before the next start (the finding is then open again, but no mend starts for it). Read in the code,
+  not reproduced. The choices do not have this gap.
 - A mend that changed something but left the row of the finding open: the next question about the screens does not name that finding.
 
 ### To measure in the next real run, to decide on the big part
