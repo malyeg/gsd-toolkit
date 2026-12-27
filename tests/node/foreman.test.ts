@@ -546,6 +546,7 @@ it('the way back: the newest words are the ones that are quoted', async (w) => {
   const [note] = appliedNow(w);
   mkdirSync(`${w.state()}/unchanged`, { recursive: true });
   writeFileSync(`${w.state()}/unchanged/${note?.replace('.json', '')}.F1@zzz.json`, JSON.stringify({ words: 'the older words', at: '2000-01-01T00:00:00.000Z' }));
+  writeFileSync(`${w.state()}/unchanged/${note?.replace('.json', '')}.F1@aaa.json`, JSON.stringify({ words: 'words kept before there was a time' }));
   const r = await w.run('1', '--no-wait');
   assert.match(r.out, /since then you said "the newer words"/, r.out + r.err);
 });

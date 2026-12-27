@@ -539,7 +539,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     }).join('');
   }
   function listLine(x: Item): string {
-    const said = (existsSync(`${dir}/unchanged`) ? readdirSync(`${dir}/unchanged`) : []).filter((f) => f.startsWith(`${keyOf(x)}@`)).flatMap((f) => readJson<{ words: string; at: string }>(`${dir}/unchanged/${f}`) ?? []).sort((a, b) => a.at.localeCompare(b.at)).at(-1);
+    const said = (existsSync(`${dir}/unchanged`) ? readdirSync(`${dir}/unchanged`) : []).filter((f) => f.startsWith(`${keyOf(x)}@`)).flatMap((f) => readJson<{ words: string; at?: string }>(`${dir}/unchanged/${f}`) ?? []).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).at(-1);
     return `  - ${x.id} (${notOwner(x.name)}): ${didWords(x)}${said === undefined ? '' : `\n    since then you said "${said.words}", and the job changed nothing`}`;
   }
   /** the question as it would have been asked, and that it is settled and built by now */
