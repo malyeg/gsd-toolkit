@@ -72,6 +72,11 @@ Usage:
   --decline "F2: <the owner's words>"   (--replan) the owner said no to this
                     finding: the plan leaves it out. Once for each finding
   --owner "F3: <the owner's words>"     (--replan) how the owner wants it done
+  --foreman, --foreman-wrong, --foreman-later "F4: <why>"
+                    (--replan) what gsdt-foreman settled itself; never written
+                    as the owner's word
+  --said "<words>"  (--replan) what the owner said about no finding in
+                    particular
   --groups          plan it in groups, whatever its size; --no-groups: in one run.
                     A <P>${GROUPS_SUFFIX} that is there always means groups
   --ui, --no-ui     has the phase screens? as for gsdt-flow-next
@@ -98,9 +103,9 @@ const fail = (why: string): never => {
   throw new Failed(why);
 };
 
-type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[]; groups: '' | 'yes' | 'no' };
+type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[]; said: string[]; groups: '' | 'yes' | 'no' };
 function parse(argv: string[]): Args {
-  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '', list: false, ui: [], owner: [], groups: '' };
+  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '', list: false, ui: [], owner: [], said: [], groups: '' };
   for (let i = 0; i < argv.length; i++) {
     const x = argv[i] as string;
     const val = (): string => {
@@ -113,13 +118,16 @@ function parse(argv: string[]): Args {
     else if (x === '--findings') a.list = true;
     else if (x === '--ui' || x === '--no-ui') a.ui = [x];
     else if (x === '--groups' || x === '--no-groups') a.groups = x === '--groups' ? 'yes' : 'no';
-    else if (x === '--decline' || x === '--owner') {
+    else if (['--decline', '--owner', '--foreman', '--foreman-wrong', '--foreman-later'].includes(x)) {
       const v = val();
       const m = /^\s*(F\d+)\s*:\s*(\S[\s\S]*)$/i.exec(v) ?? usage(`${x} ${v}: write it as "${/^\s*F\d+/i.exec(v)?.[0].trim() ?? 'F1'}: <their words>" (gsdt-plan <N> --findings lists the ids)`);
       const finding = (m[1] as string).toUpperCase();
       if (a.owner.some((o) => o.finding === finding)) usage(`${finding} is answered twice (--owner, --decline)`);
-      a.owner.push({ finding, declined: x === '--decline', words: (m[2] as string).trim().replace(/\s+/g, ' ') });
+      // --foreman*: what gsdt-foreman settled itself; never written as the owner's word
+      const by = x.startsWith('--foreman') ? { by: 'foreman' as const, ...(x === '--foreman-later' ? { later: true } : {}) } : {};
+      a.owner.push({ finding, declined: ['--decline', '--foreman-wrong', '--foreman-later'].includes(x), words: (m[2] as string).trim().replace(/\s+/g, ' '), ...by });
     }
+    else if (x === '--said') a.said.push(val().trim().replace(/\s+/g, ' '));
     else if (x === '--dry-run') a.dry = true;
     else if (x === '--record') a.record = path.resolve(val());
     else if (x === '--timeout') {
@@ -131,6 +139,7 @@ function parse(argv: string[]): Args {
     else if (a.n === '') a.n = x;
     else usage(`one phase at a time: ${x}`);
   }
+  if (a.said.length > 0 && !a.replan) usage('--said answers the review: it needs --replan');
   if (a.owner.length > 0 && !a.replan) usage('--owner and --decline answer the review: they need --replan');
   if (a.groups !== '' && a.replan) usage(`--groups and --no-groups are for the first plan: a replan goes by <P>${GROUPS_SUFFIX}`);
   if (a.model.startsWith('-')) usage(`--model: not a model name: ${a.model}`);
@@ -307,7 +316,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
   const prompt = plannerPrompt({
     n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages, ...(job === null ? {} : { group: groupText(job.groups, job.at, job.parts) + (a.replan ? ALL_ANSWER : '') }), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
-    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner, data: prev } : null,
+    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner, said: a.said, data: prev } : null,
   });
   const uiPages = specPages(text('UI-SPEC.md'));
   const meta: RenderMeta = {
@@ -320,7 +329,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   return {
     prev, basis, leftOpen, apart, meta, job, phase: { items: allItems, pages: allPages },
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
-    ctx: { items, tdd, security, agreed, replan: a.replan, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), pages, exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
+    ctx: { items, tdd, security, agreed, replan: a.replan, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), foreman: owner.filter((o) => o.declined && o.by !== undefined).map((o) => o.finding), pages, exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
   };
 }
 
@@ -448,7 +457,7 @@ function land(inp: Inputs, { data: d, files, rounds: roundsText, threats, groups
   const ledger = inp.meta.ledger;
   const answers = `${rel}/${P}${FINDINGS_SUFFIX}`;
   // a whole part of the review has a line only when the owner answered it
-  const owned = (f: Finding): boolean => !inp.leftOpen.includes(f) && (ledger?.owner ?? []).some((o) => o.finding === f.id);
+  const owned = (f: Finding): boolean => !inp.leftOpen.includes(f) && (ledger?.owner ?? []).some((o) => o.by === undefined && o.finding === f.id);
   const lines = ledger === null ? [] : planAnswerLines(inp.findings.filter((f) => !inp.apart.includes(f) || owned(f)), d.answers, ledger.owner ?? []);
   const rounds = `${rel}/${P}${LEDGER_SUFFIX}`, groups = `${rel}/${P}${GROUPS_SUFFIX}`, side = [...(lines.length > 0 ? [answers] : []), ...(roundsText !== '' ? [rounds] : []), ...(groupsText !== '' ? [groups] : [])];
   const old = inp.planNames.map((f) => `${rel}/${f}`);
@@ -843,7 +852,7 @@ async function plan(a: Args): Promise<number> {
         await answer(more);
       }
       // what an earlier run left open is not closed by the planner's own "not real"; only by the owner's no, or by a reader
-      const doubt = inp.leftOpen.filter((f) => done.data.answers.some((x) => x.finding === f.id && !x.real) && !a.owner.some((o) => o.declined && o.finding === f.id));
+      const doubt = inp.leftOpen.filter((f) => done.data.answers.some((x) => x.finding === f.id && !x.real) && !a.owner.some((o) => o.declined && o.by === undefined && o.finding === f.id));
       const mine = (fs: Finding[]): { finding: Finding; answer: PlanData['answers'][number] | undefined }[] => fs.map((f) => ({ finding: f, answer: done.data.answers.find((x) => x.finding === f.id) }));
       let open: Finding[] = [];
       if (!samePlan(known, done.data) || doubt.length > 0) {
@@ -967,7 +976,7 @@ async function plan(a: Args): Promise<number> {
       const kept = a.replan ? keptParts(top, pd, P, groups, whole.basis) : groups.map(() => ({ part: null, was: null }));
       const given = a.replan ? roundFindings(top, pd, P) : null;
       const forGroup = (fs: Finding[] | undefined, i: number): Finding[] => (fs ?? []).filter((f) => given?.to.get(f.id)?.includes(i + 1));
-      const now = hashOf(JSON.stringify([whole.basis, a.replan ? [was, a.owner, given?.open] : 'plan']));
+      const now = hashOf(JSON.stringify([whole.basis, a.replan ? [was, a.owner, given?.open, ...(a.said.length > 0 ? [a.said] : [])] : 'plan']));
       const key = (i: number): string => hashOf(JSON.stringify([now, groups.slice(0, i + 1)]));
       let parts: (PlanData | null)[] = kept.map((k) => k.part), done: Done[] = [];
       const said = (): string => (a.dry ? '' : `${P}${GROUPS_SUFFIX} stays; ${done.length === 0 ? 'no group is planned yet' : `kept: group ${done.map((_d, i) => i + 1).join(', ')} of ${of}`}`);

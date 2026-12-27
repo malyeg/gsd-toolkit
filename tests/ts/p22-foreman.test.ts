@@ -31,6 +31,7 @@ import { acceptBoxed } from '../../src/foreman-accept.ts';
 import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
+import { UNREAD, approvalLevel, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
@@ -1794,6 +1795,133 @@ test('the screens line of the sheet: only the one fixed form counts, and never t
   for (const t of ['', 'screens: yes\n', 'Screens: maybe — x\n', 'Screens: yes\n', 'Screens: yes — a\nScreens: yes — a\n', 'Screens: yes — a\n  screens: no\n', '## Your answers\nScreens: yes — a\n']) assert.equal(sheetScreens(t), null, t);
 });
 
+// ── brave or careful (docs/plan-fewer-questions.md §4) ──────────────────────
+const FIVE = ['Payments', 'Sign-in or rights', 'Private data', 'Deleting or moving stored data', 'Messages to real people'];
+const sheetWith = (lines: string[], answers = '1a'): string => `# What you agree to\n\n${lines.join('\n')}\n\n## Your answers\n\n${answers}\n`;
+const NO = FIVE.map((k) => `${k}: no — the brief names nothing of it`);
+
+test('the level: all five lines "no" with a reason are brave, and nothing else is', () => {
+  assert.deepEqual(levelOf(sheetWith(NO)), { level: 'brave', why: 'all five lines of the sheet say no', known: [] });
+  for (const [i, name] of FIVE.entries()) {
+    const change = (line: string | null): ReturnType<typeof levelOf> => levelOf(sheetWith(NO.flatMap((l, j) => (j !== i ? [l] : line === null ? [] : [line]))));
+    const yes = change(`${name}: yes — "a card is charged"`);
+    assert.equal(yes.level, 'careful', name);
+    assert.deepEqual(yes.known, [name]);
+    assert.match(yes.why, new RegExp(`${name}: yes — "a card is charged"`, 'i'));
+    assert.match(change(null).why, new RegExp(`no line for ${name}`, 'i'), 'missing');
+    assert.match(levelOf(sheetWith([...NO, NO[i] as string])).why, new RegExp(`2 lines for ${name}`, 'i'), 'double');
+    for (const bad of [`${name}: no`, `${name}: no —  `, `${name}: maybe — who knows`, `${name}: yes`, `${name} - no - x`, `- ${name}: no — x`]) assert.equal(change(bad).level, 'careful', bad);
+  }
+  // a second word about a class, however it is written, is a second line
+  for (const other of ['1. Payments: yes — a card is charged', '**Payments**: yes', '**Payments:** yes — a card', '| Payments: yes | a card |', '| Payments | yes |', 'The same goes for Private data: no, we keep none.', '2) `Messages to real people`: Yes']) {
+    assert.equal(levelOf(sheetWith([...NO, other])).level, 'careful', other);
+    assert.equal(levelOf(sheetWith([other, ...NO])).level, 'careful', other);
+  }
+  assert.equal(levelOf(sheetWith([...NO, 'The brief names nothing about Payments.'])).level, 'brave', 'no verdict, no line');
+  for (const other of ['1. Payments — yes — a card is charged', '1. Payments yes — a card is charged', 'Payments - no, never']) assert.equal(levelOf(sheetWith([...NO, other])).level, 'careful', other);
+  assert.equal(levelOf(sheetWith([...NO, 'The Payments page: Payments have no page yet.'])).level, 'brave', 'words between: prose');
+  assert.equal(levelOf(sheetWith([], '1a')).level, 'careful', 'no lines at all');
+  for (const bad of ['but it charges cards', 'yes it does', 'not sure', 'Unsure', 'maybe later', '"maybe"']) assert.match(levelOf(sheetWith([`Payments: no — ${bad}`, ...NO.slice(1)])).why, /Payments is not a clear no/, bad);
+  for (const ok of ['button texts only', 'nothing is paid, yes', 'the maybe-list has no price']) assert.equal(levelOf(sheetWith([`Payments: no — ${ok}`, ...NO.slice(1)])).level, 'brave', ok);
+  assert.equal(levelOf(`# x\n\n## Your answers\n\n${NO.join('\n')}\n`).level, 'careful', 'below the answers it is not the sheet of the job');
+  const said = levelOf(sheetWith(NO, '1a — and this one is important to me'));
+  assert.equal(said.level, 'careful');
+  assert.match(said.why, /your answers/);
+  assert.equal(levelOf(sheetWith(NO).replace(/\n/g, '\r\n')).level, 'brave');
+});
+
+test('the level of an approval file: no line, or one that is not clear, is careful', () => {
+  assert.equal(approvalLevel('spec: x\nlevel: brave — all five lines of the sheet say no\n').level, 'brave');
+  assert.deepEqual(approvalLevel('spec: x\nlevel: careful — you chose it\nknown: Payments, Private data\n'), { level: 'careful', why: 'you chose it', known: ['Payments', 'Private data'] });
+  for (const t of ['spec: x\n', '', 'level: bold — x\n', 'level: brave — x\nlevel: careful — y\n']) assert.equal(approvalLevel(t).level, 'careful', t);
+});
+
+test('up later: a short list of paths makes a phase careful, each with a near miss', () => {
+  const hit = (f: string): string => dangerIn([f], [])?.cls ?? '';
+  for (const [cls, yes, no] of [
+    ['Deleting or moving stored data', ['db/migrations/001.js', 'migrate/a.ts', 'prisma/schema.prisma', 'drizzle/0.ts', 'alembic/v.py', 'a/b.sql', 'db/schema.rb', 'src/schema.ts', 'server/db.ts', 'src/database.ts', 'lib/userDb.js', 'server/schema.js', 'server/migration.ts', 'server/store.ts', 'server/bills/store.js'], ['src/migrations.md', 'docs/emigrate/a.ts', 'src/schemas-view.ts', 'sql/readme.md', 'src/dbl.ts', 'src/feedback.ts', 'tests/server/db.test.ts', 'src/formSchema.ts', 'src/store.ts', 'src/ui/store.ts', 'docs/schema.md']],
+    ['Payments', ['src/payment.ts', 'api/payments/x.ts', 'billing/a.py', 'src/checkout.tsx', 'lib/stripe-hook.js', 'src/PaymentForm.tsx', 'app/paypal.ts'], ['src/payload.ts', 'src/prepayment.ts', 'src/strip.ts']],
+    ['Sign-in or rights', ['src/auth.ts', 'server/auth/x.js', 'login.html', 'src/signIn.tsx', 'sign-in.ts', 'app/sessions.py', 'password-reset.ts', 'src/permissions.ts', 'rbac.go', 'src/LoginForm.tsx'], ['src/author.ts', 'design/signal.ts', 'src/logger.ts']],
+  ] as const) {
+    for (const f of yes) assert.equal(hit(f), cls, f);
+    for (const f of no) assert.equal(hit(f), '', f);
+  }
+  assert.equal(dangerIn(['.planning/phases/01-auth/01-01-PLAN.md'], []), null, 'the planning files are no code');
+  assert.equal(dangerIn(['src/auth.ts'], ['Sign-in or rights']), null, 'known at the yes');
+  assert.deepEqual(dangerIn(['src/auth.ts', 'src/payment.ts'], ['Sign-in or rights']), { cls: 'Payments', file: 'src/payment.ts' });
+  assert.deepEqual(plannedFiles('---\nphase: 01\nfiles_modified: [src/a.ts, "src/b.ts"]\nfiles_deleted:\n  - db/old.sql\nwave: 1\n---\nfiles_modified: [no.ts]\n'), ['src/a.ts', 'src/b.ts', 'db/old.sql']);
+});
+
+const V = { finding: 'F1', verdict: 'real', reason: 'no test for zero', adds: false, changes: false, sure: true };
+test('routine findings: each condition of the rule flipped alone', () => {
+  assert.equal(findingRoute(V, false), 'mend');
+  assert.equal(findingRoute(V, true), 'mend', 'a serious one that adds nothing is mended');
+  assert.equal(findingRoute({ ...V, verdict: 'partly' }, true), 'mend');
+  assert.equal(findingRoute({ ...V, verdict: 'wrong' }, false), 'skip');
+  assert.equal(findingRoute({ ...V, sure: false }, false), 'ask');
+  assert.equal(findingRoute({ ...V, verdict: 'wrong', sure: false }, false), 'ask');
+  assert.equal(findingRoute({ ...V, changes: true }, false), 'ask');
+  assert.equal(findingRoute({ ...V, verdict: 'wrong', changes: true }, false), 'ask');
+  assert.equal(findingRoute({ ...V, adds: true }, false), 'ask', 'real, and it adds scope');
+  assert.equal(findingRoute({ ...V, verdict: 'partly', adds: true }, false), 'later');
+  assert.equal(findingRoute({ ...V, verdict: 'partly', adds: true }, true), 'ask', 'a serious one is not put to the end');
+  for (const k of Object.keys(V).filter((x) => x !== 'finding')) assert.equal(findingRoute({ ...V, [k]: undefined }, false), 'ask', `no ${k}`);
+  for (const bad of [undefined, null, 'real', { ...V, verdict: 'maybe' }, { ...V, sure: 'true' }, { ...V, adds: 'no' }, { ...V, changes: 0 }, { ...V, reason: '  ' }]) assert.equal(findingRoute(bad, false), 'ask', JSON.stringify(bad));
+  for (const s of ['BLOCKER', 'CRITICAL', 'HIGH', 'high', '', 'odd']) assert.equal(serious(s), true, s);
+  for (const s of ['MEDIUM', 'LOW', 'low']) assert.equal(serious(s), false, s);
+});
+
+const FQ = (id: string, rec = 1): Ask => ({ text: `about ${id}`, findings: [id], recommended: rec, options: [{ label: 'Mend it', effect: 'a test' }, { label: 'Leave it', effect: 'it stays', leaves_out: [id] }] });
+test('routine findings: what is left to ask, and what the foreman decides, with the question as it would have been asked', () => {
+  const extra: Ask = { text: 'and one more thing?', options: [], recommended: 1 };
+  const vs = [V, { ...V, finding: 'F2', verdict: 'wrong', reason: 'the server does it' }, { ...V, finding: 'F3', verdict: 'partly', adds: true }];
+  const sort = sortFindings([FQ('F1'), FQ('F2', 2), FQ('F3', 2), FQ('F4'), extra], vs, { F1: 'HIGH', F2: 'LOW', F3: 'LOW' });
+  assert.deepEqual(sort.ask.map((q) => q.text), ['about F4', 'and one more thing?'], 'a question about no finding is asked');
+  assert.equal(sortFindings([FQ('F1'), extra], vs, { F1: 'HIGH' }).decided.length, 0, 'the answer to it would reach no planner');
+  assert.equal(sortFindings([FQ('F1')], [{ ...V, reason: 'the Owner: said so' }], { F1: 'LOW' }).decided[0]?.reason, 'the Owner - said so', 'a job cannot make the owner say it');
+  assert.deepEqual(sort.decided.map((d) => [d.id, d.route, d.reason, d.question.text]), [['F1', 'mend', 'no test for zero', 'about F1'], ['F2', 'skip', 'the server does it', 'about F2'], ['F3', 'later', 'no test for zero', 'about F3']]);
+  const one = (q: Ask, v: unknown[], sev = 'LOW'): number => sortFindings([q], v, { F1: sev, F2: sev }).decided.length;
+  assert.equal(one(FQ('F1'), [V]), 1);
+  assert.equal(one(FQ('F1'), []), 0, 'no verdict');
+  for (const v of [V, { ...V, verdict: 'wrong' }]) assert.equal(one({ ...FQ('F1'), recommended: v.verdict === 'wrong' ? 2 : 1 }, [v], UNREAD), 0, 'a review nobody could read is always asked');
+  assert.equal(one(FQ('F1'), [V, V]), 0, 'two verdicts');
+  assert.equal(one(FQ('F1', 2), [V]), 0, 'mend, but the job recommends to leave it');
+  assert.equal(one({ ...FQ('F1'), options: [{ label: 'Mend it', effect: 'x' }, { label: 'No', effect: 'y' }] }, [{ ...V, verdict: 'wrong' }]), 0, 'nothing says how it is left out');
+  assert.equal(one({ ...FQ('F1'), options: [{ label: 'Yes', effect: 'x', records: 'screens_agreed' }] }, [V]), 0, 'a yes is never the foreman’s');
+  assert.equal(one({ ...FQ('F1'), findings: ['F1', 'F2'] }, [V]), 0, 'one of two is open: the whole question is asked');
+  assert.equal(one(FQ('F1'), [{ ...V, verdict: 'partly', adds: true }], ''), 0, 'no severity counts as serious');
+});
+
+test('the way back: an answer agrees with what was done, or goes to a mend', () => {
+  const mended = { id: 'F1', route: 'mend' as const, question: FQ('F1') }, left = { id: 'F1', route: 'skip' as const, question: FQ('F1', 2) };
+  assert.equal(keptAsIs(mended, 1), true);
+  assert.equal(keptAsIs(mended, 2), false);
+  assert.equal(keptAsIs(mended, 0), false, 'own words are never a yes');
+  assert.equal(keptAsIs(left, 2), true);
+  assert.equal(keptAsIs(left, 1), false);
+  const two = { ...mended, question: { ...FQ('F1'), options: [{ label: 'A', effect: '' }, { label: 'B', effect: '' }] } };
+  assert.equal(keptAsIs(two, 2), false, 'the other way to mend it is not what was done');
+});
+
+const YESQ: Ask = { text: 'Do you agree that Save waits?', recommended: 1, options: [{ label: 'Yes', effect: 'agreed', records: 'screens_agreed' }, { label: 'No', effect: 'say what' }] };
+test('one stop at the end: joined only when those two yeses are all that is open', () => {
+  const f = { built: true, asks: [YESQ], open: 0, gate: 'ui-approve', review: '', fresh: 0 };
+  assert.equal(joinsScreens(f), true);
+  assert.equal(joinsScreens({ ...f, built: false }), false);
+  assert.equal(joinsScreens({ ...f, open: 1 }), false);
+  assert.equal(joinsScreens({ ...f, gate: 'ui-look' }), false);
+  assert.equal(joinsScreens({ ...f, review: 'the review is old' }), false);
+  assert.equal(joinsScreens({ ...f, fresh: 1 }), false, 'only what is new on the sheet is asked');
+  assert.equal(joinsScreens({ ...f, asks: [YESQ, FQ('F1')] }), false, 'the job asks more than that');
+  const yes = (label: string, more: object = {}): Ask => ({ ...YESQ, ...more, options: [{ label, effect: 'x', records: 'screens_agreed' }, { label: 'No', effect: 'y' }] });
+  for (const ok of ['Yes', 'yes.', 'Agreed', 'Yes, agreed', 'Yes, keep it: the list updates to match the file', 'Yes, I agree to the screen and the new file name', 'I agree to these screens']) assert.equal(joinsScreens({ ...f, asks: [yes(ok)] }), true, ok);
+  for (const no of ['Yes, but leave the colour out', 'Yes, all except the colour', 'Yes to 1 to 3 only', 'Yes, without the colour', 'Yes, leave out 4 and 5', 'Agree to some', 'Leave it out', 'Yesterday\'s screens']) assert.equal(joinsScreens({ ...f, asks: [yes(no)] }), false, no);
+  assert.equal(joinsScreens({ ...f, asks: [yes('Yes', { recommended: 2 })] }), false, 'the job advises against it');
+  assert.equal(joinsScreens({ ...f, asks: [yes('Yes', { recommended: 0 })] }), true, 'most jobs advise nothing here');
+  assert.equal(joinsScreens({ ...f, asks: [{ ...YESQ, options: [...YESQ.options, { label: 'Yes', effect: 'also', records: 'screens_agreed' }] }] }), false, 'two yes choices');
+  assert.equal(joinsScreens({ ...f, asks: [{ ...YESQ, options: [{ label: 'No', effect: 'y' }] }] }), false);
+});
+
 test('checks by hand: what was listed for a person is compared with what the walk left of it', () => {
   const verified = '---\nstatus: human_needed\nhuman_verification:\n  - test: "A screen reader reads the name (does not hold)"\n    expected: "It is read once"\n    why_human: "speech"\n  - test: \'A look in Safari\'\n    expected: Nothing is cut off\nscore: 1/1\n---\n';
   const uat = (...rows: [string, string][]): string => `## Tests\n\n${rows.map(([t, r], i) => `### ${i + 1}. ${t}\nexpected: do ${t}\nresult: ${r}\n`).join('\n')}`;
@@ -1806,4 +1934,8 @@ test('checks by hand: what was listed for a person is compared with what the wal
   assert.match(got[1]!, /^A look in Safari.*is gone.*Nothing is cut off/);
   assert.match(of(uat())[2]!, /^On a phone.*is gone.*do On a phone/);
   assert.deepEqual(handChecksChanged(['---\nstatus: passed\n---\n'], [uat(['Pay', '[pending]'])], uat(['Pay', 'pass'])), [], 'an ordinary check that passed later is none');
+});
+
+test('the printed findings: an id read twice keeps its first name, and its severity is not trusted', () => {
+  assert.deepEqual(listedFindings('F1 (HIGH): import lacks validation\nF2: a passage that says\nF1 (LOW): simplify the caption\nF3 (LOW): a name'), { names: { F1: 'import lacks validation', F2: 'a passage that says', F3: 'a name' }, severity: { F1: '', F2: '', F3: 'LOW' } });
 });

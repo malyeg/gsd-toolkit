@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { chomp, codeLines, git, lf } from './common.ts';
 import { groupReview, roundsRead } from './group-review.ts';
 import { answerProblem, flat, reviewRead } from './planner.ts';
+import { notOwner } from './foreman-level.ts';
 import type { Answer, Finding, OwnerWord, ReviewRead } from './planner.ts';
 
 export type ReviewKind = 'plan' | 'code';
@@ -167,6 +168,13 @@ export function planAnswerLines(findings: Finding[], answers: Answer[], owner: O
   return findings.flatMap((f) => {
     const a = answers.find((x) => x.finding === f.id);
     const word = owner.find((o) => o.finding === f.id);
+    if (word?.by === 'foreman') {
+      // put to the end: it has no answer yet, and the finish says so. The foreman's words are never the owner's
+      if (word.later === true) return [];
+      if (word.declined) return [`- plan ${f.id}: wrong — foreman, brave: ${notOwner(word.words)}`];
+      if (a === undefined) return [];
+      return [a.real ? `- plan ${f.id}: fixed — ${a.task === '' ? '' : `task ${a.task}: `}${notOwner(a.how)} (foreman, brave: mended without asking)` : `- plan ${f.id}: wrong — ${notOwner(a.how)}`];
+    }
     if (word?.declined) return [`- plan ${f.id}: declined — owner: "${word.words}"`];
     if (a === undefined) return [];
     if (!a.real) return [`- plan ${f.id}: wrong — ${flat(a.how)}`];

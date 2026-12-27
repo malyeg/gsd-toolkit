@@ -73,6 +73,8 @@ export type Rec = { steps: string[]; /** null = no command: src/foreman-leave.ts
 const RECORDS: Record<string, Rec> = {
   // asked by code only; the owner reads the draft itself, so it counts as it is written
   reqs_approved: { steps: [], cmd: 'reqs', args: (n, by) => ['approve', n, '--as-written', 'the owner read the requirements themselves, with their answers in them', '--by', by], files: ['SPEC-APPROVAL.md', 'SPEC.md', 'REQS-DRAFT.md'], over: ['REQS-DRAFT.md', 'REQS-SHEET.md', 'SPEC.md'], says: 'your yes to the requirements' },
+  // the same yes with the other level of the foreman (src/foreman-level.ts): a choice only its own question has
+  ...Object.fromEntries((['brave', 'careful'] as const).map((level) => [`reqs_approved_${level}`, { steps: [], cmd: 'reqs', args: (n: string, by: string) => ['approve', n, '--as-written', 'the owner read the requirements themselves, with their answers in them', '--by', by, '--level', level], files: ['SPEC-APPROVAL.md', 'SPEC.md', 'REQS-DRAFT.md'], over: ['REQS-DRAFT.md', 'REQS-SHEET.md', 'SPEC.md'], says: 'your yes to the requirements' } satisfies Rec])),
   screens_yes: { steps: ['ui-decision'], cmd: 'ui', args: (n, by) => ['screens', n, 'yes', '--by', by], files: ['SCREENS.md'], over: ['SPEC.md', 'BRIEF.md', 'CONTEXT.md'], says: 'that this phase has screens' },
   screens_no: { steps: ['ui-decision'], cmd: 'ui', args: (n, by) => ['screens', n, 'no', '--by', by], files: ['SCREENS.md'], over: ['SPEC.md', 'BRIEF.md', 'CONTEXT.md'], says: 'that this phase has no screens' },
   // everything that is on the sheet; the sheet itself: QuestionSet.shown
@@ -143,6 +145,8 @@ export function decide(f: Facts): Next {
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
   if (f.step === 'approve' && f.sheetReady === true && f.saidNo !== true) return { do: 'approve', why: 'the owner reads the requirements' };
+  // ui-agree: only after a no to the joined question, which is about the built screens too
+  if (f.step === 'ui-agree' && f.saidNo === true) return { do: 'mend', why: 'the owner said what is wrong with the screens or their words' };
   if (f.step === 'ui-approve') return f.saidNo === true ? { do: 'mend', why: 'the owner said what is wrong with the screens' } : { do: 'approve', why: 'the owner looks at the screens' };
   if (needsYes && !said) return { do: 'prepare', why: 'the findings are checked and the questions written' };
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };

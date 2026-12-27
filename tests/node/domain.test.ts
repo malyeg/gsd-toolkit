@@ -379,6 +379,53 @@ describe('gsdt-reqs approve', () => {
     is('again: nothing to do', reqs(ph, ['approve', '7']).status, 0);
   });
 
+  it('writes the level from the five lines of the sheet; --level takes the other one', () => {
+    const lines = ['Payments', 'Sign-in or rights', 'Private data', 'Deleting or moving stored data', 'Messages to real people'].map((k) => `${k}: no — the brief names nothing of it`);
+    const approved = (sheetLines: string[], ...flags: string[]): string => {
+      const ph = phase();
+      is('review', reqs(ph, ['review', '7']).status, 0);
+      answerAll(ph, 2);
+      write(path.join(ph.pd, '07-REQS-SHEET.md'), SHEET().replace('## Your answers', `${sheetLines.join('\n')}\n\n## Your answers`));
+      const r = reqs(ph, ['approve', '7', '--as-written', 'unchanged', ...flags]);
+      is(`approve: ${r.stderr}`, r.status, 0);
+      return readLf(path.join(ph.pd, '07-SPEC-APPROVAL.md'));
+    };
+    const brave = approved(lines);
+    has('brave', brave, /^level: brave — all five lines of the sheet say no$/m);
+    has('nothing known as yes', brave, /^known: -$/m);
+    const paying = approved(['Payments: yes — "a card is charged"', ...lines.slice(1)]);
+    has('careful, with the words', paying, /^level: careful — Payments: yes — "a card is charged"$/m);
+    has('known', paying, /^known: Payments$/m);
+    has('no lines: careful', approved([]), /^level: careful — no line for Payments/m);
+    has('the owner takes the other one', approved(lines, '--level', 'careful'), /^level: careful — the owner chose it$/m);
+    has('also the braver one', approved(['Payments: yes — "a card is charged"', ...lines.slice(1)], '--level', 'brave'), /^level: brave — the owner chose it\nknown: Payments$/m);
+    const later = (...first: string[]): Ph => {
+      const x = phase();
+      is('review', reqs(x, ['review', '7']).status, 0);
+      answerAll(x, 2);
+      write(path.join(x.pd, '07-REQS-SHEET.md'), SHEET().replace('## Your answers', `${lines.join('\n')}\n\n## Your answers`));
+      has('the yes prints the level', reqs(x, ['approve', '7', '--as-written', 'unchanged', ...first]).stdout, first.length === 0 ? /level: brave — all five lines of the sheet say no/ : /level: \w+ — the owner chose it/);
+      write(path.join(x.pd, '07-SPEC.md'), `${readLf(path.join(x.pd, '07-SPEC.md'))}\nThe user now pays by card.\n`);
+      return x;
+    };
+    const yes = (x: Ph): string => readLf(path.join(x.pd, '07-SPEC-APPROVAL.md'));
+    const changed = later(), said = reqs(changed, ['approve', '7']);
+    has('the SPEC changed after the lines: careful', yes(changed), /^level: careful — the requirements changed after the five lines were written$/m);
+    has('and it is printed', said.stdout, /level: careful — the requirements changed/);
+    const again = later('--level', 'brave');
+    reqs(again, ['approve', '7']);
+    has('an older word of the owner does not cover the change', yes(again), /^level: careful — the requirements changed/m);
+    const own = later();
+    reqs(own, ['approve', '7', '--level', 'brave']);
+    has('the owner may still take brave', yes(own), /^level: brave — the owner chose it$/m);
+    const chosen = later('--level', 'careful');
+    reqs(chosen, ['approve', '7']);
+    has('careful stays as it was', yes(chosen), /^level: careful — the owner chose it$/m);
+    const ph = phase();
+    is('a level that is none', reqs(ph, ['approve', '7', '--level', 'bold']).status, 64);
+    is('--level goes with approve only', reqs(ph, ['review', '7', '--level', 'careful']).status, 64);
+  });
+
   it('refuses beside an own SPEC or a second plain SPEC; a full phase without the second: line', () => {
     const ph = phase();
     is('review', reqs(ph, ['review', '7']).status, 0);

@@ -128,6 +128,17 @@ becomes its release notes.
   a person and is gone, or suddenly says passed, is named there too. When GSD Core still holds the phase for it, you are asked.
 - **The yes to changed screens comes with fresh pictures.** The job at `ui-agree` may use the browser checks, and shows each changed screen before
   and after, with the path of each picture; the words of the UI spec are what counts. When no picture can be made, the question says so.
+- **Brave or careful.** The requirements sheet has five lines: payments, sign-in or rights, private data, deleting or moving stored data, messages to
+  real people. All five "no": the foreman is brave in this phase. Anything else: careful. The question of the requirements says which and why, and you
+  can take the other one with your yes (`gsdt-reqs approve --level`). A phase with no level is careful. A brave phase turns careful by itself when its
+  plans or changes touch a migration, payment or sign-in file that your yes did not name, and stays so.
+- **One stop at the end.** After the build, "are the changed words right?" and "are the screens right?" are one question. One answer takes both, or
+  the words only; an answer in your own words takes neither and goes to a mend.
+- **In a brave phase, routine findings of the plan review are mended without asking.** What changes what was agreed, costs money, deletes data, is about
+  law or privacy, adds what nobody asked for, or is not sure is asked as before. A small finding whose mend would add something is put to the end.
+  What the foreman settles is never written as your word.
+- **The question before the merge lists what the foreman settled.** "Something here is wrong" merges nothing: you are asked about each point, what you
+  want otherwise is mended, and the merge is asked again.
 
 ## 0.47.0
 

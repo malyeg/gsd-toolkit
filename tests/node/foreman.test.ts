@@ -91,6 +91,7 @@ if(a[2]==='sandbox'){const f=a.at(-1);if(/secret|\\.env/.test(f))process.exit(1)
 const ask=fs.readFileSync(0,'utf8');fs.appendFileSync(here+'/calls',JSON.stringify({kind:'codex',ask})+'\\n');
 const wf=here+'/codex-limit';if(fs.existsSync(wf)){const how=fs.readFileSync(wf,'utf8');fs.rmSync(wf);const t="You've hit your usage limit. Try again in 2 seconds.";if(how!=='quiet')console.log(t);if(how!=='exit')fs.writeFileSync(a[a.indexOf('-o')+1],t);process.exit(how==='exit'?1:0)}
 if(/## B\\. Findings|A\\. Checklist/.test(ask)){let t='## A. Checklist\\n\\n';for(let n=1;n<=10;n++)t+=n+'. checked \u2014 '+(n===4?'found: G1':'nothing missing')+'\\n';fs.writeFileSync(a[a.indexOf('-o')+1],t+'\\n## B. Findings\\n\\n### G1 \u2014 high \u2014 nothing says when it ends\\n\\nAn example.\\n');process.exit(0)}
+if(fs.existsSync(here+'/review.md')){fs.writeFileSync(a[a.indexOf('-o')+1],fs.readFileSync(here+'/review.md','utf8'));process.exit(0)}
 fs.writeFileSync(a[a.indexOf('-o')+1],[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\nHIGH: no test\\n').join('\\n'));
 `;
 
@@ -227,6 +228,451 @@ async function askedReqs(w: World, line: string): Promise<{ pd: string; out: str
   return { pd, out: r.out, id: allIds(r.out)[0] as string };
 }
 const YES_SCREENS = 'Screens: yes — the brief: "a page where a person changes their name"\n\n';
+/** the five lines of the sheet, each "no", but those given here */
+const five = (yes: Record<string, string> = {}): string => `${['Payments', 'Sign-in or rights', 'Private data', 'Deleting or moving stored data', 'Messages to real people'].map((k) => `${k}: ${yes[k] === undefined ? 'no — the brief names nothing of it' : `yes — ${yes[k]}`}`).join('\n')}\n\n`;
+const approval = (pd: string): string => readFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'utf8');
+
+it('the level: the question of the requirements says it, and a yes writes it into the approval', async (w) => {
+  const { pd, out, id } = await askedReqs(w, five());
+  assert.match(out, /How careful: brave — all five lines of the sheet say no\./);
+  assert.match(out, /\n\s*Payments: no — the brief names nothing of it\n[\s\S]*\n\s*Messages to real people: no — the brief names nothing of it\n/, 'the owner sees why each is a no');
+  assert.match(out, /1\. Yes \(recommended\)[^\n]*\n[^\n]*\n\s+2\. Yes, but careful: [\s\S]*3\. Stop here/);
+  await w.run('answer', id, '1');
+  w.ways({ discuss: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(approval(pd), /^level: brave — all five lines of the sheet say no$/m, r.out + r.err);
+  writeFileSync(`${pd}/01-SPEC.md`, `${readFileSync(`${pd}/01-SPEC.md`, 'utf8')}\nThe user now pays by card.\n`);
+  w.git(w.wt, 'add', '-A');
+  w.git(w.wt, 'commit', '-qm', 'the requirements changed');
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /changed after your yes[\s\S]*How careful: careful — the requirements changed after the five lines were written\.[\s\S]*2\. Yes, but brave: /, two.err);
+});
+
+it('the level: "Yes, but careful" writes careful; a sheet with a yes offers brave', async (w) => {
+  const { pd, out, id } = await askedReqs(w, five({ Payments: '"a card is charged"' }));
+  assert.match(out, /How careful: careful — Payments: yes — "a card is charged"\./);
+  assert.match(out, /2\. Yes, but brave: /);
+  await w.run('answer', id, '2');
+  w.ways({ discuss: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(approval(pd), /^level: brave — the owner chose it\nknown: Payments$/m, r.out + r.err);
+});
+
+/** a phase whose yes to the requirements said brave; `files` = what its plan names */
+const brave = (w: World, files = 'app.js', known = '-'): string => {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, `level: brave — all five lines of the sheet say no\nknown: ${known}\n`);
+  writeFileSync(`${pd}/01-01-PLAN.md`, `---\nphase: 01\nplan: 01\nfiles_modified: [${files}]\n---\n# plan\n`);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'brave');
+  return pd;
+};
+
+// ── brave: routine findings ─────────────────────────────────────────────────
+const THREE = '## 01-01\n\n- HIGH: no test for zero\n- LOW: a retry is missing\n- LOW: a name is odd\n';
+type V = Record<string, unknown>;
+const verdict = (finding: string, more: V = {}): V => ({ finding, verdict: 'real', reason: `looked at ${finding}`, adds: false, changes: false, sure: true, ...more });
+/** a brave phase whose review has three findings, and a job that judges them as given: one question for each */
+function judged(w: World, verdicts: V[], level = brave, more: Record<string, string> = {}): string {
+  const pd = level(w);
+  writeFileSync(`${w.root}/bin/review.md`, THREE);
+  const qs = ['F1', 'F2', 'F3'].map((id, i) => ({ text: `What about ${id}?`, findings: [id], recommended: ((verdicts[i]?.verdict === 'wrong' || verdicts[i]?.adds === true) ? 2 : 1), options: [{ label: 'Mend it', effect: `the plan handles ${id}` }, { label: 'Leave it', effect: `${id} stays`, leaves_out: [id] }] }));
+  w.ways({ prepare: w.does('judge', `out={result:'question',said:'judged',questions:${JSON.stringify(qs)},verdicts:${JSON.stringify(verdicts)}}`), ...more });
+  return pd;
+}
+const askOf = (w: World, kind: string): string => w.calls().find((c) => c.kind === kind)?.ask ?? '';
+const ROUTINE = [verdict('F1'), verdict('F2', { verdict: 'wrong' }), verdict('F3', { verdict: 'partly', adds: true })];
+
+it('brave with nothing left to ask goes on to the build, and nothing is written as the owner\'s word', async (w) => {
+  judged(w, ROUTINE);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.doesNotMatch(r.out, /gsdt-foreman answer/);
+  assert.deepEqual(kinds(w), ['codex', 'prepare', 'replan', 'execute']);
+  assert.match(askOf(w, 'prepare'), /F1[^\n]*no test for zero[\s\S]*"verdicts"/);
+  const replan = askOf(w, 'replan');
+  assert.match(replan, /settled by the foreman[\s\S]*F1: mend it[\s\S]*F2: [^\n]*wrong[\s\S]*F3: not mended now/);
+  assert.doesNotMatch(replan, /The owner's answer|\(owner: |has seen the checked findings/);
+});
+
+it('brave: what needs the owner is asked, and only that; the answer and what the foreman settled both reach the replan', async (w) => {
+  judged(w, [verdict('F1', { verdict: 'partly', adds: true }), verdict('F2'), verdict('F3', { sure: false })]);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err); // F1 is HIGH: a serious one is not put to the end
+  assert.match(r.out, /What about F1\?[\s\S]*What about F3\?/);
+  assert.doesNotMatch(r.out, /What about F2|F2:/);
+  for (const id of allIds(r.out)) await w.run('answer', id, '1');
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 0, two.out + two.err);
+  assert.match(askOf(w, 'replan'), /The owner's answer: Mend it\n\s+About F1 \([^\n]*no test for zero[^\n]*\)\n\s+The choice: Mend it \(the plan handles F1\)[\s\S]*About F3 \([^\n]*a name is odd[\s\S]*settled by the foreman[\s\S]*F2: mend it/);
+});
+
+it('a phase that turns careful between the questions and the replan asks about every finding, once', async (w) => {
+  judged(w, [verdict('F1', { sure: false }), verdict('F2'), verdict('F3')]);
+  const one = await w.run('1', '--no-wait');
+  assert.equal(allIds(one.out).length, 1, one.out + one.err);
+  mkdirSync(`${w.wt}/db/migrations`, { recursive: true });
+  writeFileSync(`${w.wt}/db/migrations/1.js`, 'x');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'a migration by hand');
+  judged(w, [verdict('F1'), verdict('F2'), verdict('F3')], () => `${w.wt}/.planning/phases/01-x`); // the job asks its three again
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.equal(allIds(two.out).length, 3, two.out);
+  assert.equal(kinds(w).filter((k) => k === 'prepare').length, 2);
+  for (const id of allIds(two.out)) await w.run('answer', id, '1');
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+  assert.doesNotMatch(askOf(w, 'replan'), /settled by the foreman/);
+});
+
+it('brave: a review that code cannot read is asked whole, whatever the job judges', async (w) => {
+  const v = verdict('F1', { verdict: 'wrong' });
+  judged(w, [v]);
+  writeFileSync(`${w.root}/bin/review.md`, '## 01-01\n\nIt breaks when the price is zero, and that blocks the release.\n');
+  const q = { text: 'What about F1?', findings: ['F1'], recommended: 2, options: [{ label: 'Mend it', effect: 'the plan handles it' }, { label: 'Leave it', effect: 'it stays', leaves_out: ['F1'] }] };
+  w.ways({ prepare: w.does('judge', `out={result:'question',said:'judged',questions:${JSON.stringify([q])},verdicts:${JSON.stringify([v])}}`) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /What about F1\?/);
+});
+
+it('brave: a finding that the job gives no verdict for is asked', async (w) => {
+  judged(w, [verdict('F1'), verdict('F3')]);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(allIds(r.out).length, 1);
+  assert.match(r.out, /What about F2\?/);
+});
+
+it('careful, and a phase with no level, ask as before: the job is asked for no verdicts and its verdicts count for nothing', async (w) => {
+  const careful = (x: World): string => { const pd = brave(x); writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'level: careful — payments\n'); x.git(x.wt, 'commit', '-qam', 'careful'); return pd; };
+  judged(w, ROUTINE, careful);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(allIds(r.out).length, 3);
+  assert.doesNotMatch(askOf(w, 'prepare'), /verdicts/);
+});
+
+it('planner = gsdt, brave: what the foreman settled reaches gsdt-plan by finding, never as --owner or --decline', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, ROUTINE);
+  await w.run('1', '--no-wait');
+  const a = replanArgs(w), flag = (id: string): string => a[a.findIndex((x) => x.startsWith(`${id}: `)) - 1] ?? '';
+  assert.deepEqual([flag('F1'), flag('F2'), flag('F3')], ['--foreman', '--foreman-wrong', '--foreman-later'], a.join(' '));
+  assert.ok(!a.includes('--owner') && !a.includes('--decline'), a.join(' '));
+});
+
+it('planner = gsdt, brave: words of the owner that name no finding take no flag of the foreman, and still reach the planner', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, ROUTINE);
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /stuck at replan/, one.out + one.err);
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', 'retry with a shorter plan');
+  await w.run('1', '--no-wait');
+  const a = replanArgs(w), flag = (id: string): string => a[a.findIndex((x) => x.startsWith(`${id}: `)) - 1] ?? '';
+  assert.deepEqual([flag('F1'), flag('F2'), flag('F3')], ['--foreman', '--foreman-wrong', '--foreman-later'], a.join(' '));
+  assert.ok(!a.includes('--owner') && !a.includes('--decline'), a.join(' '));
+  assert.equal(a[a.indexOf('--said') + 1], 'retry with a shorter plan', a.join(' '));
+});
+
+const appliedNow = (w: World): string[] => (existsSync(`${w.state()}/applied`) ? readdirSync(`${w.state()}/applied`) : []);
+const migration = (w: World): void => {
+  mkdirSync(`${w.wt}/db/migrations`, { recursive: true });
+  writeFileSync(`${w.wt}/db/migrations/1.js`, 'x');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'a migration by hand');
+};
+
+for (const cut of [false, true]) it(`careful after a decision, the answers already there${cut ? ', killed before the note that drops them' : ''}: no plan has them, so all findings are asked`, async (w) => {
+  const pd = judged(w, ROUTINE, brave, { replan: 'nothing!' });
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /stuck at replan/, one.out + one.err);
+  assert.deepEqual(appliedNow(w), [], 'a replan that changed nothing applied nothing');
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
+  migration(w);
+  judged(w, ROUTINE, () => pd);
+  if (cut) {
+    chmodSync(`${w.state()}/decided`, 0o500);
+    const dead = await w.run('1', '--no-wait');
+    chmodSync(`${w.state()}/decided`, 0o700);
+    assert.notEqual(dead.rc, 0, dead.out);
+  }
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.equal(allIds(two.out).length, 3, two.out);
+});
+
+for (const shut of ['closed', 'decided']) it(`careful between the questions and the replan, killed where ${shut}/ is written: the next start still asks about every finding`, async (w) => {
+  const pd = judged(w, [verdict('F1', { sure: false }), verdict('F2'), verdict('F3')]);
+  const one = await w.run('1', '--no-wait');
+  assert.equal(allIds(one.out).length, 1, one.out + one.err);
+  migration(w);
+  judged(w, [verdict('F1'), verdict('F2'), verdict('F3')], () => pd);
+  mkdirSync(`${w.state()}/${shut}`, { recursive: true });
+  chmodSync(`${w.state()}/${shut}`, 0o500);
+  const cut = await w.run('1', '--no-wait');
+  chmodSync(`${w.state()}/${shut}`, 0o700);
+  assert.notEqual(cut.rc, 0, cut.out);
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.equal(allIds(two.out).length, 3, two.out);
+});
+
+it('the points count as applied only once a replan ran with them, also when the foreman is cut off at either side of that note', async (w) => {
+  judged(w, ROUTINE);
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+  const [note] = appliedNow(w), jobs = `${w.state()}/jobs`, record = `${jobs}/${readdirSync(jobs).find((j) => j.endsWith('-replan'))}/record.json`;
+  assert.ok(note);
+  for (const gone of [[record], [record, `${w.state()}/applied/${note}`]]) {
+    for (const f of gone) rmSync(f);
+    await w.run('1', '--no-wait');
+    assert.deepEqual(appliedNow(w), [note]);
+  }
+});
+
+it('planner = gsdt, brave: where the planner says a finding that the foreman mends is wrong, that is noted with the points', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, ROUTINE);
+  await w.run('1', '--no-wait');
+  const pd = `${w.wt}/.planning/phases/01-x`, sha = w.git(w.wt, 'log', '-1', '--format=%h', '--', '.planning/phases/01-x/01-REVIEWS.md'), jobs = `${w.state()}/jobs`;
+  writeFileSync(`${pd}/01-FINDINGS.md`, `## Plan review — ${sha}\n\n- plan F1: wrong — the server does it already\n- plan F2: wrong — foreman, brave: looked at F2\n`);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the planner answered');
+  rmSync(`${jobs}/${readdirSync(jobs).filter((j) => j.endsWith('-replan')).sort().at(-1)}/record.json`); // its end is read again
+  await w.run('1', '--no-wait');
+  const [note] = appliedNow(w);
+  assert.deepEqual(JSON.parse(readFileSync(`${w.state()}/applied/${note}`, 'utf8')), { ids: ['F1', 'F2', 'F3'], no: { F1: 'the server does it already' } });
+});
+
+it('a replan that only asked a question applied nothing', async (w) => {
+  judged(w, ROUTINE, brave, { replan: 'question' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Which colour\?/, r.out + r.err);
+  assert.deepEqual(appliedNow(w), []);
+});
+
+it('planner = gsdt, brave: words that name no finding go by themselves also when a finding was asked', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, [verdict('F1', { sure: false }), verdict('F2'), verdict('F3')]);
+  await w.run('1', '--no-wait');
+  const [asked] = [...(await w.run('questions')).out.matchAll(/gsdt-foreman answer (\S+)/g)].map((m) => m[1] as string);
+  await w.run('answer', asked as string, '1');
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /stuck at replan/, one.out + one.err);
+  await w.run('answer', /gsdt-foreman answer (1-stuck\S+)/.exec(one.out)?.[1] ?? '', 'retry with a shorter plan');
+  await w.run('1', '--no-wait');
+  const a = replanArgs(w);
+  assert.equal(a[a.findIndex((x) => x.startsWith('F1: ')) - 1], '--owner', a.join(' '));
+  assert.equal(a[a.indexOf('--said') + 1], 'retry with a shorter plan', a.join(' '));
+});
+
+it('planner = gsdt, brave: a point that the owner\'s words name before the replan did not go along as the foreman\'s', async (w) => {
+  w.conf('planner = gsdt');
+  judged(w, ROUTINE);
+  const one = await w.run('1', '--no-wait');
+  await w.run('answer', /gsdt-foreman answer (1-stuck\S+)/.exec(one.out)?.[1] ?? '', 'F2 is to be mended after all');
+  await w.run('1', '--no-wait');
+  const jobs = `${w.state()}/jobs`;
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-PLAN-LEDGER.md`, '# answered\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the planner answered');
+  rmSync(`${jobs}/${readdirSync(jobs).filter((j) => j.endsWith('-replan')).sort().at(-1)}/record.json`); // its end is read again
+  await w.run('1', '--no-wait');
+  const [note] = appliedNow(w);
+  assert.deepEqual((JSON.parse(readFileSync(`${w.state()}/applied/${note}`, 'utf8')) as { ids: string[] }).ids, ['F1', 'F3']);
+});
+
+/** a brave phase that the foreman planned and built with its three settled findings, then did every late step: only the finish is open */
+async function settledAndBuilt(w: World): Promise<string> {
+  const pd = judged(w, ROUTINE), main = `${w.root}/main`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t);
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 0, one.out + one.err);
+  writeFileSync(`${w.root}/step.sh`, 'exit 0\n');
+  writeFileSync(`${main}/.gsd.conf`, readFileSync(`${main}/.gsd.conf`, 'utf8').replace('foreman_until = execute\n', `acceptance = off\nfilm = off\ntest = sh ${w.root}/step.sh\n`));
+  w.git(main, 'commit', '-qam', 'conf');
+  w.git(main, 'push', '-q', 'origin', 'main');
+  w.git(w.wt, 'merge', '-q', '--no-edit', 'main');
+  put('01-VERIFICATION.md', '---\nstatus: passed\n---\n');
+  put('01-UAT.md', '---\nstatus: complete\n---\n');
+  put('01-REVIEW.md', '---\nstatus: clean\n---\n');
+  put('01-SECURITY.md', '---\nstatus: verified\nthreats_open: 0\n---\n');
+  put('01-VALIDATION.md', '---\nstatus: complete\nnyquist_compliant: true\n---\n');
+  writeFileSync(`${w.wt}/app.js`, 'code\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'checked');
+  w.ways({});
+  return pd;
+}
+/** the answer "something here is wrong" to the finish question, and the foreman's questions after it: id by finding */
+async function wrong(w: World): Promise<{ fin: string; q: Record<string, string> }> {
+  const fin = await askedFinish(w);
+  assert.equal((await w.run('answer', fin, '3')).rc, 0);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  const q = Object.fromEntries([...r.out.matchAll(/\? (F\d) \([\s\S]*?gsdt-foreman answer (\S+)/g)].map((m) => [m[1] as string, m[2] as string]));
+  assert.deepEqual(Object.keys(q), ['F1', 'F2', 'F3'], r.out);
+  return { fin, q };
+}
+const answerAll = async (w: World, q: Record<string, string>, say: [string, string, string]): Promise<void> => { for (const [i, id] of ['F1', 'F2', 'F3'].entries()) assert.equal((await w.run('answer', q[id] as string, say[i] as string)).rc, 0); };
+const CODE_MEND = "fs.appendFileSync('app.js','mended\\n');git('commit -qam mend')";
+
+it('the list before the merge: what the foreman settled, and a way back that never merges', async (w) => {
+  await settledAndBuilt(w);
+  const before = onOrigin(w);
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Settled by the foreman, not by you[\s\S]*F1[^\n]*no test for zero[\s\S]*mend it[\s\S]*F2[\s\S]*wrong, nothing changes[\s\S]*F3[\s\S]*not mended now/);
+  assert.match(r.out, /1\. Yes, merge it[\s\S]*2\. Not yet[\s\S]*3\. Something here is wrong/);
+  const { q } = await wrong(w);
+  assert.equal(onOrigin(w), before);
+  assert.match((await w.run('questions')).out, /What about F3\?\n[^\n]*Done without asking you: not mended now[^\n]*The phase is built now/);
+  await answerAll(w, q, ['1', '2', '1']); // F1 and F2 as it was done; F3: mend it after all
+  w.ways({ mend: w.does('fix', CODE_MEND) });
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  const mend = askOf(w, 'mend');
+  assert.match(mend, /What about F3\?[\s\S]*The owner's answer: Mend it/);
+  assert.doesNotMatch(mend, /What about F1\?|What about F2\?/);
+  assert.match(two.out, /Merge phase-1-x into main/);
+  assert.doesNotMatch(two.out, /Settled by the foreman|Something here is wrong/);
+  assert.match(two.out, /Changed after your answer[^\n]*\n\s+- F3 [^\n]*you said "Mend it"/, 'that a job changed something does not say it is the right thing');
+  assert.doesNotMatch(two.out, /- F[12] [^\n]*you said/);
+  assert.match(two.out, /The code review \(01-REVIEW\.md\) did not see what changed in: app\.js\n[\s\S]*The security check \(01-SECURITY\.md\) did not see what changed in: app\.js\n/);
+  assert.doesNotMatch(r.out, /did not see what changed/);
+  assert.equal(merged(w), 0);
+  assert.equal((await w.run('answer', FIN.exec(two.out)?.[1] ?? '', '1')).rc, 0);
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+  assert.equal(merged(w), 1);
+});
+
+it('the list says what the plan says where the planner found a mend wrong, and keeping it mended is no agreement with that', async (w) => {
+  await settledAndBuilt(w);
+  const [note] = appliedNow(w);
+  writeFileSync(`${w.state()}/applied/${note}`, JSON.stringify({ no: { F1: 'the server does it already' } }));
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /- F1 [^\n]*the plan says it is wrong[^\n]*the server does it already/);
+  assert.doesNotMatch(r.out, /F1[^\n]*: mend it: /);
+  const { q } = await wrong(w);
+  await answerAll(w, q, ['1', '2', '2']); // F1: "Mend it" is not what was done
+  w.ways({ mend: w.does('fix', CODE_MEND) });
+  await w.run('1', '--no-wait');
+  assert.match(askOf(w, 'mend'), /What about F1\?/);
+});
+
+it('the list names only the points that went to the planner as the foreman\'s', async (w) => {
+  await settledAndBuilt(w);
+  const [note] = appliedNow(w);
+  writeFileSync(`${w.state()}/applied/${note}`, JSON.stringify({ ids: ['F1', 'F3'], no: {} }));
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /- F1 [\s\S]*- F3 /, r.out + r.err);
+  assert.doesNotMatch(r.out, /- F2 /);
+});
+
+it('the way back: answers that agree take the points off the list, and no job runs', async (w) => {
+  await settledAndBuilt(w);
+  const { q } = await wrong(w), jobs = kinds(w).length;
+  await answerAll(w, q, ['1', '2', '2']);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.doesNotMatch(r.out, /Settled by the foreman|Something here is wrong/);
+  assert.equal(kinds(w).length, jobs);
+  assert.equal(merged(w), 0);
+});
+
+it('the way back: two points with the same words are two questions, each with its own answer', async (w) => {
+  await settledAndBuilt(w);
+  // the same finding and question, settled a second time by another job
+  const [name] = readdirSync(`${w.state()}/decided`), one = JSON.parse(readFileSync(`${w.state()}/decided/${name}`, 'utf8')) as { job: string; items: { job: string }[] };
+  writeFileSync(`${w.state()}/decided/000-prepare.json`, JSON.stringify({ ...one, job: '000-prepare', items: one.items.map((x) => ({ ...x, job: '000-prepare' })) }));
+  writeFileSync(`${w.state()}/applied/000-prepare.json`, '{}');
+  const fin = await askedFinish(w);
+  await w.run('answer', fin, '3');
+  const r = await w.run('1', '--no-wait');
+  const ids = [...r.out.matchAll(/gsdt-foreman answer (\S+)/g)].map((m) => m[1] as string);
+  assert.equal(new Set(ids).size, 6, r.out + r.err);
+  for (const [i, id] of [...new Set(ids)].entries()) await w.run('answer', id, i === 3 ? 'only this one differs' : ['1', '2', '2'][i % 3] as string);
+  w.ways({ mend: w.does('fix', CODE_MEND) });
+  await w.run('1', '--no-wait');
+  assert.equal(askOf(w, 'mend').match(/only this one differs/g)?.length, 1);
+  assert.doesNotMatch(askOf(w, 'mend'), /F[23] \(/);
+});
+
+it('the way back: the newest words are the ones that are quoted', async (w) => {
+  await settledAndBuilt(w);
+  const { q } = await wrong(w);
+  await answerAll(w, q, ['the newer words', '2', '2']);
+  const [note] = appliedNow(w);
+  mkdirSync(`${w.state()}/unchanged`, { recursive: true });
+  writeFileSync(`${w.state()}/unchanged/${note?.replace('.json', '')}.F1@zzz.json`, JSON.stringify({ words: 'the older words', at: '2000-01-01T00:00:00.000Z' }));
+  writeFileSync(`${w.state()}/unchanged/${note?.replace('.json', '')}.F1@aaa.json`, JSON.stringify({ words: 'words kept before there was a time' }));
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /since then you said "the newer words"/, r.out + r.err);
+});
+
+it('the way back: a job that changes nothing keeps the point on the list, with the words', async (w) => {
+  await settledAndBuilt(w);
+  const { q } = await wrong(w);
+  await answerAll(w, q, ['take the test out again', '2', '2']);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /- F1 [^\n]*\n\s+since then you said "take the test out again", and the job changed nothing/);
+  assert.match(r.out, /3\. Something here is wrong/);
+  assert.equal(merged(w), 0);
+});
+
+it('the way back: killed after the choice, and while the job mends: nothing is merged, asked twice or lost', async (w) => {
+  await settledAndBuilt(w);
+  const { fin } = await wrong(w);
+  // killed after the choice was kept, before the finish question was closed and the questions saved
+  rmSync(`${w.state()}/closed/${fin}.json`);
+  for (const f of readdirSync(`${w.state()}/questions`)) if (f.startsWith('1-back-')) rmSync(`${w.state()}/questions/${f}`);
+  const again = await w.run('1', '--no-wait');
+  assert.equal(again.out.match(/\? F\d \(/g)?.length, 3, again.out + again.err);
+  assert.doesNotMatch(again.out, /Merge phase-1-x/);
+  const ids = Object.fromEntries([...again.out.matchAll(/\? (F\d) \([\s\S]*?gsdt-foreman answer (\S+)/g)].map((m) => [m[1] as string, m[2] as string]));
+  await answerAll(w, ids, ['keep it shorter', '2', '2']);
+  w.ways({ mend: w.does('slow', `fs.writeFileSync(here+'/mending','1');while(!fs.existsSync(here+'/go'))execSync('sleep 0.1');${CODE_MEND}`) });
+  const c = w.start('1', '--no-wait');
+  await until(() => existsSync(`${w.root}/bin/mending`), 60_000);
+  c.kill('SIGKILL');
+  writeFileSync(`${w.root}/bin/go`, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'mend').length, 1);
+  assert.match(askOf(w, 'mend'), /keep it shorter/);
+  assert.match(r.out, /Merge phase-1-x into main/);
+  assert.doesNotMatch(r.out, /Settled by the foreman|What about/);
+  assert.equal(merged(w), 0);
+});
+
+it('up later: a plan that names a sign-in file makes the phase careful, said once, and it stays', async (w) => {
+  brave(w, 'src/auth.ts');
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 3, one.out + one.err);
+  assert.match(one.out, /careful from here on: src\/auth\.ts — sign-in or rights/);
+  brave(w, 'app.js'); // the path is gone: still careful
+  const two = await w.run('1', '--no-wait');
+  assert.doesNotMatch(two.out, /careful from here on/);
+  assert.match(readFileSync(`${w.state()}/careful.json`, 'utf8'), /src\/auth\.ts/);
+});
+
+it('up later: a changed file counts too, and a class known at the yes does not', async (w) => {
+  brave(w, 'app.js', 'Sign-in or rights');
+  mkdirSync(`${w.wt}/db/migrations`, { recursive: true });
+  writeFileSync(`${w.wt}/auth.js`, 'x');
+  writeFileSync(`${w.wt}/db/migrations/1.js`, 'x');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'code');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /careful from here on: db\/migrations\/1\.js — deleting or moving stored data/, r.out + r.err);
+});
+
+it('the level: "Stop here" is the third choice, and nothing is written', async (w) => {
+  const { pd, id } = await askedReqs(w, five());
+  assert.equal((await w.run('answer', id, '3')).rc, 0);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err); // said to an earlier start: asked again
+  assert.ok(!existsSync(`${pd}/01-SPEC-APPROVAL.md`));
+});
 
 it('screens come with the yes to the requirements: the question says it, one yes writes both, a kill writes nothing twice', async (w) => {
   const { pd, out, id } = await askedReqs(w, YES_SCREENS);
@@ -932,6 +1378,84 @@ function pictures(w: World, cap: string): void {
   w.git(w.wt, 'commit', '-qm', `pictures ${cap}`);
 }
 const APPROVED = '.planning/phases/01-x/01-UI-APPROVAL.md';
+const AGREED = '.planning/phases/01-x/01-UI-AGREED.md';
+/** built and checked, and the words of the screens changed after the yes to them: both yeses are open. The job's question and the screens' */
+async function askedBoth(w: World, open: (pd: string) => void = () => {}): Promise<{ pd: string; out: string; id: string }> {
+  const pd = shown(w);
+  open(pd);
+  writeFileSync(`${pd}/01-UI-AGREED.md`, `spec: ${createHash('sha256').update('# screens\n').digest('hex')}\nby: the owner: yes\ndate: 2026-01-01\n`);
+  writeFileSync(`${pd}/01-UI-SPEC.md`, '# screens\nSave waits\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the words changed');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  return { pd, out: r.out, id: ID.exec(r.out)?.[1] ?? '' };
+}
+const yesCommits = (w: World, f: string): number => w.git(w.wt, 'log', '--format=%s', '--grep=(gsdt-foreman ', '--', f).split('\n').filter((l) => l !== '').length;
+
+it('one stop at the end: one question with both parts, and one answer writes both, each with its commit', async (w) => {
+  const { out, id } = await askedBoth(w);
+  assert.match(out, /Do you agree that Save waits\?[\s\S]*Look at the pictures[^\n]*index\.html/);
+  assert.match(out, /1\. Yes to both \(recommended\)[^\n]*\n[^\n]*your yes to the changed words[^\n]*your yes to the screens[\s\S]*2\. Yes to the words only[\s\S]*3\. Stop here/);
+  assert.equal(out.match(/gsdt-foreman answer/g)?.length, 1);
+  await w.run('answer', id, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /written down: your yes to the changed words[\s\S]*written down: your yes to the screens/, r.out + r.err);
+  assert.deepEqual([yesCommits(w, AGREED), yesCommits(w, APPROVED)], [1, 1]);
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', AGREED, APPROVED), '');
+  assert.doesNotMatch(r.out, /Are they right\?/);
+  // killed between the two commits: the next start writes the second, and nothing twice
+  w.git(w.wt, 'reset', '-q', '--hard', `${w.git(w.wt, 'log', '-1', '--format=%H', '--', APPROVED)}~1`); // the throwaway worktree of this test
+  rmSync(`${w.state()}/closed/${id}.json`);
+  const again = await w.run('1', '--no-wait');
+  assert.match(again.out, /written down: your yes to the screens/, again.out + again.err);
+  assert.doesNotMatch(again.out, /written down: your yes to the changed words/);
+  assert.deepEqual([yesCommits(w, AGREED), yesCommits(w, APPROVED)], [1, 1]);
+});
+
+for (const [what, open] of [['the verifier has not run', (pd: string) => rmSync(`${pd}/01-VERIFICATION.md`)], ['a second plan is not built', (pd: string) => writeFileSync(`${pd}/01-02-PLAN.md`, '---\nphase: 01\nplan: 02\n---\n# more\n')]] as const) it(`one stop at the end: not while ${what}; the words are asked by themselves`, async (w) => {
+  const { out } = await askedBoth(w, open);
+  assert.match(out, /Do you agree that Save waits\?/);
+  assert.doesNotMatch(out, /Yes to both/);
+});
+
+it('one stop at the end: yes to the words only; the pictures are asked alone', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  await w.run('answer', id, '2');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /written down: your yes to the changed words[\s\S]*Are they right\?/);
+  assert.ok(existsSync(AGREED.replace('.planning/phases/01-x', pd)) && !existsSync(`${pd}/01-UI-APPROVAL.md`));
+});
+
+it('one stop at the end: own words write neither, the mend job gets them with both parts, and both are asked again', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  await w.run('answer', id, 'the button is too small');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.ok(!existsSync(`${pd}/01-UI-APPROVAL.md`));
+  assert.match(readFileSync(`${pd}/01-UI-AGREED.md`, 'utf8'), /2026-01-01/);
+  const mend = w.calls().filter((c) => c.kind === 'mend')[0]?.ask ?? '';
+  assert.match(mend, /the button is too small[\s\S]*Do you agree that Save waits\?[\s\S]*Look at the pictures/);
+  assert.match(r.out, /You said: "the button is too small"\. The job changed nothing[\s\S]*Do you agree that Save waits\?[\s\S]*1\. Yes to both/);
+});
+
+it('one stop at the end: "Stop here" writes nothing and ends', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  await w.run('answer', id, '3');
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!existsSync(`${pd}/01-UI-APPROVAL.md`), r.out + r.err);
+  assert.match(readFileSync(`${pd}/01-UI-AGREED.md`, 'utf8'), /2026-01-01/);
+});
+
+it('one stop at the end: other pictures or words since the question: the yes is thrown away, both', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  pictures(w, 'cap2');
+  await w.run('answer', id, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!existsSync(`${pd}/01-UI-APPROVAL.md`), r.out + r.err);
+  assert.match(readFileSync(`${pd}/01-UI-AGREED.md`, 'utf8'), /2026-01-01/);
+});
 
 /** a phase without screens that did every step: only the finish is open. `script` = the project's tests */
 function ready(w: World, script = 'exit 0'): string {

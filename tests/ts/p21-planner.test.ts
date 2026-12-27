@@ -1933,6 +1933,14 @@ test('gsdt-plan --replan: the owner\'s no and the owner\'s way win over the revi
   assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
 });
 
+test('gsdt-plan --replan --said: words of the owner about no finding reach the planner beside what the foreman settled', () => {
+  const w = reviewed(), no = (finding: string): object => ({ finding, real: false, how: 'left out, as decided', task: '' });
+  const r = w.run(['2', '--replan', '--foreman-wrong', 'F1: no', '--foreman-wrong', 'F2: no', '--foreman-wrong', 'F3: no', '--said', 'keep it short'], [{ out: good({ answers: [no('F1'), no('F2'), no('F3')] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /The owner said this about no finding in particular[^\n]*\n"keep it short"/);
+  assert.equal(world().run(['2', '--said', 'x'], []).rc, 64);
+});
+
 test('gsdt-plan: --owner and --decline need --replan, a finding that exists and words; without them the prompt has no owner part', () => {
   const w = reviewed();
   for (const [args, why] of [[['--decline', 'F9: no'], /F9/], [['--decline', 'F2'], /F2: <their words>/], [['--owner', 'F1: a', '--decline', 'F1: b'], /F1.*twice/]] as const) {
@@ -2254,6 +2262,12 @@ test('gsdt-plan --replan: "not real" does not close an open fault by itself: the
   const ok = w.run(['2', '--replan'], [no('F107'), { readers: { last: [{ session: 'last-1', cost: 0.1, out: { compared: [], findings: [] } }] } }], at(4));
   assert.equal(ok.rc, 0, ok.err + ok.out);
   assert.equal(ok.last.length, 1);
+  // the foreman's "wrong" is not the owner's no: the reader still looks
+  const f = reviewedTwo();
+  assert.equal(f.run(['2', '--replan'], lastBad(), LATER).rc, 3);
+  const its = f.run(['2', '--replan', '--foreman-wrong', 'F105: the review is wrong'], [no('F105'), { readers: { last: [lastSays('fault', 'it does not stop it'), lastSays('fault', 'it does not stop it')] } }, no('F106')], at(3));
+  assert.equal(its.rc, 3, its.err + its.out);
+  assert.equal(its.last.length > 0, true);
   const v = reviewedTwo();
   assert.equal(v.run(['2', '--replan'], lastBad(), LATER).rc, 3);
   const said = v.run(['2', '--replan', '--decline', 'F105: we live with it'], [no('F105')], at(3));
@@ -2329,6 +2343,24 @@ test('planOpen: the marks of the plans of this phase, and only those; once a pla
   write(path.join(d, '02-01-summary.md'), 'x');
   assert.deepEqual(planOpen(d, '02'), []);
   assert.deepEqual(planOpen(path.join(d, 'none'), '02'), []);
+});
+
+test('gsdt-plan --replan: what the foreman settled by itself is never written as the owner\'s word', () => {
+  const w = reviewed();
+  const a1 = { finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }, no = (finding: string): object => ({ finding, real: false, how: 'left out, as decided', task: '' });
+  const args = ['2', '--replan', '--foreman', 'F1: mend it: add the test', '--foreman-later', 'F2: nobody asked for a currency', '--foreman-wrong', 'F3: the name is right'];
+  // the planner folds the one put to the end in: it goes back
+  const r = w.run(args, [{ out: good({ answers: [a1, { finding: 'F2', real: true, how: 'added', task: '1.1' }, no('F3')] }) }, { out: good({ answers: [a1, no('F2'), no('F3')] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /The foreman, a program, settled these[^\n]*\nF1: mend it: add the test\nF2: leave it out of this plan[^\n]*nobody asked for a currency[^\n]*\nF3: [^\n]*the name is right/);
+  assert.doesNotMatch(r.calls[0].stdin, /The owner decided/);
+  assert.doesNotMatch(r.calls[1].stdin, /owner declined/);
+  const answers = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8'), ledger = readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8');
+  assert.match(answers, /^- plan F1: fixed — task 01\.1: EX-2 tests zero \(foreman, brave: mended without asking\)$/m);
+  assert.match(answers, /^- plan F3: wrong — foreman, brave: the name is right$/m);
+  assert.doesNotMatch(answers, /plan F2|owner:/i);
+  assert.match(ledger, /F2: [^\n]*Foreman, brave: nobody asked for a currency/);
+  assert.doesNotMatch(ledger, /Owner:/);
 });
 
 // ── a phase planned in groups (src/plan-groups.ts) ──────────────────────────
@@ -2926,6 +2958,16 @@ test('gsdt-plan --replan in groups: what stands outside the rounds goes to every
   assert.match(w.flow(), /^step=execute$/m);
 });
 
+test('gsdt-plan --replan in groups: what the foreman settled and the owner\'s general words go to every group that gets the finding', () => {
+  const w = reviewedGroups({ ...allGood, seams: '- **HIGH**: the names differ' });
+  const r = w.run(['2', '--replan', '--foreman-wrong', 'F1: one name is meant', '--said', 'keep it short'], [1, 2, 3, 4].map(() => notMine('F1')), LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  for (const k of [1, 2, 3, 4]) assert.match(toldTo(w, k, r.calls), /"keep it short"[\s\S]*The foreman, a program[\s\S]*F1: leave it out[^\n]*one name is meant/);
+  const said = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8');
+  assert.match(said, /^- plan F1: wrong — foreman, brave: one name is meant$/m);
+  assert.doesNotMatch(said, /owner:/i);
+});
+
 test('a review by group: a failure in a consensus or in the words of a finding is one; only words in quotes inside a sentence are none', () => {
   const pd = path.join(tmp(), '.planning/phases/02-x');
   for (const k of [1, 2]) write(path.join(pd, `02-0${k}-PLAN.md`), '# x\n');
@@ -3158,6 +3200,15 @@ test('gsdt-plan --replan in groups: a stop in the middle keeps the group that is
   assert.match(now('02-03-PLAN.md'), /ten stays ten/);
   assert.match(now('02-FINDINGS.md'), /plan F1: fixed[\s\S]*plan F2: fixed/);
   assert.match(now('02-PLAN-LEDGER.md'), /## 02-02-PLAN\.md[\s\S]*zero is tested[\s\S]*## 02-03-PLAN\.md[\s\S]*ten is tested/);
+});
+
+test('gsdt-plan --replan in groups: a run resumed with new --said plans the finished groups again, so that they hear it', () => {
+  const w = reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not tested', 'group 3': '- **HIGH**: ten is not tested' });
+  const fix = (finding: string, k: number, x: string): Any => ({ out: rev({ answers: [{ finding, real: true, how: `${x} is tested`, task: `${k}.1` }], changes: [{ task: `${k}.1`, edits: [], done: [`${x} stays ${x}`] }] }) });
+  assert.equal(w.run(['2', '--replan'], [fix('F1', 2, 'zero')], LATER).rc, 1);
+  const q = w.run(['2', '--replan', '--said', 'keep it short'], [fix('F1', 2, 'zero'), fix('F2', 3, 'ten')], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.match(q.calls[0].stdin, /You plan group 2 only[\s\S]*"keep it short"/);
 });
 
 test('a plan of a group that proves no requirement is one the real gsd-core can read', { skip: gsdCli() === null ? 'no gsd-core here' : false }, () => {
