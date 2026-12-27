@@ -19,6 +19,11 @@ becomes its release notes.
   `<P>-UI-CHECK.md` keeps a hash for each picture; with a check from before, every line is judged again. The machine check, the owner test, the walk
   and the audit run as before.
 
+- **A file in a phase folder that no step reads is named.** One line, once: "`03-LAYOUT-DARK.md` is not a file the flow reads; its content belongs in
+  `03-LAYOUT.md`". `gsdt-flow-next` says it, `gsdt-doctor` lists it for open phases, `gsdt-flow-next --json` has them in `extra`. More than three files:
+  one line with the count. Only `.md` files directly in the phase folder count. Nothing is blocked, moved or deleted.
+- A project's own kinds stay quiet with `phase_files = NOTES, RUNBOOK` in `.gsd.conf`. This line does not open a screen check or a video again.
+- The design, layout and code-review texts now say where a second round goes: one `DESIGN-REVIEW`, one `LAYOUT`, one `REVIEW-FIX` for a phase.
 - **A phase that takes in a newer base keeps its screen checks when only harmless lines of `.gsd.conf` changed.** Before, any change in that file opened
   the check again, and with new pictures the look too. Now the lines that no screen depends on are left out: `planner`, `study`, `start_mode`, `film`,
   the session, `foreman_*`, `tracker*`, `flow_since`, `flow_skip`, `planning_*` and `batch_finish` keys of today. The same holds for a phase's video.
@@ -54,7 +59,8 @@ becomes its release notes.
 - **`gsdt-flow-next` says when a file of the phase is too big**, one line for each file, once for each size: a file over `planning_max_kib` (64 KiB), and a
   plan with more words than one builder can hold (8,000 at the default compact point of 300,000). It says the biggest parts and what to do. It only warns: no
   gate and no file changes. `--json` has them in a new field, `sizes`. `gsdt-doctor` names the same files for each open phase. `planning_size = off` silences it.
-- **`gsdt-doctor` has two new warnings.** T063: every builder runs on the costly model (it asks gsd-core which one they get). T037: a worktree compacts sooner than
+- **`gsdt-doctor` has two new warnings.** T063: every builder runs on Fable, twice Opus's price for each token (it asks gsd-core which one they get). For Opus
+  `--verbose` only notes that a cheaper builder is not proven on a big phase: in the one counted, Sonnet cost about the same for each task. T037: a worktree compacts sooner than
   the project says, because it was made with an older `compact_at`; it names the command that puts it right.
 - **`gsdt-start`, run inside a Claude session, no longer takes the compact point out of the worktree.** It took the session's own window for one you had
   exported. Now it writes the project's. Run in your own terminal, a window you exported there still wins, as before.

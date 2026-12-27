@@ -1,12 +1,12 @@
 # Plan: big phases, and fewer tokens for each build
 
-Status: **the first small piece of the size guards and step 4 are merged, not released; the rest is a design**.
-2026-12-26. [Roadmap](ROADMAP.md) number 2, step 2a.
-Measured on saved builds of a made-up project and on made-up plans; no paid run.
+Status: **the first small piece of the size guards and step 4 are merged, not released; steps 1 to 3, the side files and the
+list of files are being built** (the owner's go, 2026-12-27). [Roadmap](ROADMAP.md) number 2.
+Measured on saved builds of a made-up project, on made-up plans and on the logs of three real phases; no paid run.
 
 ## What it must solve
 
-1. A costly model for every builder.
+1. A costly model for every builder. (Not proven to be a cause: see "Three real phases".)
 2. Plans too big for one builder's memory.
 3. Phases of 100 tasks and more. `gsdt-plan` allows 9 plans of 4 tasks.
 4. Rules and briefs that each builder reads.
@@ -50,6 +50,17 @@ comes first.
 **The design steps** grew the same way: they had no rule for what belongs to a
 phase and no end for their rounds. In one job 81% of 46 minutes was the
 reviewing helper.
+
+**Three real phases** (2026-12-27, from their logs: 148 builders, $850, $833 and $595 so far):
+
+| What | Number |
+|---|---|
+| The builders' share of the phase | 38 to 62% |
+| Squeezes: the summary, filling up again, reading again | 13% of the phase with a compact point of 300,000; 43% twice with 200,000. That is all they cost, not what can be saved |
+| A compact point of 300,000 in place of 200,000 | builders 9 to 35% cheaper in a replay on paper, whose upper end is too rosy; about 10% in real life for the same amount written, on other work. The first rough replay had said 3 to 13% |
+| Over 300,000 | no clear gain any more |
+| gsd-core's own text for each builder | about 75,000 tokens: 19,000 at the start, 43,000 to 56,000 later through the brief |
+| Sonnet against Opus as the builder | $4.09 against $4.29 for each task, $4.58 against $4.17 for each 1,000 words of plan. Sonnet wrote 2.3 times as much. 6 plans against 31, not the same ones: a hint, no proof |
 
 ## The pick
 
@@ -107,9 +118,10 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
 
 ### 4. Two warnings of `gsdt-doctor`
 
-- The project's setting gives every builder the costly model. The clear default:
-  Sonnet builds, Opus reviews. One harder plan may ask for more with gsd-core's
-  `agent_hint`, which names a builder type with its own model.
+- Every builder runs on Fable: twice Opus's price for each token, and nobody has compared the
+  builds. For Opus only a note: that Sonnet builds cheaper is not proven (see
+  "Three real phases"). First compare a few plans of the same phase. One harder plan
+  may ask for more with gsd-core's `agent_hint`, which names a builder type with its own model.
 - A worktree's compact point is lower than the project's. Only `gsdt-start` writes
   it there today. `--fix` may write the new one.
 
@@ -344,6 +356,18 @@ for a file that is not on the list. Proof on saved phases: each extra file of th
 three projects is named, no file on the list is, and a project's own kinds are quiet.
 Then one phase of the made-up project with screens makes no extra file.
 
+**As built** (`src/phase-files.ts`):
+- The list holds more than the table: what gsd-core writes (`AI-SPEC`, `DISCOVERY`, `SKELETON`, `COVERAGE`, `DEEP-VERIFY`, the `.iterN` copies of its
+  code fix, and more), our older `TICKET`, `STORY` and `SHOTS`, the film's versions, and `GROUPS` and `UI-LOOK-ok` of the steps above. **A new kind of
+  file must be added here.**
+- A plan, a summary, an old ticket, the brief and a side file are no home for more text: a file that starts like one gets "no step reads it".
+- A review of one plan (`03-01-REVIEW.md`) belongs in `03-REVIEW.md`. Every `<P>-*UAT.md` counts as read, as in the flow. Hidden files never count.
+- One line for each file up to three; over it, one line with the count, the first three, and where the rest is (`--json`, field `extra`).
+- Said once for each file, in the same record as the sizes. `planning_size = off` does not silence it: it is not about size.
+- Saved phases of the made-up project: 520 folders, 7,945 `.md` files, none named. File names of real projects: 1,685 phases, 64,511 files, 1,457 named
+  in 614 phases (81 phases with more than three); 562 of them have a home, most often `REVIEW-FIX`, `REVIEW` and `LAYOUT`.
+- Not checked yet: a new phase with screens that makes no extra file.
+
 ## Proof
 
 | Cause | Where in the code | How we prove it | Needs our own build step |
@@ -359,7 +383,7 @@ Then one phase of the made-up project with screens makes no extra file.
 | 9 | a small `src/phase-files.ts`, `src/commands/flow-next.ts`, three step texts, `renderPlans` | the saved phases, see "The first small piece" there | only to enforce a reading list |
 
 **The trial**, when the owner says go: one phase of the made-up project, about 100
-promises, 6 pages, a UI-SPEC over 100 KB, compact point 300,000, Sonnet builds.
+promises, 6 pages, a UI-SPEC over 100 KB, compact point 300,000. Some plans built by Sonnet and some by Opus, to compare.
 Five rules in the spec that are easy to miss. Good when every id is proven, no
 builder is squeezed, none of the five rules is missed, and a wrong id and a
 missing page file each stop it. Planning costs about $25 to $35 (3 to 4 groups,
@@ -372,3 +396,4 @@ from $8.32 for a small phase), plus reviews. The build is not priced yet.
 - Words stand for work. The same work in fewer words may not save as much.
 - Cause 7 rests on one saved squeeze.
 - What a real planner does with today's dead-end advice was not tried.
+- If a Sonnet builder is cheaper on a big phase. The 140,000 of the size rule comes from Sonnet builders.

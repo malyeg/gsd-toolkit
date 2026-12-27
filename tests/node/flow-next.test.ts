@@ -464,6 +464,27 @@ test('planning files over planning_max_kib: a warning on stderr, the step still 
   assert.doesNotMatch(run().stderr, /planning files over/, 'under the default limit: nothing');
 });
 
+test('a file that is not on the list: said once by the command itself; --json lists them and records nothing', () => {
+  const R = tmp('stray');
+  git(R, 'init', '-q', '-b', 'develop');
+  git(R, 'commit', '-q', '--allow-empty', '-m', 'init');
+  git(R, 'checkout', '-q', '-b', 'phase-3-extra');
+  const pd = path.join(R, '.planning', 'phases', '03-extra');
+  mkdirSync(pd, { recursive: true });
+  write(path.join(pd, '03-LAYOUT-DARK.md'), 'x');
+  write(path.join(pd, '03-RUNBOOK.md'), 'x');
+  const run = (...more: string[]): Run => gsdt('flow-next', ['3', '--repo', R, ...more], { env: { GSD_TRACKER: undefined } });
+  let r = run('--json');
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(JSON.parse(r.stdout).extra, [{ file: '.planning/phases/03-extra/03-LAYOUT-DARK.md', home: '03-LAYOUT.md' }, { file: '.planning/phases/03-extra/03-RUNBOOK.md', home: '' }]);
+  assert.doesNotMatch(r.stderr, /RUNBOOK/);
+  r = run();
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.stderr, /⚠ 03-LAYOUT-DARK\.md is not a file the flow reads; its content belongs in 03-LAYOUT\.md\n⚠ 03-RUNBOOK\.md: no step reads it\n/, r.stderr);
+  assert.match(r.stdout, /^step=/m, 'the step still comes');
+  assert.doesNotMatch(run().stderr, /RUNBOOK|LAYOUT-DARK/, 'said once');
+});
+
 test('from a subfolder of the worktree, and with a zero-padded decimal phase dir', () => {
   const R = tmp('sub');
   git(R, 'init', '-q', '-b', 'develop');

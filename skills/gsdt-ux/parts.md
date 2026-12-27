@@ -69,6 +69,8 @@ says who said it.
 The output is two things in `<P>-LAYOUT.md`: a `user:` line and `## Tasks`.
 The user comes from the personas file; the tasks are agreed with the user.
 Never write the tasks alone.
+A phase has one `<P>-LAYOUT.md`: a theme, a language or the phone gets a line in
+it, never a copy of the file.
 
 1. **Read first**: what is already agreed — `<P>-SPEC.md` (the approved
    requirements; its story says who does what), `<P>-BRIEFING.md`, the
@@ -197,7 +199,9 @@ independent reviewer can run, state the gap and leave the review open.
 5. Mend medium or worse. A retest tries the mend and what it touched, nothing
    else; a stale note after your own mend asks for this, not for a new review.
    Write one line for each: `round: <n> | what was mended | what the retest
-   found`. Two rounds at most. A mend that still makes trouble then is taken
+   found`. Rounds and retests of every stage go into the one
+   `<P>-DESIGN-REVIEW.md` (the live audit: `<P>-UX-AUDIT.md`), never into a
+   second file. Two rounds at most. A mend that still makes trouble then is taken
    back for a smaller cure, or the owner is asked; until then its row stays
    `open`, never passed. With only small findings open, stop: every change makes the
    review stale. After the UI spec is written, check that it preserves the
