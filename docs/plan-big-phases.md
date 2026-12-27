@@ -198,10 +198,9 @@ switch for one group, and a second run writes a new file over the first. So:
   after a rebase too, as long as git still has the old commit; in a new clone it has not, and the round is reviewed again.
 - A replan by gsd-core leaves no such line. So for a phase in groups the flow and the guard name `gsdt-plan --replan` in every project.
 - **No sorting of prose.** Each part (a round, or what stands outside of them) is read by itself, by the reader of every other review (`reviewRead`). It says
-  "nothing found", or the part is something to answer: its findings with their numbers, and the whole part word for word when more stands there. Outside is
+  "nothing found" and names no severity (blocker, critical, high or medium, in capitals or with a capital first letter, or right after the word severity), or the part is something to answer: its findings with their numbers, and the whole part word for word when more stands there. Outside is
   what comes before the first round, and all from a "checked" table at the end on. A first version sorted the words and looked for the group that a text
   names; two rounds of review found new holes in it each time.
-  **Known limit,** the same as in a phase without groups: after "No findings." or "Concerns: none", a plain sentence that has no review heading of its own is not seen.
 - Walked by these words with gsd-core's real lane and a fake codex: five rounds, one that failed and one that never
   started, both run again. Still not
   tried: a real session and a real reviewer.
@@ -576,6 +575,12 @@ Then one phase of the made-up project with screens makes no extra file.
 - **"Leave it" writes the owner's word into the plan.** For a phase in groups that is a change by hand after the review: the round would be old. The one who
   builds this has to add a round line to `<P>-PLAN-LEDGER.md` in the same commit, or to ask `groupReview` for another mark.
 - A job may take 150 minutes. Eight groups can take longer. The finished groups stay, so the job can be started again.
+
+## Later: what a reader of reviews does not see
+
+- **A phase without groups has the gap that is closed for groups:** a review that says "No findings." for one plan and has a concern in an unknown form for another
+  (`- **Severity: HIGH** — …`) reads as "nothing found".
+- **Plain prose with no severity word** after "No findings." or "Concerns: none" is not seen, with groups or without. It stays a known limit; so does a severity in small letters, but for one right after the word severity.
 
 ## Proof
 

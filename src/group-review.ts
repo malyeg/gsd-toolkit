@@ -9,6 +9,7 @@ import { GROUPS_SUFFIX, plannedGroups, readGroups } from './plan-groups.ts';
 import type { Group } from './plan-groups.ts';
 import { LEDGER_SUFFIX, reviewRead, severityLines } from './planner.ts'; // import cycle too: call-time only
 import type { Finding, ReviewRead } from './planner.ts';
+import { isGapPlan } from './planning.ts';
 import { matchingSummaries } from './roadmap.ts';
 
 const ROUND = /^## (\S.*? Review \((group \d+|seams)\))[ \t]*(?:\n|$)/i, ROUNDS = /^(?=## \S.*? Review \((?:group \d+|seams)\)[ \t]*$)/im;
@@ -32,10 +33,12 @@ export type RoundText = {
 
 /** no word of a reviewer: the title of the file, and what gsd-core puts under it */
 const TITLES = /^# .*$|^<!-- gsd:.*-->$|^## Plan-Revision Conflicts$/gm;
+/** a severity as reviewers write it. In a part that says "nothing found" it is a concern in a form that the reader does not know. */
+const GRAVE = /(?<![\p{L}\d])(?:BLOCKERS?|Blockers?|CRITICAL|Critical|HIGH|High|MEDIUM|Medium|[Ss]everity\W{1,6}(?:blocker|critical|high|medium))(?![\p{L}\d])/u;
 /**
  * The parts of a review by group, in the order of the text. Each is read by itself, by the reader of any review. What does
- * not say there that it found nothing is something to answer: nobody sorts its words. The findings are numbered through the
- * text, after them what is dark.
+ * not say there that it found nothing, or names a severity all the same, is something to answer: nobody sorts its words. The
+ * findings are numbered through the text, after them what is dark.
  */
 export function readRounds(text: string): RoundText[] {
   const out = lf(text).replace(/^---\n[\s\S]*?\n---\n/, '').split(ROUNDS).map((s): RoundText => {
@@ -52,7 +55,7 @@ export function readRounds(text: string): RoundText[] {
   for (const p of out) {
     if (p.part === '' && p.text.replace(TITLES, '').trim() === '') continue;
     const said = reviewRead(p.head === '' ? p.text : `## ${p.head}\n${p.text}`), ls = p.text.split('\n'), found = severityLines(ls);
-    if (said.state === 'nothing') continue;
+    if (said.state === 'nothing' && !GRAVE.test(p.text)) continue;
     p.findings = said.findings;
     if (ls.some((l, i) => l.trim() !== '' && !found.some((f) => i >= f.at && i < f.end && f.text.length < 3000))) p.dark = [{ id: '', severity: '', text: `(${p.head || 'outside the rounds'}, word for word: answer what has no number of its own)\n${p.text}` }];
   }
@@ -63,7 +66,7 @@ export function readRounds(text: string): RoundText[] {
 /** reviewRead for a phase in groups: for who counts the findings and their answers. */
 export function roundsRead(text: string): ReviewRead {
   const all = readRounds(text), findings = all.flatMap((p) => p.findings), unread = all.filter((p) => p.dark.length > 0 && p.findings.length === 0).map((p) => p.head || 'what stands outside the rounds');
-  return { state: findings.length > 0 ? 'findings' : unread.length > 0 ? 'unread' : 'nothing', findings, unread };
+  return { state: findings.length > 0 ? 'findings' : unread.length > 0 ? 'unread' : 'nothing', findings, unread, parts: all.flatMap((p) => p.dark.map((f) => f.id)) };
 }
 
 const BROKE = /failed or returned empty|returned empty content/i, QUOTED = /`[^`]*`|"[^"]*"|“[^”]*”|«[^»]*»|(?<!\w)'[^']*'(?!\w)/g;
@@ -107,7 +110,8 @@ export function groupReview(pd: string, P: string): GroupReview | null {
   // only the result of a plan of this phase: a file that is left over from another one says nothing
   const begun = matchingSummaries(plans, names).length > 0;
   const odd = [...problems, ...groups.filter((g) => g.plans.length === 0).map((g) => `group ${g.nr} names no plans`),
-    ...plans.filter((f) => groups.filter((g) => g.plans.includes(f)).length !== 1).map((f) => `${f} is not in the plans: line of exactly one group`)].map((x) => `${P}${GROUPS_SUFFIX}: ${x}`);
+    // a plan that closes a gap is made after the build began: it is of no group, and was never up for this review
+    ...plans.filter((f) => groups.filter((g) => g.plans.includes(f)).length !== 1 && !(begun && isGapPlan(read(`${pd}/${f}`)))).map((f) => `${f} is not in the plans: line of exactly one group`)].map((x) => `${P}${GROUPS_SUFFIX}: ${x}`);
   const text = read(`${pd}/${P}-REVIEWS.md`), all = readRounds(text), since = begun ? () => false : changedSince(pd, P);
   const round = (part: string): Round => {
     const mine = all.filter((r) => r.part === part), bad = mine.find((r) => failure(r) !== '');

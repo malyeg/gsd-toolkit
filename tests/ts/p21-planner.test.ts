@@ -16,6 +16,7 @@ import { planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsA
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { joinParts, checkGroups, groupLimits, groupsFrom, oneAnswer, openId, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundsRead } from '../../src/group-review.ts';
+import { unanswered } from '../../src/findings.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { guardArgv } from '../../src/guard.ts';
 import { cli as gsdCli, planOpen, reviewsProblem, wordCount } from '../../src/common.ts';
@@ -285,6 +286,9 @@ test('checkPlan: more plans than one run may have: the message names the way out
   assert.match(p, /the most is 9/);
   assert.match(p, /too big for one plan run/);
   assert.match(p, /gsdt-plan <N> --groups/);
+  const again = problems(many, { replan: true }).find((x) => /^10 plans/.test(x))!;
+  assert.match(again, /too big for one plan run[\s\S]*gsdt-start --insert <N>/);
+  assert.doesNotMatch(again, /--groups/, 'a replan refuses --groups');
   assert.doesNotMatch(p, /assumptions/, 'an id that is only in the assumptions is refused all the same');
 });
 
@@ -2769,6 +2773,13 @@ test('a review by group: a group whose plans nobody knows any more is not review
   write(file, was);
   write(path.join(w.pd, '02-05-PLAN.md'), readFileSync(onlyPlan(w, 4), 'utf8'));
   assert.match(why(), /02-05-PLAN\.md is not in the plans: line/);
+  // a plan that closes a gap is made after the build began: no group has it, and the proof does not hold it against the review
+  const gap = path.join(w.pd, '02-06-PLAN.md'), odd = (): string => groupReview(w.pd, '02')!.odd.join();
+  write(gap, '---\nphase: 02\ngap_closure: true # Flag for tracking\n---\n');
+  assert.match(odd(), /02-05[\s\S]*02-06/, 'before the build it is one plan too many');
+  write(path.join(w.pd, '02-01-SUMMARY.md'), '# done\n');
+  assert.match(odd(), /02-05/);
+  assert.doesNotMatch(odd(), /02-06/);
 });
 
 test('a phase in groups goes back to gsdt-plan for its replan, also where the project plans with gsd-core', () => {
@@ -2821,6 +2832,23 @@ test('a review by group: each part is read by itself, by the reader of any revie
   assert.deepEqual(of(`## Findings checked against the plans\n\n${row1('Plan 3 skips the refund check')}\n${sections({ 'group 1': none })}`), [': F1 | F2', 'group 1:  | '], 'a table before the first round');
   // one part says nothing about another one, and the numbers go on through the text
   assert.deepEqual(of(`${lost}\n\n${sections({ 'group 1': row1('zero is lost'), 'group 2': none, 'group 3': `- **HIGH**: ten is lost\n- **LOW**: one is lost`, seams: none })}\n## Checked findings\n\n${row1('Plan 1: zero is lost')}\n## Overall Review\n\n- **HIGH**: two is lost\n`), [':  | F5 refund', 'group 1: F1 | F6', 'group 2:  | ', 'group 3: F2,F3 | ', 'seams:  | ', ': F4 | F7']);
+});
+
+test('a review by group: a severity in a form that nobody knows is never "nothing found": the whole part reaches the planner', () => {
+  const forms = ['- **Severity: HIGH** — the column is dropped before it is copied', '- **Severity:** high — the column is dropped before it is copied', '- **Concern — HIGH.** The column is dropped before it is copied', '- Severity: _Medium_, the column is dropped before it is copied', '- Two Blockers: the column is dropped before it is copied'];
+  for (const f of forms) {
+    const mixed = `## 02-01\n\nNo findings.\n\n## 02-02\n\n${f}`, parts = readRounds(`# Review\n\nNo findings.\n\n${f}\n\n${sections({ 'group 1': mixed, 'group 2': none, seams: mixed })}\n## Findings checked\n\nNo findings.\n\n${f}\n`);
+    assert.deepEqual(parts.map((r) => `${r.part}: ${r.dark.map((d) => d.text.includes(f)).join()}`), [': true', 'group 1: true', 'group 2: ', 'seams: true', ': true'], f);
+    assert.equal(roundsRead(sections({ 'group 1': mixed })).state, 'unread', f);
+  }
+  // a low risk, and the same words in a sentence, are none
+  assert.equal(roundsRead(sections({ 'group 1': '### Strengths\n\n- A critical path has a high share of tests.\n\n### Concerns\n\nNone.\n\n### Risk Assessment\n\nLOW.' })).state, 'nothing');
+  const w = reviewedGroups({ ...allGood, 'group 2': `## 02-01\n\nNo findings.\n\n## 02-02\n\n${forms[0]}` });
+  const r = w.run(['2', '--replan'], [notMine('F1')], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(r.calls.map((c: Any) => /You plan group (\d) only/.exec(c.stdin)?.[1]), ['2']);
+  assert.ok(toldTo(w, 2, r.calls).includes(forms[0]!));
+  assert.ok(!existsSync(path.join(w.pd, '02-FINDINGS.md')), 'only a word of the owner gives a whole part its line');
 });
 
 test('a review by group: a failure after the table at the end is one of the last round', () => {
@@ -2893,7 +2921,8 @@ test('gsdt-plan --replan in groups: what stands outside the rounds goes to every
   const r = w.run(['2', '--replan', '--decline', 'F1: cards never expire here', '--decline', 'F2: no'], [1, 2, 3, 4].map(() => ({ out: rev({ answers: [no('F1'), no('F2')] }) })), LATER);
   assert.equal(r.rc, 0, r.err + r.out);
   for (const k of [1, 2, 3, 4]) assert.match(toldTo(w, k, r.calls), /Missing check for expired cards[\s\S]*F1: no, leave it out\. "cards never expire here"/);
-  assert.match(readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8'), /plan F1: declined — owner: "cards never expire here"/);
+  assert.match(readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8'), /plan F1: declined — owner: "cards never expire here"\n- plan F2: declined — owner: "no"/);
+  assert.equal(unanswered(w.wt, w.pd, '02'), '', 'the line of a whole part answers something the review has');
   assert.match(w.flow(), /^step=execute$/m);
 });
 

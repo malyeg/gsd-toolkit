@@ -205,7 +205,7 @@ type Inputs = {
   basis: string;
   /** a replan: those of the findings that the last look at the plan left open, not the review */
   leftOpen: Finding[];
-  /** in groups: also what the program itself asks, and a whole part of the review: no line of <P>-FINDINGS.md */
+  /** in groups: also what the program itself asks, and a whole part of the review: no line of <P>-FINDINGS.md, but for a part the owner answered */
   apart: Finding[];
   /** one group of a phase planned in groups */
   job: Job | null;
@@ -320,7 +320,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   return {
     prev, basis, leftOpen, apart, meta, job, phase: { items: allItems, pages: allPages },
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
-    ctx: { items, tdd, security, agreed, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), pages, exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
+    ctx: { items, tdd, security, agreed, replan: a.replan, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), pages, exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
   };
 }
 
@@ -447,7 +447,9 @@ function land(inp: Inputs, { data: d, files, rounds: roundsText, threats, groups
   // the review's findings with their answers, for the proof of the phase (src/proof.ts)
   const ledger = inp.meta.ledger;
   const answers = `${rel}/${P}${FINDINGS_SUFFIX}`;
-  const lines = ledger === null ? [] : planAnswerLines(inp.findings.filter((f) => !inp.apart.includes(f)), d.answers, ledger.owner ?? []);
+  // a whole part of the review has a line only when the owner answered it
+  const owned = (f: Finding): boolean => !inp.leftOpen.includes(f) && (ledger?.owner ?? []).some((o) => o.finding === f.id);
+  const lines = ledger === null ? [] : planAnswerLines(inp.findings.filter((f) => !inp.apart.includes(f) || owned(f)), d.answers, ledger.owner ?? []);
   const rounds = `${rel}/${P}${LEDGER_SUFFIX}`, groups = `${rel}/${P}${GROUPS_SUFFIX}`, side = [...(lines.length > 0 ? [answers] : []), ...(roundsText !== '' ? [rounds] : []), ...(groupsText !== '' ? [groups] : [])];
   const old = inp.planNames.map((f) => `${rel}/${f}`);
   const fresh = [...files.keys()].map((f) => `${rel}/${f}`);
