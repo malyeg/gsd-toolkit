@@ -2,7 +2,7 @@
 // Regenerate with UPDATE_GOLDEN=1 (from the new code only); review a regenerated golden by diff.
 // Run: node --test tests/ts/p5-context.test.ts
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
 import { realpathSync } from 'node:fs';
@@ -16,6 +16,8 @@ import {
   coreRequiredSkills,
   coreSkillDir,
   listingSize,
+  phaseSizes,
+  sizeLines,
   tokensFmt,
 } from '../../src/context.ts';
 import { repo, tmp, withEnv, write } from './helpers.ts';
@@ -123,3 +125,89 @@ test('gsd_core_missing_skills with some skills gone, ui_gates off', () => {
   const t = `${coreMissingSkills(r, dir).map((s) => `${s}\n`).join('')}---\n${coreMissingSkills(r, '/nonexistent').map((s) => `${s}\n`).join('')}`;
   gold(t);
 });
+
+const NO_WINDOW = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: undefined, GSD_COMPACT_AT: undefined };
+test('phaseSizes: a heading with thousands of spaces takes no time, and a closing # is not part of its name', () => withEnv(NO_WINDOW, () => {
+  const r = repo(undefined, 'base = develop\n');
+  const pd = `${r}/.planning/phases/03-shop`;
+  const gap = ' '.repeat(20000), body = 'w'.repeat(40 * 1024);
+  write(`${pd}/03-RESEARCH.md`, `## a${gap}b\n${body}\n##  C# and F#  ##  \n${body}\n##${gap}#${gap}x\n### three\n##none\n`);
+  const t0 = Date.now();
+  const [one] = phaseSizes(r, pd);
+  assert.ok(Date.now() - t0 < 1000, `${Date.now() - t0} ms`);
+  assert.match(one!.line, /biggest parts: a +59, C# and F# 40\./);
+}));
+
+test('phaseSizes: a file of the phase over the limit, a plan by its words', () => withEnv(NO_WINDOW, () => {
+  const r = repo(undefined, 'base = develop\n');
+  const pd = `${r}/.planning/phases/03-shop`;
+  const names = (): string[] => phaseSizes(r, pd).map((s) => s.rel.split('/').pop() as string);
+  const K = 64 * 1024;
+  mkdirSync(pd, { recursive: true });
+  assert.deepEqual(phaseSizes(r, ''), [], 'no phase folder, no DESIGN.md: nothing');
+  write(`${pd}/03-RESEARCH.md`, 'x'.repeat(K - 1));
+  write(`${pd}/03-UI-SPEC.md`, 'x'.repeat(K));
+  assert.deepEqual(names(), [], 'one byte under and at the limit: nothing');
+  write(`${pd}/03-UI-SPEC.md`, `# Spec\n\n## Color\n${'c'.repeat(9000)}\n\n## Words\n\`\`\`\n## not a heading\n${'w'.repeat(K)}\n\`\`\`\n## Layout\n${'l'.repeat(20000)}\n`);
+  let [one] = phaseSizes(r, pd);
+  assert.equal(one!.rel, '.planning/phases/03-shop/03-UI-SPEC.md');
+  assert.equal(one!.size, Math.floor(readFileSync(`${pd}/03-UI-SPEC.md`).length / 1024));
+  assert.match(one!.line, /^03-UI-SPEC\.md is 92 KiB \(limit 64\); biggest parts: Words 64, Layout 19\. Read it by heading/);
+  assert.doesNotMatch(one!.line, /move|shorten|cut/, 'the owner agreed it: nobody is told to change it');
+  write(`${pd}/03-UI-SPEC.md`, 'small');
+  write(`${pd}/03-RESEARCH.md`, 'x'.repeat(K + 1));
+  [one] = phaseSizes(r, pd);
+  assert.match(one!.line, /^03-RESEARCH\.md is 64 KiB \(limit 64\)\. .*word for word/, 'no headings: none named');
+  write(`${pd}/03-RESEARCH.md`, 'small');
+  write(`${r}/.planning/design/DESIGN.md`, 'x'.repeat(K + 1));
+  assert.match(phaseSizes(r, '')[0]!.line, /^DESIGN\.md is 64 KiB.*gsdt-compact/);
+  write(`${r}/.planning/design/DESIGN.md`, 'small');
+
+  // 300,000 - 140,000 = 160,000 / 20
+  const words = (n: number): string => 'a '.repeat(n);
+  write(`${pd}/03-01-PLAN.md`, words(8000));
+  assert.deepEqual(names(), [], 'a plan at the limit');
+  write(`${pd}/03-01-PLAN.md`, words(8001));
+  write(`${pd}/03-02-PLAN.md`, words(9000));
+  assert.deepEqual(names(), ['03-02-PLAN.md', '03-01-PLAN.md'], 'the biggest first');
+  assert.equal(phaseSizes(r, pd)[1]!.size, 8001);
+  assert.equal(phaseSizes(r, pd)[1]!.limit, 8000);
+  write(`${pd}/03-02-SUMMARY.md`, 'built');
+  assert.deepEqual(names(), ['03-01-PLAN.md'], 'a plan that is built is not named any more');
+  write(`${pd}/03-01-summary.md`, 'built');
+  assert.deepEqual(names(), [], 'as the flow reads it: the case of the letters does not matter');
+  rmSync(`${pd}/03-01-summary.md`);
+  mkdirSync(`${pd}/03-01-SUMMARY.md`);
+  assert.deepEqual(names(), ['03-01-PLAN.md'], 'a folder of that name is no summary');
+  rmSync(`${pd}/03-01-SUMMARY.md`, { recursive: true });
+  write(`${pd}/built.txt`, 'built');
+  symlinkSync(`${pd}/built.txt`, `${pd}/03-01-SUMMARY.md`);
+  assert.deepEqual(names(), [], 'a link to a summary is one, as in the flow');
+  rmSync(`${pd}/03-01-SUMMARY.md`);
+  write(`${pd}/notes-plan.md`, words(9000));
+  assert.deepEqual(names(), ['03-01-PLAN.md'], 'a note is no plan of the phase');
+  rmSync(`${pd}/notes-plan.md`);
+  write(`${pd}/03-01-PLAN.md`, words(4000));
+  withEnv({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }, () => {
+    assert.deepEqual(names(), ['03-01-PLAN.md'], 'the point this session really has goes first');
+    assert.match(sizeLines(r, phaseSizes(r, pd))[0]!, /over 3,000 words.*compact point of 200,000/);
+  });
+  write(`${pd}/03-01-PLAN.md`, words(3001));
+  write(`${r}/.gsd.conf`, 'compact_at = 200000\n');
+  assert.deepEqual(names(), ['03-01-PLAN.md'], 'a lower compact point: 3,000 words');
+  // no compact point is known, or no Claude builds here: the words rule was measured on neither
+  for (const conf of ['compact_at = default\n', 'providers = codex\n']) {
+    write(`${r}/.gsd.conf`, conf);
+    write(`${pd}/03-01-PLAN.md`, words(20000));
+    assert.deepEqual(names(), [], conf);
+    write(`${pd}/03-01-PLAN.md`, words(40000));
+    assert.match(phaseSizes(r, pd)[0]!.line, /^03-01-PLAN\.md is 78 KiB/, conf);
+    write(`${pd}/03-01-SUMMARY.md`, 'built');
+    assert.deepEqual(names(), [], `built: ${conf}`);
+    rmSync(`${pd}/03-01-SUMMARY.md`);
+  }
+  write(`${r}/.gsd.conf`, 'planning_size = off\n');
+  assert.deepEqual(names(), [], 'off is silent');
+  write(`${r}/.gsd.conf`, 'planning_max_kib = 100\nproviders = codex\n');
+  assert.deepEqual(names(), [], 'planning_max_kib moves the limit');
+}));

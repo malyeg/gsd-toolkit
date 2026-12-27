@@ -788,7 +788,9 @@ export function compactSettings(repo: string, wt: string, tokens = ''): string {
   let providers = confGet(repo, 'providers');
   providers = providers || confGet(repo, 'provider');
   if (!`,${providers || 'claude'},`.includes(',claude,')) return '';
-  if (process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) n = '';
+  // a window the user exported wins, and the file would beat it. Inside a Claude session it is only what that session
+  // was started with (most often by gsdt-start itself): no word of the user
+  if (process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW && !process.env.CLAUDECODE) n = '';
   if (n === '' && !isFile(`${wt}/${f}`)) return '';
   if (git(wt, ['ls-files', '--error-unmatch', '--', f]).status === 0 || git(wt, ['check-ignore', '-q', '--', f]).status !== 0) {
     return `• ${f} is tracked or not gitignored — compact point not saved there (a plain 'claude' keeps the CLI's own)\n`;

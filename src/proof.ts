@@ -84,6 +84,53 @@ function changedAfter(checkout: string, from: string, bases: string[], known: st
 
 const MANIFESTS = /(^|\/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|Cargo\.toml|go\.mod|Gemfile|composer\.json|pubspec\.yaml|Podfile|Package\.swift|[^/]+\.csproj|build\.gradle(\.kts)?|pom\.xml)$/;
 const DATABASE = /(^|\/)(migrations?|migrate|prisma|drizzle|alembic)\/|\.sql$|(^|\/)schema\.(prisma|rb|ts)$/i;
+// SQL that changes a database, in a line of code: a server that makes its tables itself has no migration file. Only with a
+// name and what SQL puts after it: a button "Create table" is none. What is not seen here is "not checked" on the page.
+// A name: x, shop.x, "public"."x", also behind a backslash (\x60 is the backtick); a quote that only ends the text is none of it.
+const NAME = String.raw`((?:\\?["'\x60[][\w.$-]+\\?["'\x60\]]|[\w$-]+)(?:\.(?:\\?["'\x60[][\w.$-]+\\?["'\x60\]]|[\w$-]+))*)`;
+const IF = String.raw`(?:\s+IF\s+(?:NOT\s+)?EXISTS)?\s+`;
+const ENDS = String.raw`(?=\s*(?:\\?["'\x60;]|CASCADE\b|RESTRICT\b|$))`;
+const SQL = [
+  String.raw`(CREATE)\s+(?:(?:TEMP|TEMPORARY|UNLOGGED|VIRTUAL)\s+)?(TABLE)${IF}${NAME}(?=\s*\(|\s+(?:AS|USING)\b|\s*$)`,
+  String.raw`(ALTER)\s+(TABLE)${IF}(?:ONLY\s+)?${NAME}(?=\s+(?:ADD|DROP|RENAME|ALTER|MODIFY|CHANGE|SET|ENABLE|DISABLE|OWNER)\b|\s*$)`,
+  String.raw`(DROP|TRUNCATE)\s+(TABLE|INDEX|VIEW)${IF}${NAME}${ENDS}`,
+  String.raw`(CREATE)\s+(?:UNIQUE\s+)?(INDEX)${IF}${NAME}(?=\s+ON\b)`,
+  String.raw`(CREATE)\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+)?(VIEW)${IF}${NAME}(?=\s+AS\b|\s*$)`,
+].map((x) => new RegExp(String.raw`\b${x}`, 'gi'));
+// helpers of a library have names that a grid has too: they count only in a file that looks like database code
+const DB_FILE = /(^|[/._-])(db|database|migrat\w*|schemas?|knex|drizzle|sequelize|sqlite|postgres|mysql|mongo\w*|indexeddb|idb)([/._-]|$)/i;
+const DB_CALLS = /\b(createTable|dropTable|renameTable|alterTable|addColumn|removeColumn|dropColumn|renameColumn|createCollection|dropCollection|createObjectStore|deleteObjectStore|pgTable|sqliteTable|mysqlTable|create_table|drop_table|rename_table|add_column|remove_column|rename_column)\b\s*(?:\(\s*["'`:]|["'`:])([\w.$-]+)/g;
+const NO_CODE = /\.(md|mdx|txt|rst|adoc|lock|snap)$|(^|\/)(tests?|__tests__|specs?|e2e|fixtures?)\/|[._-](test|spec)\.[^/]+$|(^|\/)test_[^/]+$/i;
+const dbWords = (l: string, helpers: boolean): string[] => (/^[+-]\s*(\/\/|\/?\*|#|--|<!--)/.test(l) ? [] : [
+  // "Drop table" is a label, SQL is all big or all small; at the end of a line only the big ones count ("drop table rows")
+  ...SQL.flatMap((re) => [...l.matchAll(re)]).filter((m) => m[1] === m[1]!.toUpperCase() || (m[1] === m[1]!.toLowerCase() && l.slice(m.index + m[0].length).trim() !== ''))
+    .map((m) => ({ at: m.index, w: `${m[1]!.toUpperCase()} ${m[2]!.toUpperCase()} ${m[3]!.replace(/[\\"'`[\]]/g, '')}` })),
+  ...(helpers ? [...l.matchAll(DB_CALLS)] : []).map((m) => ({ at: m.index, w: `${m[1]} ${m[2]}` })),
+].sort((a, b) => a.at - b.at).map((x) => x.w));
+
+/** What the changed lines say about a database, for each file of `files` (the order of git's own list). */
+function dbLines(repo: string, from: string, to: string, files: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  // each part starts with "diff --git"; a line of a file has a sign before it, so it never starts a part
+  const parts = (where: string[]): string[] => {
+    const d = git(repo, ['diff', '-U0', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', from, to, '--', ...where]);
+    return d.status === 0 ? `\n${d.stdout}`.split('\ndiff --git ').slice(1) : [];
+  };
+  const code = files.filter((f) => !NO_CODE.test(f));
+  // one read for all, in git's order. A link that became a file has two parts: then each file is read alone
+  const all = parts(OUTSIDE.slice(1)), whole = all.length === files.length;
+  const of = whole ? files.map((f, i): [string, string] => [f, all[i] as string]) : code.map((f): [string, string] => [f, parts([`:(literal,top)${f}`]).join('\n')]);
+  for (const [f, part] of of) {
+    if (NO_CODE.test(f)) continue;
+    const body = part.split('\n'), at = body.findIndex((l) => l.startsWith('@@'));
+    if (at < 0) continue;
+    const said = (sign: string): string[] => [...new Set(body.slice(at).filter((l) => l.startsWith(sign)).flatMap((l) => dbWords(l, DB_FILE.test(f))))];
+    const now = said('+'), words = [...now, ...said('-').filter((w) => !now.includes(w)).map((w) => `${w}, taken out`)];
+    if (words.length > 0) out.set(f, `${words.slice(0, 4).join(', ')}${words.length > 4 ? ', …' : ''}`);
+  }
+  return out;
+}
+
 function changes(repo: string, from: string, to: string): Changed | null {
   const d = git(repo, ['diff', '--numstat', '--no-renames', '--no-ext-diff', '-z', from, to, ...OUTSIDE]);
   if (d.status !== 0) return null;
@@ -97,7 +144,7 @@ function changes(repo: string, from: string, to: string): Changed | null {
     }
   };
   for (const row of d.stdout.split('\0').filter((x) => x !== '')) {
-    const [a = '', r = '', f = ''] = row.split('\t');
+    const [a = '', r = '', ...name] = row.split('\t'), f = name.join('\t'); // a name may hold a tab
     out.files++;
     out.added += Number(a) || 0;
     out.removed += Number(r) || 0;
@@ -106,9 +153,28 @@ function changes(repo: string, from: string, to: string): Changed | null {
       const had = new Set(deps(from, f));
       out.packages.push(...deps(to, f).filter((x) => !had.has(x)));
     } else if (MANIFESTS.test(f)) out.packages.push(`${f} changed`);
-    if (DATABASE.test(f)) out.database.push(f);
   }
+  const words = dbLines(repo, from, to, out.list);
+  // the sure ones first: the page shows only a few
+  out.database = [...out.list.filter((f) => DATABASE.test(f)), ...out.list.filter((f) => !DATABASE.test(f) && words.has(f)).map((f) => `${f} (${words.get(f)})`)];
   return out;
+}
+
+/**
+ * What the owner test could not see, without the lines the UAT cleared: every check that names the line passed, one of them is
+ * about it (names it first), and none is about a part. `fresh` = the UAT is newer than the owner test and the code. In doubt
+ * a line stays, with what the UAT says about it beside it.
+ */
+export function notTried(said: string[], uat: { title: string; result: string }[], fresh: boolean): string[] {
+  return said.flatMap((l) => {
+    const id = /^A\d+(?!\w|\.\d)/.exec(l)?.[0];
+    const about = id === undefined ? [] : uat.filter((x) => [...x.title.matchAll(/\bA\d+(?!\w|\.\d)/g)].some((m) => m[0] === id));
+    if (about.length === 0) return [l];
+    const all = about.every((x) => /^pass(ed)?$/.test(x.result) && !/\bparts?\b/i.test(x.title));
+    const first = about.some((x) => [...(/^A\d+(?:\s*(?:,|&|and)\s*A\d+)*(?!\w|\.\d)/.exec(x.title)?.[0] ?? '').matchAll(/A\d+/g)].some((m) => m[0] === id));
+    if (fresh && all && first) return [];
+    return [`${l} [UAT${fresh ? '' : ', maybe on older code'}: ${about.map((x) => `"${x.title}" ${x.result === '' ? 'no result' : x.result}`).join(', ')}]`];
+  });
 }
 
 type Said = { state: 'proved' | 'unsure' | 'failed'; words: string };
@@ -239,6 +305,50 @@ export function phaseProof(o: ProofInput): PhaseProof {
   const found: FoundFinding[] = [];
   const problems: string[] = [];
   const toAnswer: string[] = [];
+  /** The reviews before this one, from git: a second review is written over the first, and its findings were part of the
+   *  phase too. A finding that a newer one still has is counted there. Words only: it changes no state. */
+  const before = (kind: ReviewKind, full: string, now: ReviewRead, whole: string): string => {
+    const key = (x: { id: string; text: string }): string => `${x.id} ${x.text}`;
+    const seen = new Set(now.findings.map(key)), said: string[] = [], unread: string[] = [];
+    // one review that was edited later is still one: it keeps the time it was made. A day alone, or midnight, tells nothing
+    const time = (t: string): string => {
+      const v = (/^reviewed(?:_at)?:(.*)$/m.exec(/^---\n([\s\S]*?)\n---/.exec(t)?.[1] ?? '')?.[1] ?? '').trim().replace(/^["']|["']$/g, '');
+      return /\d:\d\d/.test(v) && !/[T ]00:00(:00|$)/.test(v) ? v : '';
+    };
+    const times = new Set([time(read(full))]);
+    const rel = path.relative(checkout, full).split(path.sep).join('/');
+    const shas = lines(git(checkout, ['log', '--format=%H', '--diff-filter=d', '--', full]).stdout).filter((c) => c !== whole);
+    const old: { sha: string; findings: ReviewRead['findings']; check: ReturnType<typeof findingsCheck> }[] = [];
+    for (const c of shas.slice(0, 100)) {
+      const file = git(checkout, ['show', `${c}:${rel}`]);
+      const was = lf(file.stdout), when = time(was);
+      if (file.status === 0 && when !== '' && times.has(when)) continue;
+      times.add(when);
+      const one = file.status === 0 ? (kind === 'plan' ? reviewRead : codeReviewRead)(was) : null;
+      if (one === null || one.unread.length > 0 || one.state === 'unread') unread.push(`${shortSha(checkout, c)}${one !== null && one.state === 'findings' ? ' (only partly)' : ''}`);
+      // held to what the newest review is held to: "fixed" with no commit is no answer
+      if (one?.state === 'findings') old.push({ sha: c, findings: one.findings, check: findingsCheck(kind, one.findings, c, text, onBranch) });
+    }
+    if (shas.length > 100) unread.push(`${shas.length - 100} older versions`);
+    const answered = (v: (typeof old)[number], id: string): boolean => !v.check.problems.some((x) => x.startsWith(`${kind} ${id}:`) || x.startsWith(`${kind} ${id} `));
+    for (const v of old) {
+      const own = v.findings.filter((x) => !seen.has(key(x))), none: string[] = [];
+      if (own.length === 0) continue;
+      for (const x of own) {
+        seen.add(key(x));
+        // a review with no time that was edited: the answer may stand under another version of it
+        const at = old.find((o) => o.findings.some((y) => key(y) === key(x)) && answered(o, x.id)) ?? v;
+        const a = at.check.answers.find((y) => y.id === x.id);
+        if (!answered(at, x.id)) none.push(x.id);
+        found.push({ kind, ...x, verdict: a?.verdict ?? 'no answer', words: a?.words ?? '' });
+      }
+      said.push(`${own.length} in ${shortSha(checkout, v.sha)}, ${none.length === 0 ? 'all answered' : `${none.length} with no proper answer: ${some(none)}`}`);
+    }
+    // no finding and not readable are never the same. Said to the owner, and no state hangs on it
+    const lost = unread.length === 0 ? '' : `could not be read: ${some(unread)}`;
+    if (lost !== '') notTested.push(`an earlier ${kind} review ${lost}`);
+    return `${said.length === 0 ? '' : `; before it ${said.join('; ')}`}${lost === '' ? '' : `; an earlier review ${lost}`}`;
+  };
   const reviewed = (kind: ReviewKind, file: string, r: ReviewRead, name: string, runIt: string): { sha: string; fixes: string[] } => {
     const full = f(file);
     const state = git(checkout, ['status', '--porcelain', '--', full]);
@@ -259,6 +369,8 @@ export function phaseProof(o: ProofInput): PhaseProof {
     else if (c.problems.length > 0) row(name, 'open', `${c.problems.length} of its findings ${c.problems.length === 1 ? 'has' : 'have'} no proper answer`, sha);
     else if (sha === '') row(name, 'unknown', `${p}-${file} is not committed as it is now, so nobody can tell which code it saw`);
     else row(name, 'good', r.findings.length === 0 ? 'it found nothing' : `${r.findings.length} finding${r.findings.length === 1 ? '' : 's'}, all answered`, sha);
+    const last = rows[rows.length - 1] as Row;
+    last.why += before(kind, full, r, whole);
     return { sha: whole, fixes: findingsAnswers(kind, whole, text).flatMap((a) => answerCommits(a, onBranch)) };
   };
   const unusable = reviewsProblem(f('REVIEWS.md'), confGet(main, 'review_provider'), planReviewPast(checkout, pd, p));
@@ -310,7 +422,19 @@ export function phaseProof(o: ProofInput): PhaseProof {
     else if (as.state === 'ok' && oldCode) row('owner test', 'old', blind ? 'git cannot tell the code of today' : 'the code changed after it', short(accept.header.get('code') ?? ''), `gsdt-accept run ${n}`);
     else if (as.state === 'ok' && !(accept.header.get('code') ?? '') && !landed) row('owner test', 'old', 'it names no code, so nobody can tell which code it saw', '', `gsdt-accept run ${n}`);
     else row('owner test', as.state === 'ok' ? 'good' : as.state === 'stale' ? 'old' : as.state === 'failed' ? 'failed' : 'missing', as.why, short(accept.header.get('code') ?? ''), as.open ? `gsdt-accept run ${n}` : '');
-    for (const u of [...as.unclear, ...(as.untested ?? [])]) notTested.push(`owner test: ${u}`);
+    const unseen = [...as.unclear, ...(as.untested ?? [])];
+    // a UAT that does not count proves none of them
+    const inUat = rows.find((x) => x.name === 'UAT')?.state === 'good' ? uat : [];
+    // is the UAT the last word? Its file came after the owner test, and no product code changed since
+    const uatFile = f('UAT.md'), uatSha = savedBy(checkout, uatFile), testSha = savedBy(checkout, acceptFiles(pd, p).acc);
+    const fresh = inUat.length > 0 && !landed && uatSha !== '' && testSha !== ''
+      && git(checkout, ['status', '--porcelain', '--', uatFile, acceptFiles(pd, p).acc]).stdout === ''
+      && git(checkout, ['merge-base', '--is-ancestor', testSha, uatSha]).status === 0
+      && changedAfter(checkout, uatSha, bases, [])?.every((x) => TEST_FILE.test(x)) === true;
+    const open = notTried(unseen, inUat, fresh);
+    const tried = unseen.length - open.length, test = rows[rows.length - 1] as Row;
+    if (tried > 0 && test.state === 'good') test.why = `${tried} line${tried === 1 ? '' : 's'} it could not see passed in the UAT`;
+    for (const u of open) notTested.push(`owner test: ${u}`);
     const yes = uiApprovalState(pd, p);
     const oldYes = yes === 'stale' || (yes === 'ok' && oldCode);
     row("the owner's yes", oldYes ? 'old' : yes === 'ok' ? 'good' : yes === 'waived' ? 'off' : 'missing', oldYes ? `it was given for older ${yes === 'stale' ? 'pictures' : 'code'}` : yes === 'waived' ? 'the owner did not look' : '', '', (yes === 'ok' && !oldYes) || yes === 'waived' ? '' : uiStepCmd('ui-approve', n));
@@ -396,7 +520,7 @@ const MARK: Record<RowState, string> = { good: '✔', missing: '✖', old: '✖'
 const rowWords = (x: Row): string => `${x.state === 'good' || x.state === 'off' || x.state === 'later' ? '' : `${x.state}${x.why === '' ? '' : ': '}`}${x.why}${x.code === '' ? '' : `${x.why === '' ? '' : ' '}[${x.name === 'plan review' || x.name === 'code review' ? 'commit' : 'code'} ${x.code}]`}`;
 const clip = (s: string, w: number): string => (Array.from(s).length <= w ? s : `${Array.from(s).slice(0, w - 1).join('')}…`);
 const changedWords = (c: Changed | null): string[] =>
-  c === null ? ['not known'] : [`${c.files} file${c.files === 1 ? '' : 's'}, +${c.added} −${c.removed}`, `new packages: ${c.packages.length === 0 ? 'none' : c.packages.join(', ')}`, `database: ${c.database.length === 0 ? 'no change seen' : some(c.database)}`];
+  c === null ? ['not known'] : [`${c.files} file${c.files === 1 ? '' : 's'}, +${c.added} −${c.removed}`, `new packages: ${c.packages.length === 0 ? 'none' : c.packages.join(', ')}`, `database: ${c.database.length === 0 ? 'not checked: looking for SQL and migration files found none, others are possible' : `${some(c.database)}; found by looking for SQL and migration files, others are possible`}`];
 
 type Part = { title: string; items: string[] };
 /** The page's parts, for the terminal and the saved file. */

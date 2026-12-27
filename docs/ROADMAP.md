@@ -21,12 +21,12 @@ This file is public: no names of other projects.
 | 5 | The foreman shows a plan's open faults | feature | merged (not released) | [part 3](plan-foreman-part3.md), C |
 | 6 | Three serious faults of the foreman | fix | building | [the list](plan-foreman-part3.md#faults-serious): 7, 8, 9; [note](#notes) |
 | | **Next** | | | |
-| 7 | Big phases, fewer tokens for each build, and guards against files that grow too big | feature | designing | [plan](plan-big-phases.md); [note](#notes) |
+| 7 | Big phases, fewer tokens for each build, and guards against files that grow too big | feature | designing; first piece built (not merged) | [plan](plan-big-phases.md); [note](#notes) |
 | 8 | Fewer needless questions from the foreman, always with fresh pictures | fix | planned | [the list](plan-foreman-part3.md#faults-fewer-needless-questions-fresh-pictures); [what is open](plan-foreman-leave-it.md#open) |
 | 9 | Shorter plans for small phases | feature | waits for 2 | [small plan](plan-small-plan.md); [note](#notes) |
 | 10 | Our own planner on a real phase | test | waits for 7 | [plan](plan-planner-setting.md); [note](#notes) |
 | 11 | The foreman on a real project | test | waits for 6, 8 and the owner's yes | [plan](plan-foreman.md) |
-| 12 | No proof, no merge: the last parts | feature | planned | [plan](plan-proof-before-merge.md) |
+| 12 | No proof, no merge: the last parts | feature | planned; three wrong lines of the proof page mended (not merged) | [plan](plan-proof-before-merge.md) |
 | | **Later** | | | |
 | 13 | Several phases at once, one list of questions | feature | idea | [the foreman's plan](plan-foreman.md), part 5 |
 | 14 | Learn from the owner's answers | feature | idea | [the foreman's plan](plan-foreman.md), part 4 |
@@ -63,7 +63,10 @@ Only for work whose plan does not say it yet.
   [part 2](plan-foreman-part2.md), at the end, and
   ["leave it"](plan-foreman-leave-it.md#open). Nobody has reviewed the last five
   mends of the first real run.
-- **7.** In one real build the helpers filled their memory about 5 to 13 times
+- **7.** Built: a line for each file or plan that is too big, and two warnings of
+  `gsdt-doctor` (costly model for all builders, old compact point). The rest waits
+  for the owner's go, also a list of the files a phase may have (117 kinds were
+  counted in three projects). Why: in one real build the helpers filled their memory about 5 to 13 times
   each. After each squeeze they get the rules again and read files a second
   time; the first call after a squeeze was about 17% of their cost. A higher
   compact point alone saves little (3 to 13% in a rough replay).
@@ -88,6 +91,8 @@ Only for work whose plan does not say it yet.
 - Three old gaps in when a screen check counts as old: a `.gsd.conf` that git
   ignores is not looked at; when git cannot compute the hash, an old pass stays;
   a very old check without the layout's hash does not see a changed layout.
+- The proof page asks when `<P>-UAT.md` was last changed: an edit of it, even a
+  typo, makes old passes count as new.
 - Control characters in the older finish-gate messages: they print words from
   `<P>-UI-CHECK.md` as they are.
 - Limits for helpers in a normal session (the foreman's jobs have them). One

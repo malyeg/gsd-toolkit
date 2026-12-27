@@ -1313,3 +1313,69 @@ describe("Claude's memory index: over 8 KiB, a note (Claude loads it at every se
     }
   });
 });
+
+describe('sizes, the compact point and the builders\' model (docs/plan-big-phases.md)', () => {
+  const S = path.join(WORK, 'sizes');
+  const SW = path.join(WORK, 'sizes-worktrees', 'phase-1-one');
+  const local = path.join(SW, '.claude', 'settings.local.json');
+  it('all is well: no word about it', () => {
+    mkrepo(S);
+    writeFileSync(path.join(S, '.gitignore'), '.claude/settings.local.json\n');
+    gitOk(S, ['add', '-A']);
+    gitOk(S, ['commit', '-qm', 'ignore']);
+    gitOk(S, ['worktree', 'add', '-q', SW, '-b', 'phase-1-one']);
+    write(local, '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"300000"}}\n');
+    json(S);
+    hasnt('"T037"');
+    hasnt('"T063"');
+    hasnt('RESEARCH');
+  });
+  it('a big file of an open phase is named, as a note', () => {
+    write(path.join(SW, '.planning', 'phases', '01-one', '01-RESEARCH.md'), 'x'.repeat(70 * 1024));
+    doc(S);
+    has('phase-1-one: 01-RESEARCH.md is 70 KiB (limit 64)');
+    json(S);
+    has('"path":"phase-1-one/.planning/phases/01-one/01-RESEARCH.md","kib":70');
+    hasnt(/"message":"[^"]*RESEARCH/);
+  });
+  it('a DESIGN.md that only the worktree has is named too', () => {
+    write(path.join(SW, '.planning', 'design', 'DESIGN.md'), 'x'.repeat(90 * 1024));
+    doc(S);
+    has('phase-1-one: DESIGN.md is 90 KiB (limit 64)');
+  });
+  it('…the same one in both is named once, also under a low planning_max_kib', () => {
+    for (const r of [S, SW]) {
+      conf(r, 'base = develop\nplanning_max_kib = 16\n');
+      write(path.join(r, '.planning', 'design', 'DESIGN.md'), 'x'.repeat(20 * 1024));
+    }
+    json(S);
+    assert.equal(OUT.split('design/DESIGN.md","kib":20').length - 1, 1, 'once');
+    for (const r of [S, SW]) conf(r, 'base = develop\n');
+  });
+  it("a worktree's compact point under the project's → T037, with the command", () => {
+    write(local, '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"200000"}}\n');
+    json(S);
+    has(/"warnings":\[[^\]]*"code":"T037","message":"phase-1-one compacts at 200,000 tokens, the project at 300,000/);
+    has('gsdt-start -p 1 --no-launch');
+  });
+  it('…--fix leaves it alone', () => {
+    doctorWith(['--fix', '--yes'], S);
+    assert.match(readFileSync(local, 'utf8'), /200000/);
+  });
+  it('a higher one is fine', () => {
+    write(local, '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"400000"}}\n');
+    json(S);
+    hasnt('"T037"');
+  });
+  it('every builder on the costly model → T063; gsd-core is asked, not guessed', () => {
+    const X = path.join(WORK, 'costly');
+    for (const [model, warns] of [['opus', true], ['claude-fable-5-2', true], ['sonnet', false], ['opusplan', false], ['claude-opus-5-6[1m]', true], ['inherit', false], ['', false]] as const) {
+      stubExe(X, 'gsd_run', `case "$*" in *resolve-model*gsd-executor*) echo '${model}' ;; *) echo '${IDENT}' ;; esac`, `echo %* | findstr resolve-model >nul && (echo ${model}) || echo ${IDENT}`);
+      DPATH = joinPath([X, ...BASEDIRS]);
+      json(S);
+      if (warns) has(/"warnings":\[[^\]]*"code":"T063","message":"every builder runs on (opus|claude-(opus|fable))/);
+      else hasnt('"T063"');
+    }
+    DPATH = null;
+  });
+});

@@ -932,3 +932,41 @@ test('planner = gsdt in the main checkout counts for a worktree made before', ()
   write(path.join(main, '.gsd.conf'), 'base = develop\nproviders = claude\nui_gates = off\nplanner = gsdt\n');
   assert.equal(join(vals(out('7', wt), 'run')), 'gsdt-plan 7');
 });
+
+test('a file of the phase that is too big: one line on stderr, once for each size; --json has a field', () => {
+  const R = tmp('sizes');
+  git(R, 'init', '-q', '-b', 'develop');
+  git(R, 'commit', '-q', '--allow-empty', '-m', 'init');
+  git(R, 'checkout', '-q', '-b', 'phase-3-big');
+  const pd = path.join(R, '.planning', 'phases', '03-big');
+  write(path.join(R, '.gsd.conf'), 'base = develop\n');
+  write(path.join(pd, '03-CONTEXT.md'), '# Context\n');
+  git(R, 'add', '-A');
+  git(R, 'commit', '-qm', 'phase');
+  const run = (...a: string[]): Run => gsdt('flow-next', ['3', '--repo', R, ...a], { env: { GSD_TRACKER: undefined, CLAUDE_CODE_AUTO_COMPACT_WINDOW: undefined, GSD_COMPACT_AT: undefined } });
+  const lines = (r: Run): string[] => r.stderr.split('\n').filter((l) => l.includes('⚠'));
+  const small = run();
+  assert.deepEqual(lines(small), [], 'all is well: nothing');
+  assert.doesNotMatch(run('--json').stdout, /"sizes"/, 'nor a field');
+  write(path.join(pd, '03-RESEARCH.md'), 'x'.repeat(70 * 1024));
+  git(R, 'add', '-A');
+  git(R, 'commit', '-qm', 'research');
+  const j = JSON.parse(run('--json').stdout) as { step: string; note: string; sizes: { file: string; size: number; limit: number; unit: string }[] };
+  assert.deepEqual(j.sizes, [{ file: '.planning/phases/03-big/03-RESEARCH.md', size: 70, limit: 64, unit: 'KiB' }]);
+  assert.doesNotMatch(j.note, /RESEARCH/, 'the note stays as it was');
+  const first = run();
+  assert.equal(first.status, small.status);
+  assert.equal(first.stdout, small.stdout, 'the step is the same');
+  assert.equal(lines(first).length, 1, first.stderr);
+  assert.match(first.stderr, /⚠ 03-RESEARCH\.md is 70 KiB \(limit 64\)/);
+  assert.deepEqual(lines(run()), [], 'said once');
+  assert.equal(git(R, 'status', '--porcelain').stdout, '', 'the list of what was said is not in the tree');
+  write(path.join(pd, '03-RESEARCH.md'), 'x'.repeat(80 * 1024));
+  assert.match(run().stderr, /03-RESEARCH\.md is 80 KiB/, 'it grew: said again');
+  // all plans that are too big are one line
+  for (const n of ['01', '02', '03']) write(path.join(pd, `03-${n}-PLAN.md`), 'a '.repeat(n === '03' ? 10 : 9000));
+  const plans = lines(run());
+  assert.equal(plans.length, 1, plans.join('\n'));
+  assert.match(plans[0]!, /2 plans are over 8,000 words.*300,000.*: 03-01 \(9,000\), 03-02 \(9,000\)/);
+  assert.deepEqual(lines(run()), []);
+});

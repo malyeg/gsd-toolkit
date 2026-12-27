@@ -343,8 +343,15 @@ describe('start mode (gsdt-start discuss/flow selection)', () => {
     });
     it('other settings in the file are kept', () => assert.ok(rd(SET()).includes('Bash(ls)') && rd(SET()).includes('"FOO"')));
     it('a window the user exported removes ours (the file would beat it)', () => {
-      startP(R, ['--provider', 'claude', '--no-launch'], { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' });
+      startP(R, ['--provider', 'claude', '--no-launch'], { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000', CLAUDECODE: '' });
       assert.ok(win() === '' && rd(SET()).includes('"FOO"'));
+    });
+    it("inside a Claude session the window is the session's own, not the user's word: the project's is written", () => {
+      for (const own of ['200000', '300000']) {
+        writeFileSync(SET(), '{"env":{"FOO":"1","CLAUDE_CODE_AUTO_COMPACT_WINDOW":"200000"}}\n');
+        startP(R, ['--provider', 'claude', '--no-launch'], { CLAUDE_CODE_AUTO_COMPACT_WINDOW: own, CLAUDECODE: '1' });
+        assert.equal(win(), '300000', own);
+      }
     });
     it('compact_at = default removes it', () => {
       startP(R, ['--provider', 'claude', '--no-launch']);
