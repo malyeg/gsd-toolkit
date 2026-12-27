@@ -316,13 +316,18 @@ const STAMPS = ['design-validate', 'ui-phase'];
 export function plansAndStamp(pd: string, p: string, kind: string): Record<string, string> {
   const out: Record<string, string> = {}, hash = (t: string): string => createHash('sha256').update(t).digest('hex');
   if (!existsSync(pd)) return out;
-  if (!PLANS_CHANGE.includes(kind)) for (const f of readdirSync(pd)) if (f.startsWith(`${p}-`) && f.endsWith('-PLAN.md') && isFile(`${pd}/${f}`)) out[f] = hash(readFileSync(`${pd}/${f}`, 'utf8'));
+  if (!PLANS_CHANGE.includes(kind)) for (const f of readdirSync(pd)) if (f.startsWith(`${p}-`) && f.endsWith('-PLAN.md') && isFile(`${pd}/${f}`)) {
+    const text = readFileSync(`${pd}/${f}`, 'utf8');
+    out[f] = `${/^---\r?\n(?:(?!---).*\r?\n)*gap_closure:\s*true\s*$/m.test(text) ? 'gap ' : ''}${hash(text)}`;
+  }
   const review = `${p}-DESIGN-REVIEW.md`;
   if (!STAMPS.includes(kind) && isFile(`${pd}/${review}`)) out[review] = lf(readFileSync(`${pd}/${review}`, 'utf8')).split('\n').filter((l) => /^(inputs|spec|comparison):/.test(l)).join('\n');
   return out;
 }
-export function keptChanged(before: Record<string, string>, after: Record<string, string>): string[] {
-  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((f) => before[f] !== after[f]).sort().map((f) => (f.endsWith('-PLAN.md') ? `it changed ${f}: only the planner changes a plan` : `it renewed the stamp of ${f}, which says that the design review saw this text`));
+/** gsd-core's /gsd-verify-work plans the repair of what the owner test found by itself: that job may add gap plans, and touch no other */
+export const ADDS_GAPS = ['verify-work'];
+export function keptChanged(before: Record<string, string>, after: Record<string, string>, kind = ''): string[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((f) => before[f] !== after[f] && !(ADDS_GAPS.includes(kind) && before[f] === undefined && after[f]?.startsWith('gap ') === true)).sort().map((f) => (f.endsWith('-PLAN.md') ? `it changed ${f}: only the planner changes a plan` : `it renewed the stamp of ${f}, which says that the design review saw this text`));
 }
 
 // ── the test of the limits ──────────────────────────────────────────────────

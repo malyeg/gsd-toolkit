@@ -1758,3 +1758,23 @@ test('the noes to changed screens are only added to: in another order the planne
   assert.deepEqual(ownerFilesChanged(was, at(b + a)), [file]);
   rmSync(d, { recursive: true });
 });
+
+test('the owner test may add a gap plan for what it found, and touch no plan that was there', () => {
+  const d = mkdtempSync(path.join(tmpdir(), 'gap-')), put = (f: string, x: string): void => writeFileSync(path.join(d, f), x);
+  const gap = '---\nphase: 01\nplan: 02\ngap_closure: true\n---\n# gap\n';
+  for (const kind of ['verify-work', 'uat-refresh', 'code-review']) {
+    for (const f of readdirSync(d)) rmSync(path.join(d, f));
+    put('01-01-PLAN.md', 'plan\n');
+    const was = plansAndStamp(d, '01', kind), now = (): string[] => keptChanged(was, plansAndStamp(d, '01', kind), kind);
+    put('01-02-PLAN.md', gap);
+    assert.equal(now().length, kind === 'verify-work' ? 0 : 1, kind);
+    put('01-03-PLAN.md', '# no gap plan\n');
+    assert.equal(now().length, kind === 'verify-work' ? 1 : 2, 'only a plan that says it closes a gap');
+    rmSync(path.join(d, '01-03-PLAN.md'));
+    put('01-01-PLAN.md', gap);
+    assert.match(now().join(), /01-01-PLAN/, 'the plan that was there');
+    rmSync(path.join(d, '01-01-PLAN.md'));
+    assert.match(now().join(), /01-01-PLAN/, 'nor taken away');
+  }
+  rmSync(d, { recursive: true });
+});
