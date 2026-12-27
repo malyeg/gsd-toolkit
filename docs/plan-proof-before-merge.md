@@ -1,6 +1,6 @@
 # Plan: no proof, no merge
 
-Status: **part 1 released in 0.44.0; part 2 released in 0.45.0; the rest is a draft for the owner**. 2026-12-24. Number 12 of the
+Status: **part 1 released in 0.44.0; part 2 released in 0.45.0; the rest is a draft for the owner**. 2026-12-24. Number 4 of the
 [roadmap](ROADMAP.md); the foreman may merge only once this is in.
 
 A finish gets a list of the proofs a phase needs. Each proof is for the exact code

@@ -1,7 +1,7 @@
 # Plan: big phases, and fewer tokens for each build
 
-Status: **the first small piece of the size guards and step 4 are built, not merged; the rest is a design**.
-2026-12-26. [Roadmap](ROADMAP.md) number 7.
+Status: **the first small piece of the size guards and step 4 are merged, not released; the rest is a design**.
+2026-12-26. [Roadmap](ROADMAP.md) number 2, step 2a.
 Measured on saved builds of a made-up project and on made-up plans; no paid run.
 
 ## What it must solve
@@ -44,8 +44,8 @@ the review ledger, which a builder does not need.
 **Why plans are long.** Many promises, each with its own test (320 to 600 words
 for each), not the wording. In a phase from a brief of 40 words the plans had
 26,859 words, and 30 of 68 proofs had only a line of our own design steps
-behind them. That is number 9 of the roadmap; the scope rule (number 2) comes
-first.
+behind them. That is step 3a of the roadmap; the scope rule (merged, not released)
+comes first.
 
 **The design steps** grew the same way: they had no rule for what belongs to a
 phase and no end for their rounds. In one job 81% of 46 minutes was the
@@ -221,7 +221,7 @@ for each saved phase before and after the move.
   `PROJECT` becomes the note from 32 KB that doctor has today.
 - **Dropped here:** its phases 1 to 4, on how much of `AGENTS.md` Codex really
   reads and on stopping a setup, a launch or a merge for it. That is about lost
-  rules, not about usage; it stays in the roadmap under number 19. Also its size
+  rules, not about usage; it stays in the roadmap under number 8. Also its size
   advice for skills and reference documents, the count on the board, and its
   four separate follow-ups.
 
