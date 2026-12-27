@@ -130,6 +130,8 @@ middle of its files is a stop. Nobody has reviewed these last mends. Known and l
 commit, the review is asked about once more and the planner may run again; between the last comparison and the writing of the plan
 there are some milliseconds in which somebody could change the file.
 
+**Tested, never seen in a real run** (2026-12-27): no paid run is made for it alone; we look for these questions in the next whole foreman run in the fake project.
+
 ### The first whole run, from the brief to the landing (fake project, 2026-12-26)
 
 `gsdt-foreman` took one phase ("a person changes their own name") from a brief of 40 words to `main`, with the toolkit as merged (77bac42). It landed after
