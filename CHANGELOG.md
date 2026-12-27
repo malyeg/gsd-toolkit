@@ -145,6 +145,8 @@ becomes its release notes.
 - **You left a finding of the screens as it is, and want it mended after all: that is a choice now** in the question about the screens, one for each such
   finding. It is no yes to the screens. The newest answer counts, whatever step asked for it: the old "leave it" goes off the list. A job's question that
   only names such a finding gets one line that says where to have it mended.
+- **Your own words about the screens always reach a mending job**, also when a report changed or another sheet was made before the work started. They were
+  lost then, and you were asked again as if you had said nothing.
 
 ## 0.47.0
 

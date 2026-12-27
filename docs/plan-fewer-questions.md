@@ -251,6 +251,8 @@ your words; and an answer given later, in whatever step, takes the old "leave it
   "mend it" stands again, and the screens are asked about anew, with no job.
 - "Mend it after all" always leads to the mend, as a choice here, at "what holds now?" or at a job's own question about a finding of the screens, also when another report
   changed before the work started. The limits on repeated tries hold there too.
+- Your own words go to a mend in the same way, also when a report changed or another sheet was made since: the job gets them as you said them, with the question they
+  answered and one sentence that says so. They are never a yes, and only a mend that ended well, or your answer to a newer question about the screens, ends them.
 - A job is told to mark the choice that leaves a finding (`leave:UX-5`); only then does its answer take the old word off. A question that names a left finding and
   marks nothing is asked as it is, with one line: "UX-5 stays left; to have it mended, use its choice at the question about the screens".
 - The proof page and the question before the merge do not name findings of the screens that were left; that is as before.
@@ -266,9 +268,6 @@ words would be asked about again.
 
 **Open:**
 
-- Own words may reach no job: at the question about the screens, when another sheet is made or a report changes before the next start (older than this step); and at a
-  question about one finding that was left, when a report changes before the next start (the finding is then open again, but no mend starts for it). Read in the code,
-  not reproduced. The choices do not have this gap.
 - A mend that changed something but left the row of the finding open: the next question about the screens does not name that finding.
 
 ### To measure in the next real run, to decide on the big part
