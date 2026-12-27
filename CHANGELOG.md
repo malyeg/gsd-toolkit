@@ -143,8 +143,8 @@ becomes its release notes.
 - **The question before the merge lists what the foreman settled.** "Something here is wrong" merges nothing: you are asked about each point, what you
   want otherwise is mended, and the merge is asked again.
 - **You left a finding of the screens as it is, and want it mended after all: that is a choice now** in the question about the screens, one for each such
-  finding. It is no yes to the screens. The newest answer counts, whatever step asked for it: the old "leave it" goes off the list. A job that asks about
-  such a finding must say which choice leaves it, or its question is not taken and it tries again.
+  finding. It is no yes to the screens. The newest answer counts, whatever step asked for it: the old "leave it" goes off the list. A job's question that
+  only names such a finding gets one line that says where to have it mended.
 
 ## 0.47.0
 

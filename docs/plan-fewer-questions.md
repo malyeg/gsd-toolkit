@@ -221,14 +221,14 @@ The level is read again after the mend; when it went up, the careful column hold
 | | Then | With this |
 |---|---|---|
 | Run 4: 9, 15, 16 "which find do you mean, what holds now?" | 3 | go: the newest answer replaces the old one |
-| Run 4: 14, "not yet" only because the list was old | 1 | goes, for the same reason |
+| Run 4: 14, "not yet" only because the list was old | 1 | goes when the job that asked at 8 marks the choice that leaves UX-5 (`leave:UX-5`); else it stays |
 | Run 4: 11, one more repair round | 1 | goes only when one round is enough |
 | Finds with a real choice: run 2: 3, 4. Run 4: 1, 4, 5, 8, 10, 12 | 8, in 7 stops | all stay. How many stops is not proven: four of them (4, 5, 10, 12) were seen only after the first mend |
 | Built screens: run 2: 7. Run 4: 3, 7, 17. Run 7: 16 | 5 | stay. At 3 and 7 the owner changed their mind about a find; that must stay possible |
 | Built screens: run 7: 17 | 1 | short already ("same picture, same yes", part 1): only its new line is asked, and it is about shared money |
 | Before the build: run 3: 7. Run 7: 7, 8, 9, 10, 14 | 6 | not touched. An earlier mend (one yes after the replan) may join some of run 7; not counted |
 
-**So 4 or 5 of the 25 go**; of all 52 a careful phase then asks 39 or 40, not 44. "Same picture, same yes" takes none of the 13 yeses to screens away whole and makes one short.
+**So 3 to 5 of the 25 go**; of all 52 a careful phase then asks 39 to 41, not 44. "Same picture, same yes" takes none of the 13 yeses to screens away whole and makes one short.
 The bigger gain is time: fewer rounds of checks. How much is not measured; it needs one real run.
 
 **What it can cost**
@@ -238,7 +238,7 @@ The bigger gain is time: fewer rounds of checks. How much is not measured; it ne
 - The third state touches the gates of the screens, the most sensitive part of the toolkit. This is the larger part of the work.
 
 **A small first step with most of the counted gain:** the question about the built screens gives each find that was left its own choice "mend it after all", so that code need not read it out of
-your words; and an answer given later, in whatever step, takes the old "leave it" off the list. That is 9, 14, 15 and 16, and it touches no gate. The third state, the one mend and the one check can follow.
+your words; and an answer given later, in whatever step, takes the old "leave it" off the list. That is 9, 15 and 16, and 14 when the job marks its choice; it touches no gate. The third state, the one mend and the one check can follow.
 
 ### The small first step, built 2026-12-27 (not released, not tried in a real run)
 
@@ -249,12 +249,23 @@ your words; and an answer given later, in whatever step, takes the old "leave it
   So a pick costs one question more while others are left, and none when it was the only one.
 - The newest answer about a finding counts, from the screens or from a job's own question: on the list, in the report, and in what the jobs are told. "Leave it" said after
   "mend it" stands again, and the screens are asked about anew, with no job.
-- A job that asks about a left finding has to say which choice leaves it (`leave:UX-5`). If not, its question is not taken and the next try hears why.
+- "Mend it after all" always leads to the mend, also when another report of the screens changed before the work started. The limits on repeated tries hold there too.
+- A job is told to mark the choice that leaves a finding (`leave:UX-5`); only then does its answer take the old word off. A question that names a left finding and
+  marks nothing is asked as it is, with one line: "UX-5 stays left; to have it mended, use its choice at the question about the screens".
 - The proof page and the question before the merge do not name findings of the screens that were left; that is as before.
 
 **Not built:** the state "waits for the owner", one mend for all, one check for all. And your own words are still not understood by code: when they name a left finding, you
-are asked what holds, unless a newer answer has settled it. So 16 ("UX-34 is fine as it is", in your words) goes away only because the list is right and the choices are there; the same
+are asked what holds, unless a newer answer has settled it.
+
+**Run 4, counted again** (17 questions, by reading, not by a run): 9, 15 and 16 go when the choices are used, 14 only when the job at 8 marks its choice. New ones can come: one at 7
+("what holds now?" or "another one too?"), and one at 14 when it stays, because others are still left there. So 4 fewer at best, 1 fewer at worst.
+
+16 ("UX-34 is fine as it is", in your words) goes away only because the list is right and the choices are there; the same
 words would be asked about again.
+
+**Open:**
+
+- Own words given just while another sheet is made may be lost: read in the code, not reproduced, older than this step.
 
 ### To measure in the next real run, to decide on the big part
 
