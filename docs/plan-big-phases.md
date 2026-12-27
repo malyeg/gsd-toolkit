@@ -79,6 +79,26 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
 - The dead-end advice goes; the message names the groups of step 2.
 - The review ledger moves out of the plan to a file of its own.
 
+**As built** for `gsdt-plan`:
+- **The refusal holds only from 6,000 words up (a compact point of 260,000).** The rule gives 3,000 words at 200,000,
+  and splitting does not get there: in 34 of 36 saved plan runs at least one task alone is bigger (median 3,400
+  words, at most 5,300). A refusal there would end such a run with no plan. Under 6,000 only the warning of `gsdt-flow-next` stands.
+  **Open: what to do at 200,000.**
+- At 300,000 (8,000 words) 12 of the 36 saved runs would be sent back, among them small phases with 2 to 4
+  tasks (8,020 to 12,600 words). Each can be split: no task alone is over 8,000. It costs one more turn.
+- The planner is not told the limit before: its first prompt is held word for word by the tests of 0.45.0.
+- **No limit of 3 promises for a test.** All 36 saved runs break it, in 143 of 920 tests, with up to 14 ids on one
+  test. As a refusal it would send back every plan, so it was not built.
+- The ledger is `<P>-PLAN-LEDGER.md`, one for the phase, with a part for each plan: so the answers of a plan that is
+  dropped stay, and gsd-core does not take it for a plan. It is written word for word and never shortened.
+- The plan keeps the heading and one line for each round, with the commit of the review. The flow needs a plan that
+  changes at each replan, and `gsdt-plan` and the foreman read in that line that a review is folded in.
+- An older plan with the ledger inside, or one where gsd-core folded a review in, gives its rounds to the file at the
+  next replan. In 12 saved plans no line was lost.
+- gsd-core's review reads the plan files only. The plan names the ledger, and the `review` step says to give it to the
+  reviewer. The three readers of `gsdt-plan` see the answers as before.
+- A replan never stops for a plan that was over the limit before it. One that grows over it is sent back.
+
 ### 2. One phase, planned in groups
 
 - A short first turn writes `<P>-GROUPS.md`: 2 to 8 groups, what each delivers,
@@ -151,7 +171,7 @@ only calls that name one file. They show the order, not a bill.
 | `UI-LOOK` | our code makes the lines, an AI answers them | the look step, the checks (0.1M) | 64 KB | code moves the `ok` lines out |
 | `UI-CHECK`, `PROOF`, `UI-ROUNDS` | our code | the look step, the owner | 64 KB | code moves details out |
 | `DESIGN-REVIEW`, `UX-AUDIT` | our template, an AI fills it | the design steps (0.5M) | 64 KB | code moves closed rounds out |
-| review ledger (today in `PLAN`) | our planner | the next replan | own file | not read by builders |
+| review ledger (`PLAN-LEDGER`; before in `PLAN`) | our planner | the next replan | own file | not read by builders |
 | `REVIEWS`, `REVIEW`, `UI-REVIEW`, `VERIFICATION` | AI, gsd-core's steps | the replan or the repair (0.2M each at most) | 64 KB | warns |
 | `ROADMAP`, `STATE`, `REQUIREMENTS`, `PROJECT` | gsd-core, over the project's life | nearly every step | 64 KB, as today; a note from 32 KB | warns: `/gsd-complete-milestone` |
 | `DESIGN.md` | AI, over the project's life | each step with screens (0.7M) | 64 KB; a note from 32 KB | warns: the `gsdt-compact` skill |
@@ -268,7 +288,8 @@ One fact has one home; another file holds its id. "Until": how long a step needs
 | `DESIGN-REVIEW`, `UX-AUDIT` | our design steps | findings on the screens and their retests | the owner's yes |
 | `UI-SPEC`, `UI-AGREED` | ui-phase; the owner's yes | how each page looks and what it says | the screen checks, later phases |
 | `PLAN` | the planner | tasks, order, proofs | the verification |
-| `REVIEWS` | the other AI | what it found in the plans, and the answer to it | the build |
+| `REVIEWS` | the other AI | what it found in the plans | the build |
+| `PLAN-LEDGER` | our planner | the answer to each finding of the plan reviews, by round | the build |
 | `SUMMARY` | each builder | what was built, what went another way | the verification, later phases |
 | `REVIEW`, `REVIEW-FIX`, `FINDINGS` | review and repair | what was found in the code; the commit of each fix; the answers | the finish |
 | `VERIFICATION`, `VALIDATION`, `SECURITY` | gsd-core's checks | the result; the map of tests; the threats | the finish, the milestone's audit |
@@ -355,6 +376,12 @@ archive a milestone. From the texts of the steps, not measured.
 for a file that is not on the list. Proof on saved phases: each extra file of the
 three projects is named, no file on the list is, and a project's own kinds are quiet.
 Then one phase of the made-up project with screens makes no extra file.
+
+## Later: the foreman
+
+- Its own review prompt (`reviewPrompt`) holds the plan files only. It should add `<P>-PLAN-LEDGER.md`, so that a second
+  review sees how the findings of the first were answered. Until then the plan names the file, and the reviewer can open it.
+- `reviewIn` reads the round lines in the plan. They stay there, so nothing has to change.
 
 ## Proof
 

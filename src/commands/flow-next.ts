@@ -784,6 +784,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       if (revBad === REVIEWS_NO_SECTION) reviewNote = `${reviewNote} A review made by hand puts its findings under a ## <Reviewer> Review heading (e.g. ## Claude Review), as gsd-core writes one per reviewer.`;
     }
     if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), delete ${P}-REVIEWS.md if one was written, then run this step again.`;
+    // gsd-core gives the reviewer the plan files only, and the answers no longer stand in them
+    if (has('PLAN-LEDGER.md')) reviewNote = `${reviewNote} Give the reviewer ${relPd}/${P}-PLAN-LEDGER.md too: it says how the findings of earlier reviews were answered, so that one that was turned down does not come back as new.`;
     if (recovery === 'ready') {
       reviewRun = `gsdt-flow-next ${N} --recover-review`;
       reviewNote = `A completed ${RP} review matches the current phase inputs. Recover it locally, read and verify the findings, and commit ${P}-REVIEWS.md before presenting the findings to the user.`;

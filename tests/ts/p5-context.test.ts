@@ -17,6 +17,7 @@ import {
   coreSkillDir,
   listingSize,
   phaseSizes,
+  planWordsMost,
   sizeLines,
   tokensFmt,
 } from '../../src/context.ts';
@@ -127,6 +128,12 @@ test('gsd_core_missing_skills with some skills gone, ui_gates off', () => {
 });
 
 const NO_WINDOW = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: undefined, GSD_COMPACT_AT: undefined };
+test('planWordsMost: the size rule of the flow, but no refusal where splitting cannot meet it', () => withEnv(NO_WINDOW, () => {
+  const most = (conf: string): number => planWordsMost(repo(undefined, `base = develop\n${conf}`));
+  assert.equal(most(''), 8000);
+  assert.equal(most('compact_at = 260000\n'), 6000);
+  for (const conf of ['compact_at = 259000\n', 'compact_at = 200000\n', 'compact_at = default\n', 'providers = codex\n']) assert.equal(most(conf), 0, conf);
+}));
 test('phaseSizes: a heading with thousands of spaces takes no time, and a closing # is not part of its name', () => withEnv(NO_WINDOW, () => {
   const r = repo(undefined, 'base = develop\n');
   const pd = `${r}/.planning/phases/03-shop`;

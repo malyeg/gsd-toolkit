@@ -9,7 +9,7 @@
 // skill-group list (clusters.cjs), never anything that changes state.
 import { relUnder, spawnSyncX as spawnSync } from './spawn.ts';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { chomp, claudeConfigured, commandOnPath, confGet, git, isDir, isFile, phaseFileNames } from './common.ts';
+import { chomp, claudeConfigured, commandOnPath, confGet, git, isDir, isFile, phaseFileNames, wordCount } from './common.ts';
 import { compactResolve, providerSkillRoot } from './provider.ts';
 import { matchingSummaries } from './roadmap.ts';
 import { uiGates } from './ui.ts';
@@ -105,6 +105,14 @@ function planWords(repo: string): number {
   return at === 0 || !claudeConfigured(repo) ? 0 : Math.max(1000, Math.floor((at - 140000) / 20));
 }
 
+/** A smaller limit cannot be met by splitting: in the saved plans one task alone took up to 5,300 words. */
+const SPLITTABLE = 6000;
+/** The most words that gsdt-plan lets a plan have, 0 = no limit: planWords, where a plan over it can be split. Below that the flow only warns. */
+export function planWordsMost(repo: string): number {
+  const most = planWords(repo);
+  return most >= SPLITTABLE ? most : 0;
+}
+
 /** The name in a `## Name ##` line, null = no such heading. Plain steps: one pattern for all of it takes minutes on a long run of spaces. */
 function headingName(l: string): string | null {
   if (!/^##\s/.test(l)) return null;
@@ -165,7 +173,7 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
       if (isPlan && most > 0) {
         // a word and its space are two bytes at least: a smaller file is not read
         if (st.size < 2 * most) continue;
-        const size = readFileSync(file, 'utf8').split(/\s+/).filter((w) => w !== '').length;
+        const size = wordCount(readFileSync(file, 'utf8'));
         if (size > most) plans.push({ rel, size, limit: most, unit: 'words', bytes: st.size, line: `${name.replace(/-PLAN\.md$/i, '')} (${thousands(size)})` });
       } else if (st.size > limit * 1024) {
         const size = Math.floor(st.size / 1024);

@@ -12,10 +12,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, mergePlan, packFiles, phaseItems, plannerPrompt, readerPrompt, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, mergePlan, oldLedger, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
-import { cli as gsdCli, planOpen } from '../../src/common.ts';
+import { cli as gsdCli, planOpen, wordCount } from '../../src/common.ts';
 
 // ── a small project in no particular language ───────────────────────────────
 
@@ -251,6 +251,30 @@ test('checkPlan: sizes are sane, no placeholder, no code block, a requirement pe
   one(good({ plans: [plan(), plan()] }), /twice/);
 });
 
+test('checkPlan: a plan has no more words than its builder can hold, counted in the file it reads', () => {
+  const two = good({ plans: [plan(), plan({ id: '2', title: 'Second', depends_on: ['1'], tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }], test_first: 'none: words' })] })] });
+  const n = wordCount(renderPlans(arrange(two).data, items(), META).get('02-01-PLAN.md')!);
+  const size = (most: number, over: string[] = []): Any => ({ size: { most, over, meta: META } });
+  const big = (o: Any): string[] => problems(two, o).filter((x) => /words/.test(x));
+  assert.deepEqual(big(size(n)), [], 'at the limit');
+  const p = big(size(n - 1));
+  assert.match(p[0]!, new RegExp(`^plan 01: ${n} words[^\n]*${n - 1}[^\n]*(another plan|split)`));
+  assert.match(p[0]!, /no id/);
+  assert.deepEqual(big({}), [], 'no compact point known: no limit');
+  assert.ok(!big(size(n - 1, ['02-01-PLAN.md'])).some((x) => /plan 01/.test(x)), 'a plan that was over it before the replan does not stop the phase');
+  // an answer of the wrong shape is a problem, never a crash
+  for (const d of [{}, { plans: 'x' }, { plans: [{}] }, { plans: [{ tasks: [{}] }] }]) checkPlan(arrange(d as Any).data, ctx(size(1)));
+});
+
+test('checkPlan: more plans than one run may have: the message names the way out, and no dead end', () => {
+  const many = good({ plans: Array.from({ length: MAX.plans + 1 }, (_x, i) => plan({ id: String(i + 1), tasks: [task({ id: `${i + 1}.1` })] })) });
+  const p = problems(many).find((x) => /^10 plans/.test(x))!;
+  assert.match(p, /the most is 9/);
+  assert.match(p, /too big for one plan run/);
+  assert.match(p, /gsdt-start --insert/);
+  assert.doesNotMatch(p, /assumptions/, 'an id that is only in the assumptions is refused all the same');
+});
+
 test('checkPlan: tests first needs a test file of the runner: gsd-core stops the build of a tdd task without one', () => {
   const only = (t: Any, c: Any = {}): string[] => checkPlan(arrange(good({ plans: [plan({ tasks: [task(t)] })] })).data, ctx(c)).filter((x) => /test file/.test(x));
   const files = [{ path: 'app/prices.py', change: 'modify', what: 'the discount' }];
@@ -374,14 +398,50 @@ test('renderPlans: a check only a person can do is a human-check of the last tas
   assert.ok(a.indexOf('<human-check>look at the till</human-check>') > a.indexOf('type="auto"'));
 });
 
-test('renderPlans: a replan keeps the older ledger and adds a round', () => {
+const ROUND1 = '### Round 1 — aaaaaaa\n\n### Review Feedback Addressed\n| Concern | Severity | How Addressed |\n|---|---|---|\n| old | HIGH | x |';
+const LEDGER = '## Review Dispositions Ledger';
+test('the ledger of a replan: the rounds in a file of its own, in the plan only which reviews are folded in', () => {
   const d = arrange(good({ answers: [{ finding: 'F1', real: true, how: 'a test for zero', task: '1.1' }, { finding: 'F2', real: false, how: 'the report never writes', task: '' }] })).data;
-  const old = '## Review Dispositions Ledger\n\n### Round 1 — aaaaaaa\n\n### Review Feedback Addressed\n| Concern | Severity | How Addressed |\n|---|---|---|\n| old | HIGH | x |\n';
-  const a = renderPlans(d, items(), { ...META, ledger: { sha: 'bbbbbbb', findings: [{ id: 'F1', severity: 'HIGH', text: 'zero | nothing' }, { id: 'F2', severity: '', text: 'the report breaks' }] }, oldLedgers: { '02-01-PLAN.md': old } }).get('02-01-PLAN.md')!;
-  assert.match(a, /### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH[\s\S]*### Round 2 — bbbbbbb/);
-  assert.match(a, /\| F1: zero \\\| nothing \| HIGH \| Plan 01, Task 1: a test for zero \|/);
-  assert.match(a, /### Review Feedback Deferred[\s\S]*\| F2: the report breaks \| the report never writes \|/);
-  assert.equal(a.match(/## Review Dispositions Ledger/g)!.length, 1);
+  const meta = { ...META, ledger: { sha: 'bbbbbbb', findings: [{ id: 'F1', severity: 'HIGH', text: 'zero | nothing' }, { id: 'F2', severity: '', text: 'the report breaks' }] }, oldLedgers: { '02-01-PLAN.md': ROUND1, '02-02-PLAN.md': ROUND1 } };
+  const files = renderPlans(d, items(), meta), a = files.get('02-01-PLAN.md')!, l = renderLedgerFile(d, meta);
+  assert.match(l, /^# [^\n]+\n[\s\S]*\n## 02-01-PLAN\.md\n\n### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH[\s\S]*### Round 2 — bbbbbbb/);
+  assert.match(l, /\| F1: zero \\\| nothing \| HIGH \| Plan 01, Task 1: a test for zero \|/);
+  assert.match(l, /### Review Feedback Deferred[\s\S]*\| F2: the report breaks \| the report never writes \|/);
+  assert.match(l, /\n## 02-02-PLAN\.md\n\n### Round 1 — aaaaaaa/, 'a plan that is gone keeps its answers');
+  assert.equal(a.split(LEDGER).length, 2);
+  assert.match(a, /\.planning\/phases\/02-discounts\/02-PLAN-LEDGER\.md/);
+  // gsdt-plan and the foreman take "is this review folded in" from these lines of the plan
+  assert.match(ledgerOf(a), /^### Round 1 — aaaaaaa\n### Round 2 — bbbbbbb$/m);
+  assert.doesNotMatch(a, /Review Feedback|\| old \||the report never writes/);
+  // the readers of gsdt-plan see the answers where they saw them before
+  const seen = forCritic(files, ledgerRounds(d, meta));
+  assert.match(seen, /## Review Dispositions Ledger\n\n### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH[\s\S]*### Round 2 — bbbbbbb[\s\S]*the report never writes[\s\S]*<threat_model>/);
+  assert.equal(seen.split(LEDGER).length, 2);
+  // no review yet: the plan has no word of it, and there is no file
+  assert.ok(!renderPlans(d, items(), META).get('02-01-PLAN.md')!.includes(LEDGER));
+  assert.equal(renderLedgerFile(d, META), '');
+});
+
+test('the older rounds: from the ledger file, from an old plan that holds them itself, or from both; no word is lost', () => {
+  const inside = (body: string): string => `---\nphase: x\n---\n\n## Artifacts\n\n${LEDGER}\n\n${body}\n\n<threat_model>\n## Trust Boundaries\n</threat_model>\n`;
+  const read = (plans: Record<string, string>, file = ''): Any => oldLedger(plans, file);
+  assert.deepEqual(read({ 'a-PLAN.md': inside(ROUND1) }).oldLedgers, { 'a-PLAN.md': ROUND1 });
+  assert.deepEqual(read({ 'a-PLAN.md': '# no ledger\n' }).oldLedgers, {});
+  const d = arrange(good({ answers: [{ finding: 'F1', real: true, how: 'a test for zero', task: '1.1' }] })).data;
+  const meta = { ...META, ledger: { sha: 'bbbbbbb', findings: [{ id: 'F1', severity: 'HIGH', text: 'zero' }] }, oldLedgers: { '02-01-PLAN.md': ROUND1 } };
+  const plan1 = renderPlans(d, items(), meta).get('02-01-PLAN.md')!, file1 = renderLedgerFile(d, meta);
+  const again = read({ '02-01-PLAN.md': plan1 }, file1);
+  assert.equal(renderLedgerFile(d, { ...META, ...again }), file1, 'read and written again: the same bytes');
+  // gsd-core folded the next review in: it writes into the plan
+  const byCore = plan1.replace('### Round 2 — bbbbbbb', '### Round 2 — bbbbbbb\n\n### Round 3 — ccccccc\n\n| by gsd-core | LOW | y |');
+  const both = read({ '02-01-PLAN.md': byCore }, file1).oldLedgers['02-01-PLAN.md'];
+  assert.match(both, /Round 1 — aaaaaaa[\s\S]*Round 2 — bbbbbbb[\s\S]*a test for zero[\s\S]*Round 3 — ccccccc\n\n\| by gsd-core \| LOW \| y \|$/);
+  assert.equal(both.match(/^### Round/gm).length, 3);
+  // what a person wrote in the file stays, also above the first plan
+  const own = file1.replace('\n## 02-01-PLAN.md', '\nA note of mine.\n\n## 02-01-PLAN.md');
+  assert.equal(renderLedgerFile(d, { ...META, ...read({ '02-01-PLAN.md': plan1 }, own) }), own);
+  // the file is lost: the plan still says which reviews were folded in
+  assert.match(read({ '02-01-PLAN.md': plan1 }).oldLedgers['02-01-PLAN.md'], /^### Round 1 — aaaaaaa\n+### Round 2 — bbbbbbb$/);
 });
 
 test('roadmapWithPlans: only the Plans of that phase change, and a second run replaces the list', () => {
@@ -1282,7 +1342,7 @@ test('gsdt-plan --replan: the review is folded in, a plan that goes away is remo
   assert.match(r.calls[0].stdin, /02-02-PLAN\.md/);
   assert.match(r.calls[0].stdin, /F2[\s\S]*the second plan is not needed/);
   assert.equal(existsSync(path.join(w.pd, '02-02-PLAN.md')), false);
-  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}[\s\S]*F1: zero is not tested/);
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}[\s\S]*F1: zero is not tested/);
   assert.equal(clean(w), '');
   assert.doesNotMatch(w.flow(), /^step=(plan|review|replan)$/m);
   assert.match(r.out, /execute|step=/);
@@ -1457,14 +1517,14 @@ test('gsdt-plan --replan: kept data that was edited, or an agreement that says s
   whole(v, 'another spec');
 });
 
-test('gsdt-plan --replan: a review that found nothing is noted in the plan, and the flow moves on', () => {
+test('gsdt-plan --replan: a review that found nothing is noted once, and the flow moves on', () => {
   const w = reviewedTwo(), file = path.join(w.pd, '02-REVIEWS.md');
   writeFileSync(file, readFileSync(file, 'utf8').replace('- **HIGH**: zero is not tested', 'No findings.'));
   sh(w.wt, 'git', ['add', '-A']);
   spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review 2'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T10:00:00Z' } });
   const r = w.run(['2', '--replan'], [{ out: rev({}) }], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}\n\nThe review found nothing to change/);
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /### Round 1 — [0-9a-f]{7,}\n\nThe review found nothing to change/);
 });
 
 test('gsdt-plan --replan: a plan file that changes while Claude works is not written over', async () => {
@@ -1526,6 +1586,69 @@ test('gsdt-plan --replan: a finding that is not real changes nothing: no reader 
   assert.deepEqual(r.record.runs.filter((x: Any) => x.role === 'critic'), []);
 });
 
+const commitAll = (w: World, m: string, date: string): void => {
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', m], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: date } });
+};
+test('gsdt-plan --replan: the answers go to <P>-PLAN-LEDGER.md, committed with the plans; the next round finds them there', () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md'), ledger = path.join(w.pd, '02-PLAN-LEDGER.md');
+  assert.ok(!existsSync(ledger), 'a first plan has none');
+  assert.equal(w.run(['2', '--replan'], [mend(), noFinding], LATER).rc, 0);
+  assert.equal(clean(w), '');
+  const sha = sh(w.wt, 'git', ['log', '-1', '--abbrev=7', '--format=%h', '--', '.planning/phases/02-discounts/02-REVIEWS.md']).trim();
+  assert.match(readFileSync(ledger, 'utf8'), new RegExp(`## 02-01-PLAN\\.md\\n\\n### Round 1 — ${sha}[\\s\\S]*F1: zero is not tested \\| HIGH \\| Plan 01, Task 1: zero is tested`));
+  assert.match(readFileSync(file, 'utf8'), new RegExp(`^### Round 1 — ${sha}$`, 'm'));
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /Review Feedback/);
+  // a second review: its reviewer is given the answers to the first
+  rmSync(path.join(w.pd, '02-REVIEWS.md'));
+  assert.match(w.flow(), /^step=review$[\s\S]*02-PLAN-LEDGER\.md/m);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: a hundred is not tested\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+  commitAll(w, 'review 2', '2030-01-03T00:00:00Z');
+  const second = mend({ answers: [{ finding: 'F1', real: true, how: 'a hundred is tested', task: '1.1' }], changes: [{ task: '1.1', edits: [], done: ['a hundred gives nothing to pay'] }] });
+  const r = w.run(['2', '--replan'], [second, noFinding], { GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /02-PLAN-LEDGER\.md/);
+  assert.match(readFileSync(ledger, 'utf8'), /### Round 1 — [\s\S]*zero is tested[\s\S]*### Round 2 — [\s\S]*a hundred is tested/);
+  assert.equal(readFileSync(file, 'utf8').match(/^### Round/gm)!.length, 2);
+  // a change nobody committed is not written over
+  rmSync(path.join(w.pd, '02-REVIEWS.md'));
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **LOW**: a name\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+  commitAll(w, 'review 3', '2030-01-05T00:00:00Z');
+  appendFileSync(ledger, '\nby hand\n');
+  const no = w.run(['2', '--replan'], []);
+  assert.equal(no.rc, 1);
+  assert.match(no.err, /uncommitted[\s\S]*02-PLAN-LEDGER\.md/);
+  assert.match(readFileSync(ledger, 'utf8'), /by hand\n$/);
+});
+
+test('gsdt-plan --replan: a plan from before, with the ledger inside, gives it to the file', () => {
+  const w = reviewedTwo(), file = path.join(w.pd, '02-01-PLAN.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('<threat_model>', () => `${LEDGER}\n\n${ROUND1}\n\n<threat_model>`));
+  commitAll(w, 'an older round', '2029-12-31T00:00:00Z');
+  const r = w.run(['2', '--replan'], [{ out: good({ answers: [{ finding: 'F1', real: true, how: 'EX-2 tests zero', task: '1.1' }] }) }, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /### Round 1 — aaaaaaa[\s\S]*\| old \| HIGH \| x \|[\s\S]*### Round 2 — [\s\S]*EX-2 tests zero/);
+  assert.match(readFileSync(file, 'utf8'), /^### Round 1 — aaaaaaa\n### Round 2 — /m);
+  for (const k of KINDS) assert.match(r.readers[k][0].stdin, /\| old \| HIGH \| x \|/, 'the readers still see the answers');
+});
+
+test('gsdt-plan: a plan with more words than its builder can hold goes back to be split; without a known or a workable limit it does not', () => {
+  const long = (id: string, o: Any = {}): Any => task({ id, action: `${task().action} ${'so '.repeat(1900)}`.trim(), ...o });
+  const more = (id: string): Any => long(id, { files: [{ path: 'app/prices.py', change: 'modify', what: 'x' }], test_first: 'none: the first task tests it', creates: [] });
+  const whole = { out: good({ plans: [plan({ tasks: [long('1.1'), more('1.2'), more('1.3'), more('1.4')] })] }) };
+  const split = { out: { ...good({ plans: [plan({ tasks: [long('1.1'), more('1.2')] }), plan({ id: '2', title: 'The rest', depends_on: ['1'], tasks: [more('2.1'), more('2.2')] })] }), tasks: [], drop_plans: [], drop_tasks: [] } };
+  const at = (e: Record<string, string>): Any => ({ CLAUDECODE: '', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '', GSD_COMPACT_AT: '', ...e });
+  const a = world(), r = a.run(['2'], [whole, split, noFinding], at({}));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[1].stdin, /plan 01: \d+ words[^\n]*8000/);
+  assert.deepEqual(readdirSync(a.pd).filter((f) => f.endsWith('-PLAN.md')).sort(), ['02-01-PLAN.md', '02-02-PLAN.md']);
+  for (const e of [{ GSD_COMPACT_AT: 'default' }, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }]) {
+    const w = world(), one = w.run(['2'], [whole, noFinding], at(e));
+    assert.equal(one.rc, 0, JSON.stringify(e) + one.err + one.out);
+    assert.equal(one.calls.length, 1, JSON.stringify(e));
+  }
+});
+
 test('gsdt-plan --findings: the review findings with their ids, and no Claude', () => {
   const w = reviewed();
   const r = w.run(['2', '--findings'], []);
@@ -1556,7 +1679,7 @@ test('gsdt-plan --replan: the owner\'s no and the owner\'s way win over the revi
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.calls[0].stdin, /The owner decided[\s\S]*F2: no, leave it out\. "leave the currency for later"[\s\S]*F3: "call it "unit price""/);
   assert.match(r.calls[1].stdin, /F2[^\n]*owner declined/);
-  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /Review Feedback Deferred[\s\S]*F2: [^\n]*Owner: leave the currency for later/);
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /Review Feedback Deferred[\s\S]*F2: [^\n]*Owner: leave the currency for later/);
   // each answer is a line of the findings file, committed with the plans, under the review's commit
   const answers = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8');
   assert.match(answers, /^## Plan review — [0-9a-f]{7,}\n\n- plan F1: fixed — task 01\.1: EX-2 tests zero\n- plan F2: declined — owner: "leave the currency for later"\n- plan F3: fixed — task 01\.1: /m);
@@ -1890,7 +2013,7 @@ test('gsdt-plan --replan: "not real" does not close an open fault by itself: the
   const said = v.run(['2', '--replan', '--decline', 'F105: we live with it'], [no('F105')], at(3));
   assert.equal(said.rc, 0, said.err + said.out);
   assert.equal(said.last.length, 0);
-  assert.match(readFileSync(path.join(v.pd, '02-01-PLAN.md'), 'utf8'), /Owner: we live with it/);
+  assert.match(readFileSync(path.join(v.pd, '02-PLAN-LEDGER.md'), 'utf8'), /Owner: we live with it/);
 });
 
 test('gsdt-plan: a look at the last answer that is cut, unreadable or compared nothing is asked once more; twice is a failed run', () => {
