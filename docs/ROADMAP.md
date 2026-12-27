@@ -45,7 +45,7 @@ This file is public: no names of other projects.
   [what is open](plan-foreman-leave-it.md#open). Its faults 21 and 22, on the proof
   page, are mended: see number 4.
 - **1c. Gather the owner's late wishes first, then check once** (feature): the small first
-  step is built (not released): "mend it after all" is a choice, and the newest answer
+  step is merged (not released): "mend it after all" is a choice, and the newest answer
   counts. The big part is decided after a real run.
   [Plan, and what to measure](plan-fewer-questions.md#5-late-wishes-gather-mend-once-check-once).
 - **1d. The foreman on a real project** (test): the last step. Waits for 1a, 1b and

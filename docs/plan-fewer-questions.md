@@ -253,7 +253,7 @@ your words; and an answer given later, in whatever step, takes the old "leave it
   changed before the work started. The limits on repeated tries hold there too.
 - Your own words go to a mend in the same way, also when a report changed or another sheet was made since: the job gets them as you said them, with the question they
   answered and one sentence that says so. They are never a yes, and only a mend that ended well, your answer to a newer question about the screens, or your later
-  yes to the screens by hand (`gsdt-ui approve`) ends them. What you want mended about one finding stays, with either yes, while that finding is open.
+  yes or waiver by hand (`gsdt-ui approve`) ends them. What you want mended about one finding stays, with either yes, while that finding is open.
 - A job is told to mark the choice that leaves a finding (`leave:UX-5`); only then does its answer take the old word off. A question that names a left finding and
   marks nothing is asked as it is, with one line: "UX-5 stays left; to have it mended, use its choice at the question about the screens".
 - The proof page and the question before the merge do not name findings of the screens that were left; that is as before.

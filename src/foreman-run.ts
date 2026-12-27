@@ -299,7 +299,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const newest = sets(dir).filter((s) => s.step === 'ui-approve').at(-1), open1 = newest !== undefined && closedWhy(dir, newest.id) === null && goesOn(dir, newest) ? newest : null;
       const heard1 = newest === undefined ? null : answerOf(dir, newest.questions[0]?.id ?? '');
       if (newest !== undefined && heard1?.choice === 0 && closedWhy(dir, newest.id) === null && yesSince(heard1.at)) {
-        closeSet(dir, newest.id, 'you said yes to the screens by hand since');
+        closeSet(dir, newest.id, 'you said yes to the screens, or waived them, by hand since');
         continue;
       }
       // the joined question is asked at the step ui-agree: its pictures and "stop" are looked at here, not below
@@ -829,8 +829,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     const own = [s, ...sets(dir).filter((x) => x.step.startsWith(moreOf(s)))].flatMap((x) => answerOf(dir, x.questions[0]?.id ?? '') ?? []).filter((a) => a.choice === 0 && !yesSince(a.at) && !nos().some((x) => x.ids.includes(a.id)));
     return own.length === 0 ? null : { s, words: own.map((a) => a.words), by: mendedAfter(own.map((a) => a.at).sort().at(-1) as string) };
   }
-  /** Is the yes to the screens in the file newer than this? By the time it says itself, in whole seconds: in the same second the words count. */
-  function yesSince(at: string): boolean { const f = `${pd}/${p}-UI-APPROVAL.md`; return uiFm(f, 'status') === 'approved' && uiFm(f, 'approved').slice(0, 19) > at.slice(0, 19); }
+  /** Is the yes to the screens in the file, or the waiver, newer than this? By the time it says itself, in whole seconds: in the same second the words count. */
+  function yesSince(at: string): boolean { const f = `${pd}/${p}-UI-APPROVAL.md`; return ['approved', 'waived'].includes(uiFm(f, 'status')) && uiFm(f, 'approved').slice(0, 19) > at.slice(0, 19); }
   function ownUnmended(): string { const own = ownWords(); return own?.by === undefined || own.by.moved ? '' : `${saidBefore(own.s)}${own.words.map((x) => `You said: "${x}". The job changed nothing: ${own.by?.said}`).join('\n')}`; }
   /** what a question about the screens alone said of the mends before it */
   function saidBefore(s: QuestionSet): string { const text = s.questions[0]?.text ?? ''; return s.of === undefined && text.startsWith('You said') ? `${text.split('\n\nThe screens of phase')[0]}\n` : ''; }
