@@ -249,7 +249,8 @@ your words; and an answer given later, in whatever step, takes the old "leave it
   So a pick costs one question more while others are left, and none when it was the only one.
 - The newest answer about a finding counts, from the screens or from a job's own question: on the list, in the report, and in what the jobs are told. "Leave it" said after
   "mend it" stands again, and the screens are asked about anew, with no job.
-- "Mend it after all" always leads to the mend, also when another report of the screens changed before the work started. The limits on repeated tries hold there too.
+- "Mend it after all" always leads to the mend, as a choice here, at "what holds now?" or at a job's own question about a finding of the screens, also when another report
+  changed before the work started. The limits on repeated tries hold there too.
 - A job is told to mark the choice that leaves a finding (`leave:UX-5`); only then does its answer take the old word off. A question that names a left finding and
   marks nothing is asked as it is, with one line: "UX-5 stays left; to have it mended, use its choice at the question about the screens".
 - The proof page and the question before the merge do not name findings of the screens that were left; that is as before.
@@ -266,6 +267,7 @@ words would be asked about again.
 **Open:**
 
 - Own words given just while another sheet is made may be lost: read in the code, not reproduced, older than this step.
+- A mend that changed something but left the row of the finding open: the next question about the screens does not name that finding.
 
 ### To measure in the next real run, to decide on the big part
 

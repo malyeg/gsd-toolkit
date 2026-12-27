@@ -2452,6 +2452,33 @@ it('the screens: a report changed after "mend it after all": a newer "leave it" 
   assert.match(two.out, /Are they right\?[\s\S]*\d\. Mend UX-1 after all/);
 });
 
+for (const last of ['mend', 'leave']) it(`the screens: a report changed after "what holds now?" was answered with "mend it after all": ${last === 'mend' ? 'the mend runs, once' : 'a newer "leave it" still wins'}`, async (w) => {
+  await w.run('answer', await askedScreens(w), 'UX-1: mend it after all');
+  await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', '1');
+  reportMoves(w);
+  w.ways({ mend: last === 'mend' ? 'nothing!' : w.does('ask', asks(leave('UX-1', 'It costs a week. Really?'))) });
+  let r = await w.run('1', '--no-wait');
+  if (last === 'leave') {
+    await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+    r = await w.run('1', '--no-wait');
+  }
+  assert.equal(mends(w).length, 1, r.out + r.err);
+  assert.match(mends(w)[0] ?? '', /name UX-1[\s\S]*The owner's answer: Mend it after all/);
+  assert.match(r.out, /The screens of phase 1 are built and checked/);
+  if (last === 'mend') assert.match(r.out, /You said about UX-1: "Mend it after all"\. The job changed nothing: all good/);
+  assert.equal(ownersOf(w, AUDIT).length, last === 'mend' ? 0 : 1);
+  assert.ok(!existsSync(`${w.wt}/${APPROVED}`));
+});
+
+it('the screens: a job\'s own question about a finding was answered with the mending choice and the row is still open: the mend comes before the question about the screens', async (w) => {
+  await w.run('answer', await askedLeave(w), '2');
+  w.ways({ ui: w.does('mends', "fs.writeFileSync(f('UI-LOOK.md'),fs.readFileSync(f('UI-LOOK.md'),'utf8').replace(/bad — too small/,'fixed — it is bigger now'));done()"), mend: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(mends(w).length, 1, r.out + r.err);
+  assert.match(mends(w)[0] ?? '', /May it stay\?[\s\S]*The owner's answer: Mend it/);
+  assert.match(r.out, /You said about UX-1: "Mend it"\. The job changed nothing: all good[\s\S]*Are they right\?/);
+});
+
 it('one stop at the end: a report changed after "mend it after all": the mend comes first there too', async (w) => {
   const { id } = await askedBoth(w, () => byHand(w, AUDIT, audit(DATE, 'accepted', 'owner: the owner (1-job-y): Leave it'))), jobs = realCalls(w);
   await w.run('answer', id, '4');

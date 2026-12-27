@@ -810,14 +810,14 @@ async function runPhase(o: RunAsk): Promise<number> {
   function leftLines(): string[] { return ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn); }
   /** Not a yes to the screens and no "stop": own words, or "mend it after all". */
   function isNo(s: QuestionSet, a: Answer): boolean { return a.choice === 0 || s.questions[0]?.options[a.choice - 1]?.mends !== undefined; }
-  /** What the owner picked to be mended after all, still open, with no newer "leave it"; `by` = the last mending job that was done with it. The
-      question it was picked at may hold no more: another report changed. The pick holds. */
+  /** The findings of the screens whose newest choice of the owner is to mend them, picked there or at a question about that one, and that are
+      still open; `by` = the last mending job that was done with it. What else the owner was shown may be another by now: the choice holds. */
   function toMend(): { x: Word; by: JobRecord | undefined }[] {
-    const words = wordsSaid();
-    return words.filter((x) => x.pick && standsOpen(x.f) && !words.some((y) => y.left && aboutOne(y.f, x.f) && y.a.at > x.a.at)).map((x) => ({ x, by: records().findLast((r) => r.kind === 'mend' && r.started > x.a.at && r.result === 'moved_on') }));
+    const words = wordsSaid().filter((x) => x.a.choice > 0 && /-(UI-LOOK|UX-AUDIT)\.md$/i.test(x.f.file));
+    return words.filter((x) => !x.left && standsOpen(x.f) && !words.some((y) => aboutOne(y.f, x.f) && y.a.at > x.a.at)).map((x) => ({ x, by: records().findLast((r) => r.kind === 'mend' && r.started > x.a.at && r.result === 'moved_on') }));
   }
   /** said with the next question about the screens: a mend of such a one that changed nothing */
-  function unmended(): string { return toMend().flatMap(({ x, by }) => (by === undefined || by.moved ? [] : [`You said: "${x.words}". The job changed nothing: ${by.said}`])).join('\n'); }
+  function unmended(): string { return toMend().flatMap(({ x, by }) => (by === undefined || by.moved ? [] : [`You said${x.pick ? '' : ` about ${x.f.key}`}: "${x.words}". The job changed nothing: ${by.said}`])).join('\n'); }
   /** the steps of the questions "another one too?" after an answer to this one */
   function moreOf(s: QuestionSet): string { return `job-more-${createHash('sha256').update(s.id).digest('hex').slice(0, 12)}-`; }
   function aboutOne(a: Finding, b: Finding): boolean { return a.file === b.file && a.key === b.key && a.text === b.text; }
