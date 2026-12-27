@@ -663,6 +663,8 @@ export type ExampleCoverage = {
   noTest: string[];
   mismatches: string[];
   planMismatches: string[];
+  /** the plan file of each of planMismatches */
+  mismatchFile: Map<string, string>;
 };
 
 const TEST_DIR_RE = /^(?:tests?|specs?|__tests__|e2e|cypress)$/i;
@@ -692,7 +694,7 @@ const MANUAL_EXAMPLE_RE = /^\s*(?:[-*+]|[0-9]+\.)\s+(?:\[x\]\s+)?(?:\*\*)?(EX-[0
  * untracked files. A completed manual check is recorded in `<P>-VALIDATION.md`.
  */
 export function exampleCoverage(checkout: string, pd: string, P: string): ExampleCoverage {
-  const cov: ExampleCoverage = { examples: [], executed: false, noPlan: [], noTest: [], mismatches: [], planMismatches: [] };
+  const cov: ExampleCoverage = { examples: [], executed: false, noPlan: [], noTest: [], mismatches: [], planMismatches: [], mismatchFile: new Map() };
   let spec = '';
   try {
     spec = readFileSync(`${pd}/${P}-SPEC.md`, 'utf8');
@@ -761,7 +763,7 @@ export function exampleCoverage(checkout: string, pd: string, P: string): Exampl
         for (const difference of outcomeDifferences(expected.get(claim.id) ?? [], claim.outcomes)) {
           const message = `${claim.id} in ${file}: ${difference}`;
           if (!cov.mismatches.includes(message)) cov.mismatches.push(message);
-          if (plan && !cov.planMismatches.includes(message)) cov.planMismatches.push(message);
+          if (plan && !cov.planMismatches.includes(message)) { cov.planMismatches.push(message); cov.mismatchFile.set(message, file); }
         }
       }
     };

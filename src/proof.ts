@@ -8,6 +8,7 @@ import { acceptParse, acceptFiles, acceptReqIdsIn, acceptReqs, acceptSpec, accep
 import { cleanLine } from './attention.ts';
 import { base, chomp, codeLines, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewsProblem, run, uatVerdict, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
 import type { PhaseDir, Skip } from './common.ts';
+import { groupReview, roundsProblem, roundsRead } from './group-review.ts';
 import { exampleCoverage } from './domain.ts';
 import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import type { ReviewKind, Verdict } from './findings.ts';
@@ -302,6 +303,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
   // the two reviews and their answers
   const text = read(f(FINDINGS_SUFFIX.slice(1)));
   const onBranch = (c: string): boolean => git(checkout, ['merge-base', '--is-ancestor', c, 'HEAD']).status === 0;
+  const byGroup = groupReview(pd, p), planRead = byGroup === null ? reviewRead : roundsRead;
   const found: FoundFinding[] = [];
   const problems: string[] = [];
   const toAnswer: string[] = [];
@@ -324,10 +326,10 @@ export function phaseProof(o: ProofInput): PhaseProof {
       const was = lf(file.stdout), when = time(was);
       if (file.status === 0 && when !== '' && times.has(when)) continue;
       times.add(when);
-      const one = file.status === 0 ? (kind === 'plan' ? reviewRead : codeReviewRead)(was) : null;
+      const one = file.status === 0 ? (kind === 'plan' ? planRead : codeReviewRead)(was) : null;
       if (one === null || one.unread.length > 0 || one.state === 'unread') unread.push(`${shortSha(checkout, c)}${one !== null && one.state === 'findings' ? ' (only partly)' : ''}`);
       // held to what the newest review is held to: "fixed" with no commit is no answer
-      if (one?.state === 'findings') old.push({ sha: c, findings: one.findings, check: findingsCheck(kind, one.findings, c, text, onBranch) });
+      if (one?.state === 'findings') old.push({ sha: c, findings: one.findings, check: findingsCheck(kind, one.findings, c, text, onBranch, one.parts) });
     }
     if (shas.length > 100) unread.push(`${shas.length - 100} older versions`);
     const answered = (v: (typeof old)[number], id: string): boolean => !v.check.problems.some((x) => x.startsWith(`${kind} ${id}:`) || x.startsWith(`${kind} ${id} `));
@@ -355,7 +357,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
     const dirty = state.status !== 0 || state.stdout !== '';
     const whole = dirty ? '' : savedBy(checkout, full);
     const sha = whole === '' ? '' : shortSha(checkout, whole);
-    const c = findingsCheck(kind, r.findings, whole, text, onBranch);
+    const c = findingsCheck(kind, r.findings, whole, text, onBranch, r.parts);
     for (const x of r.findings) {
       const a = c.answers.find((y) => y.id === x.id);
       found.push({ kind, ...x, verdict: a?.verdict ?? 'no answer', words: a?.words ?? '' });
@@ -373,10 +375,12 @@ export function phaseProof(o: ProofInput): PhaseProof {
     last.why += before(kind, full, r, whole);
     return { sha: whole, fixes: findingsAnswers(kind, whole, text).flatMap((a) => answerCommits(a, onBranch)) };
   };
-  const unusable = reviewsProblem(f('REVIEWS.md'), confGet(main, 'review_provider'), planReviewPast(checkout, pd, p));
-  if (!isFile(f('REVIEWS.md'))) row('plan review', 'missing', `no ${p}-REVIEWS.md`, '', `/gsd-review --phase ${n}`);
-  else if (unusable !== null) row('plan review', 'missing', `${p}-REVIEWS.md is no usable review: ${unusable}`, '', `/gsd-review --phase ${n}`);
-  else reviewed('plan', 'REVIEWS.md', reviewRead(read(f('REVIEWS.md'))), 'plan review', `/gsd-review --phase ${n}`);
+  // of a phase in groups each round has to be there, also when a plan ran since: then nobody is sent back, but it is said
+  const again = byGroup === null ? `/gsd-review --phase ${n}` : byGroup.begun ? '' : `gsdt-flow-next ${n}`;
+  const unusable = byGroup !== null ? roundsProblem(byGroup) : reviewsProblem(f('REVIEWS.md'), confGet(main, 'review_provider'), planReviewPast(checkout, pd, p));
+  if (!isFile(f('REVIEWS.md'))) row('plan review', 'missing', `no ${p}-REVIEWS.md`, '', again);
+  else if (unusable !== null) row('plan review', byGroup?.rounds.every((x) => x.state === 'good' || x.state === 'old') && byGroup.odd.length === 0 ? 'old' : 'missing', `${p}-REVIEWS.md is no usable review: ${unusable}`, '', again);
+  else reviewed('plan', 'REVIEWS.md', planRead(read(f('REVIEWS.md'))), 'plan review', again);
   if (!isFile(f('REVIEW.md'))) row('code review', 'missing', `no ${p}-REVIEW.md`, '', `/gsd-code-review ${n}`);
   else {
     const { sha, fixes } = reviewed('code', 'REVIEW.md', codeReviewRead(read(f('REVIEW.md'))), 'code review', `/gsd-code-review ${n}`);

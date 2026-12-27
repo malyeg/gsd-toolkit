@@ -6,12 +6,15 @@
 //   answers changed (changedText, lookPrompt) → the PLAN.md files (renderPlans, roadmapWithPlans).
 // Nothing here knows a language, a framework or a project. src/commands/plan.ts holds the order of the
 // steps, git, gsd-core and what is written where. Tests: tests/ts/p21-planner.test.ts.
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { startProgram } from './ai-run.ts';
 import { chomp, eolOf, git, lf, PLAN_OPEN, SCREEN_CHANGES, toEol, wordCount } from './common.ts';
+import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
+import { GROUPS_SUFFIX, groupsFrom, homesOf, plannedGroups } from './plan-groups.ts';
+import type { InGroups, Problem } from './plan-groups.ts';
 import { normalizePath } from './spawn.ts';
 
 // ── the plan as data ────────────────────────────────────────────────────────
@@ -770,18 +773,28 @@ const rests = (d: PlanData): string => JSON.stringify([d.plans, d.risks, d.threa
 export const samePlan = (a: PlanData, b: PlanData): boolean => rests(a) === rests(b);
 
 const KEYWORD = /^(async|class|const|data|def|enum|export|fn|func|function|interface|let|new|public|static|struct|table|the|type|var)$/i;
-/** Which tasks a revision changed, which others use something a changed one makes or alters, and which are the same. */
-export function usesChanged(before: PlanData, after: PlanData): { changed: string[]; uses: string[]; same: string[] } {
+/**
+ * Which tasks a revision changed, which others use something a changed one makes or alters, and which are the same.
+ * `shape`: only what a task builds counts (its files, what it creates, its action), not its tests; and to run after a
+ * changed plan is no use of it.
+ */
+export function usesChanged(before: PlanData, after: PlanData, shape = false): { changed: string[]; uses: string[]; same: string[] } {
   const tasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks);
-  const was = new Map(tasks(before).map((t) => [t.id, JSON.stringify(t)]));
-  const diff = tasks(after).filter((t) => was.get(t.id) !== JSON.stringify(t));
+  const print = (t: PlanTask): string => JSON.stringify(shape ? [t.files, t.creates, t.action] : t);
+  const was = new Map(tasks(before).map((t) => [t.id, print(t)]));
+  const diff = tasks(after).filter((t) => was.get(t.id) !== print(t));
   const gone = tasks(before).filter((t) => !tasks(after).some((x) => x.id === t.id));
   // what they were counts too: a file or a name that went away was perhaps in use
   const touched = [...diff, ...gone, ...tasks(before).filter((t) => diff.some((x) => x.id === t.id))];
   const files = new Set(touched.flatMap((t) => t.files.map((f) => f.path)));
-  const names = [...new Set(touched.flatMap((t) => [...t.creates.map((c) => { const w = c.match(/[\w$.-]*[A-Za-z_$][\w$-]*/g) ?? []; return w.find((x) => !KEYWORD.test(x)) ?? w[0] ?? ''; }), ...t.proves.map((q) => q.by)]))].filter((x) => x.length > 2);
-  const waits = new Set(after.plans.filter((p) => p.depends_on.some((x) => after.plans.find((q) => q.id === x)?.tasks.some((t) => diff.includes(t)))).flatMap((p) => p.tasks.map((t) => t.id)));
-  const uses = tasks(after).filter((t) => !diff.includes(t) && (waits.has(t.id) || t.files.some((f) => files.has(f.path)) || t.read_first.some((f) => files.has(f)) || names.some((x) => new RegExp(`(?<![\\w$])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`).test(JSON.stringify(t)))));
+  const named = [...new Set(touched.flatMap((t) => [...t.creates.map((c) => { const w = c.match(/[\w$.-]*[A-Za-z_$][\w$-]*/g) ?? []; return w.find((x) => !KEYWORD.test(x)) ?? w[0] ?? ''; }), ...t.proves.map((q) => q.by)]))], names = named.filter((x) => x.length > 2);
+  const word = (x: string): string => `(?<![\\w$])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`, says = (text: string, ...res: string[]): boolean => res.some((x) => new RegExp(x).test(text));
+  const waits = new Set(shape ? [] : after.plans.filter((p) => p.depends_on.some((x) => after.plans.find((q) => q.id === x)?.tasks.some((t) => diff.includes(t)))).flatMap((p) => p.tasks.map((t) => t.id)));
+  // of another group a short name counts too, where it stands as code: g2(…) or in code marks. A plan that waits for a
+  // changed one is looked at whole, with its links and its truths
+  const short = shape ? named.filter((x) => x !== '' && x.length <= 2) : [], moved = new Set([before, after].flatMap((d) => d.plans.filter((p) => p.tasks.some((t) => touched.some((x) => x.id === t.id))).map((p) => p.id)));
+  const near = new Set(shape ? after.plans.filter((p) => p.depends_on.some((x) => moved.has(x)) && (p.links.some((l) => files.has(l.from) || files.has(l.to)) || says(JSON.stringify([p.objective, p.truths, p.links, p.tasks]), ...names.map(word), ...short.filter((x) => x.length === 2).map(word)))).flatMap((p) => p.tasks.map((t) => t.id)) : []);
+  const uses = tasks(after).filter((t) => !diff.includes(t) && (waits.has(t.id) || near.has(t.id) || t.files.some((f) => files.has(f.path)) || t.read_first.some((f) => files.has(f)) || says(JSON.stringify(t), ...names.map(word), ...short.flatMap((x) => [`${word(x)}\\(`, `\`${word(x)}\``]))));
   return { changed: diff.map((t) => t.id), uses: uses.map((t) => t.id), same: tasks(after).filter((t) => !diff.includes(t) && !uses.includes(t)).map((t) => t.id) };
 }
 
@@ -833,15 +846,37 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   must?: string[];
   /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
   agreed?: string;
+  replan?: boolean;
   /** the findings that `before` belongs to; not given = all of `ask` (older ones changed the plan earlier) */
   fresh?: string[];
   /** the most words of a plan file (planWordsMost); `over`: the files that had more before this replan */
   size?: { most: number; over: string[]; meta: RenderMeta };
+  /** a phase planned in groups (src/plan-groups.ts): the plan checked here is all of its `parts` put together */
+  group?: InGroups;
 };
 /** findings, again: of one reader, in the first and the second look */
 export const MAX = { plans: 9, tasks: 4, files: 12, action: 6000, findings: 6, again: 3 };
-/** What to do when the phase does not fit; the groups of docs/plan-big-phases.md, step 2, will be named here. */
-export const PHASE_TOO_BIG = 'this phase is too big for one plan run: the owner moves a part of its requirements to a phase of its own (gsdt-start --insert <N> "<that part>") and plans each by itself';
+const textOf = (f: string): string => (existsSync(f) ? lf(readFileSync(f, 'utf8')) : '');
+/** every id of the phase, from its files as they are now */
+export function phaseItemsOn(top: string, pd: string, P: string, n: string): Item[] {
+  const own = (s: string): string => textOf(`${pd}/${P}-${s}`);
+  return phaseItems({ n, roadmap: textOf(`${top}/.planning/ROADMAP.md`), requirements: textOf(`${top}/.planning/REQUIREMENTS.md`), spec: own('SPEC.md'), context: own('CONTEXT.md'), layout: own('LAYOUT.md'), ui: own('UI-SPEC.md') });
+}
+/** from this many ids on this repo plans a phase in groups */
+export const groupsStart = (top: string): number => groupsFrom(planWordsMost(top), MAX.plans, MAX.tasks);
+/** the plan files of the phase, `02-01-PLAN.md` */
+export const PLAN_RE = (P: string): RegExp => new RegExp(`^${P.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`);
+/** Will gsdt-plan plan this phase in groups, or are its plans made so? From what is on disk, for who has to know it before a run is paid (the foreman). */
+export function groupsAhead(top: string, pd: string, P: string, n: string): { groups: boolean; ids: number; from: number } {
+  const text = textOf(`${pd}/${P}${GROUPS_SUFFIX}`);
+  const planned = existsSync(pd) && readdirSync(pd).some((f) => PLAN_RE(P).test(f));
+  const ids = phaseItemsOn(top, pd, P, n).length, from = groupsStart(top);
+  return { groups: planned ? plannedGroups(text).length > 0 : text !== '' || ids >= from, ids, from };
+}
+/** What to do when the phase does not fit one run. */
+export const PHASE_TOO_BIG = 'this phase is too big for one plan run: it has to be planned in groups (gsdt-plan <N> --groups)';
+/** At a replan, which cannot change to groups any more. */
+const PHASE_GREW = 'this phase is too big for one plan run: the owner moves a part of its requirements to a phase of its own (gsdt-start --insert <N> "<that part>") and plans each by itself';
 const HOLLOW = /^(tbd|todo|n\/?a|none|unknown|manual(ly)?|missing\b.*|\?|-)?\.?$/i;
 
 /** an `expect` that says nothing an assertion could look at */
@@ -892,14 +927,18 @@ export function sizeProblems(d: PlanData, c: PlanCtx): string[] {
 }
 
 /** Everything wrong with a plan, in words that say what to change. [] = it passed. Takes arrange()'s data. */
-export function checkPlan(d: PlanData, c: PlanCtx): string[] {
-  const out: string[] = [];
-  const bad = (s: string): void => {
-    if (!out.includes(s)) out.push(s);
+export const checkPlan = (d: PlanData, c: PlanCtx): string[] => [...new Set(planProblems(d, c).map((x) => x.text))];
+/** The same, each with the group that has to mend it: said here, where it is known, and never read out of the words. */
+export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
+  const out: Problem[] = [];
+  const g = c.group, home = homesOf(g ?? { nr: 0, groups: [], parts: [] }), nr = g?.nr ?? 0;
+  const bad = (text: string, group = 0): void => {
+    if (!out.some((x) => x.text === text && x.group === group)) out.push({ text, group });
   };
-  for (const s of d.shape ?? []) bad(s);
-  if (d.plans.length === 0) bad('there is no plan');
-  if (d.plans.length > MAX.plans) bad(`${d.plans.length} plans: the most is ${MAX.plans}. Join small plans where the joined one keeps the other limits, and leave no id out. If that is not enough, ${PHASE_TOO_BIG}`);
+  for (const s of d.shape ?? []) bad(s, nr);
+  const own = d.plans.filter((p) => g === undefined || nr === 0 || home.plan(p.id) === nr);
+  if (own.length === 0 && g?.nr !== 0) bad('there is no plan', nr);
+  if (own.length > MAX.plans && g?.nr !== 0) bad(`${own.length} plans: the most is ${MAX.plans}. Join small plans where the joined one keeps the other limits, and leave no id out. If that is not enough, ${g === undefined ? (c.replan ? PHASE_GREW : PHASE_TOO_BIG) : `group ${g.nr} is too big for one run: it has to be split in GROUPS.md`}`, nr);
   const all = d.plans.flatMap((p) => p.tasks.map((t) => ({ p, t })));
   const taskIds = new Set<string>();
   const known = (id: string): boolean => all.some((x) => x.t.id === id);
@@ -920,9 +959,9 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
   const madeBy = (file: string, p: OnePlan, i: number, own: boolean): boolean =>
     (makers.get(file) ?? []).some((m) => (m.p === p ? m.i < i || (own && m.i === i) : needs(p).has(m.p.id)));
 
-  const seenPlans = new Set<string>();
+  const seenPlans = new Set<string>(), all0 = bad;
   for (const p of d.plans) {
-    const at = `plan ${p.id}`;
+    const at = `plan ${p.id}`, whose = home.plan(p.id), bad = (s: string): void => all0(s, whose);
     if (!/^\d\d+$/.test(p.id)) bad(`${at}: the id must be a number ("1", "2", …)`);
     if (seenPlans.has(p.id)) bad(`${at}: the id is used twice`);
     seenPlans.add(p.id);
@@ -933,7 +972,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     if (p.tasks.length > MAX.tasks) bad(`${at}: ${p.tasks.length} tasks: the most is ${MAX.tasks}; split the plan or join tasks`);
     for (const id of p.depends_on) if (!byId.has(id) || id === p.id) bad(`${at}: depends_on names ${id}, which is ${id === p.id ? 'itself' : 'no plan here'}`);
     if (needs(p).has(p.id)) bad(`${at}: depends_on goes round in a circle`);
-    if (c.items.some((i) => i.kind === 'requirement') && !p.tasks.some((t) => t.proves.some((q) => q.ids.some((id) => c.items.some((i) => i.kind === 'requirement' && i.id === id))))) {
+    if (g === undefined && c.items.some((i) => i.kind === 'requirement') && !p.tasks.some((t) => t.proves.some((q) => q.ids.some((id) => c.items.some((i) => i.kind === 'requirement' && i.id === id))))) {
       bad(`${at}: no task proves a requirement id: name the one it serves, or fold the plan into another`);
     }
     for (const l of p.links) for (const f of [l.from, l.to]) if (!c.exists(f) && !makers.has(f)) bad(`${at}: links names ${f}, which does not exist and no task creates (files only; symbols go in via)`);
@@ -960,7 +999,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
           if (!c.exists(f.path) && !before) bad(`${w}: ${f.path} does not exist${makers.has(f.path) ? ' yet: the plan that creates it does not surely run before (depends_on)' : ': check the path, or use "create"'}`);
         } else bad(`${w}: ${f.path}: change must be create, modify or delete`);
       }
-      for (const f of t.read_first) if (!c.exists(f) && !madeBy(f, p, i, false)) bad(`${w}: read_first names ${f}, which does not exist`);
+      for (const f of t.read_first) if (!c.exists(f) && !madeBy(f, p, i, false)) bad(`${w}: read_first names ${f}, which does not exist${g !== undefined && makers.has(f) ? ' yet: the plan that creates it does not surely run before (depends_on)' : ''}`);
       if (t.action.length < 60) bad(`${w}: the action is too short to build from: name the exact change`);
       if (t.action.length > MAX.action) bad(`${w}: the action is too long (${t.action.length} characters, the most is ${MAX.action}): split the task or say less`);
       if (/```|~~~/.test(`${t.action}\n${t.test_first}`)) bad(`${w}: a code block: say the change in words with exact names`);
@@ -976,7 +1015,11 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
         if (q.by.length < 5 || HOLLOW.test(q.by)) bad(`${w}: proves ${q.ids.join(', ') || 'something'} by nothing: name the test or check`);
         if (HOLLOW.test(q.start)) bad(`${w}: ${q.by}: start is empty: name the data (fixture, helper or values), who is signed in and the steps before`);
         if (HOLLOW.test(q.expect) || NO_EXPECT.test(q.expect)) bad(`${w}: ${q.by}: expect must be the exact thing the assertion looks at (a value, a text, a status)`);
-        for (const id of q.ids) if (!c.items.some((x) => x.id === id)) bad(`${w}: proves ${id}, which is not one of the ids of this phase`);
+        for (const id of q.ids) {
+          const of = home.id(id);
+          if (of !== 0 && of !== nr && nr > 0 && whose === nr) bad(`${w}: proves ${id}, which belongs to group ${of}: leave it there`);
+          else if (of === 0 && !c.items.some((x) => x.id === id)) bad(`${w}: proves ${id}, which is not one of the ids of this phase`);
+        }
       }
       for (const h of t.hard) {
         const at = `${w}: hard cases of ${h.names.join(', ') || '?'}`;
@@ -1013,19 +1056,26 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     });
   }
 
-  for (const x of sizeProblems(d, c)) bad(x);
+  for (const x of sizeProblems(d, c)) bad(x, nr);
+  // two groups are planned apart: what both create without knowing of each other is seen here only
+  if (g !== undefined) for (const [f, ms] of makers) for (const [i, a] of ms.entries()) for (const b of ms.slice(i + 1)) {
+    if (a.p !== b.p && !needs(b.p).has(a.p.id) && !needs(a.p).has(b.p.id)) bad(`${f} is created by task ${a.id} and by task ${b.id}: only the first one creates it, the later one says "modify" and depends_on plan ${a.p.id}`, Math.max(home.plan(a.p.id), home.plan(b.p.id)));
+  }
 
   const screens = all.flatMap(({ t }) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
-  for (const g of c.pages) if (!screens.some((s) => namesPage(s, g))) bad(`page ${g} of the layout is in no screen entry of hard: add it to the task that changes it (its path in names)`);
-  if (screens.length === 0 && c.pages.length === 0 && c.items.some((i) => i.kind === 'screen')) bad('this phase has agreed screens, but no task has a screen entry in hard');
+  for (const x of c.pages) if (!screens.some((s) => namesPage(s, x))) bad(`page ${x} of the layout is in no screen entry of hard: add it to the task that changes it (its path in names)`, home.page(x));
+  const mine = own.flatMap((p) => p.tasks).flatMap((t) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
+  for (const x of g?.groups.find((y) => y.nr === nr)?.pages ?? []) if (screens.some((s) => namesPage(s, x)) && !mine.some((s) => namesPage(s, x))) bad(`page ${x} of the layout is in no screen entry of hard in this group: another group has one, but this group changes the page too`, nr);
+  const shown = c.items.find((i) => i.kind === 'screen');
+  if (screens.length === 0 && c.pages.length === 0 && shown !== undefined) bad('this phase has agreed screens, but no task has a screen entry in hard', home.id(shown.id));
   for (const i of c.items) {
     if (i.kind === 'screen' && i.open) continue; // nobody agreed what is right: an assumption, not a promise
-    if (!all.some(({ t }) => t.proves.some((q) => q.ids.includes(i.id)))) bad(`${i.id} (${i.text.length > 90 ? `${i.text.slice(0, 90)}…` : i.text}): no task proves it`);
+    if (!all.some(({ t }) => t.proves.some((q) => q.ids.includes(i.id)))) bad(`${i.id} (${i.text.length > 90 ? `${i.text.slice(0, 90)}…` : i.text}): no task proves it`, home.id(i.id));
   }
 
   const risks = new Set<string>();
-  for (const r of d.risks) {
-    const w = `risk ${r.id}`;
+  for (const [i, r] of d.risks.entries()) {
+    const w = `risk ${r.id}`, bad = (s: string): void => all0(s, home.entry('risks', i));
     if (r.id === '' || risks.has(r.id)) bad(`${w}: every risk needs its own id`);
     risks.add(r.id);
     if (r.finding === '') bad(`${w}: no finding`);
@@ -1036,6 +1086,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
       const m = /^[`(]*([^\s`:()]+)(?::(\d+)(?:[-–](\d+))?)?/.exec(x);
       if (/^\d+([-–]\d+)?$/.test(x)) continue; // "a.ts:3, 9": another line of the same file
       const f = m?.[1] ?? '';
+      if (g !== undefined && makers.has(f)) continue; // an earlier group makes it: nobody can count its lines yet
       if (!c.exists(f)) {
         bad(`${w}: where names ${x}: there is no file ${f}`);
         continue;
@@ -1046,19 +1097,22 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
   }
   if (c.security && d.threats.length === 0) bad('threats is empty: name the trust boundary this phase touches and what guards it (one line is enough)');
   d.threats.forEach((t, i) => {
+    const bad = (s: string): void => all0(s, home.entry('threats', i));
     if (t.task !== '' && !known(t.task)) bad(`threat ${i + 1} (${t.component}): task ${t.task} does not exist`);
     if (t.task === '' && t.accepted.length < 10) bad(`threat ${i + 1} (${t.component}): name the task that does it, or say in accepted why none is needed`);
   });
   const changes = d.screen_changes ?? [];
-  if (changes.length > 0 && (c.agreed ?? '') === '') bad('screen_changes: this phase has no agreed screens (UI-AGREED.md): leave the list empty and say it in assumptions');
+  if (changes.length > 0 && (c.agreed ?? '') === '') bad('screen_changes: this phase has no agreed screens (UI-AGREED.md): leave the list empty and say it in assumptions', home.entry('screen_changes', 0));
   for (const [i, x] of changes.entries()) {
+    const bad = (s: string): void => all0(s, home.entry('screen_changes', i));
     if (!known(x.task)) bad(`screen_changes ${i + 1}: task ${x.task === '' ? '""' : x.task} does not exist`);
     if (x.was.length < 3 || x.now.length < 3) bad(`screen_changes ${i + 1}: say what the agreed screens say (was) and what they must say instead (now)`);
   }
   // in the text nobody reads it: the build would start without the owner's yes
   if (changes.length === 0 && /ui_deviation/.test(JSON.stringify(d))) bad('ui_deviation_from does not belong in the text: put each change of the agreed screens in screen_changes (the program writes the mark at the top of the plan), or keep to the agreed screens and leave the word out');
-  for (const n of d.new_packages) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`);
+  for (const [i, n] of d.new_packages.entries()) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`, home.entry('new_packages', i));
   for (const f of c.ask) {
+    const bad = (s: string): void => all0(s, nr);
     const mine = d.answers.filter((x) => x.finding === f);
     const a = mine[0];
     const before = c.before !== undefined && (c.fresh ?? c.ask).includes(f) ? c.before : null;
@@ -1094,6 +1148,8 @@ export type RenderMeta = {
   /** the rounds each plan file has so far, and what stands above them in the ledger file (oldLedger) */
   oldLedgers: Record<string, string>;
   ledgerHead?: string;
+  /** a later group of a phase planned in groups: its number; its threats are counted by themselves, and the first thin slice is behind it */
+  group?: number;
 };
 /** prose inside a tag: nothing in it may read as a tag */
 const prose = (s: string): string => s.replace(/<(?=[/!A-Za-z])/g, '&lt;');
@@ -1106,7 +1162,7 @@ const table = (head: string[], rows: string[][]): string => `| ${head.join(' | '
 const taskWords = (id: string): string => (id === '' ? '' : `Plan ${id.split('.')[0]}, Task ${id.split('.')[1]}`);
 const planOf = (d: PlanData, task: string): string => d.plans.find((p) => p.tasks.some((t) => t.id === task))?.id ?? (d.plans[0]?.id ?? '01');
 /** the threats with their ids (`T-<P>-01` …, numbered through the phase) and the plan each belongs to */
-export const threatIds = (d: PlanData, P: string): (Threat & { id: string; plan: string })[] => d.threats.map((t, i) => ({ ...t, id: `T-${P}-${String(i + 1).padStart(2, '0')}`, plan: planOf(d, t.task) }));
+export const threatIds = (d: PlanData, P: string, group = 1): (Threat & { id: string; plan: string })[] => d.threats.map((t, i) => ({ ...t, id: `T-${P}-${String((group > 1 ? group * 100 : 0) + i + 1).padStart(2, '0')}`, plan: planOf(d, t.task) }));
 /** the requirement ids a set of tasks proves, in the phase's order */
 export const requirementsOf = (tasks: PlanTask[], items: Item[]): string[] => items.filter((i) => i.kind === 'requirement' && tasks.some((t) => t.proves.some((q) => q.ids.includes(i.id)))).map((i) => i.id);
 
@@ -1184,8 +1240,8 @@ export function ledgerRounds(d: PlanData, meta: RenderMeta): Record<string, stri
 }
 
 /** The text of <P>-PLAN-LEDGER.md ('' = no review was folded in yet). */
-export function renderLedgerFile(d: PlanData, meta: RenderMeta): string {
-  const rounds = Object.entries(ledgerRounds(d, meta));
+export function renderLedgerFile(d: PlanData, meta: RenderMeta, all = ledgerRounds(d, meta)): string {
+  const rounds = Object.entries(all);
   if (rounds.length === 0) return '';
   const head = (meta.ledgerHead ?? '') !== '' ? meta.ledgerHead : `# Phase ${meta.P}: how the findings of the plan reviews were answered\n\ngsdt-plan adds a round for each review it folds in. The next review and replan read it; a builder does not need it.`;
   return `${[head, ...rounds.map(([f, r]) => `## ${f}\n\n${r}`)].join('\n\n')}\n`;
@@ -1209,7 +1265,7 @@ function whereIds(items: Item[], meta: RenderMeta): string[] {
 /** The PLAN.md files, name → text, in the shape gsd-core's executor and this toolkit's flow read. */
 export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<string, string> {
   const out = new Map<string, string>();
-  const threats = threatIds(d, meta.P);
+  const threats = threatIds(d, meta.P, meta.group);
   d.plans.forEach((p, pi) => {
     const file = `${meta.P}-${p.id}-PLAN.md`;
     const proofs = new Set(p.tasks.flatMap((t) => t.proves.flatMap((q) => q.ids)));
@@ -1239,7 +1295,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     L.push('<execution_context>', `@${meta.core}/workflows/execute-plan.md`, `@${meta.core}/templates/summary.md`, ...(ask.length > 0 ? [`@${meta.core}/references/checkpoints.md`] : []), '</execution_context>', '');
     L.push('<context>', ...meta.context.map((f) => `@${f}`), ...p.depends_on.map((x) => `@.planning/phases/${meta.dir}/${meta.P}-${x}-SUMMARY.md`), '</context>', '', '<tasks>', '');
 
-    const isTracer = (i: number): boolean => pi === 0 && i === 0;
+    const isTracer = (i: number): boolean => pi === 0 && i === 0 && (meta.group ?? 1) === 1;
     const hand = p.tasks.flatMap((t) => t.by_hand);
     const handAt = p.tasks.reduce((at, _t, i) => (isTracer(i) ? at : i), -1);
     p.tasks.forEach((t, i) => {
@@ -1344,11 +1400,13 @@ export type ReviewRead = {
   findings: Finding[];
   /** the reviewers whose part cannot be read, or what else is missing */
   unread: string[];
+  /** in groups: the numbers of whole parts. The owner may have answered one; nobody has to */
+  parts?: string[];
 };
 
 const NOTHING = /^(?:there (?:are|were) )?no (?:(?:new|open|further|remaining|other) )?(?:findings?|concerns?|issues?|problems?)(?: (?:(?:was|were) )?(?:found|identified|raised|remain|remaining))?$/i;
 /** Does a review say, in a line of its own, that it found nothing? A bare "None" counts under a heading of findings. */
-function saysNothing(body: string): boolean {
+export function saysNothing(body: string): boolean {
   let under = false;
   for (const l of body.split('\n')) {
     if (/^#+\s/.test(l)) under = /\b(findings?|concerns?|issues?|problems?)\b/i.test(l);
@@ -1388,7 +1446,7 @@ export function reviewFindings(text: string): Finding[] {
   return r.state === 'unread' ? [{ id: 'F1', severity: '', text: flat(lf(text).replace(/^---\n[\s\S]*?\n---\n/, '')).slice(0, 3000) }] : r.findings;
 }
 
-const checkedTables = (body: string): ReturnType<typeof tables> =>
+export const checkedTables = (body: string): ReturnType<typeof tables> =>
   tables(body).filter((t) => t.rows.length > 0 && t.head.some((h) => /^(finding|concern)s?$/i.test(h)) && t.head.some((h) => /assess|verdict|checked|response|severity/i.test(h)));
 
 /**
@@ -1406,25 +1464,26 @@ function readable(body: string): Finding[] {
 
 /** The bullets and the headings that start with a severity, in the order of the text. A heading holds its own text; the
  *  bullets inside it count instead when there are two or more. */
-function severities(body: string): Finding[] {
-  const ls = body.split('\n');
-  const bullets: { at: number; severity: string; text: string }[] = [];
+export const severities = (body: string): Finding[] => severityLines(body.split('\n')).map((f, i) => ({ id: `F${i + 1}`, severity: f.severity, text: f.text }));
+/** The same, with the lines each of them takes: from `at` up to `end`. */
+export function severityLines(ls: string[]): { at: number; end: number; severity: string; text: string }[] {
+  const bullets: ReturnType<typeof severityLines> = [];
   let on = false;
   for (const [at, l] of ls.entries()) {
     const m = /^\s*(?:[-*]|\d+\.)\s+[*_[(]*(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b[\])*_]*\s*[:—–-]*\s*(.*)$/i.exec(l);
     const last = bullets[bullets.length - 1];
-    if (m) bullets.push({ at, severity: (m[1] as string).toUpperCase(), text: flat((m[2] as string).replace(/\*\*/g, '')) });
-    else if (on && last && /^\s+\S/.test(l)) last.text = flat(`${last.text} ${l}`);
+    if (m) bullets.push({ at, end: at + 1, severity: (m[1] as string).toUpperCase(), text: flat((m[2] as string).replace(/\*\*/g, '')) });
+    else if (on && last && /^\s+\S/.test(l)) Object.assign(last, { end: at + 1, text: flat(`${last.text} ${l}`) });
     on = m !== null || (on && /^\s+\S/.test(l));
   }
   const heads = headFindings(ls);
   const inside = (h: { at: number; end: number }) => bullets.filter((b) => b.at > h.at && b.at < h.end);
   const kept = heads.filter((h) => inside(h).length < 2);
   return [...kept, ...bullets.filter((b) => !kept.some((h) => b.at > h.at && b.at < h.end))]
-    .sort((x, y) => x.at - y.at).map((f, i) => ({ id: `F${i + 1}`, severity: f.severity, text: f.text }));
+    .sort((x, y) => x.at - y.at);
 }
 
-function headFindings(ls: string[]): { at: number; end: number; severity: string; text: string }[] {
+function headFindings(ls: string[]): ReturnType<typeof severityLines> {
   const out: { at: number; end: number; severity: string; depth: number; lines: string[] }[] = [];
   let on: (typeof out)[number] | null = null;
   for (const [at, l] of ls.entries()) {
@@ -1443,6 +1502,8 @@ function headFindings(ls: string[]): { at: number; end: number; severity: string
 // ── the prompts ─────────────────────────────────────────────────────────────
 
 export type PromptInput = {
+  /** one group of a phase planned in groups: what the planner has to know of the others */
+  group?: string;
   n: string; title: string; roadmap: string; read: string[]; reference: string[]; items: Item[]; facts: string[];
   /** the pages of the layout */
   pages?: string[]; /** the owner agreed the screens */ agreed?: boolean; files: string[]; testCmd: string; typecheck: string; proven: string[]; tdd: boolean;
@@ -1525,7 +1586,7 @@ ${bullets(o.read)}
 ${o.reference.length > 0 ? `\nLook up when needed:\n${bullets(o.reference)}\n` : ''}
 The phase in the roadmap:
 ${o.roadmap}
-${o.facts.length > 0 ? `\nFacts of this business (must stay true unless the spec changes them):\n${bullets(o.facts)}\n` : ''}
+${o.facts.length > 0 ? `\nFacts of this business (must stay true unless the spec changes them):\n${bullets(o.facts)}\n` : ''}${o.group === undefined ? '' : `\n${o.group}\n`}
 Every one of these ids must be in \`proves\` of a task, with the test or check that proves it (examples EX-n, decisions D-n and walks T-n are in the files above; an example's expected values must be asserted exactly):
 ${itemLines.length > 0 ? itemLines.join('\n') : 'none: the phase has no ids; prove its goal'}
 ${o.replan === null ? '' : `
@@ -1677,10 +1738,12 @@ export function usageOf(r: Record<string, unknown>, seen: Seen | null): Usage {
 }
 
 export type AiRun = {
-  role: 'planner' | 'fix' | 'critic' | 'answer'; started: string; seconds: number; session: string | 'unknown'; model_asked: string; models: string[] | 'unknown';
+  role: 'groups' | 'planner' | 'fix' | 'critic' | 'answer'; started: string; seconds: number; session: string | 'unknown'; model_asked: string; models: string[] | 'unknown';
   tokens: Tokens | 'unknown'; cost_usd: number | 'unknown'; turns: number | 'unknown'; result: 'ok' | 'error' | 'timeout' | 'stopped'; reason: string; problems: string[];
   /** a reader's run: which one, its first or second look, its first or second try */
   reader?: Reader | 'last'; look?: 1 | 2; attempt?: 1 | 2;
+  /** a phase planned in groups: which one */
+  group?: number;
 };
 export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void };
 

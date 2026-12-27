@@ -64,7 +64,7 @@ This file is public: no names of other projects.
   300,000 in place of 200,000 makes the builders 9 to 35% cheaper in a replay on paper,
   about 10% in real life.
 - **2b. A phase planned in groups, and a limit for the words of a plan** (feature):
-  building. [Plan](plan-big-phases.md), steps 1 and 2.
+  built (not merged). [Plan](plan-big-phases.md), steps 1 and 2.
 - **2c. One file for each page of the UI-SPEC** (feature): building.
   [Plan](plan-big-phases.md), step 3.
 - **2d. A side file: the ok lines leave a big `UI-LOOK`** (feature): built (not
