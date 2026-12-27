@@ -231,7 +231,7 @@ function notSaid<T>(repo: string, items: T[], key: (item: T) => string): T[] {
 export const sizesNotSaid = (repo: string, sizes: SizeLine[]): SizeLine[] => notSaid(repo, sizes, (s) => `${s.size}\t${s.rel}`);
 
 /** a file that is not on the list: once, however it grows */
-export const straysNotSaid = <T extends { rel: string }>(repo: string, strays: T[]): T[] => notSaid(repo, strays, (s) => `extra\t${s.rel}`);
+export const straysNotSaid = <T extends { rel: string }>(repo: string, strays: T[]): T[] => notSaid(repo, strays, (s) => `extra\t${s.rel.replace(/[\r\n]/g, ' ')}`); // a record is one line
 
 /** "~32.6k tokens" from a byte count (characters / 4) */
 function approxTokens(bytes: number): string {
