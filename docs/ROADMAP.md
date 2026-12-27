@@ -39,14 +39,15 @@ This file is public: no names of other projects.
   ["leave it"](plan-foreman-leave-it.md#open). Nobody has reviewed the last five
   mends of the first real run.
 - **1b. Fewer needless questions from the foreman, always with fresh pictures**
-  (fix): part 1 merged (not released); part 2, brave or careful, built, in review.
+  (fix): merged (not released), with part 2, brave or careful. Not tried in a real run.
   [Plan](plan-fewer-questions.md);
   [the list](plan-foreman-part3.md#faults-fewer-needless-questions-fresh-pictures);
   [what is open](plan-foreman-leave-it.md#open). Its faults 21 and 22, on the proof
   page, are mended: see number 4.
-- **1c. Gather the owner's late wishes first, then check once** (feature): idea, no
-  plan yet. One wish at the look at the screens (a date in a file's name) cost about
-  $9 and 25 minutes of checks done again.
+- **1c. Gather the owner's late wishes first, then check once** (feature): planned, not
+  built. [Plan](plan-fewer-questions.md#5-late-wishes-gather-mend-once-check-once). Counted
+  on saved runs it takes 4 or 5 of 52 questions away; the gain in time is not measured. A
+  small first step takes 4 of them and touches no gate.
 - **1d. The foreman on a real project** (test): the last step. Waits for 1a, 1b and
   the owner's yes. [Plan](plan-foreman.md). Open, for the owner: the
   [plan of number 4](plan-proof-before-merge.md) says that the foreman may merge only

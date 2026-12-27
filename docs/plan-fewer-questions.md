@@ -1,6 +1,6 @@
 # Plan: fewer needless questions from the foreman, always with fresh pictures
 
-2026-12-27. Built, not tried in a real run: mends A, B, C and F (part 1), and part 2 (section 4). Numbers: two real runs in the fake project, the whole run (18 questions, 2026-12-26) and the late steps
+2026-12-27. Built, not tried in a real run: mends A, B, C and F (part 1), and part 2 (section 4). Section 5 is a design only. Numbers: two real runs in the fake project, the whole run (18 questions, 2026-12-26) and the late steps
 before it (17 questions, 2026-12-25). The building session gave all answers, not the owner, and it judged "needless" itself.
 
 **The rule that comes first:** product, money, privacy, screens and scope stay with the owner. The foreman answers by itself only what is in a file the
@@ -186,3 +186,56 @@ One made-up phase for each line (card payment, a second owner, phone numbers, jo
 - A yes under another name ("Sign-in: yes", "Money: yes"), or under `## Your answers`, is not counted. A list over several lines in brackets in a plan's `files_modified` is not read.
 - In a phase planned in groups, a whole part of the review that the foreman had mended gets no line in `<P>-FINDINGS.md`.
 - The paths are only the second net under the five lines. They miss stored data, payments or sign-in kept in files with other names; they are not made longer for that.
+
+## 5. Late wishes: gather, mend once, check once
+
+Design only (2026-12-27), nothing is built. Step 1c of the [roadmap](ROADMAP.md). A second reader looked at the first draft; its points are in, and nobody has read this version again. It starts at the first look at the built screens.
+
+**Why.** Each late find is asked by the job that saw it, mended alone and checked alone, and each mend makes the pictures old. In the run of the late steps the owner said "not yet"
+three times. From the first one to the yes 21 jobs ran: 120 minutes, $38. Not all of that is waste: the wishes had to be built and checked once.
+
+**How it goes**
+
+1. **Look first, ask later.** All checks that can run do so, before anything is changed. New is a third state beside "passed" and "failed": *looked at, waits for the owner*. It lets the next check
+   run, but never a yes or a merge. When a check cannot run without an answer, everything gathered so far is asked then. Asked at once: money, privacy, lost data.
+2. **One question with everything:** the pictures, the changed words, and each find with its own "mend" or "leave", known by its report, number and text. Finds that contradict each other stand together.
+   The yes to the screens is a choice of its own: to leave every find is not yet a yes. Your newest answer replaces the older one everywhere, so nobody asks which one holds.
+3. **One mend** gets all of it. Where the agreed words say how it must be, a fault in it is repaired without a question; a new choice (dots or dashes in the date) is always yours.
+   A wish that changes the requirements does not go to the mend: it is asked as that, and goes through the requirements or becomes a to-do. The limit of today stays: after two repair rounds you are asked.
+4. **One check of what the mend can have changed** (below).
+5. **The last yes:** each changed screen before and after, changed behaviour in words also when the picture is the same, what was left, and what is new. "Not yet" starts another round: your choice, never a job's.
+
+**What is checked again after the mend**
+
+| | Careful | Brave |
+|---|---|---|
+| Tests, machine check of all pages, owner test | whole | whole |
+| The look | the pictures that differ (built) | the same |
+| Audit and walk | whole | each mended find and the jobs it touches; when nobody can say which, whole. What was left out is named before the merge |
+| Code review, security | one look over everything changed since each last review (roadmap 4b), after the last change | the same |
+
+The level is read again after the mend; when it went up, the careful column holds. A new find after the mend never starts a round by itself.
+
+**The 25 saved questions, one by one**
+
+| | Then | With this |
+|---|---|---|
+| Run 4: 9, 15, 16 "which find do you mean, what holds now?" | 3 | go: the newest answer replaces the old one |
+| Run 4: 14, "not yet" only because the list was old | 1 | goes, for the same reason |
+| Run 4: 11, one more repair round | 1 | goes only when one round is enough |
+| Finds with a real choice: run 2: 3, 4. Run 4: 1, 4, 5, 8, 10, 12 | 8, in 7 stops | all stay. How many stops is not proven: four of them (4, 5, 10, 12) were seen only after the first mend |
+| Built screens: run 2: 7. Run 4: 3, 7, 17. Run 7: 16 | 5 | stay. At 3 and 7 the owner changed their mind about a find; that must stay possible |
+| Built screens: run 7: 17 | 1 | short already ("same picture, same yes", part 1): only its new line is asked, and it is about shared money |
+| Before the build: run 3: 7. Run 7: 7, 8, 9, 10, 14 | 6 | not touched. An earlier mend (one yes after the replan) may join some of run 7; not counted |
+
+**So 4 or 5 of the 25 go**; of all 52 a careful phase then asks 39 or 40, not 44. "Same picture, same yes" takes none of the 13 yeses to screens away whole and makes one short.
+The bigger gain is time: fewer rounds of checks. How much is not measured; it needs one real run.
+
+**What it can cost**
+
+- You hear of a find later, and a wish that turns a screen around is built on finished checks.
+- Brave: the short audit misses what only a whole one sees. In run 4 the later audits found three things (UX-5, UX-6, UX-34) that the first had not; you later wanted one of them.
+- The third state touches the gates of the screens, the most sensitive part of the toolkit. This is the larger part of the work.
+
+**A small first step with most of the counted gain:** the question about the built screens gives each find that was left its own choice "mend it after all", so that code need not read it out of
+your words; and an answer given later, in whatever step, takes the old "leave it" off the list. That is 9, 14, 15 and 16, and it touches no gate. The third state, the one mend and the one check can follow.
