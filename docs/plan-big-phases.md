@@ -486,7 +486,8 @@ Then one phase of the made-up project with screens makes no extra file.
 | 9 | a small `src/phase-files.ts`, `src/commands/flow-next.ts`, three step texts, `renderPlans` | the saved phases, see "The first small piece" there | only to enforce a reading list |
 
 **The trial**, when the owner says go: one phase of the made-up project, about 100
-promises, 6 pages, a UI-SPEC over 100 KB, compact point 300,000. Some plans built by Sonnet and some by Opus, to compare.
+promises, 6 pages, a UI-SPEC over 100 KB, compact point 300,000. **100 promises are one run by themselves: start it with
+`gsdt-plan <N> --groups`, or give the phase 150 ids and more.** Some plans built by Sonnet and some by Opus, to compare.
 Five rules in the spec that are easy to miss. Good when every id is proven, no
 builder is squeezed, none of the five rules is missed, and a wrong id and a
 missing page file each stop it. Planning costs about $25 to $35 (3 to 4 groups,
