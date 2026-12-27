@@ -8,7 +8,7 @@ import path from 'node:path';
 import { chomp, git, isFile, lf } from './common.ts';
 import { ownersWord } from './design-review.ts';
 import { ENV_SAFE_PARTS, isEnvName } from './env-names.ts';
-import { frontmatterValues, unquote } from './planning.ts';
+import { isGapPlan } from './planning.ts';
 import { findingsDeclined } from './findings.ts';
 import type { Declined } from './findings.ts';
 import { shellQuote } from './provider.ts';
@@ -312,8 +312,6 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
 /** the jobs that write plans; and those that compare the screens with the reviewed design */
 export const PLANS_CHANGE = ['plan', 'replan', 'gaps'];
 const STAMPS = ['design-validate', 'ui-phase'];
-/** Does this plan say that it closes a gap? Read as gsd-core reads it: its own template has a note behind the word (`gap_closure: true     # Flag for tracking`). */
-const closesGap = (text: string): boolean => unquote((frontmatterValues(lf(text).split('\n')).get('gap_closure') ?? '').replace(/\s#.*$/, '')) === 'true';
 /** What only some jobs may change: each plan, and the stamp that says which text the design review saw. Empty for the jobs that may.
     That a job which may set the stamp really looked, no code can know: its words stand under `comparison:`. */
 export function plansAndStamp(pd: string, p: string, kind: string): Record<string, string> {
@@ -321,7 +319,7 @@ export function plansAndStamp(pd: string, p: string, kind: string): Record<strin
   if (!existsSync(pd)) return out;
   if (!PLANS_CHANGE.includes(kind)) for (const f of readdirSync(pd)) if (f.startsWith(`${p}-`) && f.endsWith('-PLAN.md') && isFile(`${pd}/${f}`)) {
     const text = readFileSync(`${pd}/${f}`, 'utf8');
-    out[f] = `${closesGap(text) ? 'gap ' : ''}${hash(text)}`;
+    out[f] = `${isGapPlan(text) ? 'gap ' : ''}${hash(text)}`;
   }
   const review = `${p}-DESIGN-REVIEW.md`;
   if (!STAMPS.includes(kind) && isFile(`${pd}/${review}`)) out[review] = lf(readFileSync(`${pd}/${review}`, 'utf8')).split('\n').filter((l) => /^(inputs|spec|comparison):/.test(l)).join('\n');

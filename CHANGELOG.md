@@ -67,6 +67,10 @@ becomes its release notes.
 - The yes to the screens is asked after the design review saw the same text, not before; and it is about the findings that were put off too.
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are
   left, the program writes your words into the plan and the build starts, with no planner run. With one to mend, `gsdt-plan --replan` gets each answer.
+- **The stop after two gap rounds also counts the gap plans that gsd-core writes from its own template.** The template has a note behind the mark
+  (`gap_closure: true     # Flag for tracking`), and such a plan was not counted: the stop came too late, or never. A phase that has more than two rounds
+  behind it already gets the same stop when its verification still reports gaps: `gsdt-flow-next` then names no command but both ways on, one more round
+  or leave it out of the phase, and the owner picks.
 
 ## 0.47.0
 
