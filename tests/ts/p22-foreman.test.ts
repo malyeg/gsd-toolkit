@@ -739,9 +739,9 @@ test('aboutHash: the file that a command would read, whatever its spelling, and 
 });
 
 test('browses: every step that has to try a page may ask for the browser, before the build too; the others may not', () => {
-  for (const k of ['design-system', 'layout', 'design-validate', 'ui-phase']) assert.equal(browses(k, false), true, k);
+  for (const k of ['design-system', 'layout', 'design-validate', 'ui-phase', 'ui-agree']) assert.equal(browses(k, false), true, k);
   for (const k of ['execute', 'mend', 'ui-check', 'ui-look', 'acceptance', 'design-validate']) assert.equal(browses(k, true), true, k);
-  for (const k of ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'ui-decision', 'ui-agree', 'prepare', 'replan', 'plan']) assert.equal(browses(k, false), false, k);
+  for (const k of ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'ui-decision', 'prepare', 'replan', 'plan']) assert.equal(browses(k, false), false, k);
 });
 
 test('ownerFiles: an accepted failure in a file from before its words were kept: another failure beside it is a change, writing the words down is none', () => {

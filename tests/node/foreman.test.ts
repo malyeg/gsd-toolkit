@@ -867,6 +867,8 @@ it('a job at the screens that changes a plan went too far: the run stops, its qu
   assert.equal(kinds(w).includes('execute'), false, kinds(w).join(' '));
   const ask = (k: string): string => w.calls().find((c) => c.kind === k)?.ask ?? '';
   assert.match(ask('ui'), /job: ui-agree\)[\s\S]*Only the planner changes a plan/);
+  // the yes is about what the owner sees; with no browser here the job says that there is no picture
+  assert.match(ask('ui'), /before and after[\s\S]*full path[\s\S]*No browser can run for you[^\n]*say in the question/);
   assert.doesNotMatch(ask('replan'), /Only the planner changes a plan/);
 });
 

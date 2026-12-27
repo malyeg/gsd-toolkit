@@ -75,6 +75,8 @@ becomes its release notes.
   it is written, and your one yes writes both down. When it is not plain, you are asked on its own, as before.
 - **A check that only a person can make is no question any more.** The walk (`verify-work`) writes it down as open, to check by hand, and saves a
   to-do. It is never written as passed, and the question before the merge names each one. When GSD Core still holds the phase for it, you are asked.
+- **The yes to changed screens comes with fresh pictures.** The job at `ui-agree` may use the browser checks, and shows each changed screen before
+  and after, with the path of each picture; the words of the UI spec are what counts. When no picture can be made, the question says so.
 
 ## 0.47.0
 

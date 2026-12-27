@@ -63,8 +63,8 @@ export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'discuss', 'kee
 const TWICE = ['design-validate', 'ui-agree'];
 export const isLate = (step: string, built = true): boolean => LATE.includes(step) && (built || !TWICE.includes(step));
 
-/** before the build these draw a page or have to try one: they may ask for the browser beside the job, as the late steps do */
-const DRAWS = ['design-system', 'layout', 'design-validate', 'ui-phase'];
+/** before the build these draw a page, photograph or try one: they may ask for the browser beside the job, as the late steps do */
+const DRAWS = ['design-system', 'layout', 'design-validate', 'ui-phase', 'ui-agree'];
 export const browses = (kind: string, built: boolean): boolean => DRAWS.includes(kind) || kind === 'execute' || kind === 'mend' || isLate(kind, built);
 
 /** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, the
