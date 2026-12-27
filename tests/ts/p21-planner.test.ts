@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, groupsAhead, phaseItemsOn, reviewParts, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, uiCutOf, groupsAhead, phaseItemsOn, reviewParts, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { checkGroups, groupLimits, groupOfFinding, groupsFrom, groupsOfNo, openId, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { exampleCoverage } from '../../src/domain.ts';
@@ -1421,6 +1421,126 @@ test('gsdt-ui agree --no: nothing to refuse, or words nobody saved in Git, is re
   assert.equal(x.run(['2'], [{ out: agreedPlan() }, noFinding]).rc, 0);
   const none = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--no', 'the owner: no'], { cwd: x.wt, encoding: 'utf8' });
   assert.match(none.stderr, /no plan changes the agreed screens/);
+});
+
+/** a phase with three pages, each with its own heading in the UI-SPEC and its own file in 02-ui/ */
+const PAGES3 = ['/prices', '/stock', '/sales'];
+const RULES3 = (p: string): string => `The clerk sees what ${p} is for in one line. The main button stands below the list and says what it does. `.repeat(25);
+const SPEC3 = `# Phase 2 — UI Design Contract\n\n## Spacing\n\nEight pixels between two rows. ${'One accent colour, only for the main button. '.repeat(10)}\n\n${PAGES3.map((p) => `## Page: ${p}\n\n${RULES3(p)}\n\n| State | What the clerk sees |\n|---|---|\n| Empty | Nothing on ${p.slice(1)} yet |\n`).join('\n')}`;
+function threePages(o: { cut?: boolean } = {}): World {
+  const w = world({ screens: true });
+  write(path.join(w.pd, '02-UI-SPEC.md'), SPEC3);
+  write(path.join(w.pd, '02-LAYOUT.md'), `user: a clerk\npages: ${PAGES3.join(' ')}\n\n## Tasks\n\n### T1: See the new price\nstart: /prices\n- see: 45.00\n`);
+  if (o.cut !== false) for (const x of [['pages', '2'], ['agree', '2', '--by', 'the owner: yes, build these']]) sh(w.wt, 'node', [path.join(PKG, 'src/launch.mjs'), 'ui', ...x]);
+  sh(w.wt, 'git', ['add', '-A']);
+  sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'three pages']);
+  return w;
+}
+/** the plan of page k; `names` = its screen entry */
+const pagePlan = (k: number, names: string[] = [PAGES3[k - 1]!], o: Any = {}): Any => {
+  const x = `page${k}`, by = k === 1 ? 'test_price_page' : `test_${x}`;
+  return plan({ id: String(k), title: `Page ${k}`, depends_on: [], ...(k === 1 ? {} : { links: [{ from: `app/${x}.py`, to: 'app/prices.py', via: 'price()' }] }), tasks: [k === 1
+    ? uiTask({ proves: [...task().proves, proof({ ids: ['UI#1', 'T1'] })], hard: [screen({ names }), stored()], ...o })
+    : task({ id: `${k}.1`, name: `Build ${x}`, files: [{ path: `app/${x}.py`, change: 'create', what: x }, { path: `tests/test_${x}.py`, change: 'create', what: 'its states' }], test_first: `${by} fails: ${x}() does not exist yet`, action: `Add ${x}() to app/${x}.py. It shows the rows of the list and the words of the agreement when there are none.`, creates: [`${x}()`],
+      proves: [{ ids: ['DISC-01', ...(k < 4 ? [`UI#${k}`] : [])], by, start: 'no row yet, the clerk is signed in', expect: `"Nothing on ${x} yet" shows` }], hard: names.length > 0 ? [screen({ names, cases: HARD.screen.map((c) => ({ case: c, by, why: '' })) })] : [], checks: [{ command: `python -m pytest tests/test_${x}.py`, fails_when: 'non-zero exit' }], done: [`${x}() shows its rows`], ...o })] });
+};
+/** the files a plan gives its builder, from its <context> */
+const given = (text: string): string[] => [...(/<context>\n([\s\S]*?)<\/context>/.exec(text)?.[1] ?? '').matchAll(/^@(.*)$/gm)].map((m) => m[1]!.replace(/^.*\/02-discounts\//, ''));
+const uiGiven = (text: string): string[] => given(text).filter((f) => /UI-SPEC|02-ui\//.test(f));
+
+test('gsdt-plan: each builder gets the shared part of the UI-SPEC and its own page; a screen with no page: the whole spec', () => {
+  const w = threePages(), popup = pagePlan(4, ['the export popup']);
+  const r = w.run(['2'], [{ out: good({ plans: [pagePlan(1), pagePlan(2), pagePlan(3), popup] }) }]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const text = (k: number): string => readFileSync(path.join(w.pd, `02-0${k}-PLAN.md`), 'utf8');
+  assert.deepEqual([1, 2, 3, 4].map((k) => uiGiven(text(k))), [['02-ui/shared.md', '02-ui/page-prices.md'], ['02-ui/shared.md', '02-ui/page-stock.md'], ['02-ui/shared.md', '02-ui/page-sales.md'], ['02-UI-SPEC.md']]);
+  for (const f of given(text(2)).filter((x) => x.startsWith('02-ui/'))) assert.equal(existsSync(path.join(w.pd, f)), true, f);
+  assert.match(text(2), /UI#n is a line at the top of this file, from the 02-ui\/ files above/);
+  assert.match(text(4), /@\.planning\/phases\/02-discounts\/02-UI-SPEC\.md/);
+  const n = (f: string): number => wordCount(readFileSync(path.join(w.pd, f), 'utf8')), whole = n('02-UI-SPEC.md'), part = n('02-ui/shared.md') + n('02-ui/page-stock.md');
+  assert.ok(part < whole * 0.6, `${part} of ${whole} words`);
+  // who looks for what is missing sees all of it, and the planner of the whole phase too
+  for (const c of r.calls) { assert.match(c.stdin, /02-UI-SPEC\.md/); assert.doesNotMatch(c.stdin, /02-ui\/shared/); }
+  assert.match(r.calls[0].stdin, /names the path of its page/);
+});
+
+test('renderPlans: which page files a plan names, and when only the whole UI-SPEC is sure', () => {
+  const layout = `pages: ${PAGES3.join(' ')} /new\n\n## Tasks\n\n### T1: See the new price\nstart: /prices\n\n### T2: Count the stock\nstart: /stock\n`;
+  const all = phaseItems({ n: '2', roadmap: ROADMAP, requirements: REQS, spec: SPEC, context: CONTEXT, layout, ui: `${SPEC3}\n## All pages\n\n| State | What the clerk sees |\n|---|---|\n| Offline | A grey bar |\n` });
+  const cut = uiCutOf({ text: `${SPEC3}\n## All pages\n\n| State | What the clerk sees |\n|---|---|\n| Offline | A grey bar |\n`, P: '02', dir: '.planning/phases/02-discounts', pages: [...PAGES3, '/new'], layout, items: all });
+  assert.deepEqual([...cut!.of].filter(([, x]) => x.length > 0), [['UI#1', ['/prices']], ['UI#2', ['/stock']], ['UI#3', ['/sales']], ['T1', ['/prices']], ['T2', ['/stock']]]);
+  const text = (t: Any, o: Any = {}, ui: Any = cut): string => renderPlans(arrange(good({ plans: [plan({ tasks: [task(t)] })], ...o })).data, all, { ...META, context: [...META.context, '.planning/phases/02-discounts/02-UI-SPEC.md'], ui }).get('02-01-PLAN.md')!;
+  for (const [why, t, want, o] of [
+    ['no screen at all: the rules for all pages', {}, ['shared']],
+    ['its page', { hard: [screen()] }, ['shared', 'prices']],
+    ['a popup that says its pages', { hard: [screen({ names: ['the export popup on /prices and /stock'] })] }, ['shared', 'prices', 'stock']],
+    ['it proves a point of another page', { hard: [screen()], proves: [...task().proves, proof({ ids: ['UI#2'] })] }, ['shared', 'prices', 'stock']],
+    ['it proves a walk over another page', { hard: [screen()], proves: [...task().proves, proof({ ids: ['T2'] })] }, ['shared', 'prices', 'stock']],
+    ['its words speak of another page', { hard: [screen()], action: `${task().action} The link goes to /sales.` }, ['shared', 'prices', 'sales']],
+    ['a screen with no page', { hard: [screen({ names: ['the export popup'] })] }, null],
+    ['one of two names has no page', { hard: [screen({ names: ['/prices', 'the export popup'] })] }, null],
+    ['a name that only looks like a page', { hard: [screen({ names: ['/prices-old'] })] }, null],
+    ['a page of the layout with no heading', { hard: [screen({ names: ['/new'] })] }, null],
+    ['it proves a point of the screens and names no screen', { proves: [...task().proves, proof({ ids: ['UI#4'] })] }, null],
+    ['it changes a style and names no screen', { files: [{ path: 'app/table.css', change: 'create', what: 'x' }] }, null],
+    ['it departs from the agreed screens and names no screen', {}, null, { screen_changes: [change()] }],
+  ] as [string, Any, string[] | null, Any?][]) {
+    const got = uiGiven(text(t, o));
+    assert.deepEqual(got, want === null ? ['02-UI-SPEC.md'] : want.map((x) => `02-ui/${x === 'shared' ? x : `page-${x}`}.md`), why);
+  }
+  // the same in read_first, and nothing at all for a spec with no page heading
+  const spec = '.planning/phases/02-discounts/02-UI-SPEC.md', first = (x: string): string => /<read_first>(.*)<\/read_first>/.exec(x)![1]!;
+  assert.doesNotMatch(first(text({ hard: [screen()], read_first: [spec] })), /UI-SPEC/);
+  assert.match(first(text({ hard: [screen()], read_first: [spec] })), /02-ui\/shared\.md, [^,]*02-ui\/page-prices\.md/);
+  assert.match(first(text({ hard: [screen({ names: ['the popup'] })], read_first: [spec] })), /02-UI-SPEC\.md/);
+  assert.equal(uiCutOf({ text: UISPEC, P: '02', dir: 'x', pages: ['/prices'], layout: '', items: all }), null);
+});
+
+test('gsdt-plan in groups: the planner of a group reads the shared part and its pages, its readers the whole spec', () => {
+  const w = threePages(), ids = [[...FIRST, 'UI#1', 'T1'], ['UI#2'], ['UI#3']];
+  const groups = [1, 2, 3].map((k) => grp(k, ids[k - 1]!, { pages: [PAGES3[k - 1]!], uses: [], creates: [] }));
+  const part = (k: number): Any => { const p = pagePlan(k); if (k > 1) p.tasks[0].proves[0].ids = [`UI#${k}`]; return { session: `part-${k}`, out: good({ plans: [p], ...(k === 1 ? {} : { risks: [{ id: `R${k}01`, kind: 'caller', finding: 'the list is shown', where: 'app/report.py:1', task: `${k}.1`, dismissed: '' }], threats: [{ ...(good().threats as Any)[0], task: `${k}.1` }] }) }) }; };
+  const r = w.run(['2', '--groups'], [split4(groups), part(1), part(2), part(3)]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const first = (c: Any): string => c.stdin.split('Look up when needed')[0];
+  assert.match(first(r.calls[0]), /02-UI-SPEC\.md/, 'who splits the phase sees all');
+  const two = r.calls.find((c: Any) => /You plan group 2 only/.test(c.stdin));
+  assert.match(first(two), /02-ui\/shared\.md\n- [^\n]*02-ui\/page-stock\.md/);
+  assert.doesNotMatch(first(two), /UI-SPEC\.md|page-prices|page-sales/);
+  assert.match(two.stdin, /Look up when needed:[\s\S]*?02-UI-SPEC\.md/);
+  assert.deepEqual([1, 2, 3].map((k) => uiGiven(readFileSync(path.join(w.pd, `02-0${k}-PLAN.md`), 'utf8'))), [['02-ui/shared.md', '02-ui/page-prices.md'], ['02-ui/shared.md', '02-ui/page-stock.md'], ['02-ui/shared.md', '02-ui/page-sales.md']]);
+});
+
+test('gsdt-plan: page files that are missing or old stop it before Claude is asked, with the command', () => {
+  const w = threePages({ cut: false });
+  const no = w.run(['2'], []);
+  assert.notEqual(no.rc, 0);
+  assert.equal(no.calls.length, 0);
+  assert.match(no.err, /02-ui\/ are missing or older than 02-UI-SPEC\.md[\s\S]*gsdt-ui pages 2/);
+  const v = threePages();
+  write(path.join(v.pd, '02-UI-SPEC.md'), SPEC3.replace('Eight pixels', 'Four pixels'));
+  const old = v.run(['2'], []);
+  assert.equal(old.calls.length, 0);
+  assert.match(old.err, /gsdt-ui pages 2/);
+});
+
+test('gsdt-plan --replan: a plan that names a page file that is gone is mended by it, also when no review asks', () => {
+  const w = threePages(), save = (at: string): void => { sh(w.wt, 'git', ['add', '-A']); spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: at } }); };
+  const three = [pagePlan(1), pagePlan(2), pagePlan(3)], answers = [{ finding: 'F1', real: false, how: 'the list has no limit', task: '' }];
+  assert.equal(w.run(['2'], [{ out: good({ plans: three }) }]).rc, 0);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: a long list is not tested\n\n${words}\n`);
+  save('2030-01-01T00:00:00Z');
+  assert.equal(w.run(['2', '--replan'], [{ out: rev({ answers }) }], LATER).rc, 0);
+  // the page gets another path, in the spec and in the layout, and the owner agrees again
+  for (const f of ['02-UI-SPEC.md', '02-LAYOUT.md']) write(path.join(w.pd, f), readFileSync(path.join(w.pd, f), 'utf8').replaceAll('/sales', '/sold'));
+  for (const x of [['pages', '2'], ['agree', '2', '--by', 'the owner: yes']]) sh(w.wt, 'node', [path.join(PKG, 'src/launch.mjs'), 'ui', ...x]);
+  save('2030-01-03T00:00:00Z');
+  assert.match(w.flow(), /^step=ui-pages$/m);
+  assert.match(w.flow(), /02-03-PLAN\.md names 02-ui\/page-sales\.md/);
+  const r = w.run(['2', '--replan'], [{ out: good({ plans: [pagePlan(1), pagePlan(2), pagePlan(3, ['/sold'])], answers }) }], { GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(uiGiven(readFileSync(path.join(w.pd, '02-03-PLAN.md'), 'utf8')), ['02-ui/shared.md', '02-ui/page-sold.md']);
+  assert.doesNotMatch(w.flow(), /^step=(ui-pages|replan|plan)$/m);
 });
 
 test('gsdt-plan --replan: a review that changes an agreed screen stops at ui-agree, not at the build', () => {

@@ -15,7 +15,7 @@ becomes its release notes.
   word for word and with their line numbers, into `<P>-ui/shared.md` and one file for each page. The spec stays the one to read and change; a file of
   `<P>-ui/` is a copy. `gsdt-flow-next` has a step `ui-pages` for it: the files are missing or old, a page of the layout has no heading, or a plan names a
   file that is not there. It comes only before the build. With `flow = strict` the guard holds `/gsd-execute-phase` for the same. A spec without such
-  headings, so every phase under way: nothing changes. The planner does not name these files in its plans yet. `gsdt-foreman` does not know the step yet
+  headings, so every phase under way: nothing changes. `gsdt-foreman` does not know the step yet
   and stops there.
 - **A big screen look gets smaller.** `<P>-UI-LOOK.md` has one line for each picture, width and rule. When it is over `planning_max_kib` (64 KB),
   `gsdt-ui look <N>`, run again after all lines have their answer, moves the `ok` lines word for word to `<P>-UI-LOOK-ok.md`. The open, bad and fixed
@@ -83,6 +83,10 @@ becomes its release notes.
   the plans are written when all are planned. A stop keeps the finished groups: the same command goes on. The plan review has a part for each group and
   one for where they meet, and counts only with all of them. A replan asks only the groups it concerns; your no to a changed screen goes to each group
   that changes one. A smaller phase is planned as before.
+- **A plan names only the pages of the UI-SPEC that its builder needs**, when the spec has a heading for each page: `<P>-ui/shared.md` and the files of its
+  pages, in place of the whole spec. When a screen has no page that code can tell, the plan names the whole spec, as before. A plan that changes no
+  screen names the shared part. In groups, the planner of a group reads only its pages too; all who check the plan read the whole. Page files that are
+  missing or old stop `gsdt-plan` before Claude is asked. A spec without such headings: nothing changes.
 - **A plan with far more words than one builder can hold goes back to be split.** The limit is 8,000 at the default compact point of 300,000. Up to a
   quarter over it the plan is saved with a warning, and also when it is still too long after two tries: a paid plan is never thrown away for its size.
   No limit with a compact point under 260,000 (one task alone is often bigger there), with none known, or where Claude does not build. A plan that was

@@ -239,11 +239,22 @@ One read gives about 100 KB at most, so a bigger spec can only be searched.
 - Tried on 12 different saved UI-SPECs of the made-up project (22 to 37 KB): as they are, no output changes. With page headings put in by a script on
   copies, the parts add up to the spec each time. None has two real pages, so shared plus one page is nearly the whole spec there: the gain was not measured.
 
-**For the planner** (not built: `src/planner.ts` was another branch's). After the plans' pages are known, call
-`uiPageRefs(specText, P, pages)` from `src/ui-pages.ts`, with `pages` = the LAYOUT paths that this plan builds:
-- `null`: the spec has no page heading; name `<P>-UI-SPEC.md`, as today.
-- else `files` (`05-ui/shared.md`, `05-ui/page-groups.md`, under the phase folder): name these **in place of** the spec, in the plan and in `read_first`.
-  `missing` lists paths with no heading. The planner's promise ids from the spec (`UI#n`) still come from the whole spec.
+**The planner** (`gsdt-plan`; `uiCutOf` and `uiReads` in `src/planner.ts`):
+- Each plan names in its `<context>`, and in `read_first`, `<P>-ui/shared.md` and the files of its pages, in place of the whole spec.
+- Its pages are the ones its screen entries in `hard` name; with those of each `UI#n` and walk it proves, and those its words speak of. A page too
+  many costs some words, a page too few costs a rule.
+- **Not sure: the whole spec.** So it is when a name of a screen entry has no page in it (a popup), when the plan proves a point of the screens, changes
+  an agreed screen or a file such as `.css` or `.tsx` and names no screen, and when a page has no heading. The planner is told to write the page into each name.
+- **A plan that changes no page names `shared.md`.** Until now every plan named the whole spec, also one with no screen. The rules for all
+  pages stay, and the file ends with the list of the pages.
+- In groups the planner of a group reads `shared.md` and the pages of its group; the whole spec stands under "look up when needed".
+- **The whole spec is still read** by the planner of a phase in one run, the one who splits a phase, and all readers, also at a replan. They
+  look for what the plan misses, and a rule for all pages that stands under one page can only be found there.
+- Page files missing or old: `gsdt-plan` stops before Claude is asked and names `gsdt-ui pages <N>`. A plan that names a page file that is gone (the page got
+  another path): `gsdt-plan <N> --replan` takes it up at the step `ui-pages`; before, it would have refused.
+- What it cannot see: a plan that names one page and quietly changes a part that another page uses too. `shared.md` lists the other pages.
+- A spec with no page heading: every ask, every file and the hash that keeps a plan are the same, byte for byte (compared with the version before).
+- In a made-up phase of three pages (a spec of 1,804 words) a builder reads 769 words of it, 1,035 fewer. With a real spec: not measured.
 
 ## Size guards
 
