@@ -427,6 +427,19 @@ test('under 3 minutes never counts; each suite has its own count; a focused run 
   held(s.run('cd apps/portal && npx playwright test --reporter=line', 9), /already ran/);
 });
 
+test('the numbers of node --test are read too', () => {
+  const s = session(), out = (pass: number, fail: number, mark = 'ℹ'): string => `✔ a sum (1ms)\n${mark} tests 13\n${mark} pass ${pass}\n${mark} fail ${fail}\n${mark} skipped 0\n`;
+  goes(s.run('npm test', 5, { error: `Exit code 1\n${out(12, 1)}` }));
+  held(s.run('npm test', 5), /5 min, 1 failed, 12 passed\./);
+  s.edit('export const a = 2;\n');
+  goes(s.run('npm test', 5, { out: out(13, 0, '#') }));
+  held(s.run('npm test', 5), /5 min, 13 passed\./);
+  const q = session();
+  goes(q.run('npm test', 0.3, { out: out(13, 0) }));
+  goes(q.run('npm ci && npm test', 5));
+  goes(q.run('npm test', 0.3), 'known to be quick: the time was that of npm ci');
+});
+
 test('a quick suite is not held for the time of another check in the same command, once it is known to be quick', () => {
   const s = session();
   goes(s.run('npm test 2>&1 | tail -8; node scripts/check-pages.mjs --all', 12));

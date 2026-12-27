@@ -9,6 +9,16 @@ becomes its release notes.
 
 ## Next
 
+**In short**
+
+- An AI cannot run the whole test suite again and again on the same code: the second time it needs a reason, the third time your yes.
+- You are asked less: the same pictures keep your yes to the screens, and a changed screen is asked about once, right before the build.
+- The design steps no longer build what nobody asked for.
+- Big phases: files, plans and UI specs that get too big are named, a new UI spec is written by page, and `gsdt-plan` can plan a phase in groups.
+- `gsdt-foreman` (still for a fake project only) is brave or careful, asks less, and lists before the merge what it settled itself.
+
+After the update, run nothing by hand: `gsdt-update` puts the new hooks in place. Start open Claude sessions again, to be sure that they have them.
+
 **What every project will notice**
 
 - **Full test runs are counted.** One gate had seven full browser runs in two hours, three of them on unchanged code only to see a failure again. Now,
@@ -17,9 +27,13 @@ becomes its release notes.
   what you typed yourself counts, never the same words from another session or a program. Never held: a run with a file or a filter, a run under 3
   minutes, new code, another worktree, `gsdt-finish`. When other work stands in the same command (`npm ci`, an upload), a reason is the most it asks for,
   until the suite alone is known to take 3 minutes. When the count breaks, the command runs.
-- What counts: the finish's test command and the `test` / `e2e` scripts of `package.json`, or what you name in `full_run`, also inside a longer line, a loop or a script. `full_run_limit = off` turns
-  it off. `gsdt-doctor` has a line that says it. The hooks come with `gsdt-setup` (`gsdt-update` runs it). In Codex it is a rule in words only.
+- What counts: the finish's test command and the `test` / `e2e` scripts of `package.json`, or what you name in `full_run`, also inside a longer line, a
+  loop or a script. `full_run_limit = off` turns it off. `gsdt-doctor` has a line that says it. The hooks come with `gsdt-setup` (`gsdt-update` runs
+  it). In Codex it is a rule in words only.
+- The hook looks at every Bash command of Claude: about 8 ms for an ordinary one, 0.1 to 0.2 seconds for one that may be a test.
 - Known limit: the jobs of `gsdt-foreman` run with every hook off, so their full runs are not counted yet.
+- **`gsdt-setup` leaves your own hooks alone, also when their name begins like one of ours** (`gsdt-notify-slack`). Before, it took them for its own and
+  removed them.
 
 - **The same pictures keep your yes to the screens.** After a change of code, a review or an audit that changed no picture, you are not asked again,
   while the owner test on the sheet says what it said at your yes. A
