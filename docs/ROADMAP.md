@@ -102,6 +102,10 @@ This file is public: no names of other projects.
 - **4a. The last parts** (feature): planned. [Plan](plan-proof-before-merge.md).
   Three wrong lines of the proof page are mended, merged (not released): faults 20, 21
   and 22 of [the whole run](plan-foreman-part3.md#faults-serious).
+- **4b. One look at the late mends** (feature): idea. After the last mend, one code review
+  and one security look over the whole diff since the last review, before the finish
+  question. Until then `gsdt-foreman` only names the files that no review saw.
+  [Where it comes from](plan-fewer-questions.md#4-part-2-brave-or-careful).
 
 ### 5. The foreman, later
 
