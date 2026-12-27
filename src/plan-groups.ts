@@ -208,15 +208,44 @@ function around(parts: (PlanData | null)[], at: number): { before: string; after
 
 // ── a review of a phase in groups ───────────────────────────────────────────
 
+/** the number of a phase, however it is written: 02.1 = 2.1, 12A = 12a */
+const bare = (x: string): string => x.toLowerCase().replace(/^0+(?=\d)/, '');
+const NR = String.raw`\d+[A-Za-z]?(?:[.-]\d+)*(?:-PLAN(?:\.md)?)?(?![\w])`, AND = String.raw`(?:\s*[,&/+]\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)`, TO = String.raw`(?:\s*(?:–|—|\.\.+)\s*|\s+(?:-|to|through|until)\s+)`;
 /**
- * The group that answers a finding: the one whose round it stands in (`part`, `group 2`: src/group-review.ts); else, in the look
- * at the seams or a table for all, the last group it names (by a plan, a task or its number), since a later group can
- * still change what an earlier one makes; named none: the last group.
+ * The groups that a text names, by a group, a plan or a task. `sure` is false when a name in it is none of this phase, or
+ * can be read in two ways ("plans 02-03"). The number of the phase itself names nothing: "plan 02-01" of phase 02 is plan 01.
  */
-export function groupOfFinding(f: Finding, part: string, gs: Group[]): number {
-  const nr = Number(/^group (\d+)$/.exec(part)?.[1] ?? 0);
-  if (gs.some((g) => g.nr === nr)) return nr;
-  return (namedIn(f.text, gs).at(-1) ?? gs.at(-1) as Group).nr;
+export function named(text: string, gs: Group[]): { nrs: number[]; sure: boolean } {
+  const plans = gs.flatMap((g) => g.plans.map((f) => { const m = /^(.+?)-(\d+)(?:-.*)?-PLAN\.md$/.exec(f); return { nr: g.nr, phase: m?.[1] ?? '', plan: Number(m?.[2] ?? -1) }; }));
+  const mine = (x: string): boolean => plans.some((p) => bare(p.phase) === bare(x)), t = text.replace(/[`*"'“”]/g, ''), nrs = new Set<number>();
+  let sure = true;
+  const add = (nr: number | undefined): void => { if (nr === undefined) sure = false; else nrs.add(nr); };
+  const plan = (n: string): void => add(plans.find((p) => p.plan === Number(n))?.nr);
+  for (const m of t.matchAll(new RegExp(`\\b(group|plan|task)(s?)[\\s:#]*(${NR}(?:(?:${AND}|${TO})${NR})*)`, 'gi'))) {
+    const kind = (m[1] as string).toLowerCase(), all = m[3] as string, ids = (all.match(new RegExp(NR, 'g')) ?? []).map((x) => x.replace(/-PLAN(\.md)?$/i, ''));
+    if (new RegExp(TO).test(all)) sure = false;
+    for (const x of ids) {
+      const [, phase, nr] = /^(.+?)-(\d+)/.exec(x) ?? [];
+      if (kind === 'group') add(gs.find((g) => String(g.nr) === x)?.nr);
+      else if (phase !== undefined) { if (mine(phase) && !(m[2] !== '' && ids.length === 1)) plan(nr as string); else sure = false; }
+      else if (kind === 'task') { if (/^\d+\.\d+$/.test(x)) plan(x.split('.')[0] as string); } // "task 2" alone is the second task of some plan
+      else if (/^\d+$/.test(x)) plan(x);
+      else sure = false;
+    }
+  }
+  // the name of a plan without the word before it: as the files have it, so that lines 2-3 of a file are none
+  for (const m of t.matchAll(/(?<![\w.:-])(?<!\blines?\s+)(\d+[A-Za-z]?(?:\.\d+)*)-(\d{2,})(?!\d|-\d{4})/g)) if (plans.some((p) => p.phase.toLowerCase() === (m[1] as string).toLowerCase())) plan(m[2] as string);
+  return { nrs: gs.map((g) => g.nr).filter((n) => nrs.has(n)), sure };
+}
+/**
+ * The group that answers a finding: the one whose round it stands in (`part`, `group 2`: src/group-review.ts); else, in the
+ * look at the seams or a table for all, the one group that it names. [] = it names none, or more than one, and nobody
+ * guesses: the owner is asked (--group).
+ */
+export function groupOfFinding(f: Finding, part: string, gs: Group[]): number[] {
+  const nr = Number(/^group (\d+)$/.exec(part)?.[1] ?? 0), { nrs, sure } = named(f.text, gs);
+  if (gs.some((g) => g.nr === nr)) return [nr];
+  return sure && nrs.length === 1 ? nrs : [];
 }
 /**
  * What is left open gets a number that no review has, and keeps it: an answer to F4 of a review never lands on it. One run
@@ -226,16 +255,32 @@ export function openId(id: string, group = 1): string {
   const n = Number(id.slice(1)), from = group === 1 ? 100 : 1000 * group;
   return n > from ? id : `F${from + n}`;
 }
-/** the groups that a text names: by a plan, a task or the number */
-const namedIn = (text: string, gs: Group[]): Group[] => gs.filter((g) => new RegExp(`\\bgroup ${g.nr}\\b`, 'i').test(text) || g.plans.some((p) => {
-  const id = p.replace(/-PLAN\.md$/, ''), n = String(Number(id.split('-').at(-1)));
-  return new RegExp(`(?<![\\w.-])${id.replace(/\./g, '\\.')}(?!\\d)|\\b(plan|task) 0*${n}(?!\\d)`, 'i').test(text);
-}));
 /**
  * The groups that answer a no to what the plans change in the agreed screens (`changed` = the plan files that change one).
- * The no is to all of these changes, so each such group gets it, or the ones its words name.
+ * The no is to all of these changes, so each such group gets it, or the one that its words name. [] = they name more than
+ * one, or something that is not there: the owner is asked.
  */
 export function groupsOfNo(f: Finding, gs: Group[], changed: string[]): number[] {
-  const mine = gs.filter((g) => g.plans.some((p) => changed.includes(p))), from = mine.length > 0 ? mine : gs, named = namedIn(f.text, from);
-  return (named.length > 0 ? named : from).map((g) => g.nr);
+  const mine = gs.filter((g) => g.plans.some((p) => changed.includes(p))).map((g) => g.nr), from = mine.length > 0 ? mine : gs.map((g) => g.nr), { nrs, sure } = named(f.text, gs);
+  if (!sure || nrs.length > 1) return [];
+  return from.includes(nrs[0] as number) ? nrs : from;
+}
+/**
+ * The group (its place in `parts`) that has to mend what the checks found: by the plan, the task or the risk that the
+ * problem starts with. Of two plans that create one file it is the later one. -1 = no group alone.
+ */
+export function partOfProblem(x: string, P: string, parts: (PlanData | null)[]): number {
+  const plan = (id: string): number => parts.findIndex((p) => p?.plans.some((y) => y.id === id) === true);
+  const two = / is created by task (\d+)\.\S* and by task (\d+)\./.exec(x), risk = /^risk (\S+): /.exec(x)?.[1];
+  if (two !== null) return Math.max(plan(two[1] as string), plan(two[2] as string));
+  if (risk !== undefined) return parts.findIndex((p) => p?.risks.some((r) => r.id === risk) === true);
+  return plan((x.startsWith(`${P}-`) ? /^(\d+)/.exec(x.slice(P.length + 1)) : /^(?:plan|task) (\d+)/.exec(x))?.[1] ?? '');
+}
+/** One answer for each finding: of a finding that went to several groups each of them gave one. */
+export function oneAnswer(parts: PlanData[]): PlanData['answers'] {
+  const all = parts.flatMap((p, i) => p.answers.map((a) => ({ nr: i + 1, a }))), of = (id: string): typeof all => all.filter((x) => x.a.finding === id);
+  return [...new Set(all.map((x) => x.a.finding))].map((id) => {
+    const its = of(id), first = (its.find((x) => x.a.real) ?? its[0] as (typeof all)[number]).a;
+    return its.length === 1 ? first : { ...first, how: its.map((x) => `group ${x.nr}: ${x.a.how}`).join('; ') };
+  });
 }

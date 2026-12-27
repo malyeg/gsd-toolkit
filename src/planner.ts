@@ -786,9 +786,14 @@ export function usesChanged(before: PlanData, after: PlanData, shape = false): {
   // what they were counts too: a file or a name that went away was perhaps in use
   const touched = [...diff, ...gone, ...tasks(before).filter((t) => diff.some((x) => x.id === t.id))];
   const files = new Set(touched.flatMap((t) => t.files.map((f) => f.path)));
-  const names = [...new Set(touched.flatMap((t) => [...t.creates.map((c) => { const w = c.match(/[\w$.-]*[A-Za-z_$][\w$-]*/g) ?? []; return w.find((x) => !KEYWORD.test(x)) ?? w[0] ?? ''; }), ...t.proves.map((q) => q.by)]))].filter((x) => x.length > 2);
+  const named = [...new Set(touched.flatMap((t) => [...t.creates.map((c) => { const w = c.match(/[\w$.-]*[A-Za-z_$][\w$-]*/g) ?? []; return w.find((x) => !KEYWORD.test(x)) ?? w[0] ?? ''; }), ...t.proves.map((q) => q.by)]))], names = named.filter((x) => x.length > 2);
+  const word = (x: string): string => `(?<![\\w$])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`, says = (text: string, ...res: string[]): boolean => res.some((x) => new RegExp(x).test(text));
   const waits = new Set(shape ? [] : after.plans.filter((p) => p.depends_on.some((x) => after.plans.find((q) => q.id === x)?.tasks.some((t) => diff.includes(t)))).flatMap((p) => p.tasks.map((t) => t.id)));
-  const uses = tasks(after).filter((t) => !diff.includes(t) && (waits.has(t.id) || t.files.some((f) => files.has(f.path)) || t.read_first.some((f) => files.has(f)) || names.some((x) => new RegExp(`(?<![\\w$])${x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`).test(JSON.stringify(t)))));
+  // of another group a short name counts too, where it stands as code: g2(…) or in code marks. A plan that waits for a
+  // changed one is looked at whole, with its links and its truths
+  const short = shape ? named.filter((x) => x !== '' && x.length <= 2) : [], moved = new Set([before, after].flatMap((d) => d.plans.filter((p) => p.tasks.some((t) => touched.some((x) => x.id === t.id))).map((p) => p.id)));
+  const near = new Set(shape ? after.plans.filter((p) => p.depends_on.some((x) => moved.has(x)) && (p.links.some((l) => files.has(l.from) || files.has(l.to)) || says(JSON.stringify([p.objective, p.truths, p.links, p.tasks]), ...names.map(word), ...short.filter((x) => x.length === 2).map(word)))).flatMap((p) => p.tasks.map((t) => t.id)) : []);
+  const uses = tasks(after).filter((t) => !diff.includes(t) && (waits.has(t.id) || near.has(t.id) || t.files.some((f) => files.has(f.path)) || t.read_first.some((f) => files.has(f)) || says(JSON.stringify(t), ...names.map(word), ...short.flatMap((x) => [`${word(x)}\\(`, `\`${word(x)}\``]))));
   return { changed: diff.map((t) => t.id), uses: uses.map((t) => t.id), same: tasks(after).filter((t) => !diff.includes(t) && !uses.includes(t)).map((t) => t.id) };
 }
 

@@ -45,7 +45,7 @@ export function readRounds(text: string): RoundText[] {
   return out;
 }
 
-const CONCERNS = /^(?:#{2,6}[ \t]+|\*\*)[^\n]*\b(?:findings?|concerns?|issues?|problems?)\b[^\n]*$/im;
+const CONCERNS = /^(?:#{2,6}[ \t]+[^\n]*\b(?:findings?|concerns?|issues?|problems?)\b[^\n]*|\*\*[^*\n]{0,30}\b(?:findings?|concerns?|issues?|problems?)\b[^*\n]{0,15}\*\*:?[ \t]*)$/im;
 /** One round. It has a section for each plan: what cannot be read in one of them is not hidden by what can be read in another. */
 function readRound(secs: string[], head: string): { findings: Finding[]; dark: Finding[] } {
   const found = secs.map((s) => ({ s, own: severities(s), rows: rowsOf(s), nothing: saysNothing(s) }));

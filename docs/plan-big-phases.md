@@ -166,6 +166,8 @@ checks run on it before any AI does.
   only for a plan that surely runs later. An id, a plan number or a new file of another group is refused.
 - The plan files are written only when all groups are planned, in one commit. Until then nothing in the repo looks like
   a plan, so the flow, the guard and the build needed no change. Finished groups wait in `.git/gsdt-plan/<P>-groups.json`.
+- The finished groups are saved whole or not at all: a kill in the middle leaves the older copy. A group that is not planned yet can be split in the file;
+  those before it stay when their entries are the same.
 - After a stop the same command goes on with the first open group. A group whose entry was changed, and all after it,
   is planned again. The message then is not "no plan for phase N", for that one hands the phase to gsd-core.
 - The rule "each plan proves a requirement" does not hold in groups: a group can have only examples and edges.
@@ -196,15 +198,23 @@ switch for one group, and a second run writes a new file over the first. So:
   tried: a real session and a real reviewer.
 
 **The replan.**
-- A finding goes to the group of its section. In the look at the seams it goes to the last group it names, since a later
-  group can still change; one that names none goes to the last group.
+- A finding goes to the group of its round. One of the seams goes to the one group it names. **One that names no group, or more than one, is never guessed:**
+  `gsdt-plan --replan` stops before Claude is asked, lists these findings and the groups, and the owner says it: `--group F3=2` or `--group F3=2,3`. Each
+  of two groups gives an answer, and `<P>-FINDINGS.md` has them in one line. What the owner turns down needs no group.
+- `named` (`src/plan-groups.ts`) reads which groups a text names. The number of the phase is no plan: "plan 02-01" of phase 02 is plan 01. "Task 2" alone
+  names nothing. What can be read in two ways ("plans 02-03"), or is not there ("plan 9"), makes it unsure, and the owner is asked.
 - A later group is asked as well when one of its tasks uses something of a task whose files, names or action changed. A
-  changed test alone is no reason. That question is the program's own: it does not go into `<P>-FINDINGS.md`.
+  changed test alone is no reason. A name of one or two letters counts where it stands as code (`g2(…)`, or in code marks); in a plan that waits for the
+  changed one two letters are enough as a word, and its links count too. That question is the program's own: it does not go into `<P>-FINDINGS.md`.
 - A part of the review that code cannot read goes to its group whole and not cut, never as "found nothing". It is looked for in each section of a round: a
   finding or a "none" for one plan does not hide the words about the next one.
+- **What a group breaks in a later one is mended by the later one, in its turn** (a renamed file). The checks of a group leave out what they find in the plans
+  of a later one; that one is asked with these very words. The last check looks at all plans together, as before.
+- **No two findings have one number.** The review keeps its numbers, since its answers are counted by them. What is left open and meets one of them gets the
+  next free one, the same in `--findings` and in the replan.
 - A group whose plans were changed by hand is made again whole, as a phase without groups is today.
 - **A no to what the plans change in the agreed screens** goes to every group that changes a screen, for the no is to all of these changes. When its words
-  name a plan, a task or a group that does, only that one gets it. No group can answer it with "not real".
+  name one plan, task or group that does, only that one gets it; when they name more than one, the owner says which. No group can answer it with "not real".
 - What the last look leaves open in group 2 counts from F2001 on, in group 3 from F3001 on: a no of the owner has F201 and up.
 - The warning for a plan over the word limit comes once, at the end, for all groups, counted in the saved files.
 
@@ -513,6 +523,8 @@ Then one phase of the made-up project with screens makes no extra file.
   review it yourself: gsdt-plan <N>, then follow gsdt-flow-next <N>. Start me again when it says step=execute. Or make the phase
   smaller first: move a part into a phase of its own with gsdt-start --insert <N>." With a `<P>-GROUPS.md` on disk the first two
   sentences are: "This phase is planned in groups (<P>-GROUPS.md), and the foreman cannot review one yet."
+- **A finding that names no group, or more than one, needs the owner's word** (`--group F3=2`). The foreman has to ask it before it starts the replan, with the
+  other questions about the review. `gsdt-plan <N> --findings` marks these with "which group?".
 - **"Leave it" writes the owner's word into the plan.** For a phase in groups that is a change by hand after the review: the round would be old. The one who
   builds this has to add a round line to `<P>-PLAN-LEDGER.md` in the same commit, or to ask `groupReview` for another mark.
 - A job may take 150 minutes. Eight groups can take longer. The finished groups stay, so the job can be started again.
