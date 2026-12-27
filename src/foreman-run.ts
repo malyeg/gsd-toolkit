@@ -9,7 +9,8 @@ import { acceptRoomWall } from './accept.ts';
 import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
-import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, planOpen } from './common.ts';
+import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, planOpen, SCREENS_NO } from './common.ts';
+import { uiPlanChangesDigest } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
@@ -235,6 +236,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       samePlace();
       heard = answers();
       recordYes();
+      recordNo();
       recordOpen();
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
@@ -255,7 +257,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const fresh = set === null ? null : answersOf(set);
       // written, but not ready to build: what gsdt-plan's last look left open, the owner's to say. Only for these very plans (`about`), and only
       // when the review is worked in: before that `prepare` asks about its findings and these together, for gsdt-plan --findings lists both
-      const at = chomp(git(top, ['rev-parse', 'HEAD']).stdout), faults = step === 'replan' && reviewIn(top, pd, p) ? planOpen(pd, p) : [], faultSet = faults.length === 0 ? null : openSet(dir, 'plan-open', about), faultSaid = faultSet === null ? null : answersOf(faultSet);
+      const at = chomp(git(top, ['rev-parse', 'HEAD']).stdout), openNow = step === 'replan' ? planOpen(pd, p) : [], refusedNow = openNow.some((x) => x.file === `${p}-${SCREENS_NO}`), faults = reviewIn(top, pd, p) ? openNow.filter((x) => x.file !== `${p}-${SCREENS_NO}`) : [], faultSet = faults.length === 0 ? null : openSet(dir, 'plan-open', about), faultSaid = faultSet === null ? null : answersOf(faultSet);
       const hand = first !== null && first.hand && first.review === review && first.about === about;
       // the owner said "try again", or what to do differently: the tries before that no longer count
       const again = sets(dir).filter((s) => s.step === `stuck-${step}`).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a !== null && a.choice !== 2 ? [a.at] : []; }).sort().at(-1) ?? '';
@@ -273,7 +275,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue; // the next one, or asked below with the questions of the jobs
       }
       // the owner's last words about this step are new work: the tries before them count no more, also when they are asked again since
-      const heardAt = sets(dir).filter((s) => s.step === step && (step === 'ui-approve' || step === 'approve')).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 0 ? [a.at] : []; }).sort().at(-1) ?? '';
+      const heardAt = sets(dir).filter((s) => s.step === step && (step === 'ui-approve' || step === 'approve')).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a?.choice === 0 ? [a.at] : []; }).concat(step === 'replan' ? noes().map((x) => x.a.at) : []).sort().at(-1) ?? '';
       const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again && r.started > heardAt);
       let same = 0;
       for (const r of recs) same = r.moved || r.started < (faultSet?.asked ?? '') ? 0 : same + 1; // with new faults in it the plan is another one since
@@ -283,7 +285,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: looked?.choice === 0 || refused !== '', sheetReady: step === 'approve' && sheetReady(), built: built(), ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: looked?.choice === 0 || refused !== '', sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       const open = sets(dir).find((s) => s.step.startsWith('job-') && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (open !== undefined || d.do === 'wait') { // before "ready to finish": a late job may close its step and still ask
         if (!(await owner((open ?? faultSet ?? set) as QuestionSet))) return 3;
@@ -358,10 +360,10 @@ async function runPhase(o: RunAsk): Promise<number> {
       const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? ''))).concat(stuck);
       handed = [...new Set(extra.filter(({ a, s }) => a !== null && s.over !== undefined).map(({ s }) => s.id))];
       const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' }));
-      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
+      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(kind !== 'replan' || !refusedNow ? [] : openNow.filter((x) => x.file === `${p}-${SCREENS_NO}`).map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
-        const known = Object.keys(findingsOf(env).ids), old = faults.length > 0;
+        const known = Object.keys(findingsOf(env).ids), old = faults.length > 0 || refusedNow;
         // of a review that is folded in already nothing goes to the planner a second time
         const mine = [...(old ? [] : (now?.answers ?? [])), ...(faultSaid ?? [])].flatMap((a) => sets(dir).flatMap((s) => s.questions).filter((q) => q.id === a.id).map((q) => ({ q, a })));
         const later: Later[] = [], lines: string[] = [];
@@ -520,7 +522,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   /** what a step before the plan has to know beside its own text */
   function earlyWords(kind: string, browser: boolean): string {
     const own: Record<string, string> = {
-      'ui-agree': ' The yes to the words of the screens is a question with records: screens_agreed; do not run gsdt-ui agree. When a plan changes the agreed screens, write what it changes into UI-SPEC.md, nothing else, and commit; then ask, and name each change: what was agreed, and what the plan does. Leave the stamp of the design review alone (its lines inputs, spec and comparison): that is the step design-validate. When the owner wants something the plan does not do, say so in "said": it goes back to the planner.',
+      'ui-agree': ' The yes to the words of the screens is a question with records: screens_agreed; do not run gsdt-ui agree. When a plan changes the agreed screens, write what it changes into UI-SPEC.md, nothing else, and commit; then ask one question for all of it, and name each change: what was agreed, and what the plan does. Say of each whether the review, the brief or an answer of the owner asked for it; for one that nobody asked for, the option "Leave it out" is there and recommended. Leave the stamp of the design review alone (its lines inputs, spec and comparison): that is the step design-validate. An answer that is not the yes goes to the planner by itself, in their words: never work it in.',
       'gap-review': ' A full phase gets its second reader from you: a fresh helper. Never write "second: none" and never "level: skip": those are the owner\'s.',
       study: ' What the skill shows the owner after the study ("what I understood") is one question with its open points; when nothing is open, go on without it.',
       approve: ` Do the first of these that is still open, commit, and end. (1) ${p}-REQS-SHEET.md is not there: write it, then result "question" with every question of the sheet, each with its options. (2) The owner's answers are below and not in the sheet: write them under "## Your answers" (their words, the date), and what they change into ${p}-REQS-DRAFT.md. (3) The owner wants something changed, or gsdt-reqs approve refused: mend exactly that in the draft and the sheet. The yes itself is asked for and written down after you; never ask for it.`,
@@ -620,6 +622,36 @@ async function runPhase(o: RunAsk): Promise<number> {
       closeSet(dir, s.id, 'used');
     }
     recordLeaves();
+  }
+
+  /** Every answer to "do you agree to the changed screens" that is not the yes, while a plan changes them and nothing is built. */
+  function noes(): { s: QuestionSet; a: Answer; words: string }[] {
+    return sets(dir).flatMap((s) => s.questions.flatMap((q) => {
+      const a = answerOf(dir, q.id), o = a === null ? undefined : q.options[a.choice - 1];
+      return a === null || o?.records !== undefined || !q.options.some((x) => x.records === 'screens_agreed') ? [] : [{ s, a, words: o === undefined ? a.words : `${o.label} (${o.effect}) [asked: ${q.text.slice(0, 800)}]` }];
+    }));
+  }
+  /** A no to what the plan changes in the agreed screens goes to the planner in the owner's words, by code: no job stands between them, and
+      the agreed words of the screens come back. Killed at any place: the next start does what is missing, and nothing twice. */
+  function recordNo(): void {
+    if (built()) return;
+    const no = `${pd}/${p}-${SCREENS_NO}`, files = [no, `${pd}/${p}-UI-SPEC.md`, `${pd}/${p}-DESIGN-REVIEW.md`];
+    for (const { s, a, words } of noes()) {
+      if (closedWhy(dir, s.id) !== null) continue;
+      const mark = `(gsdt-foreman ${a.id})`;
+      if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) === '') { // else killed after its commit
+        const half = isFile(no) && readFileSync(no, 'utf8').includes(`(${a.id})`); // else killed before its commit
+        // the words of the screens changed after the build, or by hand: no plan is behind them, and the answer goes to the next job of the step as before
+        if (!half && (!goesOn(dir, s) || uiPlanChangesDigest(pd, p) === '')) continue;
+        noLinks();
+        const [cmd, args] = selfArgv('ui', ['agree', n, '--no', `the owner, through gsdt-foreman (${a.id}): ${words.replace(/\s+/g, ' ')}`]);
+        const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
+        if (r.status !== 0) halt(`your no to what the plan changes in the screens could not be written down: ${chomp(r.stderr) || `exit ${r.status}`}`);
+        commitOwn(files.filter((x) => isFile(x)), `docs(${p}): the owner's no to what the plan changes in the screens ${mark}`);
+        say('✔ written down: your no to what the plan changes in the screens; it goes to the planner');
+      }
+      closeSet(dir, s.id, 'used');
+    }
   }
 
   /** "Leave it" and "mend it after all", in the order they were said: the last word stands in the file. After every other yes:

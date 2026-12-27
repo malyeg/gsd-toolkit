@@ -15,7 +15,7 @@
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
 import { phaseSizes, planningSize, planningSizeNotice, sizeLines, sizesNotSaid } from '../context.ts';
 import type { SizeLine } from '../context.ts';
@@ -23,8 +23,8 @@ import { legacyInstructionProblem } from '../instruction-files.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, reviewerReadiness, sessionProvider } from '../provider.ts';
-import { inspectReview, reviewRequired } from '../design-review.ts';
-import { uiAgree, uiAgreeState, uiPlanChangeWords, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
+import { builtPlans, inspectReview, reviewRequired } from '../design-review.ts';
+import { DESIGN_NO_LIMIT, designNoRounds, uiPlanDeviationProblem, uiSaidNo, uiAgree, uiAgreeState, uiPlanChangeWords, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { designPutOff, designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
@@ -685,9 +685,16 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const designValidate = (): void => {
     if (!independent) return;
     const review = inspectReview(REPO, pd, P, 'validate');
-    if (review.problem) emit('design-validate', `gsdt-screens validate ${N}`, `commit ${relPd}/${P}-DESIGN-REVIEW.md`, '',
+    // what a plan changes in the agreed screens stands in the UI-SPEC and waits for the yes: a finding about it is the planner's, else the plan builds something else than the UI-SPEC says
+    const ofPlan = PLANS !== '' && builtPlans(pd, P).done === 0 && uiAgreeState(REPO, pd, P) === 'changed' && uiAgree(REPO, pd, P).state === 'deviation';
+    if (ofPlan && review.finding) {
+      const again = designNoRounds(pd, P) < DESIGN_NO_LIMIT;
+      emit('design-validate', '', again ? `commit ${relPd}/${P}-DESIGN-REVIEW.md, then gsdt-ui agree ${N} --review-no, then commit ${relPd}` : `gsdt-ui agree ${N} --no "<who: their words>", then commit ${relPd}`,
+        again ? '' : `the design review sent this plan back ${DESIGN_NO_LIMIT} times and still finds something: show the user the open findings of ${P}-DESIGN-REVIEW.md and wait. Their no goes to the planner; when they want it as it is, their word goes into the finding's last cell (owner: name: reason)`,
+        `${review.problem}. It is about what the plan changes in the agreed screens: do not mend ${P}-UI-SPEC.md for it, ${again ? 'the planner takes it up' : 'the user decides'}`);
+    } else if (review.problem) emit('design-validate', `gsdt-screens validate ${N}`, `commit ${relPd}/${P}-DESIGN-REVIEW.md`, '',
       review.late === 'design' || review.late === 'both' ? `${review.problem}. Read what changed since the review, not committed lines too: git diff "$(git log -1 -G'^inputs:' --format=%h -- ${relPd}/${P}-DESIGN-REVIEW.md)" -- .planning/design/DESIGN.md. Write the result under comparison: in ${P}-DESIGN-REVIEW.md and a finding for a line that breaks a reviewed choice, then copy the lines gsdt-screens validate ${N} prints` :
-      `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. ${review.roundsUsed ? '' : 'Fix and retest medium or worse, then rerun validation. '}When only low or suggestion findings are open, stop changing the sketch: they stay on the review's list, not in the UI spec; go on.`);
+      `${review.problem}. ${partLoadText('gsdt-design', 'validate')}. ${ofPlan ? `The plan changes these screens: leave a finding of medium or worse about that open, never mend ${P}-UI-SPEC.md for it; the next step sends it to the planner. ` : review.roundsUsed ? '' : 'Fix and retest medium or worse, then rerun validation. '}When only low or suggestion findings are open, stop changing the sketch: they stay on the review's list, not in the UI spec; go on.`);
   };
   if (!reviewLate) designValidate();
   // 4 ui-phase
@@ -703,7 +710,12 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (UI !== 'yes') return;
     const UA = uiAgree(REPO, pd, P);
     if (UA.state === 'deviation') {
-      emit('ui-agree', '', '', '', `${UA.why}. ${uiPlanChangeWords(pd, P)}Compare the prototype or research with what was approved, and change only the UI-SPEC: write into it what the plan changes. Never edit a plan for this; the yes settles the change (gsdt-ui agree keeps what the plans change). When a plan has to change, the user keeps the existing design for example, it goes back to the planner. Then run gsdt-flow-next again`);
+      const said = uiSaidNo(pd, P), words = `${uiPlanChangeWords(pd, P)}${said === '' ? '' : `The user said no to this very change before: ${said}. `}`;
+      // the UI-SPEC says it already: only the answer is open
+      if (uiPlanDeviationProblem(pd, P, true) === '' && builtPlans(pd, P).done === 0) {
+        emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>" for a yes to all of it, else gsdt-ui agree ${N} --no "<who: their words>"; then commit ${relPd}`, 'show the user each change and wait: a yes is never taken from memory',
+          `${P}-UI-SPEC.md says what the plan changes in the agreed screens, and nobody agreed to it yet. ${words}A no goes to the planner in the user's words, and ${P}-UI-SPEC.md says again what was agreed; what the plan still changes after that is asked once more`);
+      } else emit('ui-agree', '', '', '', `${UA.why}. ${words}Compare the prototype or research with what was approved, and change only the UI-SPEC: write into it what the plan changes. Never edit a plan for this; the yes settles the change (gsdt-ui agree keeps what the plans change). A no of the user goes to the planner: gsdt-ui agree ${N} --no "<who: their words>". Then run gsdt-flow-next again`);
     } else if (UA.open || (ALL && PLANS === '' && !has('UI-SPEC.md'))) {
       const arel = `${relPd}/${P}-UI-AGREED.md`;
       const stop = PLANS === '' ? `show the user the screens ${P}-UI-SPEC.md describes — per page: what is on it top to bottom, the main button, and what differs from the chosen sketch — and wait for the yes; never take a yes from memory` : 'show what changed and how it affects the planned acceptance checks. Cite existing owner authorization if it explicitly covers the change. Otherwise get the owner’s approval';
@@ -800,7 +812,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (has('REVIEWS.md') && revBad === '' && PLANS !== '') {
     // the last look of gsdt-plan left a serious fault open (planOpen): written, but not ready to build
     const left = planOpen(pd, P);
-    if (reviewReplanned(REPO, pd, P) && left.length > 0) {
+    if (left.length > 0 && left.every((x) => x.file === `${P}-${SCREENS_NO}`) && reviewReplanned(REPO, pd, P)) {
+      emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', `what the plan changes in the agreed screens was refused (${P}-${SCREENS_NO}): ${left.map((x) => `${x.id}: ${x.text}`).join(' | ')}. The planner takes it up${OURS ? '' : ': give it these words, they are not in the review'}; what the plan still changes after that is asked once more`);
+    } else if (reviewReplanned(REPO, pd, P) && left.length > 0) {
       emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', 'before this replan the user sees what is still open in the plan: if this session has not shown it, show it now and wait', `the plan is written but NOT ready to build; its part "${PLAN_OPEN.slice(3)}" says: ${left.map((x) => x.text).join(' | ')}. ${OURS ? `gsdt-plan ${N} --findings lists these with their ids; --decline "${left[0]?.id}: <the user's words>" only when the user says one may stay. ${oursNote(`/gsd-plan-phase ${N} --reviews`)} ` : ''}A plan that is changed by hand or by gsd-core loses that part only when each line of it is closed.`);
     }
     if (!reviewReplanned(REPO, pd, P)) {

@@ -826,6 +826,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   before?: PlanData;
   /** the findings the owner said no to */
   declined?: string[];
+  /** a no to what the plan changes in the agreed screens: no answer can wave it away */
+  must?: string[];
   /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
   agreed?: string;
   /** the findings that `before` belongs to; not given = all of `ask` (older ones changed the plan earlier) */
@@ -1036,6 +1038,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     const wrong = answerProblem(mine);
     if (a === undefined || mine.length > 1) bad(`finding ${f} ${wrong}`);
     else if (a.real && c.declined?.includes(f)) bad(`finding ${f}: the owner declined it: real is false, and the plan changes nothing for it`);
+    else if (!a.real && c.must?.includes(f)) bad(`finding ${f}: what the plan changes in the agreed screens was refused, so real is true: take that change back, or do it the way they said`);
     else if (a.real && !known(a.task)) {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
     } else if (wrong !== '') bad(`finding ${f}: ${wrong}`);

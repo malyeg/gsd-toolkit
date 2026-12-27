@@ -21,7 +21,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WIN, relUnder } from './spawn.ts';
-import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run, SCREEN_CHANGES, type Gate } from './common.ts';
+import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, plansHash, run, SCREEN_CHANGES, SCREENS_NO, screensNo, type Gate } from './common.ts';
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
@@ -307,6 +307,26 @@ export function uiPlanChangeWords(pdir: string, p: string): string {
   const flat = (t: string): string => t.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
   const all = uiPlanChanges(pdir, p).filter((x) => !x.marked && x.what !== x.from).flatMap((x) => x.what.split('\n')).map((l) => flat(l.replace(/\s*\|\s*$/, ''))).filter((l) => l !== '');
   return all.length === 0 ? '' : `Ask about each change (agreed | this plan): ${all.map((l, i) => `(${i + 1}) ${l}`).join('; ')}. Say which of them nobody asked for, and recommend to leave those out. `;
+}
+/** the owner's no to exactly what the plans change now ('' = none): asked again, it is said */
+export function uiSaidNo(pdir: string, p: string): string {
+  const now = uiPlanChangesDigest(pdir, p);
+  return now === '' ? '' : (screensNo(pdir, p).filter((x) => x.changes === now && x.by !== DESIGN_NO).at(-1)?.by ?? '');
+}
+export const DESIGN_NO = 'the design review';
+/** how often the design review may send a plan back before the owner decides; the owner's own no starts the count again */
+export const DESIGN_NO_LIMIT = 2;
+export function designNoRounds(pdir: string, p: string): number {
+  const all = screensNo(pdir, p), own = all.map((x) => x.by !== DESIGN_NO).lastIndexOf(true);
+  return all.length - own - 1;
+}
+/** <P>-UI-NO.md with one no more; the same no about the same plans is one */
+export function uiNoText(pdir: string, n: string, p: string, by: string, items: string[]): string {
+  const file = `${pdir}/${p}-${SCREENS_NO}`, all = screensNo(pdir, p), last = all.at(-1), plans = plansHash(pdir, p);
+  const was = isFile(file) ? lf(readText(file) ?? '') : `# Phase ${n}: a change of the agreed screens that goes back to the planner\n\nWritten by gsdt-ui agree. While the plans are still the ones a no is about, the planner has it as a finding and nothing is built.\n`;
+  if (last !== undefined && last.by === by && last.plans === plans) return was;
+  const from = 201 + all.reduce((s, x) => s + x.items.length, 0);
+  return `${was}\n## No ${all.length + 1}, ${domainToday()}\n\nby: ${by}\nplans: ${plans}\nchanges: ${uiPlanChangesDigest(pdir, p)}\n\n${items.map((x, i) => `- F${from + i}: ${x}`).join('\n')}\n`;
 }
 /** What the plans change in the agreed screens, as one hash; '' = nothing. <P>-UI-AGREED.md keeps it: the yes is for these changes, and nobody writes it into a plan. */
 export function uiPlanChangesDigest(pdir: string, p: string): string {

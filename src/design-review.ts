@@ -56,7 +56,7 @@ export const settledText = (s: string): boolean => {
   return outsideText(s) || (m !== null && meaningful(m[1]!.trim(), 1) && meaningful(m[2]!.trim()));
 };
 const minor = (severity: string): boolean => severity === 'low' || severity === 'suggestion';
-const cellsOf = (row: string): string[] => row.split('|').map(s => s.trim());
+export const cellsOf = (row: string): string[] => row.split('|').map(s => s.trim());
 /** a finding that still blocks: open at medium or worse, or a critical one put off */
 export const openRow = (row: string): boolean => {
   const c = cellsOf(row);

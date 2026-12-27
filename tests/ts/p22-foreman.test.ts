@@ -1740,3 +1740,9 @@ test('only the planner changes a plan, and only a look at the design sets its st
   for (const k of ['design-validate', 'ui-phase']) assert.deepEqual(Object.keys(plansAndStamp(d, '01', k)), ['01-02-PLAN.md'], k);
   rmSync(d, { recursive: true });
 });
+
+test('the yes to the changed screens is one question: a yes to one change and a no to another would agree to both', () => {
+  const ask = (text: string): Ask => ({ text, options: [{ label: 'Yes', effect: 'x', records: 'screens_agreed' }, { label: 'Leave it out', effect: 'y' }], recommended: 2 });
+  assert.equal(recordsProblem([ask('one')], 'ui-agree'), '');
+  assert.match(recordsProblem([ask('one'), ask('two')], 'ui-agree'), /one question/);
+});

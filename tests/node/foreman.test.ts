@@ -542,6 +542,60 @@ it('a plan that changes an agreed screen: the owner is asked, and only their yes
   assert.equal(kinds(w).filter((k) => k === 'execute').length, 1);
 });
 
+/** agreed screens, a review the owner answered, and a replan that changes a screen: the question about it is asked */
+async function askedScreen(w: World): Promise<{ pd: string; q: string }> {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  writeFileSync(`${pd}/01-SCREENS.md`, 'screens: yes\nby: test\n');
+  writeFileSync(`${pd}/01-UI-SPEC.md`, '# screens\n');
+  writeFileSync(`${pd}/01-UI-AGREED.md`, `spec: ${createHash('sha256').update('# screens\n').digest('hex')}\nby: the owner: yes\ndate: 2026-01-01\n`);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'agreed screens');
+  await answered(w);
+  w.ways({ replan: 'deviate' });
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 3, one.out + one.err);
+  assert.deepEqual(kinds(w).filter((k) => ['replan', 'ui', 'execute'].includes(k)), ['replan', 'ui'], 'after the review and the replan, before the build');
+  w.ways({ replan: w.does('back', "const x=pd+'01-01-PLAN.md';fs.writeFileSync(x,fs.readFileSync(x,'utf8').replace(/ui_deviation_from.*\\n/,''));git('commit -qam back')") });
+  return { pd, q: ID.exec(one.out)?.[1] ?? '' };
+}
+
+it('the owner says no to a changed screen: code writes it down, the planner gets the words, nobody is asked twice, then the build', async (w) => {
+  const { pd, q } = await askedScreen(w);
+  await w.run('answer', q, 'no, Save must never wait');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /written down: your no to what the plan changes in the screens/);
+  assert.equal(readFileSync(`${pd}/01-UI-SPEC.md`, 'utf8'), '# screens\n');
+  assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), new RegExp(`^by: the owner, through gsdt-foreman \\(${q}\\): no, Save must never wait$`, 'm'));
+  assert.deepEqual(kinds(w).filter((k) => ['prepare', 'replan', 'ui', 'execute'].includes(k)), ['prepare', 'replan', 'ui', 'replan', 'execute'], 'no new round of everything');
+  assert.match(w.calls().filter((c) => c.kind === 'replan')[1]?.ask ?? '', /Save must never wait/);
+  assert.match(w.calls().find((c) => c.kind === 'ui')?.ask ?? '', /nobody asked for[\s\S]*Leave it out/);
+});
+
+it('a no, killed before its commit: the next start finishes it, once', async (w) => {
+  const { pd, q } = await askedScreen(w);
+  await w.run('answer', q, 'no, thanks');
+  // as a kill between the files and the commit leaves it
+  const u = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', 'agree', '1', '--no', `the owner, through gsdt-foreman (${q}): no, thanks`], { cwd: w.wt, env: w.env, encoding: 'utf8' });
+  assert.equal(u.status, 0, u.stderr);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.equal((readFileSync(`${pd}/01-UI-NO.md`, 'utf8').match(/^- F/gm) ?? []).length, 1);
+  assert.match(w.calls().filter((c) => c.kind === 'replan')[1]?.ask ?? '', /what the plan changes in the agreed screens was refused/);
+  assert.equal(w.git(w.wt, 'log', '--format=%s', '--fixed-strings', `--grep=(gsdt-foreman ${q})`).split('\n').length, 1);
+  assert.match(w.git(w.wt, 'log', '--format=%s', '--', '.planning/phases/01-x/01-UI-NO.md'), new RegExp(`gsdt-foreman ${q}`), 'committed on its own');
+  assert.equal(kinds(w).filter((k) => k === 'ui').length, 1, 'not asked again');
+});
+
+it('a no in the owner\'s name that a job wrote went too far', async (w) => {
+  const { q } = await askedScreen(w);
+  await w.run('answer', q, 'no');
+  w.ways({ replan: w.does('fake', "fs.appendFileSync(pd+'01-UI-NO.md','\\n## No 9\\n\\nby: the owner: make it blue\\n- F299: make it blue\\n');git('commit -qam fake')") });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.out + r.err, /01-UI-NO\.md/);
+});
+
 it('a job at the screens that changes a plan went too far: the run stops, its question is held back', async (w) => {
   const pd = `${w.wt}/.planning/phases/01-x`;
   writeFileSync(`${pd}/01-SCREENS.md`, 'screens: yes\nby: test\n');
@@ -559,6 +613,13 @@ it('a job at the screens that changes a plan went too far: the run stops, its qu
   const ask = (k: string): string => w.calls().find((c) => c.kind === k)?.ask ?? '';
   assert.match(ask('ui'), /job: ui-agree\)[\s\S]*Only the planner changes a plan/);
   assert.doesNotMatch(ask('replan'), /Only the planner changes a plan/);
+});
+
+it('a picked "No" goes to the planner with what it stood for', async (w) => {
+  const { pd, q } = await askedScreen(w);
+  await w.run('answer', q, '2');
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+  assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), /No \(say what\) \[asked: Do you agree that Save waits\?\]/);
 });
 
 it('foreman_check: the job is told of it, asks for it and gets its output; elsewhere than on a Mac the run stops', async (w) => {

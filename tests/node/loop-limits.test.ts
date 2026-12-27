@@ -486,6 +486,56 @@ test('two rounds of mends in a design review, also after a new start: then a sma
   assert.match(inspectReview(p.repo, p.dir, '05', 'validate').template, /round: <n> \| what was mended \| what the retest found/);
 });
 
+test('a serious finding about what a plan changes in the agreed screens goes to the planner, twice at most, then to the owner', () => {
+  const p = built(), spec = p.file('UI-SPEC'), f = p.file('DESIGN-REVIEW'), plan = p.file('01-PLAN'), no = p.file('UI-NO');
+  rmSync(p.file('01-SUMMARY')); rmSync(p.file('VERIFICATION'));
+  const agreed = read(spec), clean = read(f), hash = read(p.file('UI-AGREED')).match(/^spec: (.*)$/m)![1];
+  const save = (at: string): void => { git(p.repo, 'add', '-A'); assert.equal(run('git', ['-C', p.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x'], { env: { ...process.env, GIT_COMMITTER_DATE: at } }).status, 0); };
+  write(p.file('REVIEWS'), `---\nphase: 5\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **LOW**: a word\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  save('2030-01-01T00:00:00Z');
+  /** the planner writes a plan that changes the dialog; its change goes into the UI-SPEC, and the design review looks at it */
+  const round = (n: number): void => {
+    write(plan, `---\nphase: 5\nui_deviation_from: ${hash}\n---\n\n## Changes to the agreed screens\n\nA dialog before, now way ${n}.\n`);
+    save(`2030-02-0${n}T00:00:00Z`);
+    write(spec, `${agreed}Now way ${n}\n`);
+    assert.match(p.next(), /^step=design-validate$/m);
+    assert.match(p.next(), /leave a finding of medium or worse about that open/);
+    const now = inspectReview(p.repo, p.dir, '05', 'validate').template.match(/^spec: .*$/m)![0];
+    write(f, clean.replace(/^spec: .*$/m, now).replace('findings: none', 'findings: listed') + drow(`D${n}`, 'high', 'open | pending') + '\n');
+  };
+  round(1);
+  assert.match(p.next(), /^step=design-validate$/m);
+  assert.match(p.next(), /^then=.*gsdt-ui agree 5 --review-no/m);
+  assert.match(p.ui('agree', '--review-no').out, /not committed/);
+  save('2030-02-01T01:00:00Z');
+  assert.equal(p.ui('agree', '--review-no').status, 0);
+  assert.equal(read(spec), agreed);
+  assert.equal(read(f), clean, 'the review is the one that saw the agreed words');
+  assert.match(read(no), /^by: the design review$[\s\S]*^- F201: D1, high, .*lost draft.*Remedy: warn$/m);
+  assert.match(p.next(), /^step=replan$/m);
+  assert.match(p.next(), /^note=.*F201: D1, high/m);
+  round(2);
+  save('2030-02-02T01:00:00Z');
+  assert.equal(p.ui('agree', '--review-no').status, 0);
+  assert.match(p.next(), /^note=.*F202: D2, high/m);
+  round(3);
+  save('2030-02-03T01:00:00Z');
+  assert.match(p.ui('agree', '--review-no').out, /2 rounds.*the user decides/);
+  assert.match(p.next(), /^then=gsdt-ui agree 5 --no "/m);
+  assert.match(p.next(), /^stop=.*show the user the open findings/m);
+  assert.equal(p.ui('agree', '--no', 'owner: keep the dialog').status, 0);
+  assert.match(p.next(), /^step=replan$/m);
+  assert.match(p.next(), /keep the dialog/);
+});
+
+test('a finding of the design review with no plan that changes the screens stays what it was: mend and retest', () => {
+  const p = built(), f = p.file('DESIGN-REVIEW');
+  rmSync(p.file('01-SUMMARY')); rmSync(p.file('VERIFICATION'));
+  write(f, read(f).replace('findings: none', 'findings: listed') + drow('D1', 'high', 'open | pending') + '\n');
+  assert.match(p.next(), /Fix and retest medium or worse/);
+  assert.match(p.ui('agree', '--review-no').out, /no plan changes the agreed screens/);
+});
+
 test('the design review before the build ends at the small points', () => {
   const p = built();
   const f = p.file('DESIGN-REVIEW');

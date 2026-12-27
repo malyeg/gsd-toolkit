@@ -13,15 +13,15 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
-import { inspectReview, ownersWord, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
+import { builtPlans, cellsOf, inspectReview, openRow, ownersWord, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
-import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile } from '../common.ts';
+import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, lf, SCREENS_NO } from '../common.ts';
 import { ownerOnly } from '../questions.ts';
-import { domainHashFile, gitIgnored } from '../domain.ts';
+import { domainHash, domainHashFile, fileKey, gitIgnored } from '../domain.ts';
 import {
   UI_WIDTHS,
   uiAgree,
@@ -61,6 +61,7 @@ import {
   uiShotsState,
   uiTasks,
   uxRules,
+  DESIGN_NO, DESIGN_NO_LIMIT, designNoRounds, uiNoText,
 } from '../ui.ts';
 import type { TaskDef } from '../ui.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
@@ -319,6 +320,8 @@ function run(argv: string[]): number {
   let OUT = '';
   let BY = '';
   let byGiven = false;
+  let NO = '';
+  let reviewNo = false;
   let ANSWER = '';
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
@@ -347,6 +350,13 @@ function run(argv: string[]): number {
         BY = oneLine(args[++i] as string);
         byGiven = true;
         break;
+      case '--no':
+        if (args.length - i < 2 || !/[\p{L}\p{N}]/u.test(args[i + 1] as string)) usageDie('--no needs who said it, in their words: --no "<who: their words>"');
+        NO = oneLine(args[++i] as string).trim();
+        break;
+      case '--review-no':
+        reviewNo = true;
+        break;
       case '-h':
       case '--help':
         out(usage());
@@ -357,14 +367,16 @@ function run(argv: string[]): number {
         else N = a;
     }
   }
-  const no = ['approve', 'agree', 'screens'].includes(sub) || (sub === 'repair' && byGiven) ? ownerOnly(`gsdt-ui ${sub}`) : '';
+  if ((NO !== '' || reviewNo) && sub !== 'agree') die(`${NO !== '' ? '--no' : '--review-no'} goes with agree`);
+  if ([byGiven, NO !== '', reviewNo].filter(Boolean).length > 1) usageDie('agree takes one of --by, --no and --review-no');
+  const no = ['approve', 'agree', 'screens'].includes(sub) && !reviewNo || (sub === 'repair' && byGiven) ? ownerOnly(`gsdt-ui ${sub}`) : '';
   if (no !== '') die(no);
   if (sub !== 'check' && sub !== 'shots' && skipping) die('--skip goes with check or shots');
   if (waiving && sub !== 'approve') die('--waive goes with approve');
   if (OUT !== '' && sub !== 'walk') die('--out goes with walk');
   if (byGiven && sub !== 'agree' && sub !== 'screens' && sub !== 'repair') die('--by goes with agree, screens or repair');
   if (sub === 'repair' && byGiven && !/[\p{L}\p{N}]/u.test(BY)) usageDie('--by needs who said it, in their words: --by "<who: their words>"');
-  if (sub === 'agree' && !byGiven) usageDie('agree needs the user\'s yes: gsdt-ui agree [<N>] --by "<who: their words>"');
+  if (sub === 'agree' && !byGiven && NO === '' && !reviewNo) usageDie('agree needs the user\'s yes: gsdt-ui agree [<N>] --by "<who: their words>"');
   if (sub === 'screens' && ANSWER === '') usageDie('screens needs the answer: gsdt-ui screens [<N>] yes|no [--by "<who: their words, or where it is written>"]');
   const top = git(REPO !== '' ? REPO : process.cwd(), ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) die('not inside a git repo');
@@ -548,6 +560,33 @@ function run(argv: string[]): number {
     const state = uiCheckState(repoDir, PD, P);
     return state === 'passed' ? audit : { ...audit, problem: `screen check is ${state}. Run gsdt-screens check ${N}` };
   };
+  /** A no to what a plan changes in the agreed screens: kept for the planner, and the agreed words come back. Asked for twice it does nothing twice. */
+  const refuse = (): number => {
+    const changes = uiPlanChangesDigest(PD, P), was = fileKey(AGREED_MD, 'spec'), review = inspectReview(repoDir, PD, P, 'validate');
+    if (changes === '') die('no plan changes the agreed screens: there is nothing to say no to. A yes to the screens themselves: gsdt-ui agree --by');
+    if (was === '') die(`no ${rel(AGREED_MD)}: nothing was agreed that could come back`);
+    if (fileKey(AGREED_MD, 'changes') === changes) die('the user agreed to this change already. Tell the planner what has to be different');
+    if (builtPlans(PD, P).done > 0) die('a plan of this phase is built already: a no is work for a gap plan now');
+    let by = NO, items = [NO];
+    if (reviewNo) {
+      if (!review.finding) die(`the design review has no open finding of medium or worse about these screens${review.problem ? ` (${review.problem})` : ''}`);
+      if (designNoRounds(PD, P) >= DESIGN_NO_LIMIT) die(`${DESIGN_NO_LIMIT} rounds with the planner did not settle it: the user decides now, gsdt-ui agree ${N} --no "<who: their words>", or their word in the finding's last cell`);
+      by = DESIGN_NO;
+      items = review.rows.filter(openRow).map((r) => { const c = cellsOf(r); return oneLine(`${c[0]}, ${c[1]}, ${c[2]}: ${c[4]}; ${c[5]}. Remedy: ${c[6]}`); });
+    }
+    const back = [SPEC_MD, review.file].flatMap((file, i) => {
+      const right = (t: string): boolean => (i === 0 ? domainHash(t) === was : lf(t).split('\n').includes(`spec: ${was}`));
+      if (!isFile(file) || right(readFileSync(file, 'utf8'))) return [];
+      if (chomp(git(repoDir, ['status', '--porcelain', '--', file]).stdout) !== '') die(`${rel(file)} has changes that are not committed: commit it first, the agreed words come back in its place`);
+      const old = git(repoDir, ['log', '--format=%H', '--', file]).stdout.split('\n').filter(Boolean).map((sha) => git(repoDir, ['show', `${sha}:${rel(file)}`])).find((r) => r.status === 0 && right(r.stdout));
+      if (old === undefined && i === 0) die(`the words of ${rel(file)} that were agreed are not in Git: put them back and commit them, then again`);
+      return old === undefined ? [] : [{ file, text: old.stdout }];
+    });
+    writeFileSync(`${PD}/${P}-${SCREENS_NO}`, uiNoText(PD, N, P, by, items));
+    for (const x of back) writeFileSync(x.file, x.text);
+    echo(`✔ ${rel(`${PD}/${P}-${SCREENS_NO}`)} keeps the no for the planner${back.length > 0 ? `; ${back.map((x) => rel(x.file)).join(' and ')} ${back.length > 1 ? 'say' : 'says'} again what was agreed` : ''} — commit ${back.length > 0 ? 'them' : 'it'}. Next: gsdt-flow-next ${N}`);
+    return 0;
+  };
   switch (sub) {
     case 'findings':
     case 'validate':
@@ -605,6 +644,7 @@ function run(argv: string[]): number {
     case 'agree': {
       if (!isFile(SPEC_MD)) die(`no ${rel(SPEC_MD)}: there are no screens to agree yet — run /gsd-ui-phase ${N} first`);
       if (gitIgnored(repoDir, AGREED_MD)) die(`${rel(AGREED_MD)} is git-ignored: it would be lost with the worktree`);
+      if (NO !== '' || reviewNo) return refuse();
       const issue = agreeWaits(repoDir, PD, P);
       if (issue) die(`${issue}. Run gsdt-screens validate ${N}`);
       const deviation = uiPlanDeviationProblem(PD, P, true);

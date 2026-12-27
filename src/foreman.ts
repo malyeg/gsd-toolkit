@@ -80,7 +80,7 @@ export function recordOf(records: string | undefined): Rec | null {
 /** what a job may ask for: never the yes to the screens, that question is the foreman's own */
 export const JOB_RECORDS = '^(screens_yes|screens_no|screens_agreed|repair_round|accept_fail:A[0-9]+|leave:[A-Z]+-?[0-9]+( \\S+ [0-9]+(px)?)?)$';
 /** What is wrong with what a job wants written down; '' = nothing. */
-export const recordsProblem = (ask: Ask[], step: string): string => ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || (new RegExp(JOB_RECORDS).test(o.records) && recordOf(o.records)?.steps.includes(step) === true) ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
+export const recordsProblem = (ask: Ask[], step: string): string => (ask.filter((q) => q.options.some((o) => o.records === 'screens_agreed')).length > 1 ? 'the changed screens are one question, with every change in it: the yes covers them all' : '') || ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || (new RegExp(JOB_RECORDS).test(o.records) && recordOf(o.records)?.steps.includes(step) === true) ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
 
 export type Facts = {
   /** from gsdt-flow-next */
@@ -103,6 +103,8 @@ export type Facts = {
   saidNo?: boolean;
   /** step replan of a plan that is not ready to build (planOpen): its open faults are not asked yet, asked, or answered */
   faults?: 'new' | 'asked' | 'answered';
+  /** step replan because of a no to what the plan changes in the agreed screens: the words are there, nobody is asked */
+  refused?: boolean;
   /** something of the phase is built (a SUMMARY is there) */
   built?: boolean;
   /** the sheet of the requirements holds the owner's answers, committed: only the yes is open */
@@ -124,7 +126,7 @@ export function decide(f: Facts): Next {
   if (needsYes && f.review === '') return { do: 'stop', why: 'there is no review the owner could have answered' };
   if (f.faults === 'new') return { do: 'ask', why: 'the plan is written, but not ready to build' };
   if (f.faults === 'asked') return { do: 'wait', why: 'the owner has not answered yet' };
-  const said = f.answered || f.faults === 'answered';
+  const said = f.answered || f.faults === 'answered' || (f.faults === undefined && f.refused === true);
   if (needsYes && !said && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
   if (f.blocked === true && f.faults === undefined) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };

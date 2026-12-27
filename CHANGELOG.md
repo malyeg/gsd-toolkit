@@ -38,6 +38,10 @@ becomes its release notes.
 - **A yes to a screen that the plan changed no longer needs an edit of the plan.** The change goes into the UI-SPEC only, and `gsdt-ui agree` keeps in
   `<P>-UI-AGREED.md` which changes of the plans the yes was for (`changes:`). Another change in a plan asks again. A plan from before with
   `ui_deviation_resolved: true` still counts.
+- **What a plan changes in the agreed screens is asked about once: after the review and the replan, right before the build.** It came before the review, and
+  that made the replan a whole new plan. The question names each change. A no (`gsdt-ui agree <N> --no "<who: their words>"`) goes to the planner as one
+  finding, in `<P>-UI-NO.md`; the agreed words of the screens come back, and nothing is built until the plan is another one. A serious finding of the
+  design review about such a change goes the same way (`--review-no`), twice at most; then the user decides.
 - **`gsdt-flow-next` says when a file of the phase is too big**, one line for each file, once for each size: a file over `planning_max_kib` (64 KiB), and a
   plan with more words than one builder can hold (8,000 at the default compact point of 300,000). It says the biggest parts and what to do. It only warns: no
   gate and no file changes. `--json` has them in a new field, `sizes`. `gsdt-doctor` names the same files for each open phase. `planning_size = off` silences it.
@@ -56,6 +60,9 @@ becomes its release notes.
 - **Only the planner changes a plan.** Any other job that does is stopped, and its question is held back. In a real run the job at the screens rewrote the
   plans, and the part "not ready to build" was gone.
 - Only the design steps may renew the stamp of the design review. That such a job really looked, no program can know: its words stand under `comparison:`.
+- **Your no to a changed screen goes to the planner by itself**, in your words; no job stands between. What nobody asked for is named, with "Leave it out"
+  recommended.
+- The list of what is not tested reads only the tests of the UAT file. It took the headings of its runs for tests.
 - The yes to the screens is asked after the design review saw the same text, not before; and it is about the findings that were put off too.
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are
   left, the program writes your words into the plan and the build starts, with no planner run. With one to mend, `gsdt-plan --replan` gets each answer.

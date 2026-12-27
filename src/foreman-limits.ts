@@ -258,6 +258,8 @@ const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-(UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionRows],
   [FINDINGS, (t) => findingsDeclined(t).map(declinedLine)],
   [/-PLAN\.md$/i, leftLines],
+  // the design review's no is written by the job of that step (gsdt-ui agree --review-no); every other one is the owner's
+  [/-UI-NO\.md$/i, matches(/^by:(?! the design review$).*$/gm)],
   // a full phase has two readers, and a phase a study, unless the owner says no: that word is not a job's
   [/-GAP-REVIEW\.md$/i, matches(/^second:\s*none\b.*$/gim)],
   [/-BRIEFING\.md$/i, matches(/^level:\s*skip\b.*$/gim)],
