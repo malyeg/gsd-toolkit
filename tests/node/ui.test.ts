@@ -375,6 +375,11 @@ test('gsdt-ui look and approve', () => {
     has('without the side file the look is not done', OUT.v, 'look        lost');
     has('…and says what to do', OUT.v, 'open        ui-look: 05-UI-LOOK-ok.md is missing or was changed');
     is('…no yes on it', g('gsdt-ui', ['approve', '5'], R).status, 1);
+    const main = read(LOOK);
+    s = g('gsdt-ui', ['look', '5'], R);
+    is('…a new look is not written over text that is not committed', s.status, 1);
+    has('…it says so', s.out, 'commit it first');
+    is('…and the text is there', read(LOOK), main);
     w(SIDE, moved);
     git(R, 'add', '-A'); git(R, 'commit', '-qm', 'split look');
     checkWith({ STUB_CAP: 'capC' });

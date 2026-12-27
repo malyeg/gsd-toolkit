@@ -1060,8 +1060,8 @@ export function uiLookState(checkout: string, pdir: string, p: string): LookStat
   if (!isFile(f)) return 'missing';
   const cap = uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture');
   if (cap === '' || uiFm(f, 'capture') !== cap) return 'stale';
+  if (uiLookRead(f).lost) return 'lost'; // before the questions are compared: a changed answer can look like an old one
   if (uiFm(f, 'probes') !== uiProbeDigest(`${pdir}/${p}-UI-CHECK.md`) || uiLookReused(`${pdir}/${p}-UI-CHECK.md`, f)) return 'stale';
-  if (uiLookRead(f).lost) return 'lost';
   const want = new Set<string>();
   let n = 0;
   for (const k of uiLookKeys(checkout, pdir, p)) {

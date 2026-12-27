@@ -853,6 +853,10 @@ function run(argv: string[]): number {
       moveOkLines(state);
       return 0;
     }
+    // without its side file a look is made new, though its pictures are the same: what was written since would be gone
+    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiLookRead(LOOK_MD).lost && !held(LOOK_MD)) {
+      die(`${rel(okFileOf(LOOK_MD))} is missing or was changed, and ${rel(LOOK_MD)} has text that is not committed: commit it first, or bring the side file back`);
+    }
     const old = uiLookNewest(uiLookRead(LOOK_MD).answers);
     /** the answer to the line before; under a number that asks something else now it is no answer to this, and the owner's word has to say what it was about */
     const was = (k: string, asks = ''): string => {
