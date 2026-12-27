@@ -11,6 +11,11 @@ becomes its release notes.
 
 **What every project will notice**
 
+- **A big screen look gets smaller.** `<P>-UI-LOOK.md` has one line for each picture, width and rule. When it is over `planning_max_kib` (64 KB),
+  `gsdt-ui look <N>`, run again after all lines have their answer, moves the `ok` lines word for word to `<P>-UI-LOOK-ok.md`. The open, bad and fixed
+  lines stay, with the number and the hash of the moved ones. Every gate reads both files. If the second file is missing or was changed, the look is not
+  done: bring it back from git, or answer again. A rule with the owner's word on one of its lines keeps all its lines. A look under the limit, and
+  `planning_size = off`: nothing changes. Commit both files.
 - **A file in a phase folder that no step reads is named.** One line, once: "`03-LAYOUT-DARK.md` is not a file the flow reads; its content belongs in
   `03-LAYOUT.md`". `gsdt-flow-next` says it, `gsdt-doctor` lists it for open phases, `gsdt-flow-next --json` has them in `extra`. More than three files:
   one line with the count. Only `.md` files directly in the phase folder count. Nothing is blocked, moved or deleted.

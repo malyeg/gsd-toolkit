@@ -44,7 +44,10 @@ import {
   uiReviewProblem,
   uiLayoutState,
   uiLayoutTemplate,
-  uiLookLast,
+  uiLookNewest,
+  uiLookRead,
+  uiLookRepeat,
+  okFileOf,
   awkEq,
   uiLookReused,
   uiQuestions,
@@ -61,7 +64,8 @@ import {
   uiTasks,
   uxRules,
 } from '../ui.ts';
-import type { TaskDef } from '../ui.ts';
+import type { LookState, TaskDef } from '../ui.ts';
+import { splitLook } from '../look-split.ts';
 import { designPutOffDigest, openItems, putOffDigest, putOffItems, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { preserveApproval, saveGallery } from '../gallery.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
@@ -788,11 +792,13 @@ function run(argv: string[]): number {
     }
     const cap = uiFm(CHECK_MD, 'capture');
     const probes = uiProbeDigest(CHECK_MD);
-    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiFm(LOOK_MD, 'probes') === probes && !uiLookReused(CHECK_MD, LOOK_MD)) {
-      echo(`• ${rel(LOOK_MD)} is for this capture (${cap}) — state: ${uiLookState(repoDir, PD, P)}`);
+    if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiFm(LOOK_MD, 'probes') === probes && !uiLookReused(CHECK_MD, LOOK_MD) && !uiLookRead(LOOK_MD).lost) {
+      const state = uiLookState(repoDir, PD, P);
+      echo(`• ${rel(LOOK_MD)} is for this capture (${cap}) — state: ${state}`);
+      moveOkLines(state);
       return 0;
     }
-    const old = uiLookLast(isFile(LOOK_MD) ? readFileSync(LOOK_MD, 'utf8') : '');
+    const old = uiLookNewest(uiLookRead(LOOK_MD).answers);
     /** the answer to the line before; under a number that asks something else now it is no answer to this, and the owner's word has to say what it was about */
     const was = (k: string, asks = ''): string => {
       const x = old.find((l) => `${l.page}|${l.w}|${l.id}` === k);
@@ -874,6 +880,15 @@ function run(argv: string[]): number {
     echo(`✔ ${rel(LOOK_MD)} created for capture ${cap}: ${uiLookKeys(repoDir, PD, P).length} line(s) to answer`);
     echo(`  Open each picture in ${rel(SHOTS_DIR)}/ and answer every line; then commit the file.`);
     return 0;
+  }
+
+  // A look that is all answered and over the size limit: its ok lines go to the side file. One with the same words on
+  // many lines stays whole: those lines may have to be written again.
+  function moveOkLines(state: LookState): void {
+    if ((state !== 'complete' && state !== 'bad') || uiLookRepeat(LOOK_MD) !== null) return;
+    const { moved, why, limit } = splitLook(repoDir, LOOK_MD);
+    if (why !== '') echo(`  ${rel(LOOK_MD)} is over ${limit} KiB: ${why}`);
+    if (moved > 0) echo(`  ✔ it was over ${limit} KiB: ${moved} ok line(s) moved, word for word, to ${rel(okFileOf(LOOK_MD))} — commit both files`);
   }
 
   function visualReviewProblem(): string {

@@ -356,6 +356,37 @@ test('gsdt-ui look and approve', () => {
   statusR();
   has('every line answered → complete', OUT.v, 'look        complete');
   has('…the visual review is the open step', OUT.v, 'open        ui-review: the visual review has not been done');
+  { // a look over the size limit: its ok lines go to the side file, and nothing answers differently
+    const SIDE = path.join(PD, '05-UI-LOOK-ok.md'), CONF = path.join(R, '.gsd.conf');
+    const kept = [read(LOOK), existsSync(CONF) ? read(CONF) : null] as const;
+    add(CONF, 'planning_max_kib = 1\n');
+    let s = g('gsdt-ui', ['look', '5'], R);
+    has('a big look: the ok lines move', s.out, '10 ok line(s) moved');
+    has('…and both files are to commit', s.out, '05-UI-LOOK-ok.md — commit both files');
+    fileHas('…the fixed line stays', LOOK, /^- Q1: fixed — /m);
+    fileHas('…the ok line is in the side file', SIDE, /^- R1: ok — R1 looks right in the picture$/m);
+    statusR();
+    has('…still complete', OUT.v, 'look        complete');
+    s = g('gsdt-ui', ['look', '5'], R);
+    is('…a second look moves nothing', s.out.includes('moved'), false);
+    const moved = read(SIDE);
+    rmSync(SIDE);
+    statusR();
+    has('without the side file the look is not done', OUT.v, 'look        lost');
+    has('…and says what to do', OUT.v, 'open        ui-look: 05-UI-LOOK-ok.md is missing or was changed');
+    is('…no yes on it', g('gsdt-ui', ['approve', '5'], R).status, 1);
+    w(SIDE, moved);
+    git(R, 'add', '-A'); git(R, 'commit', '-qm', 'split look');
+    checkWith({ STUB_CAP: 'capC' });
+    g('gsdt-ui', ['look', '5'], R);
+    fileHas('new pictures: the moved answers stand beside their lines', LOOK, /^ {2}was: ok — R1 looks right in the picture$/m);
+    checkWith({ STUB_CAP: 'capB' });
+    w(LOOK, kept[0]);
+    rmSync(SIDE);
+    if (kept[1] === null) rmSync(CONF);
+    else w(CONF, kept[1]);
+    git(R, 'add', '-A'); git(R, 'commit', '-qm', 'the look whole again');
+  }
   w(path.join(PD, '05-UI-REVIEW.md'), '---\ncapture: capB\n---\n');
   is('shows the reviewed gallery before approval', g('gsdt-ui', ['sheet', '5'], R).status, 0);
   r = g('gsdt-ui', ['approve', '5'], R);
