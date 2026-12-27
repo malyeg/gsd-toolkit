@@ -129,3 +129,34 @@ export function summaryCoverageProblems(checkout: string, summaries: string[]): 
     }
   });
 }
+
+type HandCheck = { title: string; result: string; /** what to do: expected, and why nobody did */ how: string; later: boolean };
+const unquoted = (v: string): string => v.trim().replace(/^(["'])(.*)\1$/, '$2');
+/** the checks of one UAT text, with what a person has to do for each */
+export function uatHow(text: string): HandCheck[] {
+  const tests = /^##\s+Tests\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(text.replace(/\r\n/g, '\n'))?.[1] ?? '';
+  return tests.split(/^###\s+/m).slice(1).map((b) => {
+    const field = (k: string): string => unquoted(new RegExp(`^${k}:[ \\t]*(.*)$`, 'im').exec(b)?.[1] ?? '');
+    return {
+      title: (b.split('\n')[0] ?? '').replace(/^\d+\.\s+/, '').trim(), result: (/^\[?\s*([a-z]+)/i.exec(field('result'))?.[1] ?? '').toLowerCase(),
+      how: [field('expected'), field('reason').replace(/^deferred follow-?up:\s*/i, '')].filter((x) => x !== '').join(' — '), later: field('deferred_until').toLowerCase() === 'external',
+    };
+  });
+}
+/** the checks that the verifier left to a person (`human_verification:` of <P>-VERIFICATION.md) */
+const forPerson = (text: string): HandCheck[] => ((/^---\n([\s\S]*?)\n---/.exec(text.replace(/\r\n/g, '\n'))?.[1] ?? '').split(/^human_verification:[ \t]*$/m)[1] ?? '').split(/^(?=\S)/m)[0]!
+  .split(/^\s*-\s+(?=test:)/m).slice(1).map((b) => ({ title: unquoted(/^test:(.*)$/m.exec(b)?.[1] ?? ''), result: '', how: unquoted(/^\s+expected:(.*)$/m.exec(b)?.[1] ?? ''), later: true }));
+/**
+ * The walk writes what only a person can check as open, by itself. So code holds what was listed for a person, in any
+ * state of the two files, against what stands there now: one that is gone, or that says passed, is said to the owner.
+ */
+export function handChecksChanged(verifications: string[], uats: string[], now: string): string[] {
+  const same = (x: string): string => x.toLowerCase().replace(/\s+/g, ' ').trim();
+  const listed = new Map([...verifications.flatMap(forPerson), ...uats.flatMap(uatHow).filter((x) => x.later)].reverse().map((x) => [same(x.title), x]));
+  const today = new Map(uatHow(now).map((x) => [same(x.title), x.result]));
+  return [...listed.values()].reverse().flatMap((x) => {
+    const r = today.get(same(x.title));
+    const why = r === undefined ? 'was listed for a person and is gone from the list of checks' : /^pass(ed)?$/.test(r) ? 'was listed for a person and now says passed' : '';
+    return why === '' ? [] : [`${x.title}: ${why}${x.how === '' ? '' : `. To check: ${x.how}`}`];
+  });
+}

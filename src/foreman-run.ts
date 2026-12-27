@@ -10,14 +10,14 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
-import { DESIGN_NO_LIMIT, designNoRounds, uiPlanChangesDigest } from './ui.ts';
+import { DESIGN_NO_LIMIT, designNoRounds, uiNewSinceYes, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
 import { builtPlans, plansWait } from './design-review.ts';
 import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
-import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
+import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
@@ -35,8 +35,9 @@ import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, finishInto, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
-import { agreeWaits, putOffItems } from './ui-loop.ts';
-import { selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
+import { agreeWaits, putOffItems, seriousInReview } from './ui-loop.ts';
+import { handChecksChanged, uatHow } from './uat.ts';
+import { relUnder, selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string };
@@ -472,6 +473,15 @@ async function runPhase(o: RunAsk): Promise<number> {
     } catch (e) {
       proof = `⚠ the proofs of this phase could not be read: ${(e as Error).message}`;
     }
+    // by name, also those no question was asked about: a title is a job's text, so one clean line each
+    const line = (x: string): string => `  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 400)}`;
+    const uat = `${pd}/${p}-UAT.md`, now = isFile(uat) ? readFileSync(uat, 'utf8') : '', how = new Map(uatHow(now).map((x) => [x.title, x.how]));
+    const open = untested(pd, p).map((x) => line([x, how.get(x.replace(/ \([^()]*\)$/, '')) ?? ''].filter((y) => y !== '').join(': ')));
+    if (open.length > 0) proof += `\nNot checked, so not passed (what only a person can check is written down as open, to check by hand):\n${open.join('\n')}`;
+    const were = (f: string): string[] => chomp(git(top, ['log', '--format=%H', `${baseNow({ main, base: B })}..HEAD`, '--', f]).stdout).split('\n').filter((c) => c !== '').map((c) => git(top, ['show', `${c}:${relUnder(top, f)}`]).stdout);
+    const moved = handChecksChanged(were(`${pd}/${p}-VERIFICATION.md`), were(uat), now).map(line);
+    if (moved.length > 0) proof += `\nListed for a person before, and no longer open:\n${moved.join('\n')}`;
+    if (uiYesKept(pd, p)) proof += '\nYour yes to the screens still holds, you were not asked again: not one picture changed since, and nothing new is on the sheet (code, reviews or audits changed after it).';
     const text = `${was !== null && !was.landed ? `The last try did not land: ${was.why}\n\n` : ''}Merge ${branch} into ${B}? It is merged and pushed, then its worktree and branch are removed.\n${proof}\nBefore the merge your project's tests run on this computer with your own rights, as in every gsdt-finish. The yes is for the commit ${commit.slice(0, 12)} only.`;
     return save('finish', [{ text, options: [{ label: 'Yes, merge it', effect: `gsdt-finish runs; when a test or a check fails, nothing is merged` }, { label: 'Not yet', effect: 'the foreman ends, everything stays as it is' }], recommended: good ? 1 : 2 }], [], into, commit);
   }
@@ -513,12 +523,21 @@ async function runPhase(o: RunAsk): Promise<number> {
       : kind === 'replan' ? `/gsdt-flow ${n}\n\nThe step is replan. The owner has seen the checked findings and answered below: do not show them again and do not stop for them. Fold in what the answers say, nothing else, and commit the plans.`
       : kind === 'mend' ? `The owner looked at the finished screens of phase ${n} and is not content: their words are below. Mend exactly that in the code, test first, run the tests, and commit. Do not check or approve the screens: they are checked again after you.` : `/gsdt-flow ${n}`;
     const late = isLate(kind, built()) || kind === 'mend';
-    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, and never write, change or move a line that gives the owner's word ("owner: …", "declined"): code writes it after the answer, before the next job starts, and a job that does is stopped.${PLANS_CHANGE.includes(kind) ? '' : ` Only the planner changes a plan: never write, change or remove a ${p}-NN-PLAN.md, also not to bring it in line with another file; say in "said" what it would need. A job that does is stopped.${ADDS_GAPS.includes(kind) ? ' One exception: for what the test found you may add new plans that say gap_closure: true, as the workflow says.' : ''}`} Never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(check !== '')}${!late && kind !== 'execute' ? '' : `\n\nA finding that may stay as it is: a question by itself, about that one finding, with leave:<its number> on the option that leaves it and no other "records" in it. leave:UX-1 (${p}-UX-AUDIT.md), leave:WR-01 (${p}-REVIEW.md), and a bad line of ${p}-UI-LOOK.md with its page and width, leave:R4 /visits 375. Write the finding into its file first, and commit a code review: the owner reads it as it stands there. The label of that option stays in the file as the owner's words, so it says what it does ("Leave it as it is"). An answer in their own words writes nothing down: do what they say, or ask once more. A "was:" line with the owner's word is about older pictures: answer from the new ones.`}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind, check !== '') : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants what the owner said, as the sheet of the requirements does, quote the answer word for word, and only for what it is about. That a finding stays as it is, or is mended after all, is written down already: in ${p}-FINDINGS.md you write only what is fixed or wrong, and leave out the line of any other):\n${told.join('\n')}`}\n`;
+    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, and never write, change or move a line that gives the owner's word ("owner: …", "declined"): code writes it after the answer, before the next job starts, and a job that does is stopped.${PLANS_CHANGE.includes(kind) ? '' : ` Only the planner changes a plan: never write, change or remove a ${p}-NN-PLAN.md, also not to bring it in line with another file; say in "said" what it would need. A job that does is stopped.${ADDS_GAPS.includes(kind) ? ' One exception: for what the test found you may add new plans that say gap_closure: true, as the workflow says.' : ''}`} Never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(kind, check !== '')}${!late && kind !== 'execute' ? '' : `\n\nA finding that may stay as it is: a question by itself, about that one finding, with leave:<its number> on the option that leaves it and no other "records" in it. leave:UX-1 (${p}-UX-AUDIT.md), leave:WR-01 (${p}-REVIEW.md), and a bad line of ${p}-UI-LOOK.md with its page and width, leave:R4 /visits 375. Write the finding into its file first, and commit a code review: the owner reads it as it stands there. The label of that option stays in the file as the owner's words, so it says what it does ("Leave it as it is"). An answer in their own words writes nothing down: do what they say, or ask once more. A "was:" line with the owner's word is about older pictures: answer from the new ones.`}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind, check !== '') : ''}${kind === 'ui-agree' ? pictureWords(check !== '') : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants what the owner said, as the sheet of the requirements does, quote the answer word for word, and only for what it is about. That a finding stays as it is, or is mended after all, is written down already: in ${p}-FINDINGS.md you write only what is fixed or wrong, and leave out the line of any other):\n${told.join('\n')}`}\n`;
   }
 
   /** what a late step has to know beside its own text (docs/plan-foreman-part2.md) */
-  function lateWords(browser: boolean): string {
-    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done. A long one answers "still runs" with the command to wait on; a walk leaves its report in .gsdt-walk/.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: result "question", and put "records" on the option that is this yes: screens_agreed (gsdt-ui agree), repair_round (gsdt-ui repair --by) or accept_fail:<A-id> (gsdt-accept overrule; one question for each line). After the answer it is written down for you. What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.`;
+  function lateWords(kind: string, browser: boolean): string {
+    // in the walk a person-only check is put off without asking; the finish question names it (askFinish). Core's gate is as it was
+    const byHand = kind === 'verify-work'
+      ? 'What only a person can check (another program, a device, a screen reader) is no question: do not ask whether it is checked now or later, it is later. Keep each as its own `### ` check under `## Tests` of the UAT file, open: `result: skipped`, `reason: Deferred follow-up: by hand, later: <what a person has to do, and why you cannot>` (GSD lets a skipped check pass by only with those first words; never write there that the owner said it), `deferred_until: external`; and save each as a to-do, marked "not this phase". Never write it down as passed: the owner reads each one before the merge. This is only for what you cannot try: what you can try, try, and what needs the owner\'s judgment is a question as ever. When gsdt-flow-next still holds the phase at verify-work for one of these, then ask: one question for all of them.'
+      : 'What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.';
+    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done. A long one answers "still runs" with the command to wait on; a walk leaves its report in .gsdt-walk/.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: result "question", and put "records" on the option that is this yes: screens_agreed (gsdt-ui agree), repair_round (gsdt-ui repair --by) or accept_fail:<A-id> (gsdt-accept overrule; one question for each line). After the answer it is written down for you. ${byHand}`;
+  }
+
+  /** the yes of ui-agree, before the build or after it: with pictures of the screens as they are now */
+  function pictureWords(browser: boolean): string {
+    return `\n\nWhen the yes is about changed screens, show each changed screen before and after: under each change, the full path of both pictures. The words of ${p}-UI-SPEC.md are what is agreed; a picture stands beside them. ${browser ? `Take the pictures now, never show an older one as the new screen, save them where the sketches are, in a folder of their own (.planning/sketches/agree-${p}/, not in the chosen sketch's folder: that makes the design review old), and commit them.` : `No browser can run for you: where a picture of a screen as it is now does not exist already, say in the question that there is none.`} If no picture can be made, say so in the question.`;
   }
 
   /** what a step before the plan has to know beside its own text */
@@ -528,7 +547,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       'design-validate': ' When gsdt-flow-next says that the user decides about a finding: ask one question for each open finding, its number and what it is, with the option "Leave it as it is" (records: leave:<its id>) and the option "Back to the planner". Never run gsdt-ui agree --no: an answer goes to the planner by itself.',
       'gap-review': ' A full phase gets its second reader from you: a fresh helper. Never write "second: none" and never "level: skip": those are the owner\'s.',
       study: ' What the skill shows the owner after the study ("what I understood") is one question with its open points; when nothing is open, go on without it.',
-      approve: ` Do the first of these that is still open, commit, and end. (1) ${p}-REQS-SHEET.md is not there: write it, then result "question" with every question of the sheet, each with its options. (2) The owner's answers are below and not in the sheet: write them under "## Your answers" (their words, the date), and what they change into ${p}-REQS-DRAFT.md. (3) The owner wants something changed, or gsdt-reqs approve refused: mend exactly that in the draft and the sheet. The yes itself is asked for and written down after you; never ask for it.`,
+      approve: ` Do the first of these that is still open, commit, and end. (1) ${p}-REQS-SHEET.md is not there: write it, then result "question" with every question of the sheet, each with its options. (2) The owner's answers are below and not in the sheet: write them under "## Your answers" (their words, the date), and what they change into ${p}-REQS-DRAFT.md. (3) The owner wants something changed, or gsdt-reqs approve refused: mend exactly that in the draft and the sheet. The yes itself is asked for and written down after you; never ask for it. Whether the phase has screens goes into that yes: when the brief or the requirements say it plainly, the sheet has one line for it above "## Your answers", exactly \`Screens: yes — <where it is written, its words>\` or \`Screens: no — <the same>\`, and you write or bring it up to date. When it is not plain, leave the line out: the owner is asked later. Never guess it.`,
       discuss: ` Do not talk it through one by one: when something only the owner knows is open, and no answer below settles it, change nothing and return all of it as questions. With the answers, or with nothing open, write ${p}-CONTEXT.md and commit.`,
       'ui-decision': ` Do not run gsdt-ui screens. Always result "question", one question: does this phase have screens? Say where it is written, if it is. One option records screens_yes, the other screens_no. When the owner answered in words below, say how you read them and recommend that option.`,
       layout: ` The sketches are made first and committed, with a picture of each option. Then one result "question" with all that the owner picks: the sketch (give the full path of each picture), the jobs, their budgets. With the answers below, write ${p}-LAYOUT.md.`,
@@ -562,7 +581,11 @@ async function runPhase(o: RunAsk): Promise<number> {
       const lines = was === '' ? [] : lf(git(top, ['diff', '-U0', was, '--', spec]).stdout).split('\n').filter((l) => /^[-+](?![-+]{2} )/.test(l));
       what = `The requirements of phase ${n} changed after your yes. Read them: ${spec}${lines.length === 0 ? '' : `\nWhat changed (- before, + now):\n${lines.slice(0, 30).map((l) => `  ${l}`).join('\n')}${lines.length > 30 ? `\n  … and ${lines.length - 30} more lines` : ''}`}\nIs this still what you want built?`;
     }
-    return save('approve', [{ text: `${what} If not, answer in your words: it is changed, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'reqs_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to read' }], recommended: 1 }], over);
+    // the screens go with this yes when the sheet says it plainly, and nothing has settled it yet
+    const open = isFile(draft) && isFile(sheet) && uiScreensAnswer(pd, p) === '' && !['UI-SPEC.md', 'LAYOUT.md', 'UI-AGREED.md'].some((x) => isFile(`${pd}/${p}-${x}`)) && builtPlans(pd, p).total === 0;
+    const screens = open ? sheetScreens(readFileSync(sheet, 'utf8')) : null;
+    if (screens !== null) what = `${what.replace(/\nIs this what you want built\?$/, '')}\nThis phase has screens: ${screens.has}. From: ${screens.from}\nIs this what you want built, ${screens.has === 'yes' ? 'with' : 'without'} screens?`;
+    return save('approve', [{ text: `${what} If not, answer in your words: it is changed, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'reqs_approved', ...(screens === null ? {} : { also: [`screens_${screens.has}`] }) }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to read' }], recommended: 1 }], over);
   }
 
   /** The question about the screens: with the pictures, and what was found and put off. */
@@ -573,7 +596,11 @@ async function runPhase(o: RunAsk): Promise<number> {
     const sheet = chomp(r.stdout).split('\n').at(-1) ?? '';
     if (r.status !== 0 || sheet === '') halt(`the pictures of the screens cannot be shown: ${chomp(r.stderr)}`);
     const yours = ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn);
-    const left = leftWords(putOffItems(pd, p), yours);
+    const serious = seriousInReview(pd, p).map((x) => `\n  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 300)}`).join('');
+    const left = `${leftWords(putOffItems(pd, p), yours)}${serious === '' ? '' : `\nThe visual review calls serious:${serious}`}`.trim();
+    // the owner said yes to these very pictures: only what is new on the sheet since is asked, by itself
+    const fresh = before === '' ? uiNewSinceYes(pd, p) : [];
+    if (fresh.length > 0) return save('ui-approve', [{ text: `The pictures of phase ${n} are the same as at your yes to the screens. New on the sheet since then:\n${fresh.map((x) => `  - ${leftItem(x)}`).join('\n')}\nThe sheet: ${sheet}\nCan that stay so? If not, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
     return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${sheet}${left === '' ? '' : `\n${left}`}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
   }
   /** the sheet that gsdt-ui sheet showed last, with its reviews */
@@ -593,17 +620,20 @@ async function runPhase(o: RunAsk): Promise<number> {
   function recordYes(): void {
     next: for (const s of sets(dir)) {
       if (closedWhy(dir, s.id) !== null || s.questions.some((q) => leaveOf(q) !== '')) continue; // those: recordLeaves
-      const picks = s.questions.flatMap((q) => { const a = answerOf(dir, q.id), k = a === null ? undefined : q.options[a.choice - 1]?.records; return a === null || k === undefined ? [] : [{ a, k }]; });
+      // `more` = the same choice says this too: its own commit mark, so a kill between the two leaves the second to be written
+      const picks = s.questions.flatMap((q) => { const a = answerOf(dir, q.id), o = a === null ? undefined : q.options[a.choice - 1]; return a === null || o?.records === undefined ? [] : [o.records, ...(o.also ?? [])].map((k, i) => ({ a, k, more: i > 0 })); });
       if (picks.length === 0 || s.questions.some((q) => answerOf(dir, q.id) === null)) continue;
       // killed between the rename of the draft and the commit: the same words now stand in the SPEC
       const half = picks.some(({ k }) => k === 'reqs_approved') && !isFile(`${pd}/${p}-REQS-DRAFT.md`) && isFile(`${pd}/${p}-SPEC.md`) && aboutHash(pd, s.over, { [`${p}-REQS-DRAFT.md`]: `${p}-SPEC.md` }) === s.about;
       if (!half && (!goesOn(dir, s) || (s.step === 'ui-approve' && s.shown !== shownNow()))) continue;
-      for (const { a, k } of picks) {
+      for (const { a, k, more } of picks) {
         const what = recordOf(k);
         if (what === null || what.cmd === null) continue;
         noLinks();
-        const files = what.files.map((x) => `${pd}/${p}-${x}`), mark = `(gsdt-foreman ${a.id})`;
+        const files = what.files.map((x) => `${pd}/${p}-${x}`), mark = `(gsdt-foreman ${a.id}${more ? ` ${k}` : ''})`;
         if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) !== '') continue; // killed after its commit
+        // answered on another way since the question was asked (by hand): that stands
+        if (more && uiScreensAnswer(pd, p) !== '' && !files.some((f) => readFileSync(f, 'utf8').includes(`(${a.id})`))) continue;
         const cut = k === 'reqs_approved' && isFile(`${pd}/${p}-REQS-DRAFT.md`); // its last step renames the draft
         if (cut || !files.some((f) => isFile(f) && readFileSync(f, 'utf8').includes(`(${a.id})`))) { // else killed before its commit
           const [cmd, args] = selfArgv(what.cmd, what.args(n, `the owner, through gsdt-foreman (${a.id}): ${a.words.replace(/\s+/g, ' ')}`));
@@ -1102,7 +1132,7 @@ async function runPhase(o: RunAsk): Promise<number> {
 }
 
 /** only the questions about the review sort findings into the plan */
-const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined })) });
+const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined })) });
 type Event = Record<string, unknown> & { type?: string };
 function events(text: string): Event[] {
   return text.split('\n').flatMap((l) => {

@@ -15,7 +15,7 @@
 //  - uiLookState compares answer text by BYTE length (`LC_ALL=C awk length`);
 //  - awk's `==` on two numeric-looking strings is numeric (lookKeys widths).
 import { inspectReview, ownersWord, reviewRequired, settledText } from './design-review.ts';
-import { designPutOffDigest, putOffDigest } from './ui-loop.ts';
+import { designPutOffDigest, newOnSheet, putOffDigest } from './ui-loop.ts';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,7 +25,7 @@ import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf,
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
-import { galleryIsCurrent } from './gallery.ts';
+import { galleryIsCurrent, galleryPicturesSame } from './gallery.ts';
 import { codexMcpNames } from './accept.ts';
 
 export const UI_STUB = '<!-- gsd:design-stub';
@@ -993,6 +993,19 @@ export function uiLookAll(t: string): LookLine[] {
 /** every answered line of a look file; one under no picture answers nothing */
 export const uiLookLines = (t: string): LookLine[] => uiLookAll(t).filter((x) => !x.was && x.page !== '');
 
+/** `page|width` → the `seen:` line of that part of a look file: what its answers were given on */
+export function uiLookSeen(t: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let key = '';
+  for (const l of lines(lf(t))) {
+    const head = /^## (\S+) at ([0-9]+)px\s*$/.exec(l);
+    if (l.startsWith('## ')) key = head === null ? '' : `${head[1]}|${head[2]}`;
+    else if (l.startsWith('- ')) key = ''; // only above the first answer
+    else if (key !== '' && l.startsWith('seen: ')) out.set(key, l.slice(6).trim());
+  }
+  return out;
+}
+
 /** the answers that count: one with a text, and of two to the same line the later one (uiLookState) */
 export const uiLookNewest = (lines: LookLine[]): LookLine[] =>
   [...new Map(lines.filter((x) => Buffer.byteLength(x.text, 'utf8') >= 3).map((x) => [`${x.page}|${x.w}|${x.id}`, x])).values()];
@@ -1101,8 +1114,10 @@ export type ApprovalState = 'missing' | 'stale' | 'ok' | 'waived';
 export function uiApprovalState(pdir: string, p: string): ApprovalState {
   const f = `${pdir}/${p}-UI-APPROVAL.md`;
   if (!isFile(f)) return 'missing';
-  // the yes covers the findings that were put off when it was given
-  const known = uiFm(f, 'later') === putOffDigest(pdir, p);
+  // the yes covers what was on the sheet when it was given. A yes that lists those points (`listed:`) covers no new
+  // one; one from before knows only the digest of the findings that were put off
+  const listed = uiFm(f, 'status') === 'approved' ? uiFm(f, 'listed') : '';
+  const known = listed !== '' ? newOnSheet(pdir, p, listed).length === 0 : uiFm(f, 'later') === putOffDigest(pdir, p);
   switch (uiFm(f, 'status')) {
     case 'waived':
       return uiFm(f, 'reason') === '' ? 'missing' : known ? 'waived' : 'stale';
@@ -1112,13 +1127,38 @@ export function uiApprovalState(pdir: string, p: string): ApprovalState {
       const record = uiFm(f, 'gallery');
       if (!record) return 'ok';
       try {
-        return galleryIsCurrent(pdir, p, cap, record) ? 'ok' : 'stale';
+        // a listed yes also stays with another sheet (new code, reviews, audit) when not one picture changed
+        return galleryIsCurrent(pdir, p, cap, record) || (listed !== '' && galleryPicturesSame(pdir, p, cap, record)) ? 'ok' : 'stale';
       } catch {
         return 'stale';
       }
     }
     default:
       return 'missing';
+  }
+}
+
+/**
+ * The points that came on the sheet after the yes, when that is all that stands against it: the same capture, not one
+ * picture changed. Else none: then the screens as a whole are what has to be looked at.
+ */
+export function uiNewSinceYes(pdir: string, p: string): string[] {
+  const f = `${pdir}/${p}-UI-APPROVAL.md`, cap = uiFm(f, 'capture'), listed = uiFm(f, 'listed'), record = uiFm(f, 'gallery');
+  if (uiFm(f, 'status') !== 'approved' || listed === '' || record === '' || cap === '' || cap !== uiFm(`${pdir}/${p}-UI-CHECK.md`, 'capture')) return [];
+  try {
+    return galleryIsCurrent(pdir, p, cap, record) || galleryPicturesSame(pdir, p, cap, record) ? newOnSheet(pdir, p, listed) : [];
+  } catch {
+    return [];
+  }
+}
+/** The yes holds although the sheet is another one now: the finish says so, nobody was asked about it. */
+export function uiYesKept(pdir: string, p: string): boolean {
+  const f = `${pdir}/${p}-UI-APPROVAL.md`;
+  if (uiFm(f, 'listed') === '' || uiApprovalState(pdir, p) !== 'ok') return false;
+  try {
+    return !galleryIsCurrent(pdir, p, uiFm(f, 'capture'), uiFm(f, 'gallery'));
+  } catch {
+    return false;
   }
 }
 
@@ -1173,8 +1213,13 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
     case 'ok':
     case 'waived':
       return '';
-    case 'stale':
-      return `ui-approve|stale|${uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'later') !== putOffDigest(pdir, p) ? 'the findings that were put off changed after the user\'s yes' : 'the user approved older pictures'}`;
+    case 'stale': {
+      const f = `${pdir}/${p}-UI-APPROVAL.md`, listed = uiFm(f, 'listed');
+      const fresh = listed !== '' && newOnSheet(pdir, p, listed).length > 0;
+      // a listed yes may stand with a put-off list that got shorter: only a new point is said
+      if ((listed === '' || fresh) && uiFm(f, 'later') !== putOffDigest(pdir, p)) return 'ui-approve|stale|the findings that were put off changed after the user\'s yes';
+      return `ui-approve|stale|${fresh ? 'something is on the sheet that was not there at the user\'s yes' : 'the user approved older pictures'}`;
+    }
     default:
       return 'ui-approve|missing|the user has not approved the pages';
   }

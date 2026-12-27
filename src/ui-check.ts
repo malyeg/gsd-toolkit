@@ -972,6 +972,8 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
     section('Shots', lines, 'None.'),
     section('Walks', walkLines, job.tasksnone ? `None: ${cut(job.tasksnone)}` : 'None.'),
     section('Walk shots', walkShots, 'None.'),
+    // one for each picture: gsdt-ui look judges again only those that changed
+    section('Picture hashes', pictured.map((f) => `${f} | ${createHash('sha256').update(fs.readFileSync(path.join(job.out, f))).digest('hex').slice(0, 16)}`), 'None.'),
   ].join('\n');
   fs.writeFileSync(path.join(job.out, 'UI-CHECK.md'), md);
 

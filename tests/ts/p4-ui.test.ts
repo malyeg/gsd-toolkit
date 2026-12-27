@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
 import * as U from '../../src/ui.ts';
+import { report } from '../../src/ui-check.ts';
+import { createHash } from 'node:crypto';
 import { splitLook } from '../../src/look-split.ts';
 import { finishGates } from '../../src/common.ts';
 import { repo, sh, tmp, withEnv, write } from './helpers.ts';
@@ -1358,4 +1360,16 @@ test('what a plan changes in the agreed screens: the screen counts, only the num
   assert.equal(of('| Task | Agreed | This plan |\n|---|---|---|\n| 1 | at once | asks |'), of('| Task | Agreed | This plan |\n|---|---|---|\n| 2 | at once | asks |'));
   assert.notEqual(of('| Task | Agreed | This plan |\n|---|---|---|\n| Edit Profile | at once | asks |'), of('| Task | Agreed | This plan |\n|---|---|---|\n| Edit Billing | at once | asks |'), 'words there are no number');
   rmSync(d, { recursive: true });
+});
+
+test('the check keeps a hash for each picture', () => {
+  const out = tmp('hashes');
+  write(`${out}/a.png`, 'one');
+  write(`${out}/b.png`, 'two');
+  const shot = (file: string, width: number) => ({ checks: [], page: '/', width, file, found: [], asked: [], listed: [], unchecked: [] });
+  report({ repo: out, out, url: 'http://x', phase: '1', prefix: '01', page: [], main_button: [], expect: [], waive: [], pages: [], minfont: 12, budget: 1, strict: false, task: [], tasks: [] }, { button: {}, expect: {}, waivers: [] },
+    { name: 'playwright', version: '1', dir: out, root: out, load: () => ({}) }, [shot('a.png', 375), shot('b.png', 1440)]);
+  const md = readFileSync(`${out}/UI-CHECK.md`, 'utf8');
+  const hash = (t: string): string => createHash('sha256').update(t).digest('hex').slice(0, 16);
+  assert.match(md, new RegExp(`## Picture hashes\\n\\n- a\\.png \\| ${hash('one')}\\n- b\\.png \\| ${hash('two')}\\n`));
 });

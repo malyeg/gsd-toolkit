@@ -69,9 +69,9 @@ if(full==='study'){put('BRIEFING.md','level: targeted\\n\\n## The ask\\n\\nx\\n'
 if(full==='draft'){put('REQS-DRAFT.md','# Requirements\\n\\n1. **Hold**: held.\\n');done()}
 if(full==='gap-review'){fs.appendFileSync(f('GAP-REVIEW.md'),'\\n## Answers\\n\\n- G1: real - fixed\\n');fs.appendFileSync(f('REQS-DRAFT.md'),'2. fixed (G1)\\n');done()}
 if(full==='approve'){
- if(!has('REQS-SHEET.md')){put('REQS-SHEET.md','# What you agree to\\n\\n## Your answers\\n\\n');done();q({...ANY,text:'Which colour?'},{...ANY,text:'Which size?'})}
+ if(!has('REQS-SHEET.md')){put('REQS-SHEET.md','# What you agree to\\n\\n'+(ways.sheet??'')+'## Your answers\\n\\n');done();q({...ANY,text:'Which colour?'},{...ANY,text:'Which size?'})}
  else if(/make it green/.test(ask)){fs.appendFileSync(f('REQS-DRAFT.md'),'4. green\\n');done()}
- else{put('REQS-SHEET.md','# What you agree to\\n\\n## Your answers\\n\\n1 and 1, the owner\\n');fs.appendFileSync(f('REQS-DRAFT.md'),'3. red\\n');done()}}
+ else{put('REQS-SHEET.md','# What you agree to\\n\\n'+(ways.sheet??'')+'## Your answers\\n\\n1 and 1, the owner\\n');fs.appendFileSync(f('REQS-DRAFT.md'),'3. red\\n');done()}}
 if(full==='discuss'){if(!told||!/Which day/.test(ask))q({...ANY,text:'Which day?'},{...ANY,text:'Which hour?'});else{put('CONTEXT.md','# decided\\n');done()}}
 if(full==='keep'){put('DOMAIN.md','nothing: no lasting fact\\n');done()}
 if(full==='ui-decision')q({text:'Does it have screens?',options:[{label:'Yes',effect:'screens',records:'screens_yes'},{label:'No',effect:'none',records:'screens_no'}],recommended:2});
@@ -216,6 +216,60 @@ const early = (w: World): string => {
   return pd;
 };
 const allIds = (out: string): string[] => [...new Set([...out.matchAll(/gsdt-foreman answer (\S+)/g)].map((m) => m[1] as string))];
+
+/** up to the question about the requirements: its output and its id. `line` = what the job writes into the sheet about screens */
+async function askedReqs(w: World, line: string): Promise<{ pd: string; out: string; id: string }> {
+  const pd = early(w);
+  w.ways({ sheet: line });
+  for (const id of allIds((await w.run('1', '--no-wait')).out)) await w.run('answer', id, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  return { pd, out: r.out, id: allIds(r.out)[0] as string };
+}
+const YES_SCREENS = 'Screens: yes — the brief: "a page where a person changes their name"\n\n';
+
+it('screens come with the yes to the requirements: the question says it, one yes writes both, a kill writes nothing twice', async (w) => {
+  const { pd, out, id } = await askedReqs(w, YES_SCREENS);
+  assert.match(out, /This phase has screens: yes\. From: the brief: "a page where a person changes their name"/);
+  assert.match(out, /this choice writes down: your yes to the requirements[^\n]*that this phase has screens/);
+  await w.run('answer', id, '1');
+  w.ways({ discuss: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /written down: your yes to the requirements[\s\S]*written down: that this phase has screens/, r.out + r.err);
+  assert.match(readFileSync(`${pd}/01-SCREENS.md`, 'utf8'), new RegExp(`^screens: yes\\nby: the owner, through gsdt-foreman \\(${id}\\): Yes`));
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', '.planning/phases/01-x/01-SCREENS.md'), '');
+  const count = (f: string): number => w.git(w.wt, 'log', '--format=%s', '--grep=(gsdt-foreman ', '--', `.planning/phases/01-x/${f}`).split('\n').filter((l) => l !== '').length;
+  assert.deepEqual([count('01-SPEC-APPROVAL.md'), count('01-SCREENS.md')], [1, 1]);
+  // killed after the last commit, before the question was closed: nothing twice
+  rmSync(`${w.state()}/closed/${id}.json`);
+  await w.run('1', '--no-wait');
+  assert.deepEqual([count('01-SPEC-APPROVAL.md'), count('01-SCREENS.md')], [1, 1]);
+  // killed between the two: the next start writes what is missing, and only that
+  w.git(w.wt, 'reset', '-q', '--hard', 'HEAD~1'); // the throwaway worktree of this test: the screens commit is gone
+  rmSync(`${w.state()}/closed/${id}.json`);
+  await w.run('1', '--no-wait');
+  assert.match(readFileSync(`${pd}/01-SCREENS.md`, 'utf8'), /^screens: yes$/m);
+  assert.deepEqual([count('01-SPEC-APPROVAL.md'), count('01-SCREENS.md')], [1, 1]);
+});
+
+it('screens come with the yes to the requirements: words are no yes, and neither is written', async (w) => {
+  const { pd, id } = await askedReqs(w, YES_SCREENS);
+  await w.run('answer', id, 'make it green');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.ok(!existsSync(`${pd}/01-SPEC-APPROVAL.md`) && !existsSync(`${pd}/01-SCREENS.md`));
+});
+
+it('screens that are not clear from the sheet are not in the question, and are asked as before', async (w) => {
+  const { pd, out, id } = await askedReqs(w, 'Screens: probably, a page is named\nScreens: yes — somewhere\n\n');
+  assert.doesNotMatch(out, /This phase has screens/);
+  assert.doesNotMatch(out, /that this phase has screens/);
+  await w.run('answer', id, '1');
+  for (const x of allIds((await w.run('1', '--no-wait')).out)) await w.run('answer', x, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!existsSync(`${pd}/01-SCREENS.md`), 'nothing is written before the owner answered');
+  assert.match(r.out, /Does it have screens\?/, r.out + r.err);
+});
 
 it('from the brief to the plan: each step a job, the questions of one step together, the yes written by code', async (w) => {
   const pd = early(w);
@@ -813,6 +867,8 @@ it('a job at the screens that changes a plan went too far: the run stops, its qu
   assert.equal(kinds(w).includes('execute'), false, kinds(w).join(' '));
   const ask = (k: string): string => w.calls().find((c) => c.kind === k)?.ask ?? '';
   assert.match(ask('ui'), /job: ui-agree\)[\s\S]*Only the planner changes a plan/);
+  // the yes is about what the owner sees; with no browser here the job says that there is no picture
+  assert.match(ask('ui'), /before and after[\s\S]*full path[\s\S]*No browser can run for you[^\n]*say in the question/);
   assert.doesNotMatch(ask('replan'), /Only the planner changes a plan/);
 });
 
@@ -944,6 +1000,90 @@ it('the finish: asked with the proof, the branch and the base; after the yes the
   const three = fromMain(w);
   assert.equal(three.rc, 0, three.out + three.err);
   assert.match(three.out, /phase 1 is in main/);
+});
+
+/** a stand-in for GSD Core in this test's own folder, with Core's own rule: a skipped check holds the phase, unless its reason begins with "Deferred follow-up" */
+function core(w: World): void {
+  writeFileSync(`${w.root}/bin/gsd_run`, `#!/usr/bin/env node
+const a=process.argv.slice(2),say=o=>console.log(JSON.stringify(o));
+if(a[0]==='runtime-identity')say({packageName:'@opengsd/gsd-core'});
+else if(a[1]==='verification.resolve-file')console.log('01-VERIFICATION.md');
+else if(a[1]==='verification.status')say({status:'passed'});
+else if(a[1]==='uat-passed'){const ok=/^reason: ["']?deferred follow-up\\b/im.test(require('node:fs').readFileSync('.planning/phases/01-x/01-UAT.md','utf8'));if(!/result: skipped/.test(require('node:fs').readFileSync('.planning/phases/01-x/01-UAT.md','utf8'))){say({passed:true,blockers:[]});process.exit(0)}say({passed:ok,blockers:ok?[]:['01-UAT.md: test 1 (skipped)']});if(!ok)process.exit(1)}
+else process.exit(1);
+`);
+  chmodSync(`${w.root}/bin/gsd_run`, 0o755);
+}
+const walkedLater = (reason: string): string => `---\nstatus: complete\n---\n\n## Tests\n\n### 1. A screen reader reads the new name\nresult: skipped\nreason: ${reason}\ndeferred_until: external\n`;
+/** only verify-work and the finish are open; its job writes the check it cannot make as open */
+function byHandLater(w: World, reason: string): void {
+  ready(w);
+  const map = `${w.wt}/.planning/ROADMAP.md`;
+  writeFileSync(map, readFileSync(map, 'utf8').replace('- [ ] **Phase 1', '- [x] **Phase 1'));
+  w.git(w.wt, 'rm', '-q', '.planning/phases/01-x/01-UAT.md');
+  w.git(w.wt, 'commit', '-qam', 'no walk yet');
+  w.ways({ verify: w.does('later', `put('UAT.md',${JSON.stringify(walkedLater(reason))});done()`) });
+}
+
+it('checks by hand are later by themselves: the job is told not to ask, and the finish question names each one as not passed', async (w) => {
+  byHandLater(w, 'Deferred follow-up: by hand, later: no screen reader here');
+  core(w);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  const told = w.calls().find((c) => c.kind === 'verify')?.ask ?? '';
+  assert.match(told, /do not ask whether it is checked now or later/);
+  assert.match(told, /reason: Deferred follow-up: by hand, later: /, 'the only words GSD Core lets a skipped check pass with');
+  assert.match(told, /deferred_until: external/);
+  assert.doesNotMatch(told, /they check now/);
+  assert.match(r.out, /Merge [\s\S]*Not checked, so not passed[^\n]*\n\s+- A screen reader reads the new name \(skipped\)/);
+  assert.match(r.out, /A screen reader reads the new name \(skipped\): .*no screen reader here/, 'and what to do for it');
+  assert.equal(allIds(r.out).length, 1, 'the finish is the only question');
+});
+
+it('a check for a person that the job drops or calls passed is named before the merge', async (w) => {
+  byHandLater(w, 'Deferred follow-up: by hand, later: no screen reader here');
+  core(w);
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-VERIFICATION.md`, '---\nstatus: human_needed\nhuman_verification:\n  - test: "A screen reader reads the new name"\n    expected: "Listen to it"\n  - test: "A look in Safari"\n    expected: "Open the page there"\n---\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'two checks for a person');
+  w.ways({ verify: w.does('passes', `put('UAT.md','---\\nstatus: complete\\n---\\n\\n## Tests\\n\\n### 1. A screen reader reads the new name\\nresult: pass\\n');done()`) });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Merge [\s\S]*A screen reader reads the new name[^\n]*now says passed[^\n]*Listen to it/, r.out + r.err);
+  assert.match(r.out, /A look in Safari[^\n]*is gone[^\n]*Open the page there/);
+});
+
+it('a check by hand that GSD Core still holds the phase for opens nothing: no finish question', async (w) => {
+  byHandLater(w, 'by hand, later: no screen reader here');
+  core(w);
+  const r = await w.run('1', '--no-wait');
+  assert.doesNotMatch(r.out, /Merge /, r.out + r.err);
+  assert.equal(merged(w), 0);
+});
+
+it('the screens: the same pictures keep the yes, the finish says so, and a new point is asked by itself', async (w) => {
+  const pd = shown(w);
+  writeFileSync(`${pd}/01-SECURITY.md`, '---\nstatus: verified\nthreats_open: 0\n---\n');
+  writeFileSync(`${pd}/01-VALIDATION.md`, '---\nstatus: complete\nnyquist_compliant: true\n---\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'checked');
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /The screens of phase 1 are built and checked/, one.out + one.err);
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /Merge /, two.out + two.err);
+  assert.doesNotMatch(two.out, /yes to the screens still holds/);
+  // a new sheet of the same pictures, as a new check makes it
+  writeFileSync(`${pd}/01-SHOTS/index.html`, '<p>later</p><img src="home-375-aaaaaa.png"><img src="cart-375-bbbbbb.png">\n');
+  w.git(w.wt, 'commit', '-q', '--allow-empty', '-m', 'a mend that changed no picture');
+  const three = await w.run('1', '--no-wait');
+  assert.match(three.out, /Merge [\s\S]*Your yes to the screens still holds/, three.out + three.err);
+  assert.doesNotMatch(three.out, /The screens of phase/);
+  byHand(w, AUDIT, audit('no date is shown', 'later', 'outside: from before; to-do: .planning/todos/date.md'));
+  const four = await w.run('1', '--no-wait');
+  assert.equal(four.rc, 3, four.out + four.err);
+  assert.match(four.out, /pictures of phase 1 are the same as at your yes[\s\S]*New on the sheet since then:\n\s+- no date is shown \(UX-1, high\)/);
+  assert.doesNotMatch(four.out, /are built and checked|Merge /);
+  assert.equal(allIds(four.out).length, 1);
 });
 
 it('the finish: "not yet" and own words merge nothing; the next start asks again', async (w) => {

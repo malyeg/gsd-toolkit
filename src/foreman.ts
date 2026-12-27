@@ -45,6 +45,17 @@ export function leftWords(off: string[], yours: string[]): string {
   ].join('\n');
 }
 
+/**
+ * What the sheet of the requirements says about screens, in the one form the job is told to write: a single line
+ * `Screens: yes|no — <where it is written>` above the owner's answers. Anything else = not clear, and the step
+ * ui-decision asks as ever. The owner's own words under "## Your answers" are never read for it.
+ */
+export function sheetScreens(sheet: string): { has: 'yes' | 'no'; from: string } | null {
+  const lines = (sheet.replace(/\r\n/g, '\n').split(/^## Your answers[ \t]*$/m)[0] ?? '').split('\n').filter((l) => /^\s*screens\s*:/i.test(l));
+  const m = lines.length === 1 ? /^Screens: (yes|no) — (\S.*)$/.exec(lines[0] as string) : null;
+  return m === null ? null : { has: m[1] as 'yes' | 'no', from: (m[2] as string).trimEnd() };
+}
+
 /** what comes before the review (2b); in what order is gsdt-flow-next's */
 export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'stack-context', 'ui-decision', 'design-system', 'layout', 'ui-phase', 'plan'];
 
@@ -52,8 +63,8 @@ export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'discuss', 'kee
 const TWICE = ['design-validate', 'ui-agree'];
 export const isLate = (step: string, built = true): boolean => LATE.includes(step) && (built || !TWICE.includes(step));
 
-/** before the build these draw a page or have to try one: they may ask for the browser beside the job, as the late steps do */
-const DRAWS = ['design-system', 'layout', 'design-validate', 'ui-phase'];
+/** before the build these draw a page, photograph or try one: they may ask for the browser beside the job, as the late steps do */
+const DRAWS = ['design-system', 'layout', 'design-validate', 'ui-phase', 'ui-agree'];
 export const browses = (kind: string, built: boolean): boolean => DRAWS.includes(kind) || kind === 'execute' || kind === 'mend' || isLate(kind, built);
 
 /** What an answer of the owner writes down, by code and never by a job: the step that may ask for it, the command, the

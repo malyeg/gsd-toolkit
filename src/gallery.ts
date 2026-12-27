@@ -80,6 +80,22 @@ export function galleryIsCurrent(pd: string, p: string, cap: string, record: str
   return captureDigest(source, galleryFiles(source), html) === path.basename(archive);
 }
 
+/**
+ * Not one picture changed since the owner saw the saved sheet: the ones here are those, byte for byte, none more and
+ * none less. And the owner test on the sheet says what it said then: that is no review a yes may outlive.
+ */
+export function galleryPicturesSame(pd: string, p: string, cap: string, record: string): boolean {
+  const repo = path.resolve(pd, '../../..');
+  const archive = path.dirname(savedGallery(repo, p, cap, record));
+  const source = path.join(pd, p + '-SHOTS');
+  if (!existsSync(path.join(source, 'index.html'))) return false; // no pictures here: nothing says they are the same
+  const pictures = (dir: string): string[] => galleryFiles(dir).filter((f) => f.endsWith('.png'));
+  const now = pictures(source), then = pictures(archive);
+  const sheet = readFileSync(path.join(archive, 'index.html'), 'utf8');
+  return now.join() === then.join() && now.every((f) => readFileSync(path.join(source, f)).equals(readFileSync(path.join(archive, f))))
+    && acceptSheetApply(sheet, acceptSheetBlock(pd, p, path.join(source, 'accept'))) === sheet;
+}
+
 export function saveGallery(repo: string, pd: string, p: string, cap: string): { sheet: string; record: string } {
   const source = path.join(pd, p + '-SHOTS');
   const shared = commonDir(repo);

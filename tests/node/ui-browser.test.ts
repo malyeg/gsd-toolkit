@@ -328,7 +328,7 @@ test('a job is walked: a picture after each step, a strip on the sheet, ease lin
   const r = g(['look', '7']);
   is('look: exit 0', r.status, 0);
   const LOOK = path.join(PD, '07-UI-LOOK.md');
-  fileHas('the look has a block per walk', LOOK, /^## T1 at 375px\n\njob: Book a visit — 4 action\(s\), agreed 4\nuser: a receptionist on a phone, 30 times a day\npictures, in order:\n {2}0\. start \/flow\.html — 07-SHOTS\/task-t1-375-0\.png$/m);
+  fileHas('the look has a block per walk', LOOK, /^## T1 at 375px\n\njob: Book a visit — 4 action\(s\), agreed 4\nuser: a receptionist on a phone, 30 times a day\nseen: [0-9a-f]{16}\npictures, in order:\n {2}0\. start \/flow\.html — 07-SHOTS\/task-t1-375-0\.png$/m);
   is('…with one line per ease rule and walk', lf(read(LOOK)).split('\n').filter((l) => /^- E[1-5]: $/.test(l)).length, 10);
   is('…beside the layout lines of the pages', lf(read(LOOK)).split('\n').filter((l) => /^- R[0-9]+: $/.test(l)).length, 30);
   has('status: the ease lines are open', g(['status', '7']).out, 'open        ui-look');

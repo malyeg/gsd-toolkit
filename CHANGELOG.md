@@ -11,6 +11,13 @@ becomes its release notes.
 
 **What every project will notice**
 
+- **The same pictures keep your yes to the screens.** After a change of code, a review or an audit that changed no picture, you are not asked again,
+  while the owner test on the sheet says what it said at your yes. A
+  point that is new on the sheet since your yes, also something serious in a new visual review, is never covered by it: it opens the yes again, and `gsdt-foreman` asks about that point alone, in a
+  short question. A yes given before this release is judged as before.
+- **`gsdt-ui look` after a change judges only the pictures that changed.** The answers of the others stay on their lines, a bad or open one as it was.
+  `<P>-UI-CHECK.md` keeps a hash for each picture; with a check from before, every line is judged again. The machine check, the owner test, the walk
+  and the audit run as before.
 - **A big screen look gets smaller.** `<P>-UI-LOOK.md` has one line for each picture, width and rule. When it is over `planning_max_kib` (64 KB),
   `gsdt-ui look <N>`, run again after all lines have their answer, moves the `ok` lines word for word to `<P>-UI-LOOK-ok.md`. The open, bad and fixed
   lines stay, with the number and the hash of the moved ones. Every gate reads both files. If the second file is missing or was changed, the look is not
@@ -99,9 +106,16 @@ becomes its release notes.
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are
   left, the program writes your words into the plan and the build starts, with no planner run. With one to mend, `gsdt-plan --replan` gets each answer.
 - **The stop after two gap rounds also counts the gap plans that gsd-core writes from its own template.** The template has a note behind the mark
-  (`gap_closure: true     # Flag for tracking`), and such a plan was not counted: the stop came too late, or never. A phase that has more than two rounds
+  (`gap_closure: true     # Flag for tracking`), and such a plan was not counted: the stop came too late, or never. A phase that has two or more rounds
   behind it already gets the same stop when its verification still reports gaps: `gsdt-flow-next` then names no command but both ways on, one more round
   or leave it out of the phase, and the owner picks.
+- **"Has this phase screens?" comes with your yes to the requirements**, when the requirements sheet says it plainly: the question names it and where
+  it is written, and your one yes writes both down. When it is not plain, you are asked on its own, as before.
+- **A check that only a person can make is no question any more.** The walk (`verify-work`) writes it down as open, to check by hand, and saves a
+  to-do. It is never written as passed, and the question before the merge names each one and what to do for it. A check that was listed for
+  a person and is gone, or suddenly says passed, is named there too. When GSD Core still holds the phase for it, you are asked.
+- **The yes to changed screens comes with fresh pictures.** The job at `ui-agree` may use the browser checks, and shows each changed screen before
+  and after, with the path of each picture; the words of the UI spec are what counts. When no picture can be made, the question says so.
 
 ## 0.47.0
 
