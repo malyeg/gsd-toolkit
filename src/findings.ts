@@ -11,6 +11,7 @@
 // truth: that "wrong" is wrong is for a person to judge, so the page shows those first.
 import { readFileSync } from 'node:fs';
 import { chomp, codeLines, git, lf } from './common.ts';
+import { groupReview, roundsRead } from './group-review.ts';
 import { answerProblem, flat, reviewRead } from './planner.ts';
 import type { Answer, Finding, OwnerWord, ReviewRead } from './planner.ts';
 
@@ -186,7 +187,7 @@ export function unanswered(checkout: string, pd: string, P: string): string {
   return ([['plan', 'REVIEWS.md'], ['code', 'REVIEW.md']] as const).flatMap(([kind, file]) => {
     const body = read(`${pd}/${P}-${file}`);
     if (body === '') return [];
-    const r = kind === 'plan' ? reviewRead(body) : codeReviewRead(body);
+    const r = kind === 'code' ? codeReviewRead(body) : groupReview(pd, P) === null ? reviewRead(body) : roundsRead(body);
     return findingsCheck(kind, r.findings, savedBy(checkout, `${pd}/${P}-${file}`), text, onBranch).problems.map((x) => /^\S+ \S+/.exec(x)?.[0].replace(/:$/, '') ?? x);
   }).filter((x, i, all) => all.indexOf(x) === i).join(', ');
 }

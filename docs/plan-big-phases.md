@@ -181,40 +181,43 @@ switch for one group, and a second run writes a new file over the first. So:
   steps of gsd-core's review to follow and which two to leave out.
 - A round that failed still says `"ok": true`, and one that never started says `"stubbed": false`. A review needs both.
 - Only the headings of the rounds are parts. A reviewer's own "## Overall Review", or a table inside its report, belongs to its round.
-- **One reader** (`groupReview` in `src/group-review.ts`). For each group and the seams it says good, failed, missing or old, with what was found and what
-  nobody can read. Before, four places read the text by themselves: `reviewsProblem` (for the flow and the guard), `reviewRead` (for the proof and the
+- **One reader** (`groupReview` in `src/group-review.ts`). For each group and the seams it says good, failed, missing or old.
+  Before, four places read the text by themselves: `reviewsProblem` (for the flow and the guard), `reviewRead` (for the proof and the
   count of answers), the replan, and `reviewGroups`. Now all of them ask it. What it does not know for sure is missing.
-- **Failed:** the words of a failure anywhere in the round, however long it is. **A quote is none** ("nobody says what happens after `usage limit reached`").
-  It is a quote only when both are sure: the words stand inside a sentence of the review, and the reviewer did not end there (more of the review comes after
-  it, or the words are in quotes in a finding). A line that begins with such words, or has a program's words around it, is the failure. Not sure: failed.
+- **Only a phase whose `<P>-GROUPS.md` names plans has rounds.** Without it every review is read as before, whatever its headings say.
+- **Failed:** the words of a failure anywhere in the round, its consensus and the table after it too, however long it is. **A quote is none:** the words
+  stand in backticks or quotation marks inside a sentence. All else is failed: one round more costs little, a failed one that counts costs much.
 - **Nobody is sent back once a plan ran**, and only the summary of a plan of this phase says that. The proof still names a round that is missing.
 - **Old:** the plans of the round, or its entry in `<P>-GROUPS.md`, changed after it. Two things tell what it read. Its first line, `Plans read: <mark>`: the
   flow prints it for each round before the review, and the session copies it. The mark is a hash of the plans and the entry. When it is the mark of the plans as
   they are now, the round counts, also when it says word for word what the old one said. When it is the mark of an older state, each change since then is
   looked at. A round with no such line, or a wrong one: git tells, by content, not by dates. The round was made in the oldest commit from which on its text is the
   same. A wrong mark in a round that nobody committed yet is old, for nobody can tell. **A replan is told apart by its line** `### Round <n> — <commit>`, which `gsdt-plan` adds to
-  `<P>-PLAN-LEDGER.md` in the commit that changes the plans. A change without such a line is somebody's hand, committed or not. It holds after a rebase too.
+  `<P>-PLAN-LEDGER.md` in the commit that changes the plans. The line counts only when that commit holds the very review that stood there before the replan.
+  Any other change is somebody's hand, and so is what is not committed. So `gsdt-plan --replan` in groups wants the review in git first. It holds
+  after a rebase too, as long as git still has the old commit; in a new clone it has not, and the round is reviewed again.
 - A replan by gsd-core leaves no such line. So for a phase in groups the flow and the guard name `gsdt-plan --replan` in every project.
-- **A table of checked findings** hides nothing: one inside a round adds its rows to that round; one after the last round only repeats findings, or adds some.
-  A row that repeats a finding word for word goes to it.
+- **No sorting of prose.** Each part (a round, or what stands outside of them) is read by itself, by the reader of every other review (`reviewRead`). It says
+  "nothing found", or the part is something to answer: its findings with their numbers, and the whole part word for word when more stands there. Outside is
+  what comes before the first round, and all from a "checked" table at the end on. A first version sorted the words and looked for the group that a text
+  names; two rounds of review found new holes in it each time.
+  **Known limit,** the same as in a phase without groups: after "No findings." or "Concerns: none", a plain sentence that has no review heading of its own is not seen.
 - Walked by these words with gsd-core's real lane and a fake codex: five rounds, one that failed and one that never
   started, both run again. Still not
   tried: a real session and a real reviewer.
 
 **The replan.**
-- **Whose finding is it?** In this order: the group of its round; every group that it names by a group, a plan or a task; every group that has a page or a promise
-  it names (`<P>-GROUPS.md` says which has which; "EX-3 to EX-9" is all of them). Each of several groups gives an answer, one "real" makes it real, and
-  `<P>-FINDINGS.md` has them in one line.
-- **Only where nobody can tell the owner is asked:** nothing of this is named, or the words can be read in two ways. `gsdt-plan --replan` stops before Claude is
-  asked and prints a question in plain words: what was found, the parts of the phase by title, then the flag (`--group F3=2` or `--group F3=2,3`). The flag goes
-  before what the program finds. What the owner turns down needs no group.
-- `named` (`src/plan-groups.ts`) reads which groups a text names. The number of the phase is no plan: "plan 02-01" of phase 02 is plan 01. "Task 2" alone
-  names nothing, nor does a plan of another phase ("plan 05-02"). What can be read in two ways ("plans 02-03"), or is not there ("plan 9"), makes it unsure, and the owner is asked.
+- **Who is asked:** a round goes whole to its group. The seams, and what stands outside the rounds, go whole to every group, and nobody has to say whose a finding is.
+  A finding has one number for all; each group that was asked has to answer it. One "real" makes it real, and `<P>-FINDINGS.md` has all answers in one line.
+  A group is not asked only when its own round, the seams and the rest all found nothing.
+- **A group with nothing to change keeps its plan files byte for byte.** Only the ledger says how it answered. So its round stays good, and nobody reviews it again. When no
+  plan changed at all, the flow reads in the ledger that this very review is folded in (`foldedIn`).
+- **The price.** A group is asked over its kept plan, in the form of small changes. When it changes nothing no reader runs, so it is one turn of the planner. **An estimate: $1.90
+  for one ask** ($1.27 to $1.89 in three saved replans of a kept plan, middle $1.88; each changed 4 tasks or was stopped later, over a plan of 71 ids). No
+  saved one changed nothing, so the real price of that is not measured. So one finding in the seams of a phase with 8 groups costs up to about $15 when all have to look.
 - A later group is asked as well when one of its tasks uses something of a task whose files, names or action changed. A
   changed test alone is no reason. A name of one or two letters counts where it stands as code (`g2(…)`, or in code marks); in a plan that waits for the
   changed one two letters are enough as a word, and its links count too. That question is the program's own: it does not go into `<P>-FINDINGS.md`.
-- A part of the review that code cannot read goes to its group whole and not cut, never as "found nothing". It is looked for in each section of a round: a
-  finding or a "none" for one plan does not hide the words about the next one.
 - **What a group breaks in a later one is mended by the later one, in its turn** (a renamed file). The checks of a group leave out what they find in the plans
   of a later one; that one is asked with these very words. The last check looks at all plans together, as before.
 - **Each problem has its group as data** (`planProblems`, `fileProblems`; `homesOf` in `src/plan-groups.ts` knows the group of a plan, a file, a promise, a page, a
@@ -222,8 +225,8 @@ switch for one group, and a second run writes a new file over the first. So:
 - **No two findings have one number.** The review keeps its numbers, since its answers are counted by them. What is left open and meets one of them gets the
   next free one, the same in `--findings` and in the replan.
 - A group whose plans were changed by hand is made again whole, as a phase without groups is today.
-- **A no to what the plans change in the agreed screens** goes to every group that changes a screen, for the no is to all of these changes. When its words
-  name plans, tasks or groups that do, only those get it. A page in its words takes nothing away: the no could get lost. No group can answer it with "not real".
+- **A no to what the plans change in the agreed screens** goes to every group that changes a screen, for the no is to all of these changes; when none does, to all.
+  No group can answer it with "not real".
 - What the last look leaves open in group 2 counts from F2001 on, in group 3 from F3001 on: a no of the owner has F201 and up.
 - The warning for a plan over the word limit comes once, at the end, for all groups, counted in the saved files.
 
@@ -569,8 +572,7 @@ Then one phase of the made-up project with screens makes no extra file.
   review it yourself: gsdt-plan <N>, then follow gsdt-flow-next <N>. Start me again when it says step=execute. Or make the phase
   smaller first: move a part into a phase of its own with gsdt-start --insert <N>." With a `<P>-GROUPS.md` on disk the first two
   sentences are: "This phase is planned in groups (<P>-GROUPS.md), and the foreman cannot review one yet."
-- **A finding that nobody can place needs the owner's word** (`--group F3=2`). The foreman has to ask it before it starts the replan, with the
-  other questions about the review. `gsdt-plan <N> --findings` marks these with "nobody can tell" and prints the question in plain words.
+- **`reviewIn` asks the plans** whether the review is folded in. In groups they may all have stayed as they were: ask `foldedIn` (`src/group-review.ts`) too.
 - **"Leave it" writes the owner's word into the plan.** For a phase in groups that is a change by hand after the review: the round would be old. The one who
   builds this has to add a round line to `<P>-PLAN-LEDGER.md` in the same commit, or to ask `groupReview` for another mark.
 - A job may take 150 minutes. Eight groups can take longer. The finished groups stay, so the job can be started again.

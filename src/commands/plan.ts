@@ -17,14 +17,14 @@ import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
 import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
-import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, groupOfFinding, groupsOfNo, homesOf, oneAnswer, openId, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
+import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
 import type { Group, InGroups, Problem } from '../plan-groups.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
 import { putWhole } from '../foreman-leave.ts';
-import { groupReview } from '../group-review.ts';
+import { foldedIn, readRounds } from '../group-review.ts';
 import { DESIGN_NO, uiAgreeState, uiChangingPlans } from '../ui.ts';
 import { gsdVersion } from '../version.ts';
 
@@ -72,11 +72,6 @@ Usage:
   --decline "F2: <the owner's words>"   (--replan) the owner said no to this
                     finding: the plan leaves it out. Once for each finding
   --owner "F3: <the owner's words>"     (--replan) how the owner wants it done
-  --group F3=2      (--replan, a phase in groups) the group that answers this
-                    finding. gsdt-plan finds it itself: by the part of the review,
-                    else each group whose plan, page or promise it names. Only
-                    where nobody can tell the owner says it. F3=2,3: both. Goes
-                    before what gsdt-plan finds. Once for each finding
   --groups          plan it in groups, whatever its size; --no-groups: in one run.
                     A <P>${GROUPS_SUFFIX} that is there always means groups
   --ui, --no-ui     has the phase screens? as for gsdt-flow-next
@@ -103,9 +98,9 @@ const fail = (why: string): never => {
   throw new Failed(why);
 };
 
-type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[]; groups: '' | 'yes' | 'no'; homes: Map<string, number[]> };
+type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[]; groups: '' | 'yes' | 'no' };
 function parse(argv: string[]): Args {
-  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '', list: false, ui: [], owner: [], groups: '', homes: new Map() };
+  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '', list: false, ui: [], owner: [], groups: '' };
   for (let i = 0; i < argv.length; i++) {
     const x = argv[i] as string;
     const val = (): string => {
@@ -118,11 +113,7 @@ function parse(argv: string[]): Args {
     else if (x === '--findings') a.list = true;
     else if (x === '--ui' || x === '--no-ui') a.ui = [x];
     else if (x === '--groups' || x === '--no-groups') a.groups = x === '--groups' ? 'yes' : 'no';
-    else if (x === '--group') {
-      const v = val(), m = /^\s*(F\d+)\s*=\s*(\d+(?:\s*,\s*\d+)*)\s*$/i.exec(v) ?? usage(`--group ${v}: write it as F3=2, or F3=2,3 for two groups (gsdt-plan <N> --findings lists the ids)`), id = (m[1] as string).toUpperCase();
-      if (a.homes.has(id)) usage(`${id} has two --group: write F3=2,3 for more than one`);
-      a.homes.set(id, [...new Set((m[2] as string).split(',').map(Number))]);
-    } else if (x === '--decline' || x === '--owner') {
+    else if (x === '--decline' || x === '--owner') {
       const v = val();
       const m = /^\s*(F\d+)\s*:\s*(\S[\s\S]*)$/i.exec(v) ?? usage(`${x} ${v}: write it as "${/^\s*F\d+/i.exec(v)?.[0].trim() ?? 'F1'}: <their words>" (gsdt-plan <N> --findings lists the ids)`);
       const finding = (m[1] as string).toUpperCase();
@@ -141,7 +132,6 @@ function parse(argv: string[]): Args {
     else usage(`one phase at a time: ${x}`);
   }
   if (a.owner.length > 0 && !a.replan) usage('--owner and --decline answer the review: they need --replan');
-  if (a.homes.size > 0 && !a.replan && !a.list) usage('--group says who answers a finding of the review: it needs --replan');
   if (a.groups !== '' && a.replan) usage(`--groups and --no-groups are for the first plan: a replan goes by <P>${GROUPS_SUFFIX}`);
   if (a.model.startsWith('-')) usage(`--model: not a model name: ${a.model}`);
   return a;
@@ -150,29 +140,23 @@ function parse(argv: string[]): Args {
 const REFUSED = '(what this plan changes in the agreed screens was refused)';
 /**
  * What this round is about: the findings of the review, and after them what the last look at the plan left open.
- * A review that is folded in already does not come back: then only what is open.
+ * A review that is folded in already does not come back: then only what is open. In groups each has the ones that answer it (`to`):
+ * its own round goes to a group, the seams and what stands outside the rounds to every one, a no of the owner to each that changes a screen.
  */
-function roundFindings(top: string, pd: string, P: string, said: Pick<Args, 'homes' | 'owner'> = { homes: new Map(), owner: [] }): { review: Finding[]; open: Finding[]; /** in groups: a part of the review that nobody can read, whole */ dark: Finding[]; /** the groups that answer each finding, each of them; [] = nobody can tell, the owner has to say it */ groups: Map<string, number[]> } {
+function roundFindings(top: string, pd: string, P: string): { review: Finding[]; open: Finding[]; /** in groups: a part of the review, whole */ dark: Finding[]; to: Map<string, number[]> } {
   const from = planOpen(pd, P);
   const file = `${pd}/${P}-REVIEWS.md`, saw = lastCommit(top, file);
   // folded in: the ledger of a plan names the commit of this very review; a date or a later commit of the plan proves nothing
-  const past = from.length > 0 && saw !== '' && notInGit(top, path.relative(top, file)) === '' && readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`)));
-  const gs = plannedGroups(readText(`${pd}/${P}${GROUPS_SUFFIX}`)), groups = new Map<string, number[]>();
-  const by = gs.length > 0 && !past ? groupReview(pd, P) : null, parts = by === null ? [] : [...by.rounds, { part: '', ...by.outside }];
-  // in the order of their numbers, which is the order of the text
-  const inOrder = (fs: Finding[]): Finding[] => fs.sort((x, y) => Number(x.id.slice(1)) - Number(y.id.slice(1)));
-  const review = by === null ? null : inOrder(parts.flatMap((x) => x.findings)), dark = inOrder(parts.flatMap((x) => x.dark));
-  for (const x of parts) for (const f of [...x.findings, ...x.dark]) groups.set(f.id, groupOfFinding(f, x.part, gs));
+  const past = from.length > 0 && saw !== '' && notInGit(top, path.relative(top, file)) === '' && (foldedIn(pd, P) || readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`))));
+  const gs = plannedGroups(readText(`${pd}/${P}${GROUPS_SUFFIX}`)), every = gs.map((g) => g.nr), to = new Map<string, number[]>();
+  const parts = gs.length > 0 && !past ? readRounds(readText(file)) : [];
+  for (const x of parts) for (const f of [...x.findings, ...x.dark]) to.set(f.id, every.filter((nr) => x.part === `group ${nr}` || !every.some((n) => x.part === `group ${n}`)));
   // what is open keeps its number, unless a finding of this review has it: no two with one number
-  const taken = new Set(groups.keys()), left = gs.length === 0 ? from : from.map((x) => { const id = freeId(x.id, taken); taken.add(id); return { ...x, id }; });
-  if (gs.length > 0) for (const x of left) groups.set(x.id, x.file === `${P}-${SCREENS_NO}` ? groupsOfNo({ ...x, severity: '' }, gs, uiChangingPlans(pd, P)) : [gs.find((g) => g.plans.includes(x.file))?.nr ?? 1]);
-  for (const [id, to] of groups) {
-    const home = said.homes.get(id);
-    if (home !== undefined) groups.set(id, home);
-    // the owner wants nothing done: one group writes that down
-    else if (to.length === 0 && said.owner.some((o) => o.declined && o.finding === id)) groups.set(id, [(gs.at(-1) as Group).nr]);
-  }
-  return { groups, dark, review: past ? [] : review ?? reviewFindings(readText(file)), open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${x.text}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
+  const taken = new Set(to.keys()), left = gs.length === 0 ? from : from.map((x) => { const id = freeId(x.id, taken); taken.add(id); return { ...x, id }; });
+  const changing = gs.filter((g) => g.plans.some((p) => uiChangingPlans(pd, P).includes(p))).map((g) => g.nr);
+  for (const x of left) to.set(x.id, x.file === `${P}-${SCREENS_NO}` ? (changing.length > 0 ? changing : every) : [gs.find((g) => g.plans.includes(x.file))?.nr ?? 1]);
+  const review = past ? [] : gs.length > 0 ? parts.flatMap((x) => x.findings) : reviewFindings(readText(file));
+  return { to, dark: parts.flatMap((x) => x.dark), review, open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${x.text}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
 }
 
 /** this number, or the next one that nobody has */
@@ -181,23 +165,6 @@ function freeId(id: string, taken: Set<string>): string {
   while (taken.has(`F${n}`)) n++;
   return `F${n}`;
 }
-/** The findings whose group only the owner can say, as a question they can answer: what it is about, the parts of the phase, then the flag ('' = none). */
-function whoseWords(n: string, found: Finding[], groups: Map<string, number[]>, gs: Group[]): string {
-  const lost = found.filter((f) => groups.get(f.id)?.length === 0), one = lost[0]?.id;
-  if (one === undefined) return '';
-  const short = (f: Finding): Finding => ({ ...f, text: f.text.length > 400 ? `${f.text.slice(0, 400)}… (all of it: gsdt-plan ${n} --findings)` : f.text });
-  return `Nobody can tell from the words which part of the phase ${lost.length === 1 ? 'this finding is' : `these ${lost.length} findings are`} for. Ask the user, in plain words:
-
-What was found:
-${lost.map((f) => `  ${findingList([short(f)])}`).join('\n')}
-
-Which part of the phase should ${lost.length === 1 ? 'mend it' : 'mend each one'}?
-${gs.map((g) => `  ${g.title}: ${g.delivers} (group ${g.nr})`).join('\n')}
-
-Then run it with their answer: gsdt-plan ${n} --replan${lost.map((f) => ` --group ${f.id}=<number>`).join('')}
-Two parts: --group ${one}=${gs.slice(-2).map((g) => g.nr).join(',')}. The user turns it down: --decline "${one}: <their words>"`;
-}
-
 /** The step gsdt-flow-next names now ('' = it gave none, with its words). With --json: the plain form says a line about
  *  a big file once, for a person to see, and nobody reads it here. */
 function flowStep(top: string, n: string, ui: string[]): { step: string; words: string } {
@@ -238,7 +205,7 @@ type Inputs = {
   basis: string;
   /** a replan: those of the findings that the last look at the plan left open, not the review */
   leftOpen: Finding[];
-  /** in groups: also what the program itself asks, and a part of the review nobody can read: no line of <P>-FINDINGS.md */
+  /** in groups: also what the program itself asks, and a whole part of the review: no line of <P>-FINDINGS.md */
   apart: Finding[];
   /** one group of a phase planned in groups */
   job: Job | null;
@@ -284,6 +251,7 @@ function keptPlan(top: string, pd: string, P: string, now: string[], basis: stri
   }
 }
 
+const ALL_ANSWER = '\n\nThe findings about where the groups meet go to every group. Answer each for your own plans. When it is for another group to mend, or your plans cover it already: real false, say why, and change nothing for it.';
 function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept: PlanData | null = null): Inputs {
   const { top, pd, p: P, n } = pl;
   const rel = pl.rel(pd);
@@ -321,7 +289,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   const owner = job === null ? a.owner : a.owner.filter((o) => job.findings.some((f) => f.id === o.finding));
   let ledger: RenderMeta['ledger'] = null;
   if (a.replan) {
-    const now = job === null ? roundFindings(top, pd, P, a) : null;
+    const now = job === null ? roundFindings(top, pd, P) : null;
     leftOpen = now?.open ?? job?.leftOpen ?? [];
     findings = job?.findings ?? [...(now?.review ?? []), ...(now?.dark ?? []), ...(now?.open ?? [])];
     apart = job?.apart ?? [...leftOpen, ...(now?.dark ?? [])];
@@ -338,7 +306,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   const agent = (confProviders(pl.main).split(/[\s,]+/).find((x) => (x === 'claude' || x === 'codex') && coreVersion(x) !== '')) ?? 'claude';
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
   const prompt = plannerPrompt({
-    n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages, ...(job === null ? {} : { group: groupText(job.groups, job.at, job.parts) }), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
+    n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages, ...(job === null ? {} : { group: groupText(job.groups, job.at, job.parts) + (a.replan ? ALL_ANSWER : '') }), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
     replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner, data: prev } : null,
   });
   const uiPages = specPages(text('UI-SPEC.md'));
@@ -564,22 +532,15 @@ async function plan(a: Args): Promise<number> {
   const pl = phasePlace(C, a.repo, a.n, '<N>');
   const { top, pd, p: P, n } = pl;
   const inParts = plannedGroups(readText(`${pd}/${P}${GROUPS_SUFFIX}`));
-  if (a.homes.size > 0 && inParts.length === 0) usage(`--group: phase ${n} is not planned in groups`);
-  if (a.list || a.owner.length > 0 || a.homes.size > 0) {
+  if (a.list || a.owner.length > 0) {
     const review = readText(`${pd}/${P}-REVIEWS.md`);
     if (review === '') die(`there is no ${P}-REVIEWS.md`);
-    const now = roundFindings(top, pd, P, a), found = [...now.review, ...now.dark, ...now.open];
+    const now = roundFindings(top, pd, P), found = [...now.review, ...now.dark, ...now.open];
     if (a.list) {
-      say(inParts.length === 0 ? findingList(found) : found.map((f) => `${findingList([f])}  → ${now.groups.get(f.id)?.map((g) => `group ${g}`).join(', ') || 'nobody can tell: ask the user (below)'}`).join('\n'));
-      const ask = whoseWords(n, found, now.groups, inParts);
-      if (ask !== '') say(`\n${ask}`);
+      say(findingList(found));
       return 0;
     }
     for (const o of a.owner) if (!found.some((f) => f.id === o.finding)) usage(`${P}-REVIEWS.md has no finding ${o.finding} (gsdt-plan ${n} --findings lists them)`);
-    for (const [id, to] of a.homes) {
-      if (!found.some((f) => f.id === id)) usage(`--group: ${P}-REVIEWS.md has no finding ${id} (gsdt-plan ${n} --findings lists them)`);
-      for (const g of to) if (!inParts.some((x) => x.nr === g)) usage(`--group ${id}=${to.join(',')}: there is no group ${g} in ${P}${GROUPS_SUFFIX}`);
-    }
   }
   if (a.record !== '' && insideRepo(top, a.record)) usage(`--record: ${a.record} is inside the repo; name a file outside it`);
   if ((process.env.ANTHROPIC_API_KEY ?? '') !== '' && !a.allowKey) die('ANTHROPIC_API_KEY is set, so every run would be billed to that key. Unset it, or say --allow-api-key');
@@ -596,23 +557,18 @@ async function plan(a: Args): Promise<number> {
     const open = git(top, ['status', '--porcelain', '--untracked-files=no', '--', '.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json', ...plansNow.map((f) => `${pl.rel(pd)}/${f}`)]).stdout;
     // untracked and ignored too: what is written by hand there must not be replaced or committed along
     const own = [GROUPS_SUFFIX, ...(a.replan ? [FINDINGS_SUFFIX, LEDGER_SUFFIX] : [])].map((x) => notInGit(top, `${pl.rel(pd)}/${P}${x}`)).join('');
-    const review = `${pl.rel(pd)}/${P}-REVIEWS.md`;
-    if (a.replan && planOpen(pd, P).length > 0 && notInGit(top, review) !== '') die(`${review} changed and is not committed: commit it first, else its answers take the place of those to the review before it`);
-    // the plans go into git without the answers, and the next replan cannot start; where git ignores the plans too, nothing is committed at all
-    const rounds = `${pl.rel(pd)}/${P}${LEDGER_SUFFIX}`, ignored = (f: string): boolean => git(top, ['check-ignore', '-q', '--', f]).status === 0;
-    if (a.replan && ignored(rounds) && plansNow.some((f) => !ignored(`${pl.rel(pd)}/${f}`))) die(`git ignores ${rounds}, and the answers to the review are written there: take the rule out of .gitignore, then run this again`);
+    const review = `${pl.rel(pd)}/${P}-REVIEWS.md`, ignored = (f: string): boolean => git(top, ['check-ignore', '-q', '--', f]).status === 0;
+    if (a.replan && (planOpen(pd, P).length > 0 || (inParts.length > 0 && !ignored(review))) && notInGit(top, review) !== '') die(`${review} changed and is not committed: commit it first, else its answers take the place of those to the review before it`);
+    // the plans go into git without the answers (or, in groups, without the review they answer), and the next replan cannot start; where git ignores the plans too, nothing is committed at all
+    const lost = [`${pl.rel(pd)}/${P}${LEDGER_SUFFIX}`, ...(inParts.length > 0 ? [review] : [])].find(ignored);
+    if (a.replan && lost !== undefined && plansNow.some((f) => !ignored(`${pl.rel(pd)}/${f}`))) die(`git ignores ${lost}, and the answers to the review are written ${lost === review ? 'for it' : 'there'}: take the rule out of .gitignore, then run this again`);
     if (open + own !== '') die(`uncommitted changes in files this command writes: commit them or put them back first\n${chomp(open + own)}`);
   }
 
   if (a.groups === 'no' && isFile(`${pd}/${P}${GROUPS_SUFFIX}`)) die(`${P}${GROUPS_SUFFIX} is there, so the phase is planned in groups: delete it to plan in one run`);
 
-  if (a.replan && inParts.length > 0) {
-    const now = roundFindings(top, pd, P, a), ask = whoseWords(n, [...now.review, ...now.dark, ...now.open], now.groups, inParts);
-    if (ask !== '') die(ask);
-  }
-
   /** what the user said has to be said again when a run that stopped goes on */
-  const words = a.owner.length + a.homes.size > 0 ? ', with the same --owner, --decline and --group,' : '';
+  const words = a.owner.length > 0 ? ', with the same --owner and --decline,' : '';
   const started = new Date();
   const progressFile = keptFile(top, P).replace(/-plan\.json$/, '-groups.json');
   const recordFile = a.record !== '' ? a.record : path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-${started.toISOString().replace(/[:.]/g, '-')}.json`);
@@ -1007,9 +963,9 @@ async function plan(a: Args): Promise<number> {
     const inGroups = async ({ groups, tail }: { groups: Group[]; tail: string }): Promise<Made> => {
       const of = groups.length;
       const kept = a.replan ? keptParts(top, pd, P, groups, whole.basis) : groups.map(() => ({ part: null, was: null }));
-      const given = a.replan ? roundFindings(top, pd, P, a) : null;
-      const forGroup = (fs: Finding[] | undefined, i: number): Finding[] => (fs ?? []).filter((f) => given?.groups.get(f.id)?.includes(i + 1));
-      const now = hashOf(JSON.stringify([whole.basis, a.replan ? [was, a.owner, [...(given?.groups ?? [])], given?.open] : 'plan']));
+      const given = a.replan ? roundFindings(top, pd, P) : null;
+      const forGroup = (fs: Finding[] | undefined, i: number): Finding[] => (fs ?? []).filter((f) => given?.to.get(f.id)?.includes(i + 1));
+      const now = hashOf(JSON.stringify([whole.basis, a.replan ? [was, a.owner, given?.open] : 'plan']));
       const key = (i: number): string => hashOf(JSON.stringify([now, groups.slice(0, i + 1)]));
       let parts: (PlanData | null)[] = kept.map((k) => k.part), done: Done[] = [];
       const said = (): string => (a.dry ? '' : `${P}${GROUPS_SUFFIX} stays; ${done.length === 0 ? 'no group is planned yet' : `kept: group ${done.map((_d, i) => i + 1).join(', ')} of ${of}`}`);
@@ -1033,7 +989,7 @@ async function plan(a: Args): Promise<number> {
         const mine = parts[i] ?? null, before = joinParts(kept.slice(0, i).map((k) => k.was)), after = joinParts(parts.slice(0, i));
         if (mine === null || samePlan(before, after)) return [];
         const uses = usesChanged(joinParts([before, mine]), joinParts([after, mine]), true).uses.filter((id) => mine.plans.some((p) => p.tasks.some((t) => t.id === id))), wrong = broken(i);
-        const id = freeId(`F${100 * (i + 1) + 50}`, new Set(given?.groups.keys()));
+        const id = freeId(`F${100 * (i + 1) + 50}`, new Set(given?.to.keys()));
         const ask = [...(uses.length > 0 ? [`An earlier group changed something that task ${uses.join(', ')} of this group uses. Does each still fit? Change only what does not; not real when all fits.`] : []), ...(wrong.length > 0 ? [`An earlier group changed, and the checks find in this one now, so it is real: ${wrong.join(' | ')}.`] : [])];
         return ask.length === 0 ? [] : [{ id, severity: '', text: `(from the program) ${ask.join(' ')} What changed there:\n${changedText(before, after, true).slice(0, 8000)}` }];
       };
@@ -1071,7 +1027,9 @@ async function plan(a: Args): Promise<number> {
         const d = done[i] as Done;
         // a review that found nothing is said once, in the first plan
         const meta: RenderMeta = { ...whole.meta, group: i + 1, open: d.open, ledger: whole.meta.ledger !== null && (d.findings.length > 0 || (quiet && i === 0)) ? { ...whole.meta.ledger, findings: d.findings } : null };
-        const its = renderPlans(p, idsOf(whole, groups, i), meta), said2 = ledgerRounds(p, meta);
+        // nothing of this group changed: its files stay byte for byte, and only the ledger says how it answered
+        const g = groups[i] as Group, own = kept[i]?.part ?? null, stay = own !== null && samePlan(own, p) && d.open.length === 0 && !planOpen(pd, P).some((x) => g.plans.includes(x.file));
+        const its = stay ? new Map(g.plans.map((f) => [f, readFileSync(`${pd}/${f}`, 'utf8')])) : renderPlans(p, idsOf(whole, groups, i), meta), said2 = ledgerRounds(p, meta);
         for (const [f, t] of its) { files.set(f, t); if (said2[f] !== undefined) rounds[f] = said2[f]; }
         plans.push([...its.keys()]);
       });

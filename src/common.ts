@@ -50,7 +50,7 @@ import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
 import { acceptParse, acceptStatusOf, acceptStep } from './accept.ts'; // import cycle too: call-time only
 import { filmStep } from './film.ts'; // import cycle too: call-time only
-import { groupReview, roundsProblem } from './group-review.ts'; // import cycle too: call-time only
+import { foldedIn, groupReview, roundsProblem } from './group-review.ts'; // import cycle too: call-time only
 
 /** A bash `exit N` inside a library function. */
 export class GsdExit extends Error {
@@ -549,7 +549,7 @@ export function reviewReplanned(checkout: string, pd: string, p: string): boolea
   } catch {
     return false;
   }
-  return names.some((n) => commitTime(checkout, `${pd}/${n}`) >= rt);
+  return names.some((n) => commitTime(checkout, `${pd}/${n}`) >= rt) || foldedIn(pd, p);
 }
 
 /** The heading under which gsdt-plan leaves what its last look still found wrong. */
