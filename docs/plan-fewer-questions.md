@@ -109,7 +109,7 @@ The list, short on purpose:
 
 | Class | Paths (no case) |
 |---|---|
-| Deleting or moving stored data | a folder `migration`, `migrations`, `migrate`, `prisma`, `drizzle` or `alembic`; `*.sql`; `schema.prisma`, `schema.rb`, `schema.ts` |
+| Deleting or moving stored data | a folder `migration`, `migrations`, `migrate`, `prisma`, `drizzle` or `alembic`; `*.sql`; a file `schema.*` or `migration(s).*`; a file name that ends in the word `db` or `database`; `store.*` under a folder `server` |
 | Payments | a word `payment(s)`, `billing`, `checkout`, `stripe`, `paypal` in the path |
 | Sign-in or rights | a word `auth`, `login`, `logout`, `signin`, `sign-in`, `signup`, `session(s)`, `password(s)`, `permission(s)`, `role(s)`, `rbac` |
 
@@ -149,15 +149,29 @@ finish question lists each, with a third choice "Something here is wrong". It me
 done takes the point off the list; any other goes to a `mend` job, the code changes, the checks that depend on it run again, and the finish is asked for the new
 commit. A job that changes nothing leaves the point on the list with your words. Own words at the finish mean what they meant.
 
-**What it gives**, counted on paper:
+**What it gives.** Measured: the 52 saved questions through the real functions, the verdicts "real" and "partly real" taken from the saved questions.
 
-| | Careful | Brave |
+| | Questions | Stops (asked at one moment) |
 |---|---|---|
-| Of the 35 | H: 6 goes, 13 joins the pictures | the same, and 11 when that phase were brave |
-| Of all 52 | 3 | 6 |
+| Asked then | 52 | 48 |
+| Without what part 1 takes away (5, by their kind: checks by hand, "has it screens?") | 47 | 43 |
+| **Careful**, now: three times the words and the pictures become one question | **44** | **40** |
+| **Brave**, now, if every phase were brave | **41 to 43** | **39 to 40** |
 
-Phase 9 (the whole run) moves stored data, so it would be careful and 11 would still be asked. For the phases of the older runs the level is not known: no job has written the five lines yet.
-No real question of the 52 is skipped in either level. H and I each save one stop in a run; I saves the one in the middle of the night, between the review and the build.
+So brave saves little: 1 to 3 questions more than careful, and at most one stop. Two of the three plan reviews had another question at the same moment (privacy, a clash
+of two agreed texts, a wait nobody had agreed), and that one stays. 41 or 43 hangs on how strictly the job reads "adds something nobody asked for". Of the 26 findings in those
+three questions 8 were partly real. Read loosely 2 of them add something, both `LOW` or `MEDIUM`; read strictly 5, and 2 of those were called `HIGH`, so they are asked at once.
+The two findings that were declined are put to the end in both readings. The run that moved stored data is careful by its paths too: then it is 42 to 44.
 
-**Not done yet:** the 52 saved questions are not replayed through the code. Tested with stand-ins: each line of the sheet, each path, each condition of the findings rule,
-the two yeses and the way back, a kill at its main places. Only a real run shows whether a job writes the five lines and the verdicts honestly.
+What is still asked, of the 44: **13 times a yes to screens** (6 before the build, 7 built ones), **12 times a late find about the screens** (mend it or leave it, the date in the file
+name), 7 new product rules and choices, 6 at the plan review, 2 requirements, 2 stuck jobs, 1 name in a check, 1 merge. The first two groups are more than half. They come one after the
+other because each late mend opens the yes again: gathering the late wishes first and checking once would save more than any more bravery. Not taken into the count: three yeses
+of the whole run (8, 9, 10) that another mend already joins into one after the replan.
+
+One made-up phase for each line (card payment, a second owner, phone numbers, joining two groups, a reminder by mail) is careful for that reason, and one with five times "no" is brave.
+
+**Not proven:**
+
+- Whether a real job writes the five lines and the verdicts honestly: tried with stand-ins only. No whole run had a level yet.
+- The count takes for the joined question that the pictures were ready at that moment, as they were asked for a minute later.
+- The paths are only the second net under the five lines. They miss stored data, payments or sign-in kept in files with other names; they are not made longer for that.

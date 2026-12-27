@@ -1829,7 +1829,7 @@ test('the level of an approval file: no line, or one that is not clear, is caref
 test('up later: a short list of paths makes a phase careful, each with a near miss', () => {
   const hit = (f: string): string => dangerIn([f], [])?.cls ?? '';
   for (const [cls, yes, no] of [
-    ['Deleting or moving stored data', ['db/migrations/001.js', 'migrate/a.ts', 'prisma/schema.prisma', 'drizzle/0.ts', 'alembic/v.py', 'a/b.sql', 'db/schema.rb', 'src/schema.ts'], ['src/migrations.md', 'docs/emigrate/a.ts', 'src/schemas-view.ts', 'sql/readme.md']],
+    ['Deleting or moving stored data', ['db/migrations/001.js', 'migrate/a.ts', 'prisma/schema.prisma', 'drizzle/0.ts', 'alembic/v.py', 'a/b.sql', 'db/schema.rb', 'src/schema.ts', 'server/db.ts', 'src/database.ts', 'lib/userDb.js', 'server/schema.js', 'server/migration.ts', 'server/store.ts', 'server/bills/store.js'], ['src/migrations.md', 'docs/emigrate/a.ts', 'src/schemas-view.ts', 'sql/readme.md', 'src/dbl.ts', 'src/feedback.ts', 'tests/server/db.test.ts', 'src/formSchema.ts', 'src/store.ts', 'src/ui/store.ts', 'docs/schema.md']],
     ['Payments', ['src/payment.ts', 'api/payments/x.ts', 'billing/a.py', 'src/checkout.tsx', 'lib/stripe-hook.js', 'src/PaymentForm.tsx', 'app/paypal.ts'], ['src/payload.ts', 'src/prepayment.ts', 'src/strip.ts']],
     ['Sign-in or rights', ['src/auth.ts', 'server/auth/x.js', 'login.html', 'src/signIn.tsx', 'sign-in.ts', 'app/sessions.py', 'password-reset.ts', 'src/permissions.ts', 'rbac.go', 'src/LoginForm.tsx'], ['src/author.ts', 'design/signal.ts', 'src/logger.ts']],
   ] as const) {

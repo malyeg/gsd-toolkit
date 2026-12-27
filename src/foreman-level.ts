@@ -35,7 +35,7 @@ export function approvalLevel(approval: string): Leveled {
 
 // short on purpose: a path says little, and a hit only makes the foreman ask more
 const DANGER: [Class, RegExp][] = [
-  ['Deleting or moving stored data', /(^|\/)(migrations?|migrate|prisma|drizzle|alembic)\/|\.sql$|(^|\/)schema\.(prisma|rb|ts)$/i],
+  ['Deleting or moving stored data', /(^|\/)(migrations?|migrate|prisma|drizzle|alembic)\/|\.sql$|(^|[/._-])(db|database)\.(?!md)[a-z]+$|(^|\/)(schema|migrations?)\.(?!md)[a-z]+$|(^|\/)server\/(.*\/)?store\.(?!md)[a-z]+$/i],
   ['Payments', /(^|[/._-])(payments?|billing|checkout|stripe|paypal)([/._-]|$)/i],
   ['Sign-in or rights', /(^|[/._-])(auth|login|logout|signin|sign[_-]in|signup|sessions?|passwords?|permissions?|roles?|rbac)([/._-]|$)/i],
 ];
