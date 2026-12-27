@@ -73,6 +73,8 @@ becomes its release notes.
   or leave it out of the phase, and the owner picks.
 - **"Has this phase screens?" comes with your yes to the requirements**, when the requirements sheet says it plainly: the question names it and where
   it is written, and your one yes writes both down. When it is not plain, you are asked on its own, as before.
+- **A check that only a person can make is no question any more.** The walk (`verify-work`) writes it down as open, to check by hand, and saves a
+  to-do. It is never written as passed, and the question before the merge names each one. When GSD Core still holds the phase for it, you are asked.
 
 ## 0.47.0
 

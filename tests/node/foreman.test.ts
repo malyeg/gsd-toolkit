@@ -1000,6 +1000,50 @@ it('the finish: asked with the proof, the branch and the base; after the yes the
   assert.match(three.out, /phase 1 is in main/);
 });
 
+/** a stand-in for GSD Core in this test's own folder: its verdict holds the phase for a skipped check, or takes it */
+function core(w: World, holds: boolean): void {
+  writeFileSync(`${w.root}/bin/gsd_run`, `#!/usr/bin/env node
+const a=process.argv.slice(2),say=o=>console.log(JSON.stringify(o));
+if(a[0]==='runtime-identity')say({packageName:'@opengsd/gsd-core'});
+else if(a[1]==='verification.resolve-file')console.log('01-VERIFICATION.md');
+else if(a[1]==='verification.status')say({status:'passed'});
+else if(a[1]==='uat-passed')${holds ? "{say({passed:false,blockers:['01-UAT.md: test 1 (skipped)']});process.exit(1)}" : 'say({passed:true,blockers:[]});'}
+else process.exit(1);
+`);
+  chmodSync(`${w.root}/bin/gsd_run`, 0o755);
+}
+const BY_HAND = '---\nstatus: complete\n---\n\n## Tests\n\n### 1. A screen reader reads the new name\nresult: skipped\nreason: by hand, later: no screen reader here\ndeferred_until: external\n';
+/** only verify-work and the finish are open; its job writes the check it cannot make as open */
+function byHandLater(w: World): void {
+  ready(w);
+  const map = `${w.wt}/.planning/ROADMAP.md`;
+  writeFileSync(map, readFileSync(map, 'utf8').replace('- [ ] **Phase 1', '- [x] **Phase 1'));
+  w.git(w.wt, 'rm', '-q', '.planning/phases/01-x/01-UAT.md');
+  w.git(w.wt, 'commit', '-qam', 'no walk yet');
+  w.ways({ verify: w.does('later', `put('UAT.md',${JSON.stringify(BY_HAND)});done()`) });
+}
+
+it('checks by hand are later by themselves: the job is told not to ask, and the finish question names each one as not passed', async (w) => {
+  byHandLater(w);
+  core(w, false);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  const told = w.calls().find((c) => c.kind === 'verify')?.ask ?? '';
+  assert.match(told, /do not ask whether it is checked now or later/);
+  assert.match(told, /deferred_until: external/);
+  assert.doesNotMatch(told, /they check now/);
+  assert.match(r.out, /Merge [\s\S]*Not checked, so not passed[^\n]*\n\s+- A screen reader reads the new name \(skipped\)/);
+  assert.equal(allIds(r.out).length, 1, 'the finish is the only question');
+});
+
+it('a check by hand that GSD Core still holds the phase for opens nothing: no finish question', async (w) => {
+  byHandLater(w);
+  core(w, true);
+  const r = await w.run('1', '--no-wait');
+  assert.doesNotMatch(r.out, /Merge /, r.out + r.err);
+  assert.equal(merged(w), 0);
+});
+
 it('the finish: "not yet" and own words merge nothing; the next start asks again', async (w) => {
   ready(w);
   const before = onOrigin(w);
