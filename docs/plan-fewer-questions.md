@@ -1,6 +1,6 @@
 # Plan: fewer needless questions from the foreman, always with fresh pictures
 
-2026-12-27. Built, not tried in a real run: mends A, B, C and F (part 1), and part 2 (section 4). Section 5 is a design only. Numbers: two real runs in the fake project, the whole run (18 questions, 2026-12-26) and the late steps
+2026-12-27. Built, not tried in a real run: mends A, B, C and F (part 1), and part 2 (section 4). Of section 5 only the small first step is built. Numbers: two real runs in the fake project, the whole run (18 questions, 2026-12-26) and the late steps
 before it (17 questions, 2026-12-25). The building session gave all answers, not the owner, and it judged "needless" itself.
 
 **The rule that comes first:** product, money, privacy, screens and scope stay with the owner. The foreman answers by itself only what is in a file the
@@ -189,7 +189,7 @@ One made-up phase for each line (card payment, a second owner, phone numbers, jo
 
 ## 5. Late wishes: gather, mend once, check once
 
-Design only (2026-12-27), nothing is built. Step 1c of the [roadmap](ROADMAP.md). A second reader looked at the first draft; its points are in, and nobody has read this version again. It starts at the first look at the built screens.
+Design (2026-12-27). Built is only the small first step, at the end of this section; the rest is decided after a real run. Step 1c of the [roadmap](ROADMAP.md). A second reader looked at the first draft; its points are in, and nobody has read this version again. It starts at the first look at the built screens.
 
 **Why.** Each late find is asked by the job that saw it, mended alone and checked alone, and each mend makes the pictures old. In the run of the late steps the owner said "not yet"
 three times. From the first one to the yes 21 jobs ran: 120 minutes, $38. Not all of that is waste: the wishes had to be built and checked once.
@@ -239,3 +239,29 @@ The bigger gain is time: fewer rounds of checks. How much is not measured; it ne
 
 **A small first step with most of the counted gain:** the question about the built screens gives each find that was left its own choice "mend it after all", so that code need not read it out of
 your words; and an answer given later, in whatever step, takes the old "leave it" off the list. That is 9, 14, 15 and 16, and it touches no gate. The third state, the one mend and the one check can follow.
+
+### The small first step, built 2026-12-27 (not released, not tried in a real run)
+
+- The question about the built screens, also when it is joined with the changed words, has a choice "Mend UX-5 after all" for each finding that was left. The choice
+  holds the report, the number and the text. Code takes the old word out of the report at once; when the text is another one by then, nothing is written and you are asked anew.
+- It is no yes and is never written as one. It goes to the mend and to a new question, as "not yet" does.
+- One answer takes one choice. When others are still left, one short question comes before any job: "is another one to be mended too?", with "No, that is all".
+  So a pick costs one question more while others are left, and none when it was the only one.
+- The newest answer about a finding counts, from the screens or from a job's own question: on the list, in the report, and in what the jobs are told. "Leave it" said after
+  "mend it" stands again, and the screens are asked about anew, with no job.
+- A job that asks about a left finding has to say which choice leaves it (`leave:UX-5`). If not, its question is not taken and the next try hears why.
+- The proof page and the question before the merge do not name findings of the screens that were left; that is as before.
+
+**Not built:** the state "waits for the owner", one mend for all, one check for all. And your own words are still not understood by code: when they name a left finding, you
+are asked what holds, unless a newer answer has settled it. So 16 ("UX-34 is fine as it is", in your words) goes away only because the list is right and the choices are there; the same
+words would be asked about again.
+
+### To measure in the next real run, to decide on the big part
+
+Count from the first "not yet" at the built screens (own words or "mend it after all") to the yes:
+
+- the jobs, their minutes and their dollars, from the table that `gsdt-foreman` prints at its end (run 4: 21 jobs, 120 minutes, $38);
+- how many questions stand between, and of these how many are "is another one to be mended too?" and "what holds now?";
+- how many of the jobs only checked again what an earlier one had checked, and how many finds came up only after the first mend.
+
+Few jobs between them: the big part is not worth its risk at the gates. Again a long row of mend, check, mend, check: it is.

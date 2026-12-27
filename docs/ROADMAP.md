@@ -44,10 +44,10 @@ This file is public: no names of other projects.
   [the list](plan-foreman-part3.md#faults-fewer-needless-questions-fresh-pictures);
   [what is open](plan-foreman-leave-it.md#open). Its faults 21 and 22, on the proof
   page, are mended: see number 4.
-- **1c. Gather the owner's late wishes first, then check once** (feature): planned, not
-  built. [Plan](plan-fewer-questions.md#5-late-wishes-gather-mend-once-check-once). Counted
-  on saved runs it takes 4 or 5 of 52 questions away; the gain in time is not measured. A
-  small first step takes 4 of them and touches no gate.
+- **1c. Gather the owner's late wishes first, then check once** (feature): the small first
+  step is built (not released): "mend it after all" is a choice, and the newest answer
+  counts. The big part is decided after a real run.
+  [Plan, and what to measure](plan-fewer-questions.md#5-late-wishes-gather-mend-once-check-once).
 - **1d. The foreman on a real project** (test): the last step. Waits for 1a, 1b and
   the owner's yes. [Plan](plan-foreman.md). Open, for the owner: the
   [plan of number 4](plan-proof-before-merge.md) says that the foreman may merge only
