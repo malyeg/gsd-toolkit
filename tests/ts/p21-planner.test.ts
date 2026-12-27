@@ -1280,12 +1280,12 @@ const AFTER_NO = { GIT_COMMITTER_DATE: '2030-01-05T00:00:00Z' };
 test('the owner says no to a changed screen: the agreed words come back, the no is one finding for a cheap replan, and then the build is next', () => {
   const w = changedScreen(), spec = path.join(w.pd, '02-UI-SPEC.md');
   assert.match(w.flow(), /^then=gsdt-ui agree 2 --by .*--no "/m, 'both answers are named');
-  const no = w.ui('agree', '2', '--no', 'the owner: no, Save must never wait');
+  const no = w.ui('agree', '2', '--no', `the owner: no, Save must never wait${' and so on'.repeat(60)}, but only on a phone`);
   assert.equal(no.rc, 0, no.words);
   assert.equal(readFileSync(spec, 'utf8'), w.spec, 'the UI-SPEC says again what was agreed');
   w.commit();
   assert.match(w.flow(), /^step=replan$/m);
-  assert.match(w.flow(), /^note=.*Save must never wait/m);
+  assert.match(w.flow(), /^note=.*Save must never wait.*but only on a phone/m, 'all of the words');
   const back = [change({ now: '' })], mended = uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })], done: ['Save answers at once'] });
   const said = { ...smallFix({ screen_changes: back, answers: [{ finding: 'F201', real: false, how: 'the wait is needed', task: '' }] }) };
   const does = { ...smallFix({ screen_changes: back, answers: [{ finding: 'F201', real: true, how: 'Save answers at once', task: '1.1' }] }), tasks: [mended] };
@@ -1317,6 +1317,12 @@ test('gsdt-ui agree --no: nothing to refuse, or words nobody saved in Git, is re
   assert.match(w.ui('agree', '2', '--no', 'the owner: no').words, /not committed/);
   assert.equal(existsSync(file), false);
   sh(w.wt, 'git', ['checkout', '--', '.']);
+  const plan = path.join(w.pd, '02-01-PLAN.md');
+  write(plan, `${readFileSync(plan, 'utf8')}by hand\n`);
+  assert.match(w.ui('agree', '2', '--no', 'the owner: no').words, /02-01-PLAN\.md.*not committed/, 'taken back later, the no would be about no plan');
+  sh(w.wt, 'git', ['checkout', '--', '.']);
+  assert.match(w.ui('agree', '2', '--no', `the owner: ${'long '.repeat(2000)}`).words, /too long/);
+  assert.equal(existsSync(file), false);
   assert.equal(w.ui('agree', '2', '--no', 'the owner: no').rc, 0);
   const one = readFileSync(file, 'utf8');
   assert.equal(w.ui('agree', '2', '--no', 'the owner: no').rc, 0);

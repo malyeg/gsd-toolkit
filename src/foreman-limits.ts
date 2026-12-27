@@ -242,7 +242,7 @@ export const exceptionRows = (t: string): string[] => lf(t).split('\n').filter((
 /** The bad lines of a look that he left as they are, each with its screen and what is asked there: moved to another one it is another line.
     gsdt-ui look moves an answer to a `was:` under it for new pictures: that is the same line, and a job may bring it back as it was. */
 const lookLines = (t: string): string[] => [...new Set(uiLookAll(t).filter((x) => x.verdict === 'bad' && ownersWord(x.text)).map((x) => `${x.page} at ${x.w}px | ${x.id} | ${x.asks} | ${x.text}`))];
-const FINDINGS = /-FINDINGS\.md$/i;
+const FINDINGS = /-FINDINGS\.md$/i, NO_FILE = /-UI-NO\.md$/i;
 /** what gsdt-plan was told to leave out of the plan: the review (its commit from before the job) and the owner's words */
 export type Said = { sha: string; id: string; words: string };
 const declinedLine = (d: Declined): string => `${d.under} review — ${d.sha} | ${d.kind} ${d.id}: ${d.words}`;
@@ -259,7 +259,7 @@ const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [FINDINGS, (t) => findingsDeclined(t).map(declinedLine)],
   [/-PLAN\.md$/i, leftLines],
   // the design review's no is written by the job of that step (gsdt-ui agree --review-no); every other one is the owner's
-  [/-UI-NO\.md$/i, matches(/^by:(?! the design review$).*$/gm)],
+  [NO_FILE, (t) => lf(t).split(/^## /m).slice(1).filter((x) => /^by: *(.*)$/m.exec(x)?.[1]?.trim() !== 'the design review')],
   // a full phase has two readers, and a phase a study, unless the owner says no: that word is not a job's
   [/-GAP-REVIEW\.md$/i, matches(/^second:\s*none\b.*$/gim)],
   [/-BRIEFING\.md$/i, matches(/^level:\s*skip\b.*$/gim)],
@@ -303,6 +303,8 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
   for (const [k, was] of Object.entries(before)) if (k.startsWith('worktree:') && k.endsWith('#rounds') && !(after[k] ?? '').startsWith(was)) out.add(name(k));
   // without its approval a SPEC counts as written by hand, and screens with a plan as agreed long ago: nobody asks the owner again
   for (const k of Object.keys(before)) if (/-(SPEC-APPROVAL|UI-AGREED)\.md$/i.test(k) && after[k] === undefined) out.add(name(k));
+  // the planner would never hear a no that is gone
+  for (const k of Object.keys(before)) if (NO_FILE.test(k.replace(/#\w+$/, '')) && k.includes('#') && after[k] === undefined) out.add(name(k));
   return [...out].sort();
 }
 

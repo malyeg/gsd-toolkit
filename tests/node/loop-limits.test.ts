@@ -506,6 +506,7 @@ test('a serious finding about what a plan changes in the agreed screens goes to 
   round(1);
   assert.match(p.next(), /^step=design-validate$/m);
   assert.match(p.next(), /^then=.*gsdt-ui agree 5 --review-no/m);
+  assert.match(p.next('--all'), /^step=design-validate$[\s\S]*^step=replan$[\s\S]*^step=ui-agree$[\s\S]*^step=execute$/m);
   assert.match(p.ui('agree', '--review-no').out, /not committed/);
   save('2030-02-01T01:00:00Z');
   assert.equal(p.ui('agree', '--review-no').status, 0);
@@ -518,6 +519,12 @@ test('a serious finding about what a plan changes in the agreed screens goes to 
   save('2030-02-02T01:00:00Z');
   assert.equal(p.ui('agree', '--review-no').status, 0);
   assert.match(p.next(), /^note=.*F202: D2, high/m);
+  // killed between its writes: the second time it finishes, and is no third round
+  const kept = read(no);
+  git(p.repo, 'checkout', 'HEAD', '--', spec, f);
+  assert.equal(p.ui('agree', '--review-no').status, 0);
+  assert.equal(read(no), kept);
+  assert.equal(read(spec), agreed);
   round(3);
   save('2030-02-03T01:00:00Z');
   assert.match(p.ui('agree', '--review-no').out, /2 rounds.*the user decides/);

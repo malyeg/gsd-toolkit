@@ -13,6 +13,7 @@ import { recordOf } from './foreman.ts';
 import { findingIn, leaveOf } from './foreman-leave.ts';
 import { base, findMain, git } from './common.ts';
 import { normalizePath } from './spawn.ts';
+import { uiPlanChangesDigest } from './ui.ts';
 
 export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string };
 export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string>; /** the finding a choice would leave as it is, word for word from its file: by code, never by a job */ shows?: string };
@@ -57,6 +58,7 @@ export function stateDir(top: string, phase: string, env: NodeJS.ProcessEnv = pr
   return path.join(foremanRoot(env), createHash('sha256').update(normalizePath(real)).digest('hex').slice(0, 16), `phase-${phase}`);
 }
 
+const PLAN_CHANGES = '-plan-changes';
 /** What an answer is about: every plan of the phase and its review. Another plan file changes it too. `over`: these files instead (`dir:<path from the folder>` = all that is in there); `as`: that name now stands in this other file; `texts`: the text of <file>#<finding>, instead of a look at it. */
 export function aboutHash(pd: string, over?: string[], as: Record<string, string> = {}, texts: Record<string, string> = {}): string {
   const h = createHash('sha256');
@@ -78,6 +80,8 @@ export function aboutHash(pd: string, over?: string[], as: Record<string, string
       h.update(`${f}#${id}\0${typeof found !== 'string' ? found.text : texts[x] ?? ''}`);
     }
   }
+  // <P>-plan-changes: no file, but what the plans change in the agreed screens
+  for (const x of over ?? []) if (x.endsWith(PLAN_CHANGES)) h.update(`${x}\0${uiPlanChangesDigest(pd, x.slice(0, -PLAN_CHANGES.length))}`);
   for (const d of (over ?? []).filter((x) => x.startsWith('dir:'))) {
     const root = path.join(pd, d.slice(4));
     let files: string[] = [];

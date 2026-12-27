@@ -595,6 +595,67 @@ it('a no in the owner\'s name that a job wrote went too far', async (w) => {
   assert.equal(r.rc, 1, r.out + r.err);
   assert.match(r.out + r.err, /01-UI-NO\.md/);
 });
+for (const [name, js] of [['changes the words of', "const x=pd+'01-UI-NO.md';fs.writeFileSync(x,fs.readFileSync(x,'utf8').replace(/^(- F201: ).*$/m,'$1all is well'));git('commit -qam other')"], ['takes away', "git('rm -q '+pd+'01-UI-NO.md');git('commit -qm gone')"]] as const) it(`a job that ${name} the owner's no went too far`, async (w) => {
+  const { q } = await askedScreen(w);
+  await w.run('answer', q, 'no');
+  w.ways({ replan: w.does('fake', js) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.out + r.err, /01-UI-NO\.md/);
+});
+
+it('a yes to a changed screen covers what was shown: a plan that changes another screen meanwhile asks again', async (w) => {
+  const { pd, q } = await askedScreen(w);
+  writeFileSync(`${pd}/01-02-PLAN.md`, readFileSync(`${pd}/01-01-PLAN.md`, 'utf8').replace('plan: 01', 'plan: 02'));
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'another plan');
+  await w.run('answer', q, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.doesNotMatch(readFileSync(`${pd}/01-UI-AGREED.md`, 'utf8'), /^changes:/m, r.out);
+  assert.equal(kinds(w).includes('execute'), false, kinds(w).join(' '));
+});
+
+it('a no to a UI-SPEC that somebody changed after the yes goes to the job of that step, and stops nothing', async (w) => {
+  const { pd } = await askedScreen(w);
+  const u = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', 'agree', '1', '--by', 'the owner: yes'], { cwd: w.wt, env: w.env, encoding: 'utf8' });
+  assert.equal(u.status, 0, u.stderr);
+  writeFileSync(`${pd}/01-UI-SPEC.md`, `${readFileSync(`${pd}/01-UI-SPEC.md`, 'utf8')}by hand\n`);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'by hand');
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  await w.run('answer', ID.exec(two.out)?.[1] ?? '', 'no, take the last line out');
+  const r = await w.run('1', '--no-wait');
+  assert.doesNotMatch(r.out + r.err, /could not be written down/);
+  assert.equal(existsSync(`${pd}/01-UI-NO.md`), false);
+  assert.match(w.calls().filter((c) => c.kind === 'ui').at(-1)?.ask ?? '', /take the last line out/);
+});
+
+it('the design review sent a plan back twice: the owner\'s answer to its finding goes to the planner too, by code', async (w) => {
+  const { pd } = await askedScreen(w);
+  const ui = (...a: string[]): void => { const u = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); if (a[0] === 'agree') assert.equal(u.status, 0, u.stderr); };
+  writeFileSync(`${pd}/01-LAYOUT.md`, 'design-review: required\nuser: staff\nsketch: skip owner agreed\npages: /\ntasks: none owner agreed\n');
+  ui('validate', '1');
+  const f = `${pd}/01-DESIGN-REVIEW.md`, empty = readFileSync(f, 'utf8'), hash = (x: string): string => createHash('sha256').update(x).digest('hex');
+  const looked = (spec: string, found: string, row = ''): void => writeFileSync(f, `${empty.replace(/^(reviewer|patterns|scale|recovery|visual|context|access): *$/gm, '$1: Tried it with 200 rows, and the focus stayed.').replace(/^spec: .*$/m, `spec: ${spec}`).replace('comparison: pending', 'comparison: the dialog of the design is kept').replace(/^findings: *$/m, `findings: ${found}`)}${row}`);
+  looked(hash('# screens\n'), 'none'); // the one from before the plan
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'first design review');
+  looked(hash(readFileSync(`${pd}/01-UI-SPEC.md`, 'utf8')), 'listed', 'D3 | high | /rooms | edit | shot 2 | asked: R1; lost draft | warn | open | pending\n');
+  const plans = '0'.repeat(64);
+  writeFileSync(`${pd}/01-UI-NO.md`, `# x\n\n## No 1\n\nby: the design review\nplans: ${plans}\nchanges: x\n\n- F201: D1\n\n## No 2\n\nby: the design review\nplans: ${plans}\nchanges: x\n\n- F202: D2\n`);
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'design review');
+  w.ways({ design: w.does('owner', "q({text:'D3: the draft is lost. Leave it?',options:[{label:'Leave it as it is',effect:'built so',records:'leave:D3'},{label:'Back to the planner',effect:'the plan changes'}],recommended:2})"), replan: w.does('back', "const x=pd+'01-01-PLAN.md';fs.writeFileSync(x,fs.readFileSync(x,'utf8').replace(/ui_deviation_from.*\\n/,''));git('commit -qam back')") });
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.match(two.out, /D3: the draft is lost/);
+  assert.match(w.calls().filter((c) => c.kind === 'design').at(-1)?.ask ?? '', /records: leave:<its id>/);
+  await w.run('answer', /answer (\S*design\S*)/.exec(two.out)?.[1] ?? '', 'keep the dialog as it was');
+  await w.run('1', '--no-wait');
+  assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), /^- F203: .*keep the dialog as it was/m);
+  assert.match(w.calls().filter((c) => c.kind === 'replan').at(-1)?.ask ?? '', /keep the dialog as it was/);
+});
 
 it('a job at the screens that changes a plan went too far: the run stops, its question is held back', async (w) => {
   const pd = `${w.wt}/.planning/phases/01-x`;

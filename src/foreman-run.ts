@@ -10,7 +10,7 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, planOpen, SCREENS_NO } from './common.ts';
-import { uiPlanChangesDigest } from './ui.ts';
+import { DESIGN_NO_LIMIT, designNoRounds, uiPlanChangesDigest } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
@@ -235,8 +235,8 @@ async function runPhase(o: RunAsk): Promise<number> {
       settled();
       samePlace();
       heard = answers();
-      recordYes();
       recordNo();
+      recordYes();
       recordOpen();
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
@@ -523,6 +523,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   function earlyWords(kind: string, browser: boolean): string {
     const own: Record<string, string> = {
       'ui-agree': ' The yes to the words of the screens is a question with records: screens_agreed; do not run gsdt-ui agree. When a plan changes the agreed screens, write what it changes into UI-SPEC.md, nothing else, and commit; then ask one question for all of it, and name each change: what was agreed, and what the plan does. Say of each whether the review, the brief or an answer of the owner asked for it; for one that nobody asked for, the option "Leave it out" is there and recommended. Leave the stamp of the design review alone (its lines inputs, spec and comparison): that is the step design-validate. An answer that is not the yes goes to the planner by itself, in their words: never work it in.',
+      'design-validate': ' When gsdt-flow-next says that the user decides about a finding: ask one question for each open finding, its number and what it is, with the option "Leave it as it is" (records: leave:<its id>) and the option "Back to the planner". Never run gsdt-ui agree --no: an answer goes to the planner by itself.',
       'gap-review': ' A full phase gets its second reader from you: a fresh helper. Never write "second: none" and never "level: skip": those are the owner\'s.',
       study: ' What the skill shows the owner after the study ("what I understood") is one question with its open points; when nothing is open, go on without it.',
       approve: ` Do the first of these that is still open, commit, and end. (1) ${p}-REQS-SHEET.md is not there: write it, then result "question" with every question of the sheet, each with its options. (2) The owner's answers are below and not in the sheet: write them under "## Your answers" (their words, the date), and what they change into ${p}-REQS-DRAFT.md. (3) The owner wants something changed, or gsdt-reqs approve refused: mend exactly that in the draft and the sheet. The yes itself is asked for and written down after you; never ask for it.`,
@@ -624,25 +625,32 @@ async function runPhase(o: RunAsk): Promise<number> {
     recordLeaves();
   }
 
-  /** Every answer to "do you agree to the changed screens" that is not the yes, while a plan changes them and nothing is built. */
+  /** What a plan changes in the agreed screens is still open, and nothing is built: a no is for the planner. */
+  function planWaits(): boolean {
+    const changes = uiPlanChangesDigest(pd, p);
+    return !built() && changes !== '' && fileKey(`${pd}/${p}-UI-AGREED.md`, 'changes') !== changes;
+  }
+  function ofDesign(s: QuestionSet): boolean { return s.over?.[0]?.startsWith(`${p}-DESIGN-REVIEW.md#`) === true; }
+  /** Every answer that is not the yes to the changed screens; and not "leave it" to a finding of the design review. */
   function noes(): { s: QuestionSet; a: Answer; words: string }[] {
     return sets(dir).flatMap((s) => s.questions.flatMap((q) => {
       const a = answerOf(dir, q.id), o = a === null ? undefined : q.options[a.choice - 1];
-      return a === null || o?.records !== undefined || !q.options.some((x) => x.records === 'screens_agreed') ? [] : [{ s, a, words: o === undefined ? a.words : `${o.label} (${o.effect}) [asked: ${q.text.slice(0, 800)}]` }];
+      return a === null || o?.records !== undefined || !(q.options.some((x) => x.records === 'screens_agreed') || (ofDesign(s) && leaveOf(q) !== '')) ? [] : [{ s, a, words: o === undefined ? a.words : `${o.label} (${o.effect}) [asked: ${q.text.slice(0, 800)}]` }];
     }));
   }
   /** A no to what the plan changes in the agreed screens goes to the planner in the owner's words, by code: no job stands between them, and
       the agreed words of the screens come back. Killed at any place: the next start does what is missing, and nothing twice. */
   function recordNo(): void {
-    if (built()) return;
     const no = `${pd}/${p}-${SCREENS_NO}`, files = [no, `${pd}/${p}-UI-SPEC.md`, `${pd}/${p}-DESIGN-REVIEW.md`];
-    for (const { s, a, words } of noes()) {
-      if (closedWhy(dir, s.id) !== null) continue;
+    const all = noes().filter((x) => closedWhy(dir, x.s.id) === null), found = all.filter((x) => ofDesign(x.s));
+    // the findings of the design review are one no, once each has its answer; before its last round a job sends them back (--review-no)
+    const late = found.length > 0 && !sets(dir).some((s) => ofDesign(s) && closedWhy(dir, s.id) === null && goesOn(dir, s) && s.questions.some((q) => answerOf(dir, q.id) === null)) ? [{ ...found[0]!, words: found.map((x) => x.words).join('; ') }] : [];
+    for (const { s, a, words } of [...all.filter((x) => !ofDesign(x.s)), ...late]) {
       const mark = `(gsdt-foreman ${a.id})`;
       if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) === '') { // else killed after its commit
         const half = isFile(no) && readFileSync(no, 'utf8').includes(`(${a.id})`); // else killed before its commit
         // the words of the screens changed after the build, or by hand: no plan is behind them, and the answer goes to the next job of the step as before
-        if (!half && (!goesOn(dir, s) || uiPlanChangesDigest(pd, p) === '')) continue;
+        if (!half && (!goesOn(dir, s) || !planWaits() || (ofDesign(s) && designNoRounds(pd, p) < DESIGN_NO_LIMIT))) continue;
         noLinks();
         const [cmd, args] = selfArgv('ui', ['agree', n, '--no', `the owner, through gsdt-foreman (${a.id}): ${words.replace(/\s+/g, ' ')}`]);
         const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
@@ -650,7 +658,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         commitOwn(files.filter((x) => isFile(x)), `docs(${p}): the owner's no to what the plan changes in the screens ${mark}`);
         say('✔ written down: your no to what the plan changes in the screens; it goes to the planner');
       }
-      closeSet(dir, s.id, 'used');
+      for (const x of ofDesign(s) ? found : [{ s }]) closeSet(dir, x.s.id, 'used');
     }
   }
 

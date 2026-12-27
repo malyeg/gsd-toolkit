@@ -297,9 +297,9 @@ function uiPlanChanges(pdir: string, p: string): { name: string; from: string; m
     const from = metadata.get('ui_deviation_from');
     if (from === undefined) return [];
     const part = text.split(`\n${SCREEN_CHANGES}\n`)[1]?.split(/^(?:## |<)/m)[0]?.trim() ?? '';
-    const rows = part.split('\n').filter((l) => l.startsWith('|')).slice(2);
+    const table = part.split('\n').filter((l) => l.startsWith('|')), rows = table.slice(2), task = /^\|\s*Task\s*\|/i.test(table[0] ?? '');
     // the mark in the plan itself: phases from before the agreement named the changes
-    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => l.replace(/^\|[^|]*\|/, '')).join('\n') : part || from }];
+    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => (task ? l.replace(/^\|[^|]*\|/, '') : l)).join('\n') : part || from }];
   });
 }
 /** each change a plan names, for the question: what was agreed, and what the plan does; '' = none is named in a part of its own */

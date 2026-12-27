@@ -682,12 +682,14 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const agreeLate = UI === 'yes' && uiAgreeLate(REPO, pd, P);
   // DESIGN.md changed by the build waits for the same place, also while the build runs
   const reviewLate = agreeLate || (independent && designReviewLate(REPO, pd, P));
+  let sentBack = false; // the plan goes to the planner once more: --all names that too
   const designValidate = (): void => {
     if (!independent) return;
     const review = inspectReview(REPO, pd, P, 'validate');
     // what a plan changes in the agreed screens stands in the UI-SPEC and waits for the yes: a finding about it is the planner's, else the plan builds something else than the UI-SPEC says
     const ofPlan = PLANS !== '' && builtPlans(pd, P).done === 0 && uiAgreeState(REPO, pd, P) === 'changed' && uiAgree(REPO, pd, P).state === 'deviation';
     if (ofPlan && review.finding) {
+      sentBack = true;
       const again = designNoRounds(pd, P) < DESIGN_NO_LIMIT;
       emit('design-validate', '', again ? `commit ${relPd}/${P}-DESIGN-REVIEW.md, then gsdt-ui agree ${N} --review-no, then commit ${relPd}` : `gsdt-ui agree ${N} --no "<who: their words>", then commit ${relPd}`,
         again ? '' : `the design review sent this plan back ${DESIGN_NO_LIMIT} times and still finds something: show the user the open findings of ${P}-DESIGN-REVIEW.md and wait. Their no goes to the planner; when they want it as it is, their word goes into the finding's last cell (owner: name: reason)`,
@@ -728,7 +730,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // What a plan itself changes in the agreed screens is asked once: after its review and replan, right before the build (below). Until then
   // the UI-SPEC stays what the plan was made from. A UI-SPEC that somebody changed is asked about here, at once.
   const planChanges = UI === 'yes' && uiAgreeState(REPO, pd, P) === 'ok' && uiAgree(REPO, pd, P).state === 'deviation';
-  if (!agreeLate && !planChanges) agreeScreens();
+  if (!agreeLate && !planChanges && !sentBack) agreeScreens();
   // who plans before the build: `.gsd.conf` planner (gaps stay with gsd-core: gsdt-plan plans only before it)
   const OURS = flowPlanner(REPO, main || REPO) === 'gsdt';
   const oursRun = `gsdt-plan ${N}${uiOverride === 'yes' ? ' --ui' : uiOverride === 'no' ? ' --no-ui' : ''}`;
@@ -813,15 +815,16 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     // the last look of gsdt-plan left a serious fault open (planOpen): written, but not ready to build
     const left = planOpen(pd, P);
     if (left.length > 0 && left.every((x) => x.file === `${P}-${SCREENS_NO}`) && reviewReplanned(REPO, pd, P)) {
-      emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', `what the plan changes in the agreed screens was refused (${P}-${SCREENS_NO}): ${left.map((x) => `${x.id}: ${x.text}`).join(' | ')}. The planner takes it up${OURS ? '' : ': give it these words, they are not in the review'}; what the plan still changes after that is asked once more`);
+      emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', `what the plan changes in the agreed screens was refused (${P}-${SCREENS_NO}): ${left.map((x) => `${x.id}: ${x.text}`).join(' | ')}. The planner takes it up${OURS ? '' : ': give it these words, they are not in the review'}; what the plan still changes after that is asked once more. A replan that leaves every plan as it was: stop and tell the user, never run it again`);
     } else if (reviewReplanned(REPO, pd, P) && left.length > 0) {
       emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', 'before this replan the user sees what is still open in the plan: if this session has not shown it, show it now and wait', `the plan is written but NOT ready to build; its part "${PLAN_OPEN.slice(3)}" says: ${left.map((x) => x.text).join(' | ')}. ${OURS ? `gsdt-plan ${N} --findings lists these with their ids; --decline "${left[0]?.id}: <the user's words>" only when the user says one may stay. ${oursNote(`/gsd-plan-phase ${N} --reviews`)} ` : ''}A plan that is changed by hand or by gsd-core loses that part only when each line of it is closed.`);
     }
+    if (sentBack && left.length === 0 && reviewReplanned(REPO, pd, P)) emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', 'the finding of the design review is the planner\'s');
     if (!reviewReplanned(REPO, pd, P)) {
       emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${OURS ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}`);
     }
   }
-  if (planChanges) agreeScreens();
+  if (planChanges || sentBack) agreeScreens();
   if (PLANS !== '' && !names(pd).some((name) => name.startsWith(P + '-') && name.endsWith('UAT.md'))) {
     const problems = summaryCoverageProblems(REPO, summaries);
     if (problems.length > 0) {
