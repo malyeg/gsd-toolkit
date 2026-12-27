@@ -622,7 +622,7 @@ test('exampleCoverage: a plan, a test file (tracked and untracked), a VALIDATION
   const r = repo();
   const pd = path.join(r, '.planning', 'phases', '07-x');
   const cov0 = exampleCoverage(r, pd, '07');
-  assert.deepEqual(cov0, { examples: [], executed: false, noPlan: [], noTest: [], mismatches: [], planMismatches: [] }, 'no SPEC: nothing');
+  assert.deepEqual(cov0, { examples: [], executed: false, noPlan: [], noTest: [], mismatches: [], planMismatches: [], mismatchFile: new Map() }, 'no SPEC: nothing');
   write(path.join(pd, '07-SPEC.md'), '# Requirements\n\n1. A thing works.\n');
   assert.equal(exampleCoverage(r, pd, '07').examples.length, 0, 'a SPEC with no id: nothing');
   write(path.join(pd, '07-SPEC.md'), '## Rule trace\n\n- EX-1: refund — not: keep\n- EX-2: no refund on the day\n- EX-10: desk cancel is free\n- EX-3: a reminder\n');
@@ -685,6 +685,7 @@ test('exampleCoverage: compares money outputs in plans and ignores rejected alte
   assert.deepEqual(coverage.noPlan, []);
   assert.equal(coverage.planMismatches.length, 1);
   assert.match(coverage.planMismatches[0]!, /EX-1\b/);
+  assert.match(coverage.mismatchFile.get(coverage.planMismatches[0]!) ?? '', /^07-01-PLAN\.md$/, 'which plan says it, as data');
 
   write(plan, '- EX-1: $12 / 3 => 400 cents per person — not: 1,200 cents/share\n');
   coverage = exampleCoverage(r, pd, '07');
