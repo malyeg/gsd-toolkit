@@ -246,6 +246,7 @@ for each saved phase before and after the move.
 - **`DESIGN-REVIEW` and `UX-AUDIT`: nothing built.** The design says "code moves closed rounds out", but no code of ours writes these files after it
   makes the empty one, and our template has no round to move: one table of findings (the gates read every row) and at most two one-line `round:` rows.
   Biggest saved: `UX-AUDIT` 54,781 bytes (11 files), `DESIGN-REVIEW` 23,909 (133). None over 65,536.
+  By size only, in real projects: of 13 looks one is over the limit (71 KB); two `DESIGN-REVIEW`s are (97 and 79 KB), both from before the scope rule and the limit of two retests. The size line warns. Look again after the next real phase with screens.
 - **`UI-CHECK`, `PROOF`, `UI-ROUNDS`: nothing built.** Biggest saved: 3,234 bytes (293 files), 16,716 (3), 1,055 (8).
 - `UI-LOOK`: 292 saved files, the biggest 27,386 bytes, none over the limit.
   Forced (limit 1 KiB) on copies of all 292: 15,588 `ok` lines moved, and for each phase the look's state and answers, `ui status`, the UI gate,
