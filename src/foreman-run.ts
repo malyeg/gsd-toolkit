@@ -69,6 +69,8 @@ type Item = Decided & { name: string; job: string };
 const keyOf = (d: Item): string => `${d.job}.${d.id}`;
 /** the third choice at the finish: it never merges */
 const WRONG = 'Something here is wrong';
+/** told with the owner's own words about the screens, when the question does not hold any more */
+const SINCE = '\n  The screens or a report of them changed since they said this: look at both as they are now.';
 const FLAG = { mend: '--foreman', skip: '--foreman-wrong', later: '--foreman-later' } as const;
 const minutes = (key: string, main: string, d: number): number => { const n = Number(confGet(main, key)); return (Number.isFinite(n) && n > 0 ? n : d) * 60_000; };
 const words = (v: string): string[] => v.split(',').map((x) => x.trim()).filter((x) => x !== '');
@@ -300,7 +302,9 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, newest.id, 'another sheet was made since it was asked');
         continue;
       }
-      const shownTo = open1 !== null && open1.shown === shownNow() ? open1 : null, said = shownTo === null ? null : (answersOf(shownTo)?.[0] ?? null), wrong = shownTo !== null && said !== null && isNo(shownTo, said) ? { text: shownTo.questions[0]?.text ?? '', words: said.words, at: said.at, id: said.id } : null;
+      // Own words go on to one mend also when a report or the sheet is another one since (`late`): only a yes needs the same pictures.
+      const same1 = open1 !== null && open1.shown === shownNow() ? open1 : null, own1 = ownWords(), late = same1 === null && own1 !== null && own1.by === undefined;
+      const shownTo = late ? own1.s : same1, said = shownTo === null ? null : answerOf(dir, shownTo.questions[0]?.id ?? ''), wrong = shownTo !== null && said !== null && isNo(shownTo, said) ? { text: shownTo.questions[0]?.text ?? '', words: said.words, at: said.at, id: said.id } : null;
       const both = shownTo?.of !== undefined;
       if (both && said !== null && said.choice > 0 && wrong === null && shownTo?.questions[0]?.options[said.choice - 1]?.records === undefined) {
         closeSet(dir, shownTo.id, 'stopped by the owner');
@@ -347,7 +351,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? (own1 !== null && own1.by === undefined) || toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (open !== undefined || d.do === 'wait') { // before "ready to finish": a late job may close its step and still ask
         if (!(await owner((open ?? faultSet ?? set) as QuestionSet))) return 3;
@@ -427,12 +431,12 @@ async function runPhase(o: RunAsk): Promise<number> {
           halt(`stopped by the owner before the ${step === 'approve' ? 'requirements' : 'screens'} were agreed: start again when you want to look`);
         }
         if (looked !== null) halt(`your yes to the ${step === 'approve' ? 'requirements' : 'screens'} could not be written down`); // recordYes has said why, or took it
-        if (!(await owner(look ?? (step === 'approve' ? askReqs(over) : askScreens(over, uiNewSinceYes(pd, p).length > 0 ? '' : unmended()))))) return 3;
+        if (!(await owner(look ?? (step === 'approve' ? askReqs(over) : askScreens(over, uiNewSinceYes(pd, p).length > 0 ? ownUnmended() : unmended()))))) return 3;
         continue;
       }
       const last = recs.at(-1);
       if (d.do === 'mend' && look !== null && looked !== null && last?.kind === 'mend' && last.result === 'moved_on' && !last.moved) {
-        const next = askScreens(over, `${(look.questions[0]?.text ?? '').startsWith('You said: ') ? `${look.questions[0]?.text.split('\n\nThe screens of phase')[0]}\n` : ''}You said: "${looked.words}". The job changed nothing: ${last.said}`); // first the new one: killed in between, it is the newest
+        const next = askScreens(over, `${saidBefore(look)}You said: "${looked.words}". The job changed nothing: ${last.said}`); // first the new one: killed in between, it is the newest
         closeSet(dir, look.id, 'the job found nothing to change');
         if (!(await owner(next))) return 3;
         continue;
@@ -464,7 +468,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? '')) && !picked.some((y) => y.over === x.s.over?.[0] && y.a.at > (x.a?.at ?? ''))).concat(stuck);
       handed = [...new Set(extra.filter(({ a, s }) => a !== null && s.over !== undefined).map(({ s }) => s.id))];
       const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' })).concat(picked.map((x) => ({ pd, over: [x.over], about: aboutHash(pd, [x.over], {}, { [x.over]: x.f.text }) })));
-      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${aboutWords(q, a)}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) && (said?.choice === 0 || picked.some((x) => x.a.id === wrong.id)) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${both ? `\n  That was the answer to this:\n${wrong.text}\n  Their words may be about the changed words of the screens: then mend ${p}-UI-SPEC.md too.` : wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(picked.map((x) => `- ${x.a.id}: ${x.f.file}, left as it is before. The owner's answer now: ${x.words}\n  The finding: ${x.f.text.replace(/\n/g, '\n  ')}`)).concat(!isLate(step, built()) ? [] : noes.filter((x) => x.a.choice === 0 && x.a.id !== wrong?.id).map((x) => `- ${x.a.id}: the screens. What the owner said too: ${x.a.words}`)).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
+      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${aboutWords(q, a)}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) && (said?.choice === 0 || picked.some((x) => x.a.id === wrong.id)) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${late ? SINCE : ''}${both ? `\n  That was the answer to this:\n${wrong.text}\n  Their words may be about the changed words of the screens: then mend ${p}-UI-SPEC.md too.` : late || !wrong.text.startsWith('The screens of phase') ? `\n  That was the answer to this: ${late ? wrong.text : wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(picked.map((x) => `- ${x.a.id}: ${x.f.file}, left as it is before. The owner's answer now: ${x.words}\n  The finding: ${x.f.text.replace(/\n/g, '\n  ')}`)).concat(!isLate(step, built()) ? [] : noes.filter((x) => x.a.choice === 0 && x.a.id !== wrong?.id).map((x) => `- ${x.a.id}: the screens. What the owner said too: ${x.a.words}${late ? SINCE : ''}\n  That was the answer to this: ${x.s.questions[0]?.text ?? ''}`)).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const known = Object.keys(findingsOf(env).ids), old = faults.length > 0 || refusedNow;
@@ -810,14 +814,27 @@ async function runPhase(o: RunAsk): Promise<number> {
   function leftLines(): string[] { return ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn); }
   /** Not a yes to the screens and no "stop": own words, or "mend it after all". */
   function isNo(s: QuestionSet, a: Answer): boolean { return a.choice === 0 || s.questions[0]?.options[a.choice - 1]?.mends !== undefined; }
-  /** The findings of the screens whose newest choice of the owner is to mend them, picked there or at a question about that one, and that are
-      still open; `by` = the last mending job that was done with it. What else the owner was shown may be another by now: the choice holds. */
+  /** the last mending job for the screens that was done with what was said at `at` */
+  function mendedAfter(at: string): JobRecord | undefined { return records().findLast((r) => r.kind === 'mend' && r.back === undefined && r.started > at && r.result === 'moved_on'); }
+  /** The owner's own words at the newest question about the screens, and at "another one too?" after it; `by` as in toMend. Whether the question
+      still holds does not matter. Not what went to the planner as a no to its changes (recordNo). */
+  function ownWords(): { s: QuestionSet; words: string[]; by: JobRecord | undefined } | null {
+    const s = sets(dir).filter((x) => x.step === 'ui-approve').at(-1), first = s === undefined ? null : answerOf(dir, s.questions[0]?.id ?? '');
+    if (s === undefined || first === null || !isNo(s, first)) return null;
+    const own = [s, ...sets(dir).filter((x) => x.step.startsWith(moreOf(s)))].flatMap((x) => answerOf(dir, x.questions[0]?.id ?? '') ?? []).filter((a) => a.choice === 0 && !nos().some((x) => x.ids.includes(a.id)));
+    return own.length === 0 ? null : { s, words: own.map((a) => a.words), by: mendedAfter(own.map((a) => a.at).sort().at(-1) as string) };
+  }
+  function ownUnmended(): string { const own = ownWords(); return own?.by === undefined || own.by.moved ? '' : `${saidBefore(own.s)}${own.words.map((x) => `You said: "${x}". The job changed nothing: ${own.by?.said}`).join('\n')}`; }
+  /** what a question about the screens alone said of the mends before it */
+  function saidBefore(s: QuestionSet): string { const text = s.questions[0]?.text ?? ''; return s.of === undefined && text.startsWith('You said') ? `${text.split('\n\nThe screens of phase')[0]}\n` : ''; }
+  /** The findings of the screens that the owner's newest answer wants mended: picked there, or said at a question about that one, as a choice or
+      in own words; and that are still open. `by` = the last mending job that was done with it. What else the owner was shown may be another by now. */
   function toMend(): { x: Word; by: JobRecord | undefined }[] {
-    const words = wordsSaid().filter((x) => x.a.choice > 0 && /-(UI-LOOK|UX-AUDIT)\.md$/i.test(x.f.file));
-    return words.filter((x) => !x.left && standsOpen(x.f) && !words.some((y) => aboutOne(y.f, x.f) && y.a.at > x.a.at)).map((x) => ({ x, by: records().findLast((r) => r.kind === 'mend' && r.started > x.a.at && r.result === 'moved_on') }));
+    const words = wordsSaid().filter((x) => /-(UI-LOOK|UX-AUDIT)\.md$/i.test(x.f.file));
+    return words.filter((x) => !x.left && standsOpen(x.f) && !words.some((y) => aboutOne(y.f, x.f) && y.a.at > x.a.at)).map((x) => ({ x, by: mendedAfter(x.a.at) }));
   }
   /** said with the next question about the screens: a mend of such a one that changed nothing */
-  function unmended(): string { return toMend().flatMap(({ x, by }) => (by === undefined || by.moved ? [] : [`You said${x.pick ? '' : ` about ${x.f.key}`}: "${x.words}". The job changed nothing: ${by.said}`])).join('\n'); }
+  function unmended(): string { return [ownUnmended(), ...toMend().map(({ x, by }) => (by === undefined || by.moved ? '' : `You said${x.pick ? '' : ` about ${x.f.key}`}: "${x.words}". The job changed nothing: ${by.said}`))].filter((x) => x !== '').join('\n'); }
   /** the steps of the questions "another one too?" after an answer to this one */
   function moreOf(s: QuestionSet): string { return `job-more-${createHash('sha256').update(s.id).digest('hex').slice(0, 12)}-`; }
   function aboutOne(a: Finding, b: Finding): boolean { return a.file === b.file && a.key === b.key && a.text === b.text; }
