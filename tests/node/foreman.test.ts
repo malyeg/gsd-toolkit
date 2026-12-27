@@ -12,11 +12,13 @@ import { reviewPrompt, saveReview } from '../../src/foreman-review.ts';
 import { reviewRunDirectory } from '../../src/review-recovery.ts';
 import { leftAs } from '../../src/foreman-job.ts';
 import { leftText, openAsks } from '../../src/foreman-open.ts';
-import { aboutHash, saveQuestions } from '../../src/questions.ts';
+import { plansHash } from '../../src/common.ts';
+import { aboutHash, saveQuestions, sets } from '../../src/questions.ts';
 import { readWriter, takeWriter } from '../../src/writer-lock.ts';
 import { handInReview } from '../../src/commands/reqs.ts';
 import { uiCodeState } from '../../src/ui.ts';
 import { uiFixCheck, uiFixLook } from './ui-fixture.ts';
+import { WIN } from '../../src/spawn.ts';
 
 const PKG = path.resolve(import.meta.dirname, '../..');
 const skip = process.platform === 'win32' ? 'the foreman refuses on Windows' : false;
@@ -607,6 +609,9 @@ it('a no, killed before its commit: the next start finishes it, once', async (w)
   const { pd, q } = await askedScreen(w);
   await w.run('answer', q, 'no, thanks');
   // as a kill between the files and the commit leaves it
+  const set = sets(w.state()).find((s) => s.questions.some((x) => x.id === q))?.id ?? '';
+  mkdirSync(`${w.state()}/nos`, { recursive: true });
+  writeFileSync(`${w.state()}/nos/${q}.json`, JSON.stringify({ ids: [q], sets: [set], words: 'no, thanks', plans: plansHash(pd, '01'), at: new Date().toISOString() }));
   const u = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', 'agree', '1', '--no', `the owner, through gsdt-foreman (${q}): no, thanks`], { cwd: w.wt, env: w.env, encoding: 'utf8' });
   assert.equal(u.status, 0, u.stderr);
   const r = await w.run('1', '--no-wait');
@@ -616,6 +621,21 @@ it('a no, killed before its commit: the next start finishes it, once', async (w)
   assert.equal(w.git(w.wt, 'log', '--format=%s', '--fixed-strings', `--grep=(gsdt-foreman ${q})`).split('\n').length, 1);
   assert.match(w.git(w.wt, 'log', '--format=%s', '--', '.planning/phases/01-x/01-UI-NO.md'), new RegExp(`gsdt-foreman ${q}`), 'committed on its own');
   assert.equal(kinds(w).filter((k) => k === 'ui').length, 1, 'not asked again');
+});
+
+for (const other of [false, true]) it(`a no, killed right after it was taken: the next start ${other ? 'asks again when a plan is another one since' : 'carries it out'}`, async (w) => {
+  const { pd, q } = await askedScreen(w);
+  await w.run('answer', q, 'no, thanks');
+  const set = sets(w.state()).find((s) => s.questions.some((x) => x.id === q))?.id ?? '';
+  mkdirSync(`${w.state()}/nos`, { recursive: true });
+  writeFileSync(`${w.state()}/nos/${q}.json`, JSON.stringify({ ids: [q], sets: [set], words: 'no, thanks', plans: plansHash(pd, '01'), at: new Date().toISOString() }));
+  if (other) {
+    writeFileSync(`${pd}/01-01-PLAN.md`, `${readFileSync(`${pd}/01-01-PLAN.md`, 'utf8')}\nby hand\n`);
+    w.git(w.wt, 'commit', '-qam', 'by hand');
+  }
+  const r = await w.run('1', '--no-wait');
+  assert.equal(existsSync(`${pd}/01-UI-NO.md`), !other, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'ui').length, other ? 2 : 1);
 });
 
 it('a no in the owner\'s name that a job wrote went too far', async (w) => {
@@ -635,13 +655,17 @@ for (const [name, js] of [['changes the words of', "const x=pd+'01-UI-NO.md';fs.
   assert.match(r.out + r.err, /01-UI-NO\.md/);
 });
 
-for (const old of [false, true]) it(`a yes to a changed screen covers what was shown: a plan that changes another screen meanwhile asks again${old ? ', also when an older version asked' : ''}`, async (w) => {
-  const { pd, q } = await askedScreen(w);
-  if (old) for (const f of readdirSync(w.state(), { recursive: true }).map((x) => `${w.state()}/${String(x)}`).filter((x) => x.endsWith('.json') && readFileSync(x, 'utf8').includes('01-plan-changes'))) {
+/** the open questions as an older version saved them: they do not say which changes of the plan the owner saw */
+function olderQuestion(w: World, pd: string): void {
+  for (const f of readdirSync(w.state(), { recursive: true }).map((x) => `${w.state()}/${String(x)}`).filter((x) => x.endsWith('.json') && readFileSync(x, 'utf8').includes('01-plan-changes'))) {
     const s = JSON.parse(readFileSync(f, 'utf8')) as { over: string[]; about: string };
     s.over = s.over.filter((x) => x !== '01-plan-changes');
     writeFileSync(f, JSON.stringify({ ...s, about: aboutHash(pd, s.over) }));
   }
+}
+for (const old of [false, true]) it(`a yes to a changed screen covers what was shown: a plan that changes another screen meanwhile asks again${old ? ', also when an older version asked' : ''}`, async (w) => {
+  const { pd, q } = await askedScreen(w);
+  if (old) olderQuestion(w, pd);
   writeFileSync(`${pd}/01-02-PLAN.md`, readFileSync(`${pd}/01-01-PLAN.md`, 'utf8').replace('plan: 01', 'plan: 02'));
   w.git(w.wt, 'add', '.planning');
   w.git(w.wt, 'commit', '-qm', 'another plan');
@@ -667,7 +691,8 @@ it('a no to a UI-SPEC that somebody changed after the yes goes to the job of tha
   assert.match(w.calls().filter((c) => c.kind === 'ui').at(-1)?.ask ?? '', /take the last line out/);
 });
 
-for (const first of ['keep the dialog as it was', '1']) it(`the design review sent a plan back twice: the owner's answers to its findings go to the planner too, by code (${first === '1' ? 'one is "leave it"' : 'both no'})`, async (w) => {
+/** the design review sent the plan back twice, and its two findings are asked: D3 and D4 */
+async function askedFindings(w: World): Promise<{ pd: string; ids: string[] }> {
   const { pd } = await askedScreen(w);
   const ui = (...a: string[]): void => { const u = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); if (a[0] === 'agree') assert.equal(u.status, 0, u.stderr); };
   writeFileSync(`${pd}/01-LAYOUT.md`, 'design-review: required\nuser: staff\nsketch: skip owner agreed\npages: /\ntasks: none owner agreed\n');
@@ -687,7 +712,80 @@ for (const first of ['keep the dialog as it was', '1']) it(`the design review se
   assert.equal(two.rc, 3, two.out + two.err);
   assert.match(two.out, /D3: the draft is lost/);
   assert.match(w.calls().filter((c) => c.kind === 'design').at(-1)?.ask ?? '', /records: leave:<its id>/);
-  const ids = [...new Set([...two.out.matchAll(/answer (\S*design\S*)/g)].map((m) => m[1] as string))];
+  let ids = [...new Set([...two.out.matchAll(/answer (\S*design\S*)/g)].map((m) => m[1] as string))];
+  if (ids.length === 1) ids = [...ids, ...sets(w.state()).filter((s) => s.step.includes('design')).flatMap((s) => s.questions.map((q) => q.id)).filter((x) => x !== ids[0])];
+  return { pd, ids };
+}
+const rounds = (pd: string): number => (readFileSync(`${pd}/01-UI-NO.md`, 'utf8').match(/^## No/gm) ?? []).length;
+
+it('two noes in one, killed after the first question was closed: the next start closes the second, and writes no other no', async (w) => {
+  const { pd, ids } = await askedFindings(w);
+  assert.equal(ids.length, 2);
+  await w.run('answer', ids[0] ?? '', 'keep the dialog as it was');
+  await w.run('answer', ids[1] ?? '', 'and a way back');
+  const c = w.start('1', '--no-wait'), gone = new Promise((done) => { c.on('close', done); });
+  for (const end = Date.now() + 40_000; !w.git(w.wt, 'log', '--format=%s').includes("the owner's no to") && Date.now() < end;) await new Promise((d) => { setTimeout(d, 5); });
+  c.kill('SIGKILL');
+  await gone;
+  assert.equal(rounds(pd), 3, 'the no is committed');
+  // killed between the two: the first is closed, the second is not
+  const closed = sets(w.state()).filter((s) => s.questions.some((q) => ids.includes(q.id))).map((s) => `${w.state()}/closed/${s.id}.json`);
+  mkdirSync(`${w.state()}/closed`, { recursive: true });
+  writeFileSync(closed[0] ?? '', JSON.stringify({ why: 'used', at: new Date().toISOString() }));
+  rmSync(closed[1] ?? '', { force: true });
+  w.ways({ replan: w.does('stop', 'q(ANY)') });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(rounds(pd), 3, r.out + r.err);
+  assert.match(w.calls().filter((c) => c.kind === 'replan').at(-1)?.ask ?? '', /keep the dialog as it was[\s\S]*and a way back/);
+  assert.equal(existsSync(closed[1] ?? ''), true);
+});
+
+it('"leave it", and the other answer comes in at the worst moment: both reach the planner', async (w) => {
+  if (WIN) return; // no mkfifo there
+  const { pd, ids } = await askedFindings(w);
+  await w.run('answer', ids[0] ?? '', '1');
+  // the first look finds no answer yet, every later one does
+  const late = `${w.state()}/answers/${ids[1]}.json`, words = `${w.root}/late.json`;
+  writeFileSync(words, JSON.stringify({ id: ids[1], choice: 0, words: 'and a way back', at: new Date().toISOString(), from: 'test' }));
+  assert.equal(spawnSync('mkfifo', [late]).status, 0);
+  const feed = spawn('sh', ['-c', 'printf "{" > "$1"; while sleep 0.2; do cat "$2" > "$1"; done', 'sh', late, words], { stdio: 'ignore', detached: true });
+  try {
+    await w.run('1', '--no-wait');
+  } finally {
+    process.kill(-(feed.pid as number), 'SIGKILL');
+  }
+  rmSync(late);
+  renameSync(words, late);
+  await w.run('1', '--no-wait');
+  const no = readFileSync(`${pd}/01-UI-NO.md`, 'utf8');
+  assert.match(no, /^- F203: .*and a way back.*D3.*Leave it as it is/m);
+});
+
+it('a no to a question from an older version, and the plan changes another screen meanwhile: asked again, never used', async (w) => {
+  const { pd, q } = await askedScreen(w);
+  olderQuestion(w, pd);
+  writeFileSync(`${pd}/01-02-PLAN.md`, readFileSync(`${pd}/01-01-PLAN.md`, 'utf8').replace('plan: 01', 'plan: 02'));
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'another plan');
+  await w.run('answer', q, 'no, not this one');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(existsSync(`${pd}/01-UI-NO.md`), false, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'ui').length, 2, 'asked again');
+});
+
+it('a finding of the design review is asked again when the plan changes another screen meanwhile', async (w) => {
+  const { pd, ids } = await askedFindings(w);
+  await w.run('answer', ids[0] ?? '', 'keep the dialog as it was');
+  await w.run('answer', ids[1] ?? '', 'and a way back');
+  writeFileSync(`${pd}/01-02-PLAN.md`, readFileSync(`${pd}/01-01-PLAN.md`, 'utf8').replace('plan: 01', 'plan: 02'));
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'another plan');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(rounds(pd), 2, r.out + r.err);
+});
+
+for (const first of ['keep the dialog as it was', '1']) it(`the design review sent a plan back twice: the owner's answers to its findings go to the planner too, by code (${first === '1' ? 'one is "leave it"' : 'both no'})`, async (w) => {
+  const { pd, ids } = await askedFindings(w);
   await w.run('answer', ids[0] ?? '', first);
   const half = await w.run('1', '--no-wait'); // the second one is still open
   assert.equal(half.rc, 3, half.out + half.err);
@@ -1920,6 +2018,30 @@ it('a review folded in by hand stays that when a gap round adds a plan', async (
   w.ways({ gaps: 'addplan', execute: 'question' });
   const r = await w.run('1', '--no-wait');
   assert.deepEqual(kinds(w).filter((k) => ['gaps', 'prepare', 'execute'].includes(k)), ['execute', 'gaps', 'execute'], r.out + r.err);
+});
+
+for (const hand of [false, true]) it(`a gap plan that the owner test wrote does not open the plan review again (${hand ? 'folded in by hand' : 'answered here'})`, async (w) => {
+  const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, x: string): void => writeFileSync(`${pd}/${f}`, x);
+  if (hand) {
+    put('01-REVIEWS.md', '# Review\n\n## Codex Review\n\n- HIGH: no test for zero, and that is long enough to be a review of its own\n');
+    w.git(w.wt, 'add', '.');
+    w.git(w.wt, 'commit', '-qm', 'review');
+    put('01-01-PLAN.md', `${w.plan()}\nfolded in\n`);
+    w.git(w.wt, 'commit', '-qam', 'folded');
+  } else await answered(w);
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 0, one.out + one.err);
+  put('01-VERIFICATION.md', '---\nstatus: passed\n---\n');
+  put('01-UAT.md', '---\nstatus: partial\n---\n\n### 1. It saves\nresult: pending\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'tested');
+  const conf = `${w.root}/main/.gsd.conf`, was = kinds(w).filter((k) => k === 'prepare').length;
+  writeFileSync(conf, readFileSync(conf, 'utf8').replace('foreman_until = execute\n', ''));
+  w.ways({ verify: 'addplan', execute: 'question' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(kinds(w).filter((k) => k === 'verify').length, 1, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'prepare').length, was, kinds(w).join(' '));
+  assert.equal(kinds(w).at(-1), 'execute', r.out + r.err);
 });
 
 it('planner = gsdt: the replan is gsdt-plan itself, with the ids for the questions and a read-only Claude', async (w) => {

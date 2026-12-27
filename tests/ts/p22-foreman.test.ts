@@ -1770,6 +1770,8 @@ test('the owner test may add a gap plan for what it found, and touch no plan tha
     assert.equal(now().length, kind === 'verify-work' ? 0 : 1, kind);
     put('01-03-PLAN.md', '# no gap plan\n');
     assert.equal(now().length, kind === 'verify-work' ? 1 : 2, 'only a plan that says it closes a gap');
+    put('01-03-PLAN.md', gap.replace('true', 'false') + 'gap_closure: true\n');
+    assert.equal(now().length, kind === 'verify-work' ? 1 : 2, 'said at its top, not in its text');
     rmSync(path.join(d, '01-03-PLAN.md'));
     put('01-01-PLAN.md', gap);
     assert.match(now().join(), /01-01-PLAN/, 'the plan that was there');

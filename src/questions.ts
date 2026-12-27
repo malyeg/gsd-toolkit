@@ -1,6 +1,6 @@
 // src/questions.ts — what gsdt-foreman asks the owner, and the answers. docs/plan-foreman-part1.md "Questions".
 // Machine-local, outside the repo (a finish removes the worktree, and a sandboxed job cannot write here):
-//   ${XDG_CONFIG_HOME:-~/.config}/gsd/foreman/<hash of the worktree>/phase-<N>/{questions,answers,closed}/<id>.json
+//   ${XDG_CONFIG_HOME:-~/.config}/gsd/foreman/<hash of the worktree>/phase-<N>/{questions,answers,closed,nos}/<id>.json
 // Every record is written whole and then linked into place: a crash leaves all of it or nothing, and of two
 // answers the first one counts. Tests: tests/ts/p22-foreman.test.ts.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';

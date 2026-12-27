@@ -21,6 +21,7 @@ import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
 import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, isPlan, lf, SCREENS_NO } from '../common.ts';
 import { ownerOnly } from '../questions.ts';
+import { putWhole } from '../foreman-leave.ts';
 import { domainHash, domainHashFile, fileKey, gitIgnored } from '../domain.ts';
 import {
   UI_WIDTHS,
@@ -590,8 +591,8 @@ function run(argv: string[]): number {
       if (old === undefined && i === 0) die(`the words of ${rel(file)} that were agreed are not in Git: put them back and commit them, then again`);
       return old === undefined ? [] : [{ file, text: old.stdout }];
     });
-    writeFileSync(`${PD}/${P}-${SCREENS_NO}`, uiNoText(PD, N, P, by, items));
-    for (const x of back) writeFileSync(x.file, x.text);
+    putWhole(`${PD}/${P}-${SCREENS_NO}`, uiNoText(PD, N, P, by, items));
+    for (const x of back) putWhole(x.file, x.text);
     echo(`✔ ${rel(`${PD}/${P}-${SCREENS_NO}`)} keeps the no for the planner${back.length > 0 ? `; ${back.map((x) => rel(x.file)).join(' and ')} ${back.length > 1 ? 'say' : 'says'} again what was agreed` : ''} — commit ${back.length > 0 ? 'them' : 'it'}. Next: gsdt-flow-next ${N}`);
     return 0;
   };

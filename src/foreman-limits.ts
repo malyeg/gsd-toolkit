@@ -8,6 +8,7 @@ import path from 'node:path';
 import { chomp, git, isFile, lf } from './common.ts';
 import { ownersWord } from './design-review.ts';
 import { ENV_SAFE_PARTS, isEnvName } from './env-names.ts';
+import { frontmatterValues } from './planning.ts';
 import { findingsDeclined } from './findings.ts';
 import type { Declined } from './findings.ts';
 import { shellQuote } from './provider.ts';
@@ -318,7 +319,7 @@ export function plansAndStamp(pd: string, p: string, kind: string): Record<strin
   if (!existsSync(pd)) return out;
   if (!PLANS_CHANGE.includes(kind)) for (const f of readdirSync(pd)) if (f.startsWith(`${p}-`) && f.endsWith('-PLAN.md') && isFile(`${pd}/${f}`)) {
     const text = readFileSync(`${pd}/${f}`, 'utf8');
-    out[f] = `${/^---\r?\n(?:(?!---).*\r?\n)*gap_closure:\s*true\s*$/m.test(text) ? 'gap ' : ''}${hash(text)}`;
+    out[f] = `${frontmatterValues(lf(text).split('\n')).get('gap_closure') === 'true' ? 'gap ' : ''}${hash(text)}`;
   }
   const review = `${p}-DESIGN-REVIEW.md`;
   if (!STAMPS.includes(kind) && isFile(`${pd}/${review}`)) out[review] = lf(readFileSync(`${pd}/${review}`, 'utf8')).split('\n').filter((l) => /^(inputs|spec|comparison):/.test(l)).join('\n');

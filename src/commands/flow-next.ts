@@ -807,6 +807,12 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     }
     emit('review', reviewRun, OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, 'show the user the independent findings before the replan; verify each against the plans, never accept on trust', `${exMismatches()}${RP === '' ? '' : reviewNote}`.trim());
   }
+  // the replan is over once a plan is built: then the job that plans the gaps takes a no up, also when the review is newer than the plans
+  const no = builtPlans(pd, P).done > 0 && plansWait(pd, P) ? openNo(pd, P) : [];
+  if (no.length > 0) {
+    const open = plans.filter((x) => matchingSummaries([x], names(pd)).length === 0);
+    emit('gaps', `/gsd-plan-phase ${N} --gaps`, '', '', `what a plan changes in the agreed screens was refused (${P}-${SCREENS_NO}): ${no.map((x) => `${x.id}: ${x.text}`).join(' | ')}. Give the planner these words. It changes only what is not built yet: ${open.join(', ')}. What that still changes in the screens is asked once more. When no plan changed: stop and tell the user, never run it again`);
+  }
   // 6b replan — the --reviews replan leaves no artifact of its own, so use git:
   // a plan committed after REVIEWS.md means it happened (commit_docs is on in a
   // GSD repo). Same commit counts as done; REVIEWS.md uncommitted = not yet.
@@ -823,12 +829,6 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (!reviewReplanned(REPO, pd, P)) {
       emit('replan', OURS ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${OURS ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}`);
     }
-  }
-  // the replan is over once a plan is built: then the job that plans the gaps takes a no up
-  const no = builtPlans(pd, P).done > 0 && plansWait(pd, P) ? openNo(pd, P) : [];
-  if (no.length > 0) {
-    const open = plans.filter((x) => matchingSummaries([x], names(pd)).length === 0);
-    emit('gaps', `/gsd-plan-phase ${N} --gaps`, '', '', `what a plan changes in the agreed screens was refused (${P}-${SCREENS_NO}): ${no.map((x) => `${x.id}: ${x.text}`).join(' | ')}. Give the planner these words. It changes only what is not built yet: ${open.join(', ')}. What that still changes in the screens is asked once more. When no plan changed: stop and tell the user, never run it again`);
   }
   if ((planChanges || sentBack) && (no.length === 0 || ALL)) agreeScreens();
   if (PLANS !== '' && !names(pd).some((name) => name.startsWith(P + '-') && name.endsWith('UAT.md'))) {
