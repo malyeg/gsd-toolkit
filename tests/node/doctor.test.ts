@@ -262,6 +262,16 @@ describe('T009 by skills + the context section (lib/context.sh)', () => {
     has("planning_max_kib = 'big' is not a size in KiB");
     conf(R, 'base = develop\n');
   });
+  it('phase_files: a list of names; a path or other marks → T018', () => {
+    conf(R, 'base = develop\nphase_files = NOTES, RUNBOOK.md\n');
+    json(R);
+    hasnt('phase_files');
+    hasnt('unknown .gsd.conf key');
+    conf(R, 'base = develop\nphase_files = NOTES, docs/*\n');
+    json(R);
+    has("phase_files has 'docs/*', which is not a kind of file");
+    conf(R, 'base = develop\n');
+  });
   it('batch_finish: auto and manual are values, anything else → T018', () => {
     conf(R, 'base = develop\nbatch_finish = always\n');
     json(R);
@@ -1351,6 +1361,19 @@ describe('sizes, the compact point and the builders\' model (docs/plan-big-phase
     json(S);
     assert.equal(OUT.split('design/DESIGN.md","kib":20').length - 1, 1, 'once');
     for (const r of [S, SW]) conf(r, 'base = develop\n');
+  });
+  it('a file of an open phase that is not on the list is named, as a note, and stays', () => {
+    const extra = path.join(SW, '.planning', 'phases', '01-one', '01-LAYOUT-DARK.md');
+    write(extra, 'x');
+    doc(S);
+    has('phase-1-one: 01-LAYOUT-DARK.md is not a file the flow reads; its content belongs in 01-LAYOUT.md');
+    doc(S);
+    has('01-LAYOUT-DARK.md is not a file'); // doctor names it each time and uses up nothing
+    assert.ok(existsSync(extra));
+    write(path.join(SW, '.gsd.conf'), 'base = develop\nphase_files = LAYOUT-DARK\n');
+    doc(S);
+    hasnt('LAYOUT-DARK');
+    conf(SW, 'base = develop\n');
   });
   it("a worktree's compact point under the project's → T037, with the command", () => {
     write(local, '{"env":{"CLAUDE_CODE_AUTO_COMPACT_WINDOW":"200000"}}\n');

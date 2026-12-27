@@ -17,7 +17,8 @@ import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
-import { phaseSizes, planningSize, planningSizeNotice, sizeLines, sizesNotSaid } from '../context.ts';
+import { phaseSizes, phaseStrays, planningSize, planningSizeNotice, sizeLines, sizesNotSaid, straysNotSaid } from '../context.ts';
+import { strayLines } from '../phase-files.ts';
 import type { SizeLine } from '../context.ts';
 import { legacyInstructionProblem } from '../instruction-files.ts';
 import { guardArgv } from '../guard.ts';
@@ -199,7 +200,7 @@ gsdt-start closes the window and opens a new one on this step (src/flow-fresh.ts
 
 const SPACE = /[ \t\n\v\f\r]/g;
 
-type Out = { rc: number; stdout: string; stderr: string; /** files over the limit, for the command itself to say */ big?: { repo: string; sizes: SizeLine[] } };
+type Out = { rc: number; stdout: string; stderr: string; /** files over the limit and files not on the list, for the command itself to say */ big?: { repo: string; sizes: SizeLine[]; strays: ReturnType<typeof phaseStrays> } };
 /** a bash `exit N` inside emit() / the main body */
 class Stop extends Error {
   rc: number;
@@ -294,7 +295,7 @@ function names(dir: string): string[] {
 export function flowNext(argv: string[], env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd(), makeFolder = false): Out {
   const so: string[] = [];
   const se: string[] = [];
-  const big = { repo: '', sizes: [] as SizeLine[] };
+  const big: NonNullable<Out['big']> = { repo: '', sizes: [], strays: [] };
   try {
     return { ...flowNextRun(argv, env, cwd, so, se, makeFolder, big), big };
   } catch (e) {
@@ -469,7 +470,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const plans = artifacts.filter(name => phasePlanPattern.test(name));
   const summaries = matchingSummaries(plans, artifacts).map(name => `${pd}/${name}`);
   let emitted = 0;
-  if (!reviewAction) Object.assign(big, { repo: REPO, sizes: phaseSizes(REPO, pd) });
+  if (!reviewAction) Object.assign(big, { repo: REPO, sizes: phaseSizes(REPO, pd), strays: phaseStrays(REPO, pd) });
   const emit = (step: string, run: string, then: string, stop: string, note0: string): void => {
     // the steps a reviewer does: a reviewer that is the builder's own AI is said first (words, never a gate)
     const needsReviewer = run !== '' && RP === '' && (step === 'gap-review' || step === 'review');
@@ -511,7 +512,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       const fj = fresh !== null ? `,"fresh":"${step}","fresh_model":"${jstr(fresh.model)}"${ui}` : '';
       const details = progress ? `,"checkpoint":${JSON.stringify(progress)}` : '';
       const sizesJson = big.sizes.length > 0 && emitted === 1 ? `,"sizes":${JSON.stringify(big.sizes.map(({ rel, size, limit, unit }) => ({ file: rel, size, limit, unit })))}` : '';
-      so.push(`{"phase":"${N}","step":"${step}","run":"${jstr(run)}","then":"${jstr(then)}","stop":"${jstr(stopOut)}","note":"${jstr(note)}"${fj}${details}${sizesJson}}\n`);
+      const extraJson = big.strays.length > 0 && emitted === 1 ? `,"extra":${JSON.stringify(big.strays.map(({ rel, home }) => ({ file: rel, home })))}` : '';
+      so.push(`{"phase":"${N}","step":"${step}","run":"${jstr(run)}","then":"${jstr(then)}","stop":"${jstr(stopOut)}","note":"${jstr(note)}"${fj}${details}${sizesJson}${extraJson}}\n`);
     } else {
       if (progress) {
         so.push(`checkpoint=phase ${N}, ${progress.summaries}/${progress.plans} plans have summaries; next: ${step}\n`);
@@ -1033,7 +1035,8 @@ export function main(argv: string[]): number {
   // Said here and not in flowNext: what gsdt-list, gsdt-start or the foreman ask must not use up a line nobody sees.
   // --json has it as a field each time.
   if (r.rc === 0 && r.big !== undefined && !argv.includes('--json') && !argv.includes('--all')) {
-    for (const l of sizeLines(r.big.repo, sizesNotSaid(r.big.repo, r.big.sizes))) process.stderr.write(`⚠ ${l}\n`);
+    const lines = [...sizeLines(r.big.repo, sizesNotSaid(r.big.repo, r.big.sizes)), ...strayLines(straysNotSaid(r.big.repo, r.big.strays))];
+    for (const l of lines) process.stderr.write(`⚠ ${l}\n`);
   }
   return r.rc;
 }

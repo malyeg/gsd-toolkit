@@ -114,7 +114,7 @@ Rerun the named checks against the reviewed fixes. Update each affected UAT test
 
 ## `code-review`
 
-Invoke/follow `gsd-code-review <N> --fix` when issues exist.
+Invoke/follow `gsd-code-review <N> --fix` when issues exist. A phase has one `<P>-REVIEW-FIX.md`: another round of repairs goes into it under a heading of its own, never into a new file.
 
 ## `ui-review`
 

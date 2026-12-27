@@ -681,7 +681,7 @@ export function uiMinFont(checkout: string, env?: NodeJS.ProcessEnv): number {
 const CONF_APART = new Set([
   'planner', 'study', 'start_mode', 'batch_finish', // how the work is planned and started
   'session_name', 'session_prefix', 'remote_control', 'compact_at', 'experimental_memory', // the session itself
-  'flow_since', 'flow_skip', 'planning_size', 'planning_max_kib', // reports about .planning/
+  'flow_since', 'flow_skip', 'planning_size', 'planning_max_kib', 'phase_files', // reports about .planning/
   'film', // is there a video at all; a film has its own state for it
   'foreman_model', 'foreman_files', 'foreman_hosts', 'foreman_check', 'foreman_until', 'foreman_job_minutes', 'foreman_silent_minutes', // read from the main checkout only
   'tracker', 'tracker_command', 'tracker_profile', 'tracker_status_start', 'tracker_status_finish', 'tracker_list', // gsdt-tracker only

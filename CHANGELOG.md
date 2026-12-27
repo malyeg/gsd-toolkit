@@ -11,6 +11,11 @@ becomes its release notes.
 
 **What every project will notice**
 
+- **A file in a phase folder that no step reads is named.** One line, once: "`03-LAYOUT-DARK.md` is not a file the flow reads; its content belongs in
+  `03-LAYOUT.md`". `gsdt-flow-next` says it, `gsdt-doctor` lists it for open phases, `gsdt-flow-next --json` has them in `extra`. More than three files:
+  one line with the count. Only `.md` files directly in the phase folder count. Nothing is blocked, moved or deleted.
+- A project's own kinds stay quiet with `phase_files = NOTES, RUNBOOK` in `.gsd.conf`. This line does not open a screen check or a video again.
+- The design, layout and code-review texts now say where a second round goes: one `DESIGN-REVIEW`, one `LAYOUT`, one `REVIEW-FIX` for a phase.
 - **A phase that takes in a newer base keeps its screen checks when only harmless lines of `.gsd.conf` changed.** Before, any change in that file opened
   the check again, and with new pictures the look too. Now the lines that no screen depends on are left out: `planner`, `study`, `start_mode`, `film`,
   the session, `foreman_*`, `tracker*`, `flow_since`, `flow_skip`, `planning_*` and `batch_finish` keys of today. The same holds for a phase's video.

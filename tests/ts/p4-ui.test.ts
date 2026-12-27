@@ -474,6 +474,7 @@ test('.gsd.conf: lines no screen depends on leave the check as it is', () => {
   assert.equal(check(), 'passed');
   for (const [what, conf] of [
     ['a planner', `${CONF}planner = gsdt\n`],
+    ['a project\'s own kinds of file', `${CONF}phase_files = NOTES\n`],
     ['what a real merge brought', `${CONF}foreman_model = m-1\nforeman_check = PW="$(npm root -g)/pw" node scripts/check.mjs\n`],
     ['more than one, in the middle', CONF.replace('ui_gates', 'study = on\n  start_mode=discuss # why\ntracker_list = 5\nui_gates')],
     ['no line ending at the end', `${CONF}planner = gsdt`],
