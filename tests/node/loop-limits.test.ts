@@ -1,11 +1,13 @@
 // The limits on repeating checks (docs/plan-loop-limits.md): repairs, later findings, the retest, the late agreement, gap rounds.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import { gsdt, git, run, tmp, write } from './g1-helpers.ts';
 import { uiFixAll, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 import { inspectReview } from '../../src/design-review.ts';
-import { gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
+import { agreeWaits, gapRounds, putOffItems, repairsUsed, uiAgreeLate } from '../../src/ui-loop.ts';
 import { uiAgree, uiApprovalState, uiFinishGate, uiGate, uiLookState } from '../../src/ui.ts';
 
 const read = (f: string): string => readFileSync(f, 'utf8');
@@ -227,6 +229,16 @@ test('a full audit twice, then a retest; any other change asks for a full review
   write(p.file('SPEC'), 'Edit rooms\n');
   write(p.file('UX-AUDIT'), read(p.file('UX-AUDIT')).replace(/^source: .*\n/m, ''));
   assert.match(why(), /full review/, 'no valid record');
+});
+
+test('the yes to the screens waits for the design review, not the other way round', () => {
+  const p = built();
+  assert.equal(agreeWaits(p.repo, p.dir, '05'), '');
+  write(p.file('UI-SPEC'), 'Use a dialog. The button says Save.\n');
+  assert.match(agreeWaits(p.repo, p.dir, '05'), /UI specification/, 'a yes now would be thrown away: gsdt-ui agree refuses it');
+  assert.equal(p.ui('agree', '--by', 'owner: yes').status, 1);
+  write(p.repo + '/.gsd.conf', 'ui_gates = off\n');
+  assert.equal(agreeWaits(p.repo, p.dir, '05'), '');
 });
 
 test('changed words after the build are agreed once, just before the yes', () => {
@@ -474,6 +486,117 @@ test('two rounds of mends in a design review, also after a new start: then a sma
   say('fixed | the link is gone from the form', one, two, 'round: 3 | taken back: no link on the form | nothing lost');
   assert.equal(p.ui('validate').status, 0);
   assert.match(inspectReview(p.repo, p.dir, '05', 'validate').template, /round: <n> \| what was mended \| what the retest found/);
+});
+
+test('a serious finding about what a plan changes in the agreed screens goes to the planner, twice at most, then to the owner', () => {
+  const p = built(), spec = p.file('UI-SPEC'), f = p.file('DESIGN-REVIEW'), plan = p.file('01-PLAN'), no = p.file('UI-NO');
+  rmSync(p.file('01-SUMMARY')); rmSync(p.file('VERIFICATION'));
+  const agreed = read(spec), clean = read(f), hash = read(p.file('UI-AGREED')).match(/^spec: (.*)$/m)![1];
+  const save = (at: string): void => { git(p.repo, 'add', '-A'); assert.equal(run('git', ['-C', p.repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x'], { env: { ...process.env, GIT_COMMITTER_DATE: at } }).status, 0); };
+  write(p.file('REVIEWS'), `---\nphase: 5\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **LOW**: a word\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  save('2030-01-01T00:00:00Z');
+  /** the planner writes a plan that changes the dialog; its change goes into the UI-SPEC, and the design review looks at it */
+  const round = (n: number): void => {
+    write(plan, `---\nphase: 5\nui_deviation_from: ${hash}\n---\n\n## Changes to the agreed screens\n\nA dialog before, now way ${n}.\n`);
+    save(`2030-02-0${n}T00:00:00Z`);
+    write(spec, `${agreed}Now way ${n}\n`);
+    assert.match(p.next(), /^step=design-validate$/m);
+    assert.match(p.next(), /leave a finding of medium or worse about that open/);
+    const now = inspectReview(p.repo, p.dir, '05', 'validate').template.match(/^spec: .*$/m)![0];
+    write(f, clean.replace(/^spec: .*$/m, now).replace('findings: none', 'findings: listed') + drow(`D${n}`, 'high', 'open | pending') + '\n');
+  };
+  round(1);
+  assert.match(p.next(), /^step=design-validate$/m);
+  assert.match(p.next(), /^then=.*gsdt-ui agree 5 --review-no/m);
+  assert.match(p.next('--all'), /^step=design-validate$[\s\S]*^step=replan$[\s\S]*^step=ui-agree$[\s\S]*^step=execute$/m);
+  assert.match(p.ui('agree', '--review-no').out, /not committed/);
+  save('2030-02-01T01:00:00Z');
+  assert.equal(p.ui('agree', '--review-no').status, 0);
+  assert.equal(read(spec), agreed);
+  assert.equal(read(f), clean, 'the review is the one that saw the agreed words');
+  assert.match(read(no), /^by: the design review$[\s\S]*^- F201: D1, high, .*lost draft.*Remedy: warn$/m);
+  assert.match(p.next(), /^step=replan$/m);
+  assert.match(p.next(), /^note=.*F201: D1, high/m);
+  round(2);
+  save('2030-02-02T01:00:00Z');
+  assert.equal(p.ui('agree', '--review-no').status, 0);
+  assert.match(p.next(), /^note=.*F202: D2, high/m);
+  // killed between its writes: the second time it finishes, and is no third round
+  const kept = read(no);
+  git(p.repo, 'checkout', 'HEAD', '--', spec, f);
+  assert.match(p.next(), /^then=.*--review-no/m, 'the flow names the same command again, not the owner');
+  assert.equal(p.ui('agree', '--review-no').status, 0);
+  git(p.repo, 'checkout', 'HEAD', '--', f);
+  assert.equal(p.ui('agree', '--review-no').status, 0, 'also when only the review is missing');
+  assert.equal(read(f), clean);
+  assert.equal(read(no), kept);
+  assert.equal(read(spec), agreed);
+  round(3);
+  save('2030-02-03T01:00:00Z');
+  assert.match(p.ui('agree', '--review-no').out, /2 rounds.*the user decides/);
+  assert.match(p.next(), /^then=gsdt-ui agree 5 --no "/m);
+  assert.match(p.next(), /^stop=.*show the user the open findings/m);
+  assert.equal(p.ui('agree', '--no', 'owner: keep the dialog').status, 0);
+  assert.match(p.next(), /^step=replan$/m);
+  assert.match(p.next(), /keep the dialog/);
+});
+
+test('a gap plan changes the agreed screens while a plan is built: the yes and the no both have a way', () => {
+  const p = built(), spec = p.file('UI-SPEC'), agreed = read(spec), hash = read(p.file('UI-AGREED')).match(/^spec: (.*)$/m)![1], f = p.file('DESIGN-REVIEW');
+  write(p.file('REVIEWS'), `---\nphase: 5\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **LOW**: a word\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  write(p.file('02-PLAN'), `---\nphase: 5\ngap_closure: true\nui_deviation_from: ${hash}\n---\n\n## Changes to the agreed screens\n\nA dialog before, now a page.\n`);
+  const save = (): void => { git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '--allow-empty', '-m', 'x', '--date', '2030-02-01T00:00:00Z'); };
+  save();
+  assert.match(p.next(), /^step=ui-agree$/m);
+  write(spec, agreed + 'Now a page\n');
+  write(f, read(f).replace(/^spec: .*$/m, inspectReview(p.repo, p.dir, '05', 'validate').template.match(/^spec: .*$/m)![0]));
+  save();
+  assert.match(p.next(), /^then=gsdt-ui agree 5 --by .*--no "/m, 'both answers are named');
+  assert.equal(p.ui('agree', '--no', 'owner: keep the dialog').status, 0, p.ui('agree', '--no', 'owner: keep the dialog').out);
+  save();
+  assert.equal(read(spec), agreed);
+  assert.match(p.next(), /^step=gaps\nrun=\/gsd-plan-phase 5 --gaps$/m, 'the job that plans the gaps hears it');
+  assert.match(p.next(), /^note=.*keep the dialog.*05-02-PLAN\.md/m);
+  assert.doesNotMatch(p.next(), /^note=.*05-01-PLAN\.md/m, 'a built plan stays as it is');
+  assert.doesNotMatch(p.next('--all'), /^step=replan$/m);
+  // a review newer than the plans: the replan is for a phase with nothing built, and gsdt-plan refuses it here
+  write(p.file('REVIEWS'), read(p.file('REVIEWS')) + '\nlooked again\n');
+  git(p.repo, 'add', '-A');
+  process.env.GIT_COMMITTER_DATE = '2030-03-01T00:00:00Z';
+  git(p.repo, 'commit', '-q', '-m', 'review');
+  delete process.env.GIT_COMMITTER_DATE;
+  assert.match(p.next(), /^step=gaps$/m, 'also with a newer review');
+  write(p.file('02-SUMMARY'), '# done\n');
+  assert.match(p.ui('agree', '--no', 'owner: no').out, /every plan of this phase is built/);
+});
+
+test('gsdt-ui agree --no, cut off in the middle of a file: the file is the old one, and the same words again finish it', { skip: process.platform === 'win32' }, () => {
+  const p = built(), spec = p.file('UI-SPEC'), long = 'Use a dialog, and say what happens to the draft\n'.repeat(6000);
+  rmSync(p.file('01-SUMMARY')); rmSync(p.file('VERIFICATION')); rmSync(p.file('DESIGN-REVIEW'));
+  write(p.file('LAYOUT'), read(p.file('LAYOUT')).replace('design-review: required\n', ''));
+  write(spec, long);
+  assert.equal(p.ui('agree', '--by', 'owner: yes').status, 0);
+  write(p.file('01-PLAN'), `---\nphase: 5\nui_deviation_from: ${read(p.file('UI-AGREED')).match(/^spec: (.*)$/m)![1]}\n---\n# plan\n`);
+  git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '-m', 'agreed');
+  write(spec, 'a page now\n');
+  git(p.repo, 'commit', '-q', '-am', 'the plan changes it');
+  // no file may grow over 64 blocks: the write stops in the middle, as a kill would
+  const cut = spawnSync('sh', ['-c', 'ulimit -f 64; exec "$@"', 'sh', process.execPath, path.join(import.meta.dirname, '../../src/launch.mjs'), 'ui', 'agree', '5', '--repo', p.repo, '--no', 'owner: keep it'], { encoding: 'utf8' });
+  assert.notEqual(cut.status, 0);
+  assert.equal(read(spec), 'a page now\n', 'whole or not at all');
+  const again = p.ui('agree', '--no', 'owner: keep it');
+  assert.equal(again.status, 0, again.out);
+  assert.equal(read(spec), long);
+  assert.equal(read(p.file('UI-NO')).match(/^## No/gm)?.length, 1);
+  assert.deepEqual(readdirSync(p.dir).filter((n) => n.endsWith('.tmp')), []);
+});
+
+test('a finding of the design review with no plan that changes the screens stays what it was: mend and retest', () => {
+  const p = built(), f = p.file('DESIGN-REVIEW');
+  rmSync(p.file('01-SUMMARY')); rmSync(p.file('VERIFICATION'));
+  write(f, read(f).replace('findings: none', 'findings: listed') + drow('D1', 'high', 'open | pending') + '\n');
+  assert.match(p.next(), /Fix and retest medium or worse/);
+  assert.match(p.ui('agree', '--review-no').out, /no plan changes the agreed screens/);
 });
 
 test('the design review before the build ends at the small points', () => {

@@ -10,9 +10,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, closeSet, openSet, ownEdit, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
 import type { Ask } from '../../src/questions.ts';
-import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles } from '../../src/foreman-limits.ts';
+import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem } from '../../src/foreman.ts';
+import { browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf } from '../../src/foreman.ts';
 import { leftNamed, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src/foreman-open.ts';
@@ -1234,7 +1234,10 @@ test('recordsProblem: a yes can be asked for only by the step it belongs to', ()
 });
 
 test('untested: the report names every check that nobody passed', () => {
-  assert.deepEqual(untested('---\nstatus: complete\n---\n### 1. Excel\nexpected: x\nresult: skipped\n\n### 2. Login\nresult: pass\n\n### 3. Phone\nresult: [pending]\n\n### 4. Reader\nexpected: y\n'), ['Excel (skipped)', 'Phone (pending)', 'Reader (no result)']);
+  const d = mkdtempSync(path.join(tmpdir(), 'uat-'));
+  writeFileSync(path.join(d, '01-UAT.md'), '---\nstatus: complete\n---\n\n## Runs\n\n### First round, on commit abc1234\n\n- npm test: 12 passed\n\n## Tests\n\n### 1. Excel\nexpected: x\nresult: skipped\n\n### 2. Login\nresult: pass\n\n### 3. Phone\nresult: [pending]\n\n### 4. Reader\nexpected: y\n\n## Summary\n\n### Closing run\n\ntotal: 4\n');
+  assert.deepEqual(untested(d, '01'), ['Excel (skipped)', 'Phone (pending)', 'Reader (no result)'], 'the headings of the runs are no tests');
+  rmSync(d, { recursive: true });
 });
 
 test('decide: no building without the owner answer to this review, whatever the commit times say', () => {
@@ -1712,4 +1715,74 @@ test('the open faults of a plan: what stands there has to be what the owner saw,
   } finally {
     rmSync(top, { recursive: true, force: true });
   }
+});
+
+test('the yes to the screens is about the findings put off too, and what the plans change', () => {
+  assert.deepEqual(recordOf('screens_agreed')?.over, ['UI-SPEC.md', 'DESIGN-REVIEW.md', 'plan-changes']);
+});
+
+test('only the planner changes a plan, and only a look at the design sets its stamp', () => {
+  const d = mkdtempSync(path.join(tmpdir(), 'kept-')), put = (f: string, t: string): void => writeFileSync(path.join(d, f), t);
+  put('01-01-PLAN.md', 'plan\n');
+  put('02-01-PLAN.md', 'another phase\n');
+  put('01-DESIGN-REVIEW.md', 'inputs: a\nspec: a\ncomparison: looked\n\n## Findings\n\nx\n');
+  const was = plansAndStamp(d, '01', 'ui-agree');
+  assert.deepEqual(keptChanged(was, plansAndStamp(d, '01', 'ui-agree')), []);
+  put('01-DESIGN-REVIEW.md', 'inputs: a\nspec: a\ncomparison: looked\n\n## Findings\n\nx\ny\n');
+  put('02-01-PLAN.md', 'changed\n');
+  assert.deepEqual(keptChanged(was, plansAndStamp(d, '01', 'ui-agree')), [], 'a finding more is no stamp, and the other phase is not looked at');
+  put('01-DESIGN-REVIEW.md', 'inputs: a\nspec: b\ncomparison: looked\n');
+  assert.match(keptChanged(was, plansAndStamp(d, '01', 'ui-agree')).join(), /stamp of 01-DESIGN-REVIEW\.md/);
+  put('01-02-PLAN.md', 'new\n');
+  rmSync(path.join(d, '01-01-PLAN.md'));
+  assert.deepEqual(keptChanged(was, plansAndStamp(d, '01', 'ui-agree')).map((x) => x.split(':')[0]!.slice(0, 27)), ['it changed 01-01-PLAN.md', 'it changed 01-02-PLAN.md', 'it renewed the stamp of 01-']);
+  for (const k of ['plan', 'replan', 'gaps']) assert.deepEqual(Object.keys(plansAndStamp(d, '01', k)), ['01-DESIGN-REVIEW.md'], k);
+  for (const k of ['design-validate', 'ui-phase']) assert.deepEqual(Object.keys(plansAndStamp(d, '01', k)), ['01-02-PLAN.md'], k);
+  rmSync(d, { recursive: true });
+});
+
+test('the yes to the changed screens is one question: a yes to one change and a no to another would agree to both', () => {
+  const ask = (text: string): Ask => ({ text, options: [{ label: 'Yes', effect: 'x', records: 'screens_agreed' }, { label: 'Leave it out', effect: 'y' }], recommended: 2 });
+  assert.equal(recordsProblem([ask('one')], 'ui-agree'), '');
+  assert.match(recordsProblem([ask('one'), ask('two')], 'ui-agree'), /one question/);
+});
+
+test('the noes to changed screens are only added to: in another order the planner would hear an older one', () => {
+  const file = '.planning/phases/01-x/01-UI-NO.md', a = '## No 1\n\nby: the design review\n- F201: x\n\n', b = '## No 2\n\nby: the owner: no\n- F202: y\n\n';
+  const d = mkdtempSync(path.join(tmpdir(), 'no-'));
+  spawnSync('git', ['init', '-q', d]);
+  mkdirSync(path.join(d, path.dirname(file)), { recursive: true });
+  const at = (s: string): Record<string, string> => { writeFileSync(path.join(d, file), '# x\n\n' + s); return ownerFiles(d); };
+  const was = at(a + b);
+  assert.deepEqual(ownerFilesChanged(was, at(a + b + '## No 3\n\nby: the design review\n- F203: z\n')), []);
+  assert.deepEqual(ownerFilesChanged(was, at(b + a)), [file]);
+  rmSync(d, { recursive: true });
+});
+
+test('the owner test may add a gap plan for what it found, and touch no plan that was there', () => {
+  const d = mkdtempSync(path.join(tmpdir(), 'gap-')), put = (f: string, x: string): void => writeFileSync(path.join(d, f), x);
+  const gap = '---\nphase: 01\nplan: 02\ngap_closure: true\n---\n# gap\n';
+  for (const kind of ['verify-work', 'uat-refresh', 'code-review']) {
+    for (const f of readdirSync(d)) rmSync(path.join(d, f));
+    put('01-01-PLAN.md', 'plan\n');
+    const was = plansAndStamp(d, '01', kind), now = (): string[] => keptChanged(was, plansAndStamp(d, '01', kind), kind);
+    put('01-02-PLAN.md', gap);
+    assert.equal(now().length, kind === 'verify-work' ? 0 : 1, kind);
+    put('01-03-PLAN.md', '# no gap plan\n');
+    assert.equal(now().length, kind === 'verify-work' ? 1 : 2, 'only a plan that says it closes a gap');
+    // as gsd-core's own template writes it, and as gsd-core reads it
+    for (const [mark, is] of [['true     # Flag for tracking', true], ['"true" # yes', true], ['true#x', false], ['false # not true', false]] as const) {
+      put('01-02-PLAN.md', gap.replace('gap_closure: true', `gap_closure: ${mark}`));
+      assert.equal(now().join().includes('01-02-PLAN'), kind !== 'verify-work' || !is, `${kind}: ${mark}`);
+    }
+    put('01-02-PLAN.md', gap);
+    put('01-03-PLAN.md', gap.replace('true', 'false') + 'gap_closure: true\n');
+    assert.equal(now().length, kind === 'verify-work' ? 1 : 2, 'said at its top, not in its text');
+    rmSync(path.join(d, '01-03-PLAN.md'));
+    put('01-01-PLAN.md', gap);
+    assert.match(now().join(), /01-01-PLAN/, 'the plan that was there');
+    rmSync(path.join(d, '01-01-PLAN.md'));
+    assert.match(now().join(), /01-01-PLAN/, 'nor taken away');
+  }
+  rmSync(d, { recursive: true });
 });

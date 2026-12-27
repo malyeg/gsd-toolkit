@@ -9,7 +9,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { startProgram } from './ai-run.ts';
-import { chomp, eolOf, git, lf, PLAN_OPEN, toEol } from './common.ts';
+import { chomp, eolOf, git, lf, PLAN_OPEN, SCREEN_CHANGES, toEol } from './common.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
 import { normalizePath } from './spawn.ts';
@@ -826,6 +826,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   before?: PlanData;
   /** the findings the owner said no to */
   declined?: string[];
+  /** a no to what the plan changes in the agreed screens: no answer can wave it away */
+  must?: string[];
   /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
   agreed?: string;
   /** the findings that `before` belongs to; not given = all of `ask` (older ones changed the plan earlier) */
@@ -1036,6 +1038,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     const wrong = answerProblem(mine);
     if (a === undefined || mine.length > 1) bad(`finding ${f} ${wrong}`);
     else if (a.real && c.declined?.includes(f)) bad(`finding ${f}: the owner declined it: real is false, and the plan changes nothing for it`);
+    else if (!a.real && c.must?.includes(f)) bad(`finding ${f}: what the plan changes in the agreed screens was refused, so real is true: take that change back, or do it the way they said`);
     else if (a.real && !known(a.task)) {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
     } else if (wrong !== '') bad(`finding ${f}: ${wrong}`);
@@ -1177,7 +1180,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     L.push('</tasks>', '');
     // "EX 1", not its id: what follows an example's id in a plan is read as its outcome (exampleCoverage)
     if (pi === 0 && (meta.open ?? []).length > 0) L.push(PLAN_OPEN, '', 'The last look at this plan found what is not closed yet. Do not build it: fold these in first, and take this part out with them.', '', ...(meta.open ?? []).map((x) => `- ${x.id}: ${line(x.text).replace(/\bEX-(?=\d)/g, 'EX ')}`), '');
-    if (changes.length > 0) L.push('## Changes to the agreed screens', '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
+    if (changes.length > 0) L.push(SCREEN_CHANGES, '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
     const no = (id: string): string => id.split('.')[1] ?? '';
     // each proof gets an id: the hard cases point at it, and nothing about it is said twice
     const every = p.tasks.flatMap((t) => t.proves.map((q) => ({ q, task: no(t.id) }))).map((x, i) => ({ ...x, id: `P${i + 1}` }));

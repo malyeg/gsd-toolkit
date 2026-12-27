@@ -3,6 +3,7 @@
 // Tests: tests/ts/p22-foreman.test.ts.
 
 /** a try that left step, note and phase files as they were, and all tries of one step */
+import { uatResults } from './uat.ts';
 import { ownLabels } from './findings.ts';
 import { leaveKey } from './foreman-leave.ts';
 import type { Answer, Ask, Question } from './questions.ts';
@@ -65,7 +66,7 @@ const RECORDS: Record<string, Rec> = {
   screens_no: { steps: ['ui-decision'], cmd: 'ui', args: (n, by) => ['screens', n, 'no', '--by', by], files: ['SCREENS.md'], over: ['SPEC.md', 'BRIEF.md', 'CONTEXT.md'], says: 'that this phase has no screens' },
   // everything that is on the sheet; the sheet itself: QuestionSet.shown
   screens_approved: { steps: ['ui-approve'], cmd: 'ui', args: (n) => ['approve', n], files: ['UI-APPROVAL.md', 'UI-ROUNDS.md'], over: ['UI-CHECK.md', 'UI-LOOK.md', 'UI-REVIEW.md', 'UX-AUDIT.md', 'ACCEPTANCE.md'], says: 'your yes to the screens' },
-  screens_agreed: { steps: ['ui-agree'], cmd: 'ui', args: (n, by) => ['agree', n, '--by', by], files: ['UI-AGREED.md'], over: ['UI-SPEC.md'], says: 'your yes to the changed words of the screens, as UI-SPEC.md says them now' },
+  screens_agreed: { steps: ['ui-agree'], cmd: 'ui', args: (n, by) => ['agree', n, '--by', by], files: ['UI-AGREED.md'], over: ['UI-SPEC.md', 'DESIGN-REVIEW.md', 'plan-changes'], says: 'your yes to the changed words of the screens, as UI-SPEC.md says them now' },
   repair_round: { steps: ['ui-look', 'ux-audit'], cmd: 'ui', args: (n, by) => ['repair', n, '--by', by], files: ['UI-ROUNDS.md'], over: ['UI-LOOK.md', 'UX-AUDIT.md'], says: 'your word for one more round of repairs' },
 };
 export function recordOf(records: string | undefined): Rec | null {
@@ -79,7 +80,7 @@ export function recordOf(records: string | undefined): Rec | null {
 /** what a job may ask for: never the yes to the screens, that question is the foreman's own */
 export const JOB_RECORDS = '^(screens_yes|screens_no|screens_agreed|repair_round|accept_fail:A[0-9]+|leave:[A-Z]+-?[0-9]+( \\S+ [0-9]+(px)?)?)$';
 /** What is wrong with what a job wants written down; '' = nothing. */
-export const recordsProblem = (ask: Ask[], step: string): string => ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || (new RegExp(JOB_RECORDS).test(o.records) && recordOf(o.records)?.steps.includes(step) === true) ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
+export const recordsProblem = (ask: Ask[], step: string): string => (ask.filter((q) => q.options.some((o) => o.records === 'screens_agreed')).length > 1 ? 'the changed screens are one question, with every change in it: the yes covers them all' : '') || ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || (new RegExp(JOB_RECORDS).test(o.records) && recordOf(o.records)?.steps.includes(step) === true) ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
 
 export type Facts = {
   /** from gsdt-flow-next */
@@ -102,6 +103,8 @@ export type Facts = {
   saidNo?: boolean;
   /** step replan of a plan that is not ready to build (planOpen): its open faults are not asked yet, asked, or answered */
   faults?: 'new' | 'asked' | 'answered';
+  /** step replan because of a no to what the plan changes in the agreed screens: the words are there, nobody is asked */
+  refused?: boolean;
   /** something of the phase is built (a SUMMARY is there) */
   built?: boolean;
   /** the sheet of the requirements holds the owner's answers, committed: only the yes is open */
@@ -123,7 +126,7 @@ export function decide(f: Facts): Next {
   if (needsYes && f.review === '') return { do: 'stop', why: 'there is no review the owner could have answered' };
   if (f.faults === 'new') return { do: 'ask', why: 'the plan is written, but not ready to build' };
   if (f.faults === 'asked') return { do: 'wait', why: 'the owner has not answered yet' };
-  const said = f.answered || f.faults === 'answered';
+  const said = f.answered || f.faults === 'answered' || (f.faults === undefined && f.refused === true);
   if (needsYes && !said && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
   if (f.blocked === true && f.faults === undefined) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
@@ -209,10 +212,7 @@ export function planEnd(code: number | null, text: string, record: unknown, now 
   };
 }
 
-/** The checks of a UAT file that nobody passed: skipped, pending, blocked, or with no result. */
-export function untested(uat: string): string[] {
-  return uat.split(/^### /m).slice(1).flatMap((part) => {
-    const name = (part.split('\n')[0] ?? '').replace(/^\d+\.\s*/, '').trim(), result = /^result:\s*\[?(\w+)/m.exec(part)?.[1] ?? 'no result';
-    return /^(pass|passed|issue)$/i.test(result) ? [] : [`${name} (${result})`];
-  });
+/** The checks of the phase's UAT files that nobody passed: skipped, pending, blocked, or with no result. */
+export function untested(pd: string, p: string): string[] {
+  return uatResults(pd, p).filter((x) => !['pass', 'passed', 'issue'].includes(x.result)).map((x) => `${x.title} (${x.result || 'no result'})`);
 }

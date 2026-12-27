@@ -13,6 +13,8 @@
 #                                 <P>-SCREENS.md; gsdt-flow-next reads it when
 #                                 it is given no --ui or --no-ui
 #   gsdt-ui agree [<N>] --by "<who: their words>"
+#   gsdt-ui agree [<N>] --no "<who: their words>"   a no to what a plan changes in the agreed screens: the planner gets it
+#   gsdt-ui agree [<N>] --review-no                the same from an open finding of the design review (twice at most)
 #                                 after the user's yes to the screens of
 #                                 <P>-UI-SPEC.md, before the plan: record it in
 #                                 <P>-UI-AGREED.md (with the UI-SPEC's hash; a
