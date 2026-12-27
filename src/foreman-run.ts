@@ -21,7 +21,7 @@ import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS,
 import type { Later } from './foreman.ts';
 import { CLASSES, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
-import { findingList, reviewFindings, reviewRead } from './planner.ts';
+import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
 import { groupReview, roundsRead } from './group-review.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
@@ -488,6 +488,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       if (kind === 'plan' && planner !== null) {
+        groupsStop(); // before the plan is paid
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const [cmd, args] = selfArgv('plan', [...planner, ...(model === '' ? [] : ['--model', model]), '--record', record]);
         await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about);
@@ -1045,7 +1046,17 @@ async function runPhase(o: RunAsk): Promise<number> {
     say('✔ limits tested: work goes through, secrets, network, other folders and the remote are closed');
   }
 
+  /** One review over all plans is no review of a phase in groups (docs/plan-big-phases.md, "Later: the foreman"): stop, and say what the owner can do. */
+  function groupsStop(): void {
+    const g = groupsAhead(top, pd, p, n), file = `${p}-GROUPS.md`;
+    if (!g.groups) return;
+    const planned = builtPlans(pd, p).total > 0, when = 'and start me again when that says step=execute';
+    halt(`${isFile(`${pd}/${file}`) ? `This phase is planned in groups (${file})` : `This phase has ${g.ids} promises. From ${g.from} on gsdt-plan plans a phase in groups`}, and the foreman cannot review one yet. ${planned
+      ? `You can review it yourself (follow gsdt-flow-next ${n}) ${when}.`
+      : `You can plan and review it yourself (gsdt-plan ${n}, then follow gsdt-flow-next ${n}) ${when}, or first move a part into a phase of its own with gsdt-start --insert ${n}.`}`);
+  }
   async function reviewJob(env: Record<string, string>, secrets: string[], step: string, flow: string): Promise<void> {
+    groupsStop();
     if (reviewerFor(main, 'claude').reviewer !== 'codex') halt('part 1 reviews with Codex only (review_provider = codex): do the review by hand');
     const bad = isFile(`${pd}/${p}-REVIEWS.md`) ? /^note=(.*)$/m.exec(flow)?.[1] : undefined;
     if (bad !== undefined) halt(bad); // a new review would not be saved over it

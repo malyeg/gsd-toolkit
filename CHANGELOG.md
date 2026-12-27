@@ -107,6 +107,7 @@ becomes its release notes.
   recommended.
 - The list of what is not tested reads only the tests of the UAT file. It took the headings of its runs for tests.
 - The yes to the screens is asked after the design review saw the same text, not before; and it is about the findings that were put off too.
+- A phase so big that `gsdt-plan` plans it in groups: `gsdt-foreman` cannot review groups yet, so it stops before the plan is paid and says what you can do.
 - A plan that is written but not ready to build: `gsdt-foreman` shows each open fault with its own words and asks, mend it or leave it. When all are
   left, the program writes your words into the plan and the build starts, with no planner run. With one to mend, `gsdt-plan --replan` gets each answer.
 - **The stop after two gap rounds also counts the gap plans that gsd-core writes from its own template.** The template has a note behind the mark
