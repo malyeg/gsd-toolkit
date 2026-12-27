@@ -1317,14 +1317,16 @@ async function runPhase(o: RunAsk): Promise<number> {
     return rec;
   }
 
-  function asksProblem(asks: Ask[], step: string): string { return recordsProblem(asks, step) || leaveProblem(asks, pd, p, step) || unsaid(asks, step); }
-  /** A question that names a finding the owner left, and says of no choice that it leaves it: the answer could not take the old word off. */
-  function unsaid(asks: Ask[], step: string): string {
-    const said = asks.map(leaveOf), odd = asks.filter((q) => q.options.every((x) => x.records === undefined)).flatMap((q) => leftNamed(pd, p, q.text)).filter((f) => !said.some((k) => k !== '' && `${f.key} `.startsWith(`${k} `)) && recordOf(`leave:${f.key}`)?.steps.includes(step) === true);
-    return [...new Set(odd.map((f) => `${f.key} stands as left on the owner's word (${f.file}). A question about it needs leave:${f.key} on the option that leaves it; a question about something else does not name it`))].join('; ');
-  }
+  function asksProblem(asks: Ask[], step: string): string { return recordsProblem(asks, step) || leaveProblem(asks, pd, p, step); }
   /** The questions of a job. Its end may be read a second time, after a crash: nothing is asked twice. */
   function saveAsks(id: string, kind: string, asks: Ask[], asked: Record<string, string> | null = null): void {
+    // a finding that was left and is named in a question about something else: words for the owner, once, and no more than words
+    const own = asks.map(leaveOf).filter((k) => k !== ''), told = new Set<string>();
+    const noted = (q: Ask): Ask => {
+      const more = leftNamed(pd, p, q.text).map((f) => f.key).filter((k) => !told.has(k) && !own.some((x) => `${k} `.startsWith(`${x} `)));
+      for (const k of more) told.add(k);
+      return more.length === 0 ? q : { ...q, text: [q.text, ...more.map((k) => `${k} stays left; to have it mended, use its choice at the question about the screens`)].join('\n') };
+    };
     for (const [step, qs] of groups(id, asks)) {
       if (qs.length === 0 || sets(dir).some((s) => s.step === step || s.of === step)) continue;
       const waits = qs.some((q) => q.options.some((x) => x.records === 'screens_agreed')) ? agreeWaits(top, pd, p) : '';
@@ -1341,7 +1343,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const over = found === undefined ? overAsks(kind, qs) : overFinding(found), ask = found === undefined ? qs : qs.map((q) => withFinding(found, q));
       if (asked !== null && asked[step] !== aboutHash(pd, over, {}, textsOf(over, ask))) continue; // it speaks of what was there then
       if (step !== `job-${id}` && askedBoth(step, ask, asks.length)) continue;
-      save(step, ask, over);
+      save(step, ask.map(noted), over);
     }
   }
   /** a finding about the screens to be built is also about what the plans change in them */

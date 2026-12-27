@@ -2386,19 +2386,27 @@ it('the screens: words that name a finding are not asked about when a newer answ
   assert.equal(ownersOf(w, AUDIT).length, 1);
 });
 
-it('a job that asks about a left finding and does not say which choice leaves it is told so, and the owner is not asked twice', async (w) => {
-  await w.run('answer', await askedScreens(w), 'I am not sure any more about the date');
-  const next = w.does('says', `if(!/UX-1 stands as left/.test(ask))throw new Error('nobody said why');${asks(leave('UX-1', 'UX-1: shall the date stay out?'))}`);
-  w.does('bare', `${asks({ text: 'UX-1: shall the date stay out?', options: [{ label: 'Add it', effect: 'a date' }, { label: 'Keep it out', effect: 'none' }], recommended: 1 })};ways.mend='${next}';fs.writeFileSync(wf,JSON.stringify(ways))`);
-  w.ways({ mend: 'run:bare' });
+it('a job that names a left finding and asks about it by itself too: nothing is added', async (w) => {
+  await w.run('answer', await askedScreens(w), 'show the total');
+  const q = { text: 'UX-1 stays as you said. Shall the total also show the currency?', options: [{ label: 'With it', effect: 'the total says EUR' }, { label: 'Without', effect: 'only the number' }], recommended: 1 };
+  w.ways({ mend: w.does('total', `fs.writeFileSync('total.txt','x');git('add .');git('commit -qm total');${asks(q, leave('UX-1', 'UX-1: shall the date stay out?'))}`) });
+  const both = await w.run('1', '--no-wait');
+  assert.match(both.out, /mend: question/, both.out + both.err);
+  for (const x of setsOf(w)) assert.doesNotMatch(JSON.stringify(x), /UX-1 stays left/, 'the job asks about it itself: nothing to add');
+});
+
+it('a job that names a left finding and no choice for it: one line says where to have it mended, and the answer goes to the job as ever', async (w) => {
+  await w.run('answer', await askedScreens(w), 'show the total');
+  const q = { text: 'UX-1 stays as you said, UX-1 is not this. Shall the total also show the currency?', options: [{ label: 'With it', effect: 'the total says EUR' }, { label: 'Without', effect: 'only the number' }], recommended: 1 };
+  w.ways({ mend: w.does('total', `fs.writeFileSync('total.txt','x');git('add .');git('commit -qm total');${asks(q)}`) });
   const r = await w.run('1', '--no-wait');
-  assert.match(r.out, /shall the date stay out\?/, r.out + r.err);
-  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '2');
-  w.ways({ mend: w.does('fixes', FIXES) });
-  const two = await w.run('1', '--no-wait');
-  assert.match(two.out, /written down: that UX-1 .*is mended after all/, two.out + two.err);
-  assert.match(two.out, /The screens of phase 1 are built and checked/);
-  assert.doesNotMatch(two.out, /on your word|What holds now/, 'its answer took the old word off the list');
+  assert.match(r.out, /mend: question[\s\S]*Shall the total also show the currency\?\n\s*UX-1 stays left; to have it mended, use its choice at the question about the screens/, r.out + r.err);
+  assert.equal(r.out.match(/UX-1 stays left/g)?.length, 1);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
+  await w.run('1', '--no-wait');
+  assert.match(lastAsk(w), /Shall the total also show the currency\?[\s\S]*The owner's answer: With it/);
+  assert.equal(ownersOf(w, AUDIT).length, 1, 'the word on UX-1 is as it was');
 });
 
 /** a report of the screens changes: the question that showed it holds no more */
