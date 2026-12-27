@@ -12,11 +12,12 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, reviewParts, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { checkGroups, groupLimits, groupOfFinding, groupsFrom, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { exampleCoverage } from '../../src/domain.ts';
-import { cli as gsdCli, planOpen, wordCount } from '../../src/common.ts';
+import { guardArgv } from '../../src/guard.ts';
+import { cli as gsdCli, planOpen, reviewsProblem, wordCount } from '../../src/common.ts';
 
 // ── a small project in no particular language ───────────────────────────────
 
@@ -2380,6 +2381,91 @@ test('a review of a phase in groups counts only when every group and the seams a
   assert.match(flow, /group 3.*seams|seams.*group 3/);
   reviewIt(w, { 'group 1': '- **HIGH**: zero is not tested', 'group 2': none, 'group 3': none, 'group 4': none, seams: none });
   assert.match(w.flow(), /^step=replan$/m);
+});
+
+/**
+ * What one round of gsd-core's review leaves in its folder: from its real lane with a fake codex where gsd-core is here,
+ * else the same two files as it wrote them on 2026-12-27. A failed one
+ * says ok all the same, with stubbed; one that never started ('') says not ok, and is not stubbed.
+ */
+function lane(w: World, dir: string, said: string | null): void {
+  if (said === '') return write(path.join(dir, 'gsd-review-lane-result-codex.json'), JSON.stringify({ slug: 'codex', stubbed: false, ok: false, reason: 'cli_missing', detail: 'codex not found' }));
+  const bin = path.join(path.dirname(w.wt), 'reviewer'), md = path.join(dir, 'gsd-review-codex.md');
+  if (gsdCli() === null || process.platform === 'win32') {
+    write(md, said ?? "codex review failed or returned empty output. stderr:\nERROR: You've hit your usage limit.\n\nDiagnosis: codex ran at effort=high and exited with status 1.\n");
+    write(path.join(dir, 'gsd-review-lane-result-codex.json'), JSON.stringify({ slug: 'codex', ok: true, stubbed: said === null, reviewPath: md }));
+    return;
+  }
+  write(path.join(bin, 'codex'), `#!/usr/bin/env node\nconst a = process.argv.slice(2), said = ${JSON.stringify(said)};\nif (a.includes('--version')) console.log('codex-cli 0.99.0');\nelse if (said === null) { process.stderr.write("ERROR: You've hit your usage limit."); process.exit(1); }\nelse require('fs').writeFileSync(a[a.indexOf('-o') + 1], said);\n`, 0o755);
+  const home = path.dirname(w.wt);
+  const r = spawnSync(gsdCli() as string, ['query', 'review-lane', 'invoke', '--slug', 'codex', '--run-dir', dir, '--repo-root', w.wt, '--explicit', '--json'], { cwd: w.wt, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: home, CODEX_HOME: path.join(home, '.codex') } });
+  write(path.join(dir, 'gsd-review-lane-result-codex.json'), r.stdout);
+}
+/** a report as a reviewer writes it to gsd-core's prompt: a section for each plan, and headings of its own that end in "Review" */
+const report = (plans: string[], what: string): string => `# Cross-AI Plan Review\n\n${plans.map((p) => `## ${p}\n\n### Summary\n\nThe plan is sound.\n\n### Concerns\n\n${what}\n`).join('\n')}\n---\n\n## Overall Review\n\n- **LOW**: the names are long\n\n### Risk Assessment\n\nLOW. The work is small.\n`;
+
+test('a table in one round of a review by group speaks for that round alone; one under "Checked findings" for all', () => {
+  const table = '| # | Finding | Severity | Verdict |\n|---|---|---|---|\n| 1 | zero is lost | HIGH | real |\n';
+  const text = `## Codex Review (group 1)\n\n## 02-01\n\n${table}\n## Codex Review (group 2)\n\n## 02-02\n\n- **HIGH**: ten is lost\n`;
+  const r = reviewParts(text);
+  assert.deepEqual(r.read.findings.map((f, i) => [r.under[i], /(zero|ten) is lost/.exec(f.text)?.[1]]), [['Codex Review (group 1)', 'zero'], ['Codex Review (group 2)', 'ten']]);
+  assert.equal(reviewParts(`${text}\n## Checked findings\n\n${table}${table.split('\n')[2]!.replace('zero', 'ten')}\n`).read.findings.length, 2);
+});
+
+test('the review of a phase in groups, walked by the words of the flow: every round, one that fails and is run again', () => {
+  const w = wide(), go = (...a: string[]): Any => spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'flow-next', '2', ...a], { cwd: w.wt, encoding: 'utf8', env: { ...process.env, HOME: path.dirname(w.wt), USERPROFILE: path.dirname(w.wt), GSD_CLI: path.join(path.dirname(w.wt), 'bin/gsd_run'), STUB_DIR: w.stub, GSDT_FLOW_FRESH: '0' } });
+  assert.equal(w.run(['2', '--groups'], [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]).rc, 0);
+  const line = (k: string, out: string): string => new RegExp(`^${k}=(.*)$`, 'm').exec(out)?.[1] ?? '';
+  // the step text names the parts of gsd-core's review that are followed, and the two that are not
+  const steps = readFileSync(path.join(PKG, 'skills/gsdt-flow/steps.md'), 'utf8').split(/^## /m).find((x) => x.startsWith('`review`'))!;
+  for (const s of ['--fresh-review-run-dir', 'gather_context', 'build_prompt', 'invoke_reviewers', 'write_reviews', 'present_results', 'both `"ok": true` and `"stubbed": false`', 'gsd-review-<slug>.md', '# Cross-AI Plan Review — Phase <N>']) assert.ok(steps.includes(s), s);
+  const flow = go().stdout as string, note = line('note', flow);
+  assert.equal(line('step', flow), 'review');
+  assert.doesNotMatch(line('run', flow), /^\/gsd-review/, 'run as it is, it writes over the parts that are there');
+  // the rounds as the note names them: the files of each, and the heading word for word
+  const rounds = [...note.matchAll(/(group \d+|seams) \(([^)]*)\) under "(## [^"]+)"/g)].map((m) => ({ files: m[2]!.match(/02-\d\d-PLAN\.md/g) ?? [], head: m[3]! }));
+  assert.deepEqual(rounds, [...[1, 2, 3, 4].map((k) => ({ files: [`02-0${k}-PLAN.md`], head: `## Codex Review (group ${k})` })), { files: [], head: '## Codex Review (seams)' }]);
+  const file = path.join(w.pd, '02-REVIEWS.md'), folders: string[] = [];
+  /** the four points of the step text, done as they stand there */
+  const round = (r: { files: string[]; head: string }, said: string | null): void => {
+    const dir = go('--fresh-review-run-dir').stdout.trim() as string;
+    folders.push(dir);
+    write(path.join(dir, 'gsd-review-prompt.md'), `# Cross-AI Plan Review Request\n\n### Plans to Review\n\n${r.files.map((f) => `#### .planning/phases/02-discounts/${f}\n${readFileSync(path.join(w.pd, f), 'utf8')}`).join('\n')}\n${groupsText(w)}`);
+    lane(w, dir, said);
+    const result = JSON.parse(readFileSync(path.join(dir, 'gsd-review-lane-result-codex.json'), 'utf8')) as Any;
+    if (result.ok !== true || result.stubbed !== false) return;
+    if (!existsSync(file)) write(file, '# Cross-AI Plan Review — Phase 2\n');
+    appendFileSync(file, `\n${r.head}\n\n${readFileSync(path.join(dir, 'gsd-review-codex.md'), 'utf8')}`);
+    sh(w.wt, 'git', ['add', '-A']);
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  };
+  const what = ['- **HIGH**: zero is not tested', 'None.', '- **HIGH**: ten is not tested', 'None.', '- **HIGH**: plan 02-04 calls g3 with a price'];
+  const plansIn = (r: { files: string[] }): string[] => (r.files.length > 0 ? r.files.map((f) => f.replace('-PLAN.md', '')) : ['Where the groups meet']);
+  rounds.forEach((r, i) => round(r, i === 1 ? null : i === 2 ? '' : report(plansIn(r), what[i]!)));
+  assert.equal(new Set(folders).size, 5, 'a folder for each round');
+  const then = go().stdout as string;
+  assert.equal(line('step', then), 'review');
+  assert.match(line('note', then), /02-REVIEWS\.md is not complete \(group 2, group 3: not reviewed yet\)/);
+  assert.doesNotMatch(then, /--recover-review/);
+  for (const i of [1, 2]) round(rounds[i]!, report(plansIn(rounds[i]!), what[i]!));
+  assert.equal(reviewsProblem(file, 'codex'), null);
+  assert.equal(line('step', go().stdout), 'replan');
+  // no part was lost, and each finding goes to its own group, also one under a heading of the reviewer's own
+  assert.deepEqual([...readFileSync(file, 'utf8').matchAll(/^## Codex Review \((.*)\)$/gm)].map((m) => m[1]), ['group 1', 'group 4', 'seams', 'group 2', 'group 3']);
+  const { read, under } = reviewParts(readFileSync(file, 'utf8')), gs = readGroups(groupsText(w)).groups;
+  assert.deepEqual(read.findings.map((f, i) => `${groupOfFinding(f, under[i]!, gs)} ${f.text}`), ['1 zero is not tested', '1 the names are long', '4 the names are long', '4 plan 02-04 calls g3 with a price', '4 the names are long', '2 the names are long', '3 ten is not tested', '3 the names are long']);
+  // nobody is told to run what writes over the good parts, or to delete them
+  writeFileSync(file, readFileSync(file, 'utf8').replace('(seams)', '(later)'));
+  const listed = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'list', '2'], { cwd: w.wt, encoding: 'utf8', env: { ...process.env, HOME: path.dirname(w.wt), USERPROFILE: path.dirname(w.wt) } }).stdout;
+  assert.match(listed, /plan review — missing[^\n]*seams: not reviewed yet → gsdt-flow-next 2$/m);
+  for (const d of [w.wt, path.join(path.dirname(w.wt), 'main')]) appendFileSync(path.join(d, '.gsd.conf'), 'flow = strict\n');
+  const g = guardArgv(['--command', 'gsd-execute-phase', '--args', '2', '--repo', w.wt], { env: { ...process.env, GSD_SKIP_GUARD: '' }, cwd: w.wt, reads: true });
+  assert.match(g.stderr, /seams: not reviewed yet[\s\S]*Keep the parts that are good[\s\S]*gsdt-flow-next 2/);
+  assert.doesNotMatch(g.stderr, /\/gsd-review|delete/);
+  sh(w.wt, 'git', ['checkout', '-q', '--', '.']);
+  // a failed part that somebody put in all the same: said by name, and the good ones stay
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/(## Codex Review \(group 3\)\n\n)[\s\S]*?(?=\n## Codex Review|$(?![\s\S]))/, "$1codex review failed or returned empty output. stderr:\nERROR: You've hit your usage limit.\n"));
+  assert.match(line('note', go().stdout), /not complete \(Codex Review \(group 3\)[^)]*usage limit hit[\s\S]*keep the good parts/);
 });
 
 test('gsdt-plan --replan in groups: only the group with a finding is asked; one that uses what changed is asked too, the others are not', () => {

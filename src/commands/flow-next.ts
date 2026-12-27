@@ -36,7 +36,7 @@ import { summaryCoverageProblems, uatChecksAfterReviewFix } from '../uat.ts';
 import { freshFor, freshStop } from '../flow-fresh.ts';
 import { sessionTakes } from '../writer-lock.ts';
 import { GROUPS_SUFFIX, plannedGroups } from '../plan-groups.ts';
-import { recoverReview, reviewRecoveryState, reviewRunDirectory } from '../review-recovery.ts';
+import { headings, recoverReview, reviewRecoveryState, reviewRunDirectory } from '../review-recovery.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -769,8 +769,9 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     const flag = providerReviewFlag(RP);
     const groups = plannedGroups(has('GROUPS.md') ? readFileSync(`${pd}/${P}${GROUPS_SUFFIX}`, 'utf8') : '');
     // a saved run holds one round over all plans: nothing to recover for a phase that is reviewed by group
-    const recovery = has('REVIEWS.md') || groups.length > 0 ? 'none' : reviewRecoveryState(REPO, pd, P, RP);
-    let reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
+    const saved = has('REVIEWS.md') ? 'none' : reviewRecoveryState(REPO, pd, P, RP), recovery = groups.length > 0 && saved === 'ready' ? 'none' : saved;
+    // /gsd-review as it is reads all plans, and writes a new file over the rounds that are done
+    let reviewRun = groups.length > 0 ? `one review round for each group and one for the seams, with the first steps of gsd-review only: the step text of review says how, note= names the rounds` : flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
     let reviewNote = RP === '' ? '' : `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
     // A rerun costs a full review, and a large file may be a real one this check
     // misread: have it looked at first.
@@ -789,7 +790,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       if (revBad === REVIEWS_NO_SECTION) reviewNote = `${reviewNote} A review made by hand puts its findings under a ## <Reviewer> Review heading (e.g. ## Claude Review), as gsd-core writes one per reviewer.`;
     }
     if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), ${groups.length > 0 ? 'take out only the failed part' : `delete ${P}-REVIEWS.md if one was written`}, then run this step again.`;
-    if (groups.length > 0) reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}): one round for each (${groups.map((g) => `group ${g.nr}: ${g.plans.join(', ')}`).join('; ')}), then a short look at where they meet. Each answer stands in ${P}-REVIEWS.md under its own heading, ## <Reviewer> Review (group 1) and so on, the last one ## <Reviewer> Review (seams).`;
+    if (groups.length > 0) {
+      const head = (part: string): string => `"## ${headings.get(RP) ?? '<Reviewer>'} Review (${part})"`;
+      reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}). Its rounds, each saved in ${P}-REVIEWS.md under its own heading: ${groups.map((g) => `group ${g.nr} (${g.plans.join(', ')}) under ${head(`group ${g.nr}`)}`).join('; ')}; seams (where the groups meet) under ${head('seams')}.`;
+    }
     // gsd-core gives the reviewer the plan files only, and the answers no longer stand in them
     if (has('PLAN-LEDGER.md')) reviewNote = `${reviewNote} Give the reviewer ${relPd}/${P}-PLAN-LEDGER.md too: it says how the findings of earlier reviews were answered, so that one that was turned down does not come back as new.`;
     if (recovery === 'ready') {

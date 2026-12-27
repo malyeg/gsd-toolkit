@@ -1380,9 +1380,14 @@ export function reviewParts(text: string): { read: ReviewRead; under: string[]; 
   }, []);
   const parts = every.filter((p) => p.who !== '');
   // a table of checked findings under a heading of its own speaks for all reviewers; one inside a review only for that one
-  const all = sections.some((p) => p.who === '' && checkedTables(p.s).length > 0); // one with no rows is no table
-  const headOf = (p: { s: string }): string => (/^## (.*)/.exec(p.s)?.[1] ?? '').trim();
-  const each = all ? readable(body).map((f) => ({ f, head: '' })) : every.flatMap((p) => readable(p.s).map((f) => ({ f, head: headOf(p) })));
+  // a round of a phase in groups holds a section for each plan, and goes on under the reviewer's own "## Overall Review"
+  const ROUND = /review \((group \d+|seams)\)$/i, rounds = sections.some((p) => ROUND.test((p.s.split('\n')[0] as string).trim()));
+  const shared = sections.filter((p) => p.who === '' && (!rounds || /^## .*\bchecked\b/i.test(p.s)) && checkedTables(p.s).length > 0); // one with no rows is no table
+  const all = shared.length > 0;
+  let round = '';
+  const heads = new Map(every.map((p) => { const h = (/^## (.*)/.exec(p.s)?.[1] ?? '').trim(); if (ROUND.test(h)) round = h; return [p, round || h]; }));
+  const headOf = (p: (typeof every)[number]): string => heads.get(p) ?? '';
+  const each = all ? readable(rounds ? shared.map((p) => p.s).join('') : body).map((f) => ({ f, head: '' })) : every.flatMap((p) => readable(p.s).map((f) => ({ f, head: headOf(p) })));
   const findings = each.map(({ f }, i) => ({ ...f, id: `F${i + 1}` })), under = each.map((x) => x.head);
   const dark = all ? [] : parts.filter((p) => readable(p.s).length === 0 && !saysNothing(p.s)).map((p) => ({ head: headOf(p), text: flat(p.s).slice(0, 3000) }));
   // it may join what two reviewers said, but it cannot be shorter than what one of them said

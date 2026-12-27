@@ -174,7 +174,14 @@ checks run on it before any AI does.
 **The review.** `## <Reviewer> Review (group 1)` and so on, then `## <Reviewer> Review (seams)`. `reviewsProblem` wants a good
 section for each. A replan does not make up for a missing one; once a plan ran nobody is sent back. Only a phase whose
 `<P>-GROUPS.md` names plans is held to it: 192 saved reviews get the same answer as before. gsd-core's review has no
-switch for one group: the step text tells the session how. Not tried with a real reviewer.
+switch for one group, and a second run writes a new file over the first. So:
+- For such a phase the flow does not name `/gsd-review`. It names each round, its plan files and its heading. The step text says which
+  steps of gsd-core's review to follow and which two to leave out.
+- A round that failed still says `"ok": true`, and one that never started says `"stubbed": false`. A review needs both.
+- Only the headings of the rounds are parts. A reviewer's own "## Overall Review", or a table inside its report, belongs to its round.
+- Walked by these words with gsd-core's real lane and a fake codex: five rounds, one that failed and one that never
+  started, both run again. Still not
+  tried: a real session and a real reviewer.
 
 **The replan.**
 - A finding goes to the group of its section. In the look at the seams it goes to the last group it names, since a later
