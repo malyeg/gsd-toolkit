@@ -208,80 +208,6 @@ function around(parts: (PlanData | null)[], at: number): { before: string; after
 
 // ── a review of a phase in groups ───────────────────────────────────────────
 
-/** the number of a phase, however it is written: 02.1 = 2.1, 12A = 12a */
-const bare = (x: string): string => x.toLowerCase().replace(/^0+(?=\d)/, '');
-const NR = String.raw`\d+[A-Za-z]?(?:[.-]\d+)*(?:-PLAN(?:\.md)?)?(?!\w|[.-]\d)`, AND = String.raw`(?:\s*[,&/+]\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+)`, TO = String.raw`(?:\s*(?:–|—|\.\.+)\s*|\s+(?:-|to|through|until)\s+)`;
-/**
- * The groups that a text names, by a group, a plan or a task. `sure` is false when a name in it is none of this phase, or
- * can be read in two ways ("plans 02-03"). The number of the phase itself names nothing: "plan 02-01" of phase 02 is plan 01.
- * Nor does a plan of another phase: "plan 05-02".
- */
-export function named(text: string, gs: Group[]): { nrs: number[]; sure: boolean } {
-  const plans = gs.flatMap((g) => g.plans.map((f) => { const m = /^(.+?)-(\d+)(?:-.*)?-PLAN\.md$/.exec(f); return { nr: g.nr, phase: m?.[1] ?? '', plan: Number(m?.[2] ?? -1) }; }));
-  const mine = (x: string): boolean => plans.some((p) => bare(p.phase) === bare(x)), t = text.replace(/[`*"“”]/g, '').replace(/(?<=\w)['’]s\b/g, '').replace(/'/g, ''), nrs = new Set<number>();
-  let sure = true;
-  const add = (nr: number | undefined): void => { if (nr === undefined) sure = false; else nrs.add(nr); };
-  const plan = (n: string): void => add(plans.find((p) => p.plan === Number(n))?.nr);
-  for (const m of t.matchAll(new RegExp(`\\b(group|plan|task)(s?)[\\s:#]*(${NR}(?:(?:${AND}|${TO})${NR})*)`, 'gi'))) {
-    const kind = (m[1] as string).toLowerCase(), all = m[3] as string, ids = (all.match(new RegExp(NR, 'g')) ?? []).map((x) => x.replace(/-PLAN(\.md)?$/i, ''));
-    if (new RegExp(TO).test(all)) sure = false;
-    for (const x of ids) {
-      const [, phase, nr] = /^(.+?)-(\d+)/.exec(x) ?? [];
-      if (kind === 'group') add(gs.find((g) => String(g.nr) === x)?.nr);
-      else if (phase !== undefined) {
-        if (mine(phase) && !(m[2] !== '' && ids.length === 1)) plan(nr as string);
-        // a plan of another phase, written as its file is: it names nothing here. When both numbers are plans of this phase it may mean the two
-        else if (mine(phase) || m[2] !== '' || !/^\d{2,}$/.test(nr as string) || plans.some((p) => p.plan === Number(phase))) sure = false;
-      }
-      else if (kind === 'task') { if (/^\d+\.\d+$/.test(x)) plan(x.split('.')[0] as string); } // "task 2" alone is the second task of some plan
-      else if (/^\d+$/.test(x)) plan(x);
-      else sure = false;
-    }
-  }
-  // a number that cannot be read whole ("plan 2-03x") is never cut to one that can
-  if (new RegExp(`\\b(?:group|plan|task)s?[\\s:#]*(?:${NR}(?:${AND}|${TO}))*(?!${NR})\\d`, 'i').test(t)) sure = false;
-  // the name of a plan without the word before it: as the files have it, so that lines 2-3 of a file are none
-  for (const m of t.matchAll(/(?<![\w.:-])(?<!\blines?\s+)(\d+[A-Za-z]?(?:\.\d+)*)-(\d{2,})(?!\d|-\d{4})/g)) if (plans.some((p) => p.phase.toLowerCase() === (m[1] as string).toLowerCase())) plan(m[2] as string);
-  return { nrs: gs.map((g) => g.nr).filter((n) => nrs.has(n)), sure };
-}
-const esc = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** A page as people write it: `/prices`, "the page /prices/", /prices?day=1. Never `/prices-old`, `/prices/new`, app/prices or POST /prices. */
-function saysPage(text: string, page: string): boolean {
-  const p = page.replace(/\/+$/, '');
-  // a stroke alone is a word between two others more often than the first page
-  if (p === '') return /["'`“‘(]\/["'`”’)]|\bpage\s+\/(?=$|[\s,;:)]|\.(\s|$))/.test(text);
-  return new RegExp(`(?:^|[\\s"'\`“‘([|>:])(?<!\\b(?:GET|HEAD|POST|PUT|PATCH|DELETE)\\s)${esc(p)}/?(?=$|[\\s"'\`”’)\\],;:|?#]|\\.(?:\\s|$))`, 'm').test(text);
-}
-/**
- * The groups whose pages or promises a text names, for one that names no group, plan or task: the groups file says which has
- * which. "EX-3 to EX-9" is all of them. `sure` is false for a row that can be something else ("EX-3 to 9").
- */
-export function placed(text: string, gs: Group[]): { nrs: number[]; sure: boolean } {
-  const t = text.replace(/\*/g, ''), ids = new Set(gs.flatMap((g) => g.ids)), rows: string[] = [];
-  let sure = true;
-  for (const [, pre, from, sep, again, to] of t.matchAll(/(?<![\w#-])([A-Z][\w-]*?[-#]?)(\d+)["'`”’]?(\s*(?:–|—|\.\.+)\s*|\s+(?:-|to|through|until)\s+)["'`“‘]?([A-Z][\w-]*?[-#]?)?(\d+)(?!\w)/g)) {
-    if (!ids.has(`${pre}${from}`)) continue;
-    const nr = (id: string): number => (id.startsWith(pre as string) && /^\d+$/.test(id.slice((pre as string).length)) ? Number(id.slice((pre as string).length)) : -1);
-    if (again === pre && Number(from) < Number(to)) rows.push(...[...ids].filter((id) => nr(id) >= Number(from) && nr(id) <= Number(to)));
-    // "EX-3 — 9 of them": a line between two words, no row
-    else if (!(again === undefined && /^\s+[–—-]\s+$/.test(sep as string))) sure = false;
-  }
-  const says = (id: string): boolean => rows.includes(id) || new RegExp(`(?<![\\w#-])${esc(id)}(?![\\w#]|-\\w|\\.\\d)`).test(t);
-  return { nrs: gs.filter((g) => g.ids.some(says) || g.pages.some((x) => saysPage(t, x))).map((g) => g.nr), sure };
-}
-/**
- * The groups that answer a finding, each of them:
- * 1. the one whose round it stands in (`part`, `group 2`: src/group-review.ts);
- * 2. else, in the look at the seams or a table for all, every group that it names, by a group, a plan or a task;
- * 3. it names none: every group that has a page or a promise it names.
- * [] = nothing of this, or words that can be read in two ways. Nobody guesses: the owner is asked (--group).
- */
-export function groupOfFinding(f: Finding, part: string, gs: Group[]): number[] {
-  const nr = Number(/^group (\d+)$/.exec(part)?.[1] ?? 0);
-  if (gs.some((g) => g.nr === nr)) return [nr];
-  const by = named(f.text, gs), at = by.sure && by.nrs.length === 0 ? placed(f.text, gs) : by;
-  return at.sure ? at.nrs : [];
-}
 /**
  * What is left open gets a number that no review has, and keeps it: an answer to F4 of a review never lands on it. One run
  * and group 1 count from F101 on, a no of the owner from F201 on, so group 2 goes from F2001 on, group 3 from F3001 on.
@@ -290,19 +216,6 @@ export function openId(id: string, group = 1): string {
   const n = Number(id.slice(1)), from = group === 1 ? 100 : 1000 * group;
   return n > from ? id : `F${from + n}`;
 }
-/**
- * The groups that answer a no to what the plans change in the agreed screens (`changed` = the plan files that change one).
- * The no is to all of these changes, so each such group gets it, or those of them that its words name by a group, a plan or
- * a task. A page in its words takes nothing away: the no would be lost where another group changes a screen.
- * [] = the words can be read in two ways, or name a plan that is not there: the owner is asked.
- */
-export function groupsOfNo(f: Finding, gs: Group[], changed: string[]): number[] {
-  const mine = gs.filter((g) => g.plans.some((p) => changed.includes(p))).map((g) => g.nr), from = mine.length > 0 ? mine : gs.map((g) => g.nr), { nrs, sure } = named(f.text, gs);
-  if (!sure) return [];
-  const its = from.filter((n) => nrs.includes(n));
-  return its.length > 0 ? its : from;
-}
-
 // ── whose is it? for the checks ─────────────────────────────────────────────
 
 /** What is wrong, in words for who mends it, and the group that has to (0 = no group alone, or a phase without groups). The words say it to people; code reads only `group`. */

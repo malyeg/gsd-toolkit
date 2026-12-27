@@ -1445,7 +1445,7 @@ export const checkedTables = (body: string): ReturnType<typeof tables> =>
  * The findings of a review, numbered here (`F1` …) so that code can see each one answered: the rows of
  * the table where they were checked against the plans; else the bullets or headings that start with a severity.
  */
-export function readable(body: string): Finding[] {
+function readable(body: string): Finding[] {
   const sev = (s: string): string => /\b(BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)\b/i.exec(s)?.[1]?.toUpperCase() ?? '';
   const checked = checkedTables(body);
   if (checked.length > 0) {
