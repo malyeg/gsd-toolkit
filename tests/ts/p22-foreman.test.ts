@@ -1770,6 +1770,12 @@ test('the owner test may add a gap plan for what it found, and touch no plan tha
     assert.equal(now().length, kind === 'verify-work' ? 0 : 1, kind);
     put('01-03-PLAN.md', '# no gap plan\n');
     assert.equal(now().length, kind === 'verify-work' ? 1 : 2, 'only a plan that says it closes a gap');
+    // as gsd-core's own template writes it, and as gsd-core reads it
+    for (const [mark, is] of [['true     # Flag for tracking', true], ['"true" # yes', true], ['true#x', false], ['false # not true', false]] as const) {
+      put('01-02-PLAN.md', gap.replace('gap_closure: true', `gap_closure: ${mark}`));
+      assert.equal(now().join().includes('01-02-PLAN'), kind !== 'verify-work' || !is, `${kind}: ${mark}`);
+    }
+    put('01-02-PLAN.md', gap);
     put('01-03-PLAN.md', gap.replace('true', 'false') + 'gap_closure: true\n');
     assert.equal(now().length, kind === 'verify-work' ? 1 : 2, 'said at its top, not in its text');
     rmSync(path.join(d, '01-03-PLAN.md'));

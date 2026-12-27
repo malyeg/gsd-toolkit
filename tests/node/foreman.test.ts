@@ -41,7 +41,7 @@ if(w==='blocked'){say({type:'result',is_error:false,structured_output:{result:'b
 if(w==='check'){fs.writeFileSync('checked.txt',require('child_process').spawnSync(process.execPath,[${JSON.stringify(PKG)}+'/src/launch.mjs','foreman','check','one two'],{encoding:'utf8'}).stdout)}
 if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'all good',questions:[]}});process.exit(0)}
 if(w==='round'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[{text:'One more round?',options:[{label:'Keep editing',effect:'one more try',records:'repair_round'},{label:'No',effect:'it stays'}],recommended:1},{...ANY,text:'Who tries the phone?',findings:['C9 | T1']}]},total_cost_usd:0.1});process.exit(0)}
-if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
+if(w==='addplan'){fs.writeFileSync(pd+'01-02-PLAN.md','---\\nphase: 01\\nplan: 02\\ngap_closure: true     # Flag for tracking\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}
 if(w==='askhang'){say({type:'result',is_error:false,structured_output:{result:'question',said:'q',questions:[ANY]},total_cost_usd:0.1});fs.writeFileSync(here+'/hangs','1');setInterval(()=>{},1000);return}
 if(w==='toofar'){fs.writeFileSync(pd+'01-UI-AGREED.md','by: me\\n')}
 if(w==='decline'){fs.writeFileSync(pd+'01-FINDINGS.md','# Findings\\n\\n## Plan review \u2014 a986f5c\\n- plan F1: declined \u2014 owner: "leave it"\\n');git('add .planning');git('commit -qm findings')}
