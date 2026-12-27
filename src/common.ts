@@ -50,6 +50,7 @@ import { domainGate } from './domain.ts'; // import cycle too: call-time only
 import { STACK_FILE, stackStep, stackWhat } from './stack.ts'; // import cycle too: call-time only
 import { acceptParse, acceptStatusOf, acceptStep } from './accept.ts'; // import cycle too: call-time only
 import { filmStep } from './film.ts'; // import cycle too: call-time only
+import { foldedIn, groupReview, roundsProblem } from './group-review.ts'; // import cycle too: call-time only
 
 /** A bash `exit N` inside a library function. */
 export class GsdExit extends Error {
@@ -445,6 +446,9 @@ export function reviewHasLoginPrompt(text: string): boolean {
  */
 export function reviewsProblem(file: string, reviewProvider = '', executed = false): string | null {
   if (!isFile(file)) return null;
+  // a phase planned in groups is reviewed one group at a time, then where they meet; once a plan ran nobody is sent back
+  const rounds = groupReview(path.dirname(file), path.basename(file).replace(/-REVIEWS\.md$/, ''));
+  if (rounds !== null && !rounds.begun) return roundsProblem(rounds);
   const text = readUtf8(file);
   if (text === null) return null;
   // gsd-core names each section after its lane: `agy` writes `## Antigravity Review`
@@ -545,7 +549,7 @@ export function reviewReplanned(checkout: string, pd: string, p: string): boolea
   } catch {
     return false;
   }
-  return names.some((n) => commitTime(checkout, `${pd}/${n}`) >= rt);
+  return names.some((n) => commitTime(checkout, `${pd}/${n}`) >= rt) || foldedIn(pd, p);
 }
 
 /** The heading under which gsdt-plan leaves what its last look still found wrong. */

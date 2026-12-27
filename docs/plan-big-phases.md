@@ -129,26 +129,163 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
 - A replan touches the group with the finding, and a group that uses something
   whose shape changed.
 
-### 3. One file for each page of the UI-SPEC
+**As built** (`src/plan-groups.ts`, `src/commands/plan.ts`):
 
-One read gives about 100 KB at most, so a bigger spec can only be searched.
+**When a phase is planned in groups.** Code decides, before any AI runs, by the number of promise ids. Counted again on
+the 37 saved plans (22 to 58 ids each):
 
-| Way | Verdict |
-|---|---|
-| a. Really split files | breaks what reads the one file: gsd-core's ui-phase, plan, execute and ui-review steps, and our agreement hash, design review, guard, doctor and foreman |
-| **b. The spec stays the source; code cuts the page files** | **the pick**: gets old only when the spec changes, and any plan can name a page file |
-| c. Code cuts one sheet for each plan | also gets old when a plan changes, and code must guess the pages of a gsd-core plan |
+| | least | middle | most |
+|---|---|---|---|
+| Words of plan for each id | 104 | **169** | 314 |
+| Ids that one task proves | 7.5 | **15** | 28.5 |
 
-- gsd-core writes the spec by topic (layout, color, words). So each page of the
-  layout first needs its own heading, `## Page: /path`. All else is shared.
-- Code writes `<P>-ui/shared.md` and one file for each page, word for word, with
-  the line numbers of the spec. No page headings: no cut, as today.
-- All parts together must equal the spec. A page of the layout with no heading,
-  or a plan that names a missing page file, stops before the build.
-- Line 1 holds the hash of the spec. Another hash: cut again, no AI.
-- A builder reads `shared.md` and its pages, and only those after a squeeze.
-- What it can miss: a rule for all pages that sits under one page. `shared.md`
-  ends with the list of the other pages, and the design review reads the whole.
+**From 150 ids on, groups.** Three things can fill one run, and the lowest limit decides:
+
+| Limit | From | How it is counted |
+|---|---|---|
+| **Time** | **150 ids** | The first turn took about 134 seconds and 5.9 more for each id, so the 20 minutes of one AI run are over at about 180. That line is drawn from phases of 58 ids at most, so some room is left. |
+| Words | 427 ids | 9 plans of 8,000 words (compact point 300,000), 169 words for each id. At 260,000 it is 320. |
+| Tasks | 540 ids | 36 tasks, 15 ids each. By the worst saved plan 270. |
+
+- **Time decides today, always.** Words would decide only with a limit under 2,817 words for a plan, and under 6,000 there is no limit
+  (see step 1). The code compares all three all the same.
+- **No grey zone is left.** By the worst saved plan the words are full at 230 ids and the tasks at 270, both over 150. A phase below 150
+  whose plan still has more than 9 plans is refused, and the message names `gsdt-plan <N> --groups`.
+- Below, nothing is different: the same ask, the same runs, the same files.
+- `--groups` and `--no-groups` force it. A `<P>-GROUPS.md` that is there always means groups. No ids to count: one run.
+- **`--timeout` does not move the start.** Who asks before the plan, such as the foreman, does not know the flag. More time and one run:
+  `--no-groups --timeout 60`. Such a run says first that the time may not be enough.
+- A first plan that runs out of time names `--groups` and `--timeout`, whatever its size.
+
+**The groups file.** `<P>-GROUPS.md` has for each group what it delivers, what it uses, its pages, its ids, what it
+creates, and its plan files. It is written and committed right after the first turn. A person may change it: the same
+checks run on it before any AI does.
+
+**One group after the other.**
+- The checks see the plans of all groups so far as one plan. So a file that an earlier group creates counts as there, but
+  only for a plan that surely runs later. An id, a plan number or a new file of another group is refused.
+- The plan files are written only when all groups are planned, in one commit. Until then nothing in the repo looks like
+  a plan, so the flow, the guard and the build needed no change. Finished groups wait in `.git/gsdt-plan/<P>-groups.json`.
+- The finished groups are saved whole or not at all: a kill in the middle leaves the older copy. A group that is not planned yet can be split in the file;
+  those before it stay when their entries are the same.
+- After a stop the same command goes on with the first open group. A group whose entry was changed, and all after it,
+  is planned again. The message then is not "no plan for phase N", for that one hands the phase to gsd-core.
+- The rule "each plan proves a requirement" does not hold in groups: a group can have only examples and edges.
+- At the end all plans are checked together once more.
+
+**The review.** `## <Reviewer> Review (group 1)` and so on, then `## <Reviewer> Review (seams)`. `reviewsProblem` wants a good
+section for each. A replan does not make up for a missing one; once a plan ran nobody is sent back. Only a phase whose
+`<P>-GROUPS.md` names plans is held to it: 192 saved reviews get the same answer as before. gsd-core's review has no
+switch for one group, and a second run writes a new file over the first. So:
+- For such a phase the flow does not name `/gsd-review`. It names each round, its plan files and its heading. The step text says which
+  steps of gsd-core's review to follow and which two to leave out.
+- A round that failed still says `"ok": true`, and one that never started says `"stubbed": false`. A review needs both.
+- Only the headings of the rounds are parts. A reviewer's own "## Overall Review", or a table inside its report, belongs to its round.
+- **One reader** (`groupReview` in `src/group-review.ts`). For each group and the seams it says good, failed, missing or old.
+  Before, four places read the text by themselves: `reviewsProblem` (for the flow and the guard), `reviewRead` (for the proof and the
+  count of answers), the replan, and `reviewGroups`. Now all of them ask it. What it does not know for sure is missing.
+- **Only a phase whose `<P>-GROUPS.md` names plans has rounds.** Without it every review is read as before, whatever its headings say.
+- **Failed:** the words of a failure anywhere in the round, its consensus and the table after it too, however long it is. **A quote is none:** the words
+  stand in backticks or quotation marks inside a sentence. All else is failed: one round more costs little, a failed one that counts costs much.
+- **Nobody is sent back once a plan ran**, and only the summary of a plan of this phase says that. The proof still names a round that is missing.
+- **Old:** the plans of the round, or its entry in `<P>-GROUPS.md`, changed after it. Two things tell what it read. Its first line, `Plans read: <mark>`: the
+  flow prints it for each round before the review, and the session copies it. The mark is a hash of the plans and the entry. When it is the mark of the plans as
+  they are now, the round counts, also when it says word for word what the old one said. When it is the mark of an older state, each change since then is
+  looked at. A round with no such line, or a wrong one: git tells, by content, not by dates. The round was made in the oldest commit from which on its text is the
+  same. A wrong mark in a round that nobody committed yet is old, for nobody can tell. **A replan is told apart by its line** `### Round <n> — <commit>`, which `gsdt-plan` adds to
+  `<P>-PLAN-LEDGER.md` in the commit that changes the plans. The line counts only when that commit holds the very review that stood there before the replan.
+  Any other change is somebody's hand, and so is what is not committed. So `gsdt-plan --replan` in groups wants the review in git first. It holds
+  after a rebase too, as long as git still has the old commit; in a new clone it has not, and the round is reviewed again.
+- A replan by gsd-core leaves no such line. So for a phase in groups the flow and the guard name `gsdt-plan --replan` in every project.
+- **No sorting of prose.** Each part (a round, or what stands outside of them) is read by itself, by the reader of every other review (`reviewRead`). It says
+  "nothing found" and names no severity (blocker, critical, high or medium, in capitals or with a capital first letter, or right after the word severity), or the part is something to answer: its findings with their numbers, and the whole part word for word when more stands there. Outside is
+  what comes before the first round, and all from a "checked" table at the end on. A first version sorted the words and looked for the group that a text
+  names; two rounds of review found new holes in it each time.
+- Walked by these words with gsd-core's real lane and a fake codex: five rounds, one that failed and one that never
+  started, both run again. Still not
+  tried: a real session and a real reviewer.
+
+**The replan.**
+- **Who is asked:** a round goes whole to its group. The seams, and what stands outside the rounds, go whole to every group, and nobody has to say whose a finding is.
+  A finding has one number for all; each group that was asked has to answer it. One "real" makes it real, and `<P>-FINDINGS.md` has all answers in one line.
+  A group is not asked only when its own round, the seams and the rest all found nothing.
+- **A group with nothing to change keeps its plan files byte for byte.** Only the ledger says how it answered. So its round stays good, and nobody reviews it again. When no
+  plan changed at all, the flow reads in the ledger that this very review is folded in (`foldedIn`).
+- **The price.** A group is asked over its kept plan, in the form of small changes. When it changes nothing no reader runs, so it is one turn of the planner. **An estimate: $1.90
+  for one ask** ($1.27 to $1.89 in three saved replans of a kept plan, middle $1.88; each changed 4 tasks or was stopped later, over a plan of 71 ids). No
+  saved one changed nothing, so the real price of that is not measured. So one finding in the seams of a phase with 8 groups costs up to about $15 when all have to look.
+- A later group is asked as well when one of its tasks uses something of a task whose files, names or action changed. A
+  changed test alone is no reason. A name of one or two letters counts where it stands as code (`g2(…)`, or in code marks); in a plan that waits for the
+  changed one two letters are enough as a word, and its links count too. That question is the program's own: it does not go into `<P>-FINDINGS.md`.
+- **What a group breaks in a later one is mended by the later one, in its turn** (a renamed file). The checks of a group leave out what they find in the plans
+  of a later one; that one is asked with these very words. The last check looks at all plans together, as before.
+- **Each problem has its group as data** (`planProblems`, `fileProblems`; `homesOf` in `src/plan-groups.ts` knows the group of a plan, a file, a promise, a page, a
+  risk). It is said where the problem is found. Nothing reads it out of the words: they are for people, and may change.
+- **No two findings have one number.** The review keeps its numbers, since its answers are counted by them. What is left open and meets one of them gets the
+  next free one, the same in `--findings` and in the replan.
+- A group whose plans were changed by hand is made again whole, as a phase without groups is today.
+- **A no to what the plans change in the agreed screens** goes to every group that changes a screen, for the no is to all of these changes; when none does, to all.
+  No group can answer it with "not real".
+- What the last look leaves open in group 2 counts from F2001 on, in group 3 from F3001 on: a no of the owner has F201 and up.
+- The warning for a plan over the word limit comes once, at the end, for all groups, counted in the saved files.
+
+### 3. A long UI-SPEC, read by page heading
+
+One read gives about 100 KB at most, so a bigger spec can only be searched. 105
+different saved specs of real projects were counted (2026-12-27): 4,752 words in the
+middle, 25 of them over 8,000, the longest 26,344. **None has a page heading**:
+gsd-core writes a spec by topic (layout, color, words).
+
+**What we do: words only.** No file is cut, no gate looks at it, nothing stops.
+
+- The `ui-phase` step asks for one `## Page: /path` for each page of the layout, and
+  above them `## Shared` with all that holds for every page. `## UI Considerations`
+  keeps its own heading: gsd-core and our planner look for it by that name.
+- A spec over 8,000 words gets one size line. With page headings it says: read
+  Shared and your page by heading. Without: write them at the next `ui-phase`. An
+  agreed spec is never rewritten for this.
+- `gsdt-plan` asks the planner which pages each plan changes, only when the spec has page
+  headings. The plan then gets one line that names these headings. The whole spec stays
+  in the `<context>` of the plan.
+- With gsd-core's planner the `execute` step tells the builders to read by heading.
+
+**As built** (`specPages`, `phaseSizes` in `src/context.ts`; `withPages`, `renderPlans` in `src/planner.ts`):
+- The line in a plan names "`## Shared` and every other part that is no page", not Shared alone. So
+  a rule that stands under a heading of its own is not missed. It also says: before you change
+  something on another page, read its heading too.
+- The pages are a reading list, no rule. No check looks at them: a page with no heading is left out, and an
+  empty answer means no line. A finding about this list alone is answered as not real, for the check of the
+  answers looks at tasks. The form tells the planner so.
+- A spec with no page heading: the question, the form and the plans are the same as before, byte for byte.
+
+**Measured** on copies of two saved specs, with the headings put in by hand. Only whole parts were moved; a part
+that speaks of more than one page stayed in the shared part.
+
+| Words | Spec A (3 pages) | Spec B (9 pages) |
+|---|---|---|
+| whole | 19,521 | 16,635 |
+| shared | 8,290 | 7,725 |
+| shared + one page | 14,457, 13,145 and 8,490 (74%, 67%, 43%) | 8,138 to 9,589 (49% to 58%) |
+
+So a builder of one page saves a quarter to a little over half of it. The shared part alone is about 8,000 words. In spec A
+most of that is tables for all pages and records (decisions, what the design review changed, what differs
+from the sketch), which no builder of one page needs whole.
+
+**Parked: code that cuts the spec into page files.** It stands on the branch `task/big-phases-files` (c753405): a file for the
+shared part and one for each page, and each plan names its files. Four looks from outside each found new faults; in three of
+the last eight a builder reads old or missing rules without a word. Still open there:
+
+1. In a phase whose name ends in `-ui`, plain references to its own files count as missing page files.
+2. After a changed spec, a new gap plan with old page files passes the guard with `--gaps-only`.
+3. A merge conflict that is not solved under a page heading is cut as if it were text.
+4. A `## Page:` line in an HTML `<pre>` example is taken for a real heading.
+5. A page edit that was staged and then replaced by another draft is lost from git's index.
+6. A formatter that adds a blank line before headings makes the step come back for ever.
+7. A replan that only changes the pages of a plan is refused as "nothing changed".
+8. A project that ignores `*-ui/` gets the same step again for ever.
+
+Look at it again after the next real phase, if its spec comes with page headings: then we know whether the
+builders read by heading, and what is left to gain.
 
 ### 4. Two warnings of `gsdt-doctor`
 
@@ -180,7 +317,7 @@ only calls that name one file. They show the order, not a bill.
 | File | Who writes it | Who reads it (reads) | Limit | Over the limit |
 |---|---|---|---|---|
 | `PLAN` | the planner | each builder, reviewer, checker (5.7M) | words rule of step 1 | **stops** before the build |
-| `UI-SPEC` | AI, gsd-core's ui-phase | planner, builders, checkers (1.3M) | 64 KB | code cuts page files (step 3); no page headings: warns |
+| `UI-SPEC` | AI, gsd-core's ui-phase | planner, builders, checkers (1.3M) | 8,000 words, or 64 KB | warns: read it by page heading (step 3) |
 | `SPEC`, `CONTEXT`, `LAYOUT` | AI, with the owner | planner, builders, reviewers (1.3M, 0.3M, 0.4M) | 64 KB | warns |
 | `UI-LOOK` | our code makes the lines, an AI answers them | the look step, the checks (0.1M) | 64 KB | code moves the `ok` lines out |
 | `UI-CHECK`, `PROOF`, `UI-ROUNDS` | our code | the look step, the owner | 64 KB | code moves details out |
@@ -216,7 +353,7 @@ only calls that name one file. They show the order, not a bill.
   nothing is changed. No message tells an AI to shorten a file: it says what to
   move and where to.
 - Approval records and hashes: a file that the owner agreed (`UI-SPEC`, `SPEC`)
-  is never changed by a guard. The page files are copies.
+  is never changed by a guard.
 
 ### Cheap by itself
 
@@ -423,6 +560,27 @@ Then one phase of the made-up project with screens makes no extra file.
 - Its own review prompt (`reviewPrompt`) holds the plan files only. It should add `<P>-PLAN-LEDGER.md`, so that a second
   review sees how the findings of the first were answered. Until then the plan names the file, and the reviewer can open it.
 - `reviewIn` reads the round lines in the plan. They stay there, so nothing has to change.
+- **A phase in groups cannot pass its review yet.** The foreman makes one round over all plans and saves one section. It
+  must make one round for each group and one for the seams, each under its own heading (step 2). Until then the review
+  step stays open: it never counts as done by mistake.
+  The review step has two more traps for it: gsd-core's review writes its file new each time, and a failed round says `"ok": true`.
+- **It has to say so before planning is paid.** `groupsAhead(top, pd, P, n)` in `src/planner.ts` answers "will gsdt-plan plan this
+  phase in groups?" from what is on disk. Ask it in two places of `src/foreman-run.ts`, and halt on a yes: where the plan job starts
+  (`kind === 'plan' && planner !== null`), and first in `reviewJob`, for a phase that was planned in groups by hand. The words:
+  "This phase has <ids> promises. From <from> on gsdt-plan plans a phase in groups, and the foreman cannot review one yet. Plan and
+  review it yourself: gsdt-plan <N>, then follow gsdt-flow-next <N>. Start me again when it says step=execute. Or make the phase
+  smaller first: move a part into a phase of its own with gsdt-start --insert <N>." With a `<P>-GROUPS.md` on disk the first two
+  sentences are: "This phase is planned in groups (<P>-GROUPS.md), and the foreman cannot review one yet."
+- **`reviewIn` asks the plans** whether the review is folded in. In groups they may all have stayed as they were: ask `foldedIn` (`src/group-review.ts`) too.
+- **"Leave it" writes the owner's word into the plan.** For a phase in groups that is a change by hand after the review: the round would be old. The one who
+  builds this has to add a round line to `<P>-PLAN-LEDGER.md` in the same commit, or to ask `groupReview` for another mark.
+- A job may take 150 minutes. Eight groups can take longer. The finished groups stay, so the job can be started again.
+
+## Later: what a reader of reviews does not see
+
+- **A phase without groups has the gap that is closed for groups:** a review that says "No findings." for one plan and has a concern in an unknown form for another
+  (`- **Severity: HIGH** — …`) reads as "nothing found".
+- **Plain prose with no severity word** after "No findings." or "Concerns: none" is not seen, with groups or without. It stays a known limit; so does a severity in small letters, but for one right after the word severity.
 
 ## Proof
 
@@ -432,17 +590,18 @@ Then one phase of the made-up project with screens makes no extra file.
 | 2 | `checkPlan`, `src/commands/flow-next.ts` | the made-up plans above, and the 14 builds | no |
 | 3 | `src/commands/plan.ts`, `src/planner.ts`, `reviewsProblem` | the trial | no |
 | 4 | `renderPlans` | words of the same plan before and after | only for gsd-core's texts |
-| 5 | a small new file, the ui-phase step text, the check before the build | parts equal the spec; a missing page stops | no |
+| 5 | two step texts, `src/context.ts`, `renderPlans` | the words a builder reads, whole and by page (step 3) | no |
 | 6 | `src/commands/doctor.ts` | a worktree at 200,000 in a project at 300,000 | no |
 | 7 | nothing: ours is about 3,000 tokens at most; fewer squeezes is the gain | the trial counts the squeezes | perhaps, not checked |
 | 8 | `src/context.ts`, `src/commands/flow-next.ts`; then `src/ui.ts` | the saved files, see "The first small piece" | no |
 | 9 | a small `src/phase-files.ts`, `src/commands/flow-next.ts`, three step texts, `renderPlans` | the saved phases, see "The first small piece" there | only to enforce a reading list |
 
 **The trial**, when the owner says go: one phase of the made-up project, about 100
-promises, 6 pages, a UI-SPEC over 100 KB, compact point 300,000. Some plans built by Sonnet and some by Opus, to compare.
+promises, 6 pages, a UI-SPEC over 100 KB, compact point 300,000. **100 promises are one run by themselves: start it with
+`gsdt-plan <N> --groups`, or give the phase 150 ids and more.** Some plans built by Sonnet and some by Opus, to compare.
 Five rules in the spec that are easy to miss. Good when every id is proven, no
-builder is squeezed, none of the five rules is missed, and a wrong id and a
-missing page file each stop it. Planning costs about $25 to $35 (3 to 4 groups,
+builder is squeezed, none of the five rules is missed, and a wrong id
+stops it. Planning costs about $25 to $35 (3 to 4 groups,
 from $8.32 for a small phase), plus reviews. The build is not priced yet.
 
 ## Not sure

@@ -140,6 +140,22 @@ function biggestParts(text: string): string {
   return top.length === 0 ? '' : `; biggest parts: ${top.map((p) => `${p.name} ${Math.floor(p.bytes / 1024)}`).join(', ')}`;
 }
 
+/** The pages a UI-SPEC has a `## Page: /path` heading for, [] = none; one inside a code block or a comment is an example */
+export function specPages(text: string): string[] {
+  let fence = false;
+  return [...new Set(text.replace(/<!--[\s\S]*?-->|<pre\b[\s\S]*?<\/pre>/gi, '').split('\n').flatMap((l) => {
+    if (/^\s*(```|~~~)/.test(l)) fence = !fence;
+    const page = fence ? null : /^##[ \t]+Page:[ \t]*`?([^\s`]+)/i.exec(l);
+    return page === null ? [] : [page[1] as string];
+  }))];
+}
+
+/** A UI-SPEC over this many words says how to read it: 105 saved ones have 4,752 in the middle, 25 are over it. */
+const SPEC_WORDS = 8000;
+const specCure = (text: string): string => (specPages(text).length > 0
+  ? 'Read it by heading: "## Shared" and your page, and another page before you change something on it'
+  : 'It has no page headings: read only the parts this step needs, and at the next ui-phase write what holds for all pages under "## Shared" and each page under "## Page: /path". An agreed spec stays as it is');
+
 /** Files no gate, hash or yes of the owner rests on: a part of them may go to another file. */
 const MOVABLE = /-(RESEARCH|PATTERNS|DISCUSSION-LOG)\.md$/;
 
@@ -178,7 +194,11 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
         if (st.size < 2 * most) continue;
         const size = wordCount(readFileSync(file, 'utf8'));
         if (size > most) plans.push({ rel, size, limit: most, unit: 'words', bytes: st.size, line: `${name.replace(/-PLAN\.md$/i, '')} (${thousands(size)})` });
-      } else if (st.size > limit * 1024) {
+        continue;
+      }
+      const spec = name.endsWith('-UI-SPEC.md') && st.size >= 2 * SPEC_WORDS ? readFileSync(file, 'utf8') : '', words = wordCount(spec);
+      if (words > SPEC_WORDS) files.push({ rel, size: words, limit: SPEC_WORDS, unit: 'words', bytes: st.size, line: `${name} has ${thousands(words)} words (limit ${thousands(SPEC_WORDS)})${biggestParts(spec)}. ${specCure(spec)}` });
+      else if (st.size > limit * 1024) {
         const size = Math.floor(st.size / 1024);
         files.push({ rel, size, limit, unit: 'KiB', bytes: st.size, line: `${name} is ${size} KiB (limit ${limit})${biggestParts(readFileSync(file, 'utf8'))}. ${sizeCure(name)}` });
       }
@@ -186,18 +206,18 @@ export function phaseSizes(repo: string, pd: string): SizeLine[] {
       /* gone, or not readable: nothing to say */
     }
   }
-  const down = (a: SizeLine, b: SizeLine): number => b.size - a.size;
-  return [...plans.sort(down), ...files.sort(down)];
+  return [...plans.sort((a, b) => b.size - a.size), ...files.sort((a, b) => Math.floor(b.bytes / 1024) - Math.floor(a.bytes / 1024))];
 }
 
 /** What is said about them: all plans in one line, each other file in its own. */
 export function sizeLines(repo: string, sizes: SizeLine[]): string[] {
-  const plans = sizes.filter((s) => s.unit === 'words');
+  const isPlan = (s: SizeLine): boolean => s.rel.endsWith('-PLAN.md') && s.unit === 'words';
+  const plans = sizes.filter(isPlan);
   const at = ` with a compact point of ${thousands(compactPoint(repo))}`;
   const one = plans.length === 1;
   return [
     ...(plans.length > 0 ? [`${plans.length} ${one ? 'plan is' : 'plans are'} over ${thousands(plans[0]!.limit)} words, about the most one builder can hold${at}: ${plans.map((p) => p.line).join(', ')}. Split ${one ? 'it' : 'them'} into smaller plans before the build`] : []),
-    ...sizes.filter((s) => s.unit !== 'words').map((s) => s.line),
+    ...sizes.filter((s) => !isPlan(s)).map((s) => s.line),
   ];
 }
 

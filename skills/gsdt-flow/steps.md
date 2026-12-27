@@ -60,6 +60,8 @@ Run `gsdt-screens validate <N>`. Exit 1 keeps the review open. Ask a fresh revie
 
 Invoke/follow `gsd-ui-phase <N>`, following `note=` (DESIGN.md and the chosen sketch). Start it at once — never ask whether to run it. Before asking for agreement on a narrow-screen promise the sketch has not demonstrated, use the smallest browser prototype that tests it. Check the narrowest required viewport, the required enlarged text, and the longest realistic content. Record the measurements and any resulting spec change. Reconcile the specification with any design review before `ui-agree`. The spec holds what was asked: small and `next door` findings, and what you find yourself, follow points 4 and 5 of `gsdt-rules skill gsdt-design --part validate`.
 
+Have the spec written by page, and tell the helper that writes it so: one `## Page: /path` for each page of `pages:` in `<P>-LAYOUT.md`, with all that this page needs. Above them, under `## Shared`, all that holds for every page (style, sizes, colors, common words and parts); nothing of one page stands there. `## UI Considerations` keeps a heading of its own, for the planner looks for it by that name. Why: a long spec fills the memory of each helper, and a helper then reads only the shared parts and its page. Never rewrite a spec the user agreed only to give it these headings.
+
 ## `ui-agree`
 
 Resolve any plan deviation named in `note=` using the guidance below. Show the user the screens `<P>-UI-SPEC.md` describes, including what is on each page from top to bottom, the main button, and changes to the agreed design or chosen sketch. The spec you show already leaves out what nobody asked for. Name it in the same question, as one short list: each `next door` finding of medium or worse (older faults in access, data or the wrong person first) and each idea of your own. Say also what is new only because nothing smaller works (`new:`), and why. Recommend: leave it out, the screens as shown; the owner names the ones they want. None: no list. Only a yes to the screens as shown is recorded at once. For a wanted addition, first put it into the spec, set its finding to `accepted` with the owner's words, compare with the design review again and show the result. For a revised spec, show the changed behavior and evidence. If the owner already authorized that specific scope, cite their words. Otherwise **stop** and ask for agreement. Record the authorization with `gsdt-ui agree <N> --by "<who: their words>"`, then commit `<P>-UI-AGREED.md`.
@@ -72,13 +74,24 @@ Complete the preparation in `note=`, including the validation strategy when requ
 
 Run the configured independent review. Check each finding against the plans (real, partly real, wrong), then **stop**: show the user the findings, checked, before the replan; never fold a finding in on trust. Replanning belongs to the separate `replan` step. If the review capability is unavailable, print the required next step and wait; do not treat the gate as complete. If the reviewer hit its usage limit (Codex: "hit your usage limit"), run `gsdt-codex-wait --wait-only` as a background job (a foreground call is cut off; it waits for the reset and keeps a Mac awake), delete a `<P>-REVIEWS.md` the failed review left, then run the step again. Exit 75 = it gave up: tell the user; the gate stays open. A review made by hand (a separate reviewer session) puts its findings under a `## <Reviewer> Review` heading, as gsd-core does: a file with no such section is no review — unless the phase is already past the review (a plan ran, or a plan was committed after it).
 
+**A phase planned in groups** (`note=` says so and names each round, its plan files and its heading). All rounds together are the one review. Do not run `/gsd-review` from start to end for it: that gives the reviewer all plans at once, and its last steps write a new `<P>-REVIEWS.md` over what is there. For each round:
+
+1. Get a new folder with `gsdt-flow-next <N> --fresh-review-run-dir`. It is the `RUN_DIR` of this round.
+2. Follow gsd-review's steps `gather_context`, `build_prompt` and `invoke_reviewers` with that folder and the configured reviewer only. Under "Plans to Review" and in the Plan Coverage Manifest put only the plan files of this round, then the whole `<P>-GROUPS.md` and this sentence: "Only this group is reviewed here; what another group does is no gap." The round `seams` has no manifest. It gets `<P>-GROUPS.md` and, whole, each task that names a file or a `creates:` name of another group, and it asks only: does the use fit what the other group makes, is the order right, do two groups write the same thing? In both, ask for a severity (`- **HIGH**: …`) on each finding, and for a line `No findings.` where there is none: a part that nobody can read is taken for a finding, whole.
+3. Read `gsd-review-lane-result-<slug>.json` in the folder. It is a review only with both `"ok": true` and `"stubbed": false`: a failed one still says ok, and one that never started is not stubbed. Else put nothing into the file, mend the cause (a usage limit: wait as said above) and do this round again.
+4. Add the whole text of `gsd-review-<slug>.md`, unchanged, at the end of `<P>-REVIEWS.md` under the heading of this round, exactly as `note=` gives it. The first line under the heading is the one that `note=` gives for this round (`Plans read: …`): it says which plans the round read. Copy it from the note you had before the round, never from a later one, and never work it out yourself. The first round starts the file with `# Cross-AI Plan Review — Phase <N>`. When a failed or an old part stands there under the same heading, take that one out first. Commit the file.
+
+Leave out gsd-review's steps `write_reviews` and `present_results`. Put no summary and no table of your own into the file: what you checked you tell the user. After the last round run `gsdt-flow-next <N>`: it names each part that is missing, failed or old. Old: somebody changed the plans of that round after it, by hand or with another planner than `gsdt-plan --replan`. Review that round again: with its new first line it counts, also when its words are the old ones. A part that has the words of a failure ("hit your usage limit", "failed or returned empty") as the reviewer's own end counts as failed, however long it is; a finding that only quotes them does not make it one. When a real review is still called failed, tell the user.
+
 ## `replan`
 
-Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked against the plans (real, partly real, wrong). If this session has not shown them (a new or cleared session), check them and show them now, and **stop** for the user. Then invoke/follow the `run=` command. When it is `gsdt-plan`, that program does not see this chat: hand it the user's own answers with `--decline` and `--owner` as `note=` says, never one the user did not give. A plan with a part "Open: not ready to build" keeps this step open: show the user what stands there and treat it as findings. Never fold a finding in on trust. In a job of `gsdt-foreman` (its prompt says so and gives the owner's answers) the user has seen them: do not show them again, do not stop, and fold in only what the answers say.
+Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked against the plans (real, partly real, wrong). If this session has not shown them (a new or cleared session), check them and show them now, and **stop** for the user. Then invoke/follow the `run=` command. When it is `gsdt-plan`, that program does not see this chat: hand it the user's own answers with `--decline` and `--owner` as `note=` says, never one the user did not give. In a phase planned in groups `gsdt-plan` gives each group its own round, and the seams to every group. A plan with a part "Open: not ready to build" keeps this step open: show the user what stands there and treat it as findings. Never fold a finding in on trust. In a job of `gsdt-foreman` (its prompt says so and gives the owner's answers) the user has seen them: do not show them again, do not stop, and fold in only what the answers say.
 
 ## `verifier` / `execute`
 
 Invoke `gsd-execute-phase <N>` in the phase worktree. With all plans complete, resume verification or the pending roadmap update. If a later fix invalidated the report, regenerate it against the current code. As each SUMMARY is written, run `gsd_run query uat.classify-coverage --summary <file>` and repair schema errors while the verification details are at hand.
+
+When `<P>-UI-SPEC.md` has `## Page:` headings, tell each builder to read it by heading: `## Shared`, every other part that is no page, and the pages its plan changes; before it changes something on another page, that heading first. A spec without them is read as before.
 
 ## `summary-coverage`
 
@@ -154,8 +167,8 @@ review before starting another run.
 During review challenge both unnecessary waits and unsafe overlap with evidence
 from the tasks. If the reviewer prompt is fixed, check both when assessing the
 findings, and flag yourself a serial or one-worker test command with no named
-reason. Prescribed commands survive the review unchanged. Use the existing review with no extra review round. At the existing
-owner stop show plan IDs by wave, wave counts before and after any proposed
+reason. Prescribed commands survive the review unchanged. Use the existing review with no extra review round (the rounds of a phase
+planned in groups are one review). At the existing owner stop show plan IDs by wave, wave counts before and after any proposed
 regrouping, and remaining constraints. Leave plans untouched during review.
 Apply only accepted changes during replan and report the resulting waves
 before execution.
@@ -163,7 +176,8 @@ before execution.
 After interruption run `gsdt-flow-next` again. Before dispatch, get a directory
 with `gsdt-flow-next <N> --review-run-dir`. If either reports `--recover-review`,
 recover locally, verify and commit the report and present findings at the
-owner stop. For an explicit rerun use `--fresh-review-run-dir`.
+owner stop. For an explicit rerun use `--fresh-review-run-dir`. A phase planned
+in groups has nothing to recover: each round gets a fresh directory.
 Give the helper that exact directory as `RUN_DIR` in Core's `gather_context`
 and every native lane. Keep it until the review is saved. If the slash command
 cannot pass it, follow the installed workflow with that directory in the review

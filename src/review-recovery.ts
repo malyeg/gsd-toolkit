@@ -3,7 +3,8 @@ import { linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
 import path from 'node:path';
 import { chomp, reviewHasLoginPrompt, git, lf, REVIEW_LOGIN_HELP } from './common.ts';
 
-const headings = new Map([['claude', 'Claude'], ['codex', 'Codex'], ['agy', 'Antigravity']]);
+/** the reviewer's name in its heading, `## Codex Review`, as gsd-core writes it */
+export const headings = new Map([['claude', 'Claude'], ['codex', 'Codex'], ['agy', 'Antigravity']]);
 
 function reviewRoot(repo: string): string {
   const gitDir = git(repo, ['rev-parse', '--absolute-git-dir']);

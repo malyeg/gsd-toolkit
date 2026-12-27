@@ -1355,6 +1355,18 @@ const skillAll = (name: string): string => `${read(path.join(PKG, `skills/${name
 describe('the gsdt-idea skill — the step before gsdt-start', () => {
   const SK = path.join(PKG, 'skills/gsdt-idea/SKILL.md');
   const FLOW = path.join(PKG, 'skills/gsdt-flow/steps.md');
+  it('a UI-SPEC is written by page, and the builders read it by heading', () => {
+    const part = (n: string): string => (read(FLOW).split(/^## /m).find((x) => x.startsWith(n)) ?? '').replace(/\s+/g, ' ');
+    const spec = part('`ui-phase`'), build = part('`verifier` / `execute`');
+    has('one heading for each page of the layout', spec, 'one `## Page: /path` for each page of `pages:` in `<P>-LAYOUT.md`');
+    has('what holds for every page above them', spec, 'Above them, under `## Shared`, all that holds for every page');
+    has('nothing of one page in the shared part', spec, 'nothing of one page stands there');
+    has('the table our planner and gsd-core look for by its name', spec, '`## UI Considerations` keeps a heading of its own');
+    has('why', spec, 'a helper then reads only the shared parts and its page');
+    has('an agreed spec stays', spec, 'Never rewrite a spec the user agreed only to give it these headings');
+    has('the builders read by heading', build, 'When `<P>-UI-SPEC.md` has `## Page:` headings, tell each builder to read it by heading');
+    has('and another page before they change it', build, 'before it changes something on another page, that heading first');
+  });
   it('says what it never does, and hands over a command', () => {
     ok('skills/gsdt-idea/SKILL.md exists', existsSync(SK));
     const sk = read(SK);
