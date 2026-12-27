@@ -19,9 +19,10 @@ import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
-import { CLASSES, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelOf, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
+import { CLASSES, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
-import { findingList, reviewFindings } from './planner.ts';
+import { findingList, reviewFindings, reviewRead } from './planner.ts';
+import { groupReview, roundsRead } from './group-review.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
 import { aboutThese, leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
@@ -500,6 +501,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       if (kind === 'prepare' && (planner !== null || brave)) {
         const list = planner !== null ? findingsOf(env) : reviewList();
         severity = list.severity;
+        for (const id of unreadIds()) severity[id] = UNREAD;
         ids = `\n\nThe findings have ids${planner !== null ? ` (gsdt-plan ${n} --findings)` : ''}:\n${list.text}\nName in "findings" of each question the ids it is about, and in "leaves_out" of an option the ids this choice leaves out of the plan. Each id belongs to one question, a wrong finding too: the recommended option leaves it out.`;
         if (brave) ids += BRAVE_WORDS;
         findings = list.ids;
@@ -668,6 +670,11 @@ async function runPhase(o: RunAsk): Promise<number> {
     const all = reviewFindings(readFileSync(`${pd}/${p}-REVIEWS.md`, 'utf8'));
     return { text: findingList(all), ids: Object.fromEntries(all.map((f) => [f.id, short(f.text)])), severity: Object.fromEntries(all.map((f) => [f.id, f.severity])) };
   }
+  /** the ids that stand for a whole review, or a whole part of one, that code cannot read: no verdict of a job settles those */
+  function unreadIds(): string[] {
+    const text = readFileSync(`${pd}/${p}-REVIEWS.md`, 'utf8');
+    return groupReview(pd, p) !== null ? (roundsRead(text).parts ?? []) : reviewRead(text).state === 'unread' ? reviewFindings(text).map((f) => f.id) : [];
+  }
   function short(t: string): string { return t.length > 160 ? `${t.slice(0, 159)}…` : t; }
   /** every job of these points, with the ids of those that went along: none is an entry too, it replaces an earlier one */
   function along(all: Item[], went: Item[]): Record<string, string[]> { return Object.fromEntries(all.map((d) => [d.job, went.filter((x) => x.job === d.job).map((x) => x.id)])); }
@@ -760,11 +767,10 @@ async function runPhase(o: RunAsk): Promise<number> {
     const open = isFile(draft) && isFile(sheet) && uiScreensAnswer(pd, p) === '' && !['UI-SPEC.md', 'LAYOUT.md', 'UI-AGREED.md'].some((x) => isFile(`${pd}/${p}-${x}`)) && builtPlans(pd, p).total === 0;
     const screens = open ? sheetScreens(readFileSync(sheet, 'utf8')) : null;
     // the level is code's, read from the five lines the job filled; the owner may take the other one with their yes
-    const yesFile = `${pd}/${p}-SPEC-APPROVAL.md`, said = levelOf(isFile(sheet) ? readFileSync(sheet, 'utf8') : '');
-    const before = isFile(draft) ? null : approvalLevel(isFile(yesFile) ? readFileSync(yesFile, 'utf8') : '');
-    const now = before === null || (before.level === 'brave' && said.level === 'careful') ? said : before, other: Level = now.level === 'brave' ? 'careful' : 'brave';
+    const yesFile = `${pd}/${p}-SPEC-APPROVAL.md`, lines = isFile(sheet) ? readFileSync(sheet, 'utf8') : '';
+    const now = isFile(draft) ? levelOf(lines) : levelAfterChange(approvalLevel(isFile(yesFile) ? readFileSync(yesFile, 'utf8') : ''), lines), other: Level = now.level === 'brave' ? 'careful' : 'brave';
     if (screens !== null) what = `${what.replace(/\nIs this what you want built\?$/, '')}\nThis phase has screens: ${screens.has}. From: ${screens.from}\nIs this what you want built, ${screens.has === 'yes' ? 'with' : 'without'} screens?`;
-    what = `${what}\nHow careful: ${now.level} — ${now.why}. ${LEVEL_WORDS[now.level]}`;
+    what = `${what}\nHow careful: ${now.level} — ${now.why}. ${LEVEL_WORDS[now.level]}${now.level === 'brave' ? `\nThe five lines, look whether each reason is true:\n${fiveLines(lines).map((l) => `  ${l}`).join('\n')}\n` : ''}`;
     const yes = (label: string, effect: string, records: string): Ask['options'][number] => ({ label, effect, records, ...(screens === null ? {} : { also: [`screens_${screens.has}`] }) });
     return save('approve', [{ text: `${what} If not, answer in your words: it is changed, and you are asked again.`, options: [yes('Yes', 'the phase goes on', 'reqs_approved'), yes(`Yes, but ${other}`, `the phase goes on. ${LEVEL_WORDS[other]}`, `reqs_approved_${other}`), { label: 'Stop here', effect: 'the foreman ends; start it again when you want to read' }], recommended: 1 }], over);
   }

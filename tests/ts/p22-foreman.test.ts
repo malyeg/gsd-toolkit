@@ -31,7 +31,7 @@ import { acceptBoxed } from '../../src/foreman-accept.ts';
 import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
-import { approvalLevel, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
+import { UNREAD, approvalLevel, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
@@ -1821,6 +1821,8 @@ test('the level: all five lines "no" with a reason are brave, and nothing else i
   for (const other of ['1. Payments — yes — a card is charged', '1. Payments yes — a card is charged', 'Payments - no, never']) assert.equal(levelOf(sheetWith([...NO, other])).level, 'careful', other);
   assert.equal(levelOf(sheetWith([...NO, 'The Payments page: Payments have no page yet.'])).level, 'brave', 'words between: prose');
   assert.equal(levelOf(sheetWith([], '1a')).level, 'careful', 'no lines at all');
+  for (const bad of ['but it charges cards', 'yes it does', 'not sure', 'Unsure', 'maybe later', '"maybe"']) assert.match(levelOf(sheetWith([`Payments: no — ${bad}`, ...NO.slice(1)])).why, /Payments is not a clear no/, bad);
+  for (const ok of ['button texts only', 'nothing is paid, yes', 'the maybe-list has no price']) assert.equal(levelOf(sheetWith([`Payments: no — ${ok}`, ...NO.slice(1)])).level, 'brave', ok);
   assert.equal(levelOf(`# x\n\n## Your answers\n\n${NO.join('\n')}\n`).level, 'careful', 'below the answers it is not the sheet of the job');
   const said = levelOf(sheetWith(NO, '1a — and this one is important to me'));
   assert.equal(said.level, 'careful');
@@ -1881,6 +1883,7 @@ test('routine findings: what is left to ask, and what the foreman decides, with 
   const one = (q: Ask, v: unknown[], sev = 'LOW'): number => sortFindings([q], v, { F1: sev, F2: sev }).decided.length;
   assert.equal(one(FQ('F1'), [V]), 1);
   assert.equal(one(FQ('F1'), []), 0, 'no verdict');
+  for (const v of [V, { ...V, verdict: 'wrong' }]) assert.equal(one({ ...FQ('F1'), recommended: v.verdict === 'wrong' ? 2 : 1 }, [v], UNREAD), 0, 'a review nobody could read is always asked');
   assert.equal(one(FQ('F1'), [V, V]), 0, 'two verdicts');
   assert.equal(one(FQ('F1', 2), [V]), 0, 'mend, but the job recommends to leave it');
   assert.equal(one({ ...FQ('F1'), options: [{ label: 'Mend it', effect: 'x' }, { label: 'No', effect: 'y' }] }, [{ ...V, verdict: 'wrong' }]), 0, 'nothing says how it is left out');

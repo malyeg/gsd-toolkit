@@ -7,6 +7,8 @@ export type Level = 'brave' | 'careful';
 /** the five fixed lines of the requirements sheet, as the job of `approve` writes them */
 export const CLASSES = ['Payments', 'Sign-in or rights', 'Private data', 'Deleting or moving stored data', 'Messages to real people'] as const;
 export type Class = (typeof CLASSES)[number];
+/** the severity of a finding that stands for a review nobody could read */
+export const UNREAD = 'UNREAD';
 export type Leveled = { level: Level; why: string; /** the classes the owner knew as yes at their yes */ known: Class[] };
 
 /** brave only when each of the five lines is there once, says `no` and why, and nothing of the owner calls the phase important */
@@ -22,9 +24,18 @@ export function levelOf(sheet: string): Leveled {
     if (lines.length !== 1) why.push(lines.length === 0 ? `no line for ${name}` : `${lines.length} lines for ${name}`);
     else if (read[0] === null) why.push(`the line for ${name} is not in the form`);
     else if (read[0]?.[1] === 'yes') why.push(`${name}: yes — ${read[0][2]}`);
+    else if (/^[^\p{L}\p{N}]*(but|yes|not sure|unsure|maybe)\b/iu.test(read[0]?.[2] ?? '')) why.push(`the line for ${name} is not a clear no: ${read[0]?.[2]}`);
   }
   if (/\b(important|careful|critical)\b/i.test(below.join('\n').split(/^## /m)[0] ?? '')) why.push('your answers on the sheet call the phase important');
   return why.length === 0 ? { level: 'brave', why: 'all five lines of the sheet say no', known } : { level: 'careful', why: why.join('; '), known };
+}
+
+/** the five lines as the job wrote them, for the owner's eyes: code reads their form, not their truth */
+export const fiveLines = (sheet: string): string[] => (lf(sheet).split(/^## Your answers[ \t]*$/m)[0] ?? '').split('\n').filter((l) => CLASSES.some((c) => l.startsWith(`${c}: `)));
+/** The requirements changed after the owner's yes: the five lines speak of what was before, so they make nothing brave. Never up by itself. */
+export function levelAfterChange(before: Leveled, sheet: string): Leveled {
+  const now = levelOf(sheet);
+  return before.level === 'careful' ? before : now.level === 'careful' ? now : { level: 'careful', why: 'the requirements changed after the five lines were written', known: now.known };
 }
 
 /** what `gsdt-reqs approve` wrote; no line, or one that is not clear, is careful */
@@ -97,7 +108,7 @@ export function sortFindings(asks: Ask[], verdicts: unknown[], severities: Recor
   for (const q of asks) {
     const all = (q.findings ?? []).map((id): Decided | null => {
       const v = verdicts.filter((x) => (x as Partial<Verdict> | null)?.finding === id);
-      const route = v.length === 1 && q.options.every((o) => o.records === undefined) ? findingRoute(v[0], serious(severities[id] ?? '')) : 'ask';
+      const route = v.length === 1 && severities[id] !== UNREAD && q.options.every((o) => o.records === undefined) ? findingRoute(v[0], serious(severities[id] ?? '')) : 'ask';
       return route === 'ask' || !offers(q, id, route) ? null : { id, route, reason: notOwner((v[0] as Verdict).reason), question: q };
     });
     if (all.length === 0 || all.includes(null)) ask.push(q);

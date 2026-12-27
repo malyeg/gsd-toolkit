@@ -235,11 +235,17 @@ const approval = (pd: string): string => readFileSync(`${pd}/01-SPEC-APPROVAL.md
 it('the level: the question of the requirements says it, and a yes writes it into the approval', async (w) => {
   const { pd, out, id } = await askedReqs(w, five());
   assert.match(out, /How careful: brave — all five lines of the sheet say no\./);
+  assert.match(out, /\n\s*Payments: no — the brief names nothing of it\n[\s\S]*\n\s*Messages to real people: no — the brief names nothing of it\n/, 'the owner sees why each is a no');
   assert.match(out, /1\. Yes \(recommended\)[^\n]*\n[^\n]*\n\s+2\. Yes, but careful: [\s\S]*3\. Stop here/);
   await w.run('answer', id, '1');
   w.ways({ discuss: 'nothing!' });
   const r = await w.run('1', '--no-wait');
   assert.match(approval(pd), /^level: brave — all five lines of the sheet say no$/m, r.out + r.err);
+  writeFileSync(`${pd}/01-SPEC.md`, `${readFileSync(`${pd}/01-SPEC.md`, 'utf8')}\nThe user now pays by card.\n`);
+  w.git(w.wt, 'add', '-A');
+  w.git(w.wt, 'commit', '-qm', 'the requirements changed');
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /changed after your yes[\s\S]*How careful: careful — the requirements changed after the five lines were written\.[\s\S]*2\. Yes, but brave: /, two.err);
 });
 
 it('the level: "Yes, but careful" writes careful; a sheet with a yes offers brave', async (w) => {
@@ -317,6 +323,17 @@ it('a phase that turns careful between the questions and the replan asks about e
   for (const id of allIds(two.out)) await w.run('answer', id, '1');
   assert.equal((await w.run('1', '--no-wait')).rc, 0);
   assert.doesNotMatch(askOf(w, 'replan'), /settled by the foreman/);
+});
+
+it('brave: a review that code cannot read is asked whole, whatever the job judges', async (w) => {
+  const v = verdict('F1', { verdict: 'wrong' });
+  judged(w, [v]);
+  writeFileSync(`${w.root}/bin/review.md`, '## 01-01\n\nIt breaks when the price is zero, and that blocks the release.\n');
+  const q = { text: 'What about F1?', findings: ['F1'], recommended: 2, options: [{ label: 'Mend it', effect: 'the plan handles it' }, { label: 'Leave it', effect: 'it stays', leaves_out: ['F1'] }] };
+  w.ways({ prepare: w.does('judge', `out={result:'question',said:'judged',questions:${JSON.stringify([q])},verdicts:${JSON.stringify([v])}}`) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /What about F1\?/);
 });
 
 it('brave: a finding that the job gives no verdict for is asked', async (w) => {

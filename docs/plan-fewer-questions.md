@@ -99,6 +99,8 @@ Code reads them (`src/foreman-level.ts`): all five there, once, `no` with a reas
 names a class followed by `yes` or `no`), or the words
 "important", "careful" or "critical" in your answers on the sheet is **careful**. A list of words in code instead of the five lines does not work: tried on the
 five phases of the fake project with a sheet, it calls all five careful, the tip calculator too ("payment").
+A reason that begins with "but", "yes", "not sure", "unsure" or "maybe" is no clear no: careful. Whether a reason is true, code cannot see: when the level is brave, the question shows the five lines.
+Requirements that changed after the yes make a brave phase careful, because the five lines were written before; you can still choose brave there. A review that code cannot read is always asked.
 
 The question of the requirements shows the level and why: 1 Yes, 2 "Yes, but" the other level, 3 Stop here. `gsdt-reqs approve` writes `level: brave|careful — why`
 and `known: <the yes lines>` into `<P>-SPEC-APPROVAL.md` (`--level` only for your own choice). That file is the owner's: a job that writes it is stopped. No
@@ -181,4 +183,6 @@ One made-up phase for each line (card payment, a second owner, phone numbers, jo
 - Known and left: a yes to both screens questions, given after somebody took a report away by hand, is still written down; the missing step runs after it.
 - Known and left: a fault that the planner itself had left open, which the foreman wants mended and the planner then calls wrong, is still listed as mended.
 - Known and left: a replan that was killed before it started, and whose plans were then replaced by hand, can stand on the finish list as done.
+- A yes under another name ("Sign-in: yes", "Money: yes"), or under `## Your answers`, is not counted. A list over several lines in brackets in a plan's `files_modified` is not read.
+- In a phase planned in groups, a whole part of the review that the foreman had mended gets no line in `<P>-FINDINGS.md`.
 - The paths are only the second net under the five lines. They miss stored data, payments or sign-in kept in files with other names; they are not made longer for that.

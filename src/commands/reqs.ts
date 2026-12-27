@@ -17,7 +17,7 @@ import { reviewBrief } from '../domain-text.ts';
 import { REVIEW_PROVIDER_AMBIGUOUS, reviewerFor, reviewerRun, sessionProvider } from '../provider.ts';
 import { spawnSyncX as spawnSync } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
-import { approvalLevel, levelOf } from '../foreman-level.ts';
+import { approvalLevel, levelAfterChange, levelOf } from '../foreman-level.ts';
 import type { Level, Leveled } from '../foreman-level.ts';
 
 export const HELP = `
@@ -435,6 +435,9 @@ function doSheetReview(repo: string, n0: string, check: boolean): number {
 /** `level:` and `known:` of the approval (src/foreman-level.ts): how freely gsdt-foreman may go on without a question */
 const levelLines = (l: Leveled, chosen: Level | ''): [string, string][] => [['level', chosen !== '' ? `${chosen} — the owner chose it` : `${l.level} — ${l.why}`], ['known', l.known.join(', ') || '-']];
 
+/** said at every yes, so that nobody sets a phase to brave unseen */
+const sayLevel = (approval: string): void => { const l = approvalLevel(readText(approval)); say(`level: ${l.level} — ${l.why}`); };
+
 function doApprove(repo: string, n0: string, asWritten: string | null, by = '', check = false, level: Level | '' = ''): number {
   const ph = phasePlace(repo, n0, 'approve');
   const { top, n, pd, p, rel } = ph;
@@ -459,9 +462,10 @@ function doApprove(repo: string, n0: string, asWritten: string | null, by = '', 
       t = setKey(t, 'changed', domainToday());
       if (by !== '') t = setKey(t, 'by', by);
       // without the owner's word the level never goes up to brave, and an approval with no level stays without one: careful
-      const next = levelOf(isFile(sheet) ? readText(sheet) : '');
-      if (level !== '' || (approvalLevel(t).level === 'brave' && next.level === 'careful')) for (const [k, v] of levelLines(next, level)) t = setKey(t, k, v);
+      const sheetNow = isFile(sheet) ? readText(sheet) : '', had = approvalLevel(t);
+      if (level !== '' || had.level === 'brave') for (const [k, v] of levelLines(level !== '' ? levelOf(sheetNow) : levelAfterChange(had, sheetNow), level)) t = setKey(t, k, v);
       writeFileSync(approval, t);
+      sayLevel(approval);
       say(`✔ ${rel(approval)} records the change to ${rel(spec)} (spec ${now.slice(0, 12)}…, changed ${domainToday()}) — commit it`);
       return 0;
     }
@@ -511,6 +515,7 @@ function doApprove(repo: string, n0: string, asWritten: string | null, by = '', 
   writeFileSync(approval, `spec: ${domainHashFile(draft)}\nsheet: ${domainHashFile(sheet)}\nreview: ${domainHashFile(review)}\n${draftLine !== '' ? `draft: ${draftLine}\n` : ''}${by !== '' ? `by: ${by}\n` : ''}${levelLines(levelOf(sheetText), level).map(([k, v]) => `${k}: ${v}\n`).join('')}date: ${domainToday()}\n`);
   renameSync(draft, spec);
   say(`✔ approved: ${rel(spec)} (the draft, renamed) and ${rel(approval)} — commit both. Discuss reads the SPEC as the locked requirements: /gsd-discuss-phase ${n}`);
+  sayLevel(approval);
   return 0;
 }
 
