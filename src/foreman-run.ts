@@ -335,8 +335,9 @@ async function runPhase(o: RunAsk): Promise<number> {
       // before any end, and so before any merge: what the owner said is wrong with a point the foreman settled
       const back = openBack();
       if (back !== null) {
-        const asked = sets(dir).find((s) => s.step === `back-${back.id}`) ?? save(`back-${back.id}`, [...new Map(back.items.map((x) => [backText(x), { ...x.question, text: backText(x) }])).values()], []);
-        const said = (x: Item): Answer | null => { const q = asked.questions.find((y) => y.text === backText(x)); return q === undefined ? null : answerOf(dir, q.id); };
+        const asked = sets(dir).find((s) => s.step === `back-${back.id}`) ?? save(`back-${back.id}`, back.items.map((x) => ({ ...x.question, text: backText(x) })), []);
+        // one question for each point, in the order of the record: by job and finding, never by its words
+        const said = (x: Item): Answer | null => { const q = asked.questions[back.items.indexOf(x)]; return q === undefined ? null : answerOf(dir, q.id); };
         if (closedWhy(dir, asked.id) !== null) {
           closeBack(back.id);
           continue;
@@ -351,7 +352,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         if (other.length === 0 || done !== undefined) {
           // a job that changed nothing leaves the point on the list, with the words: the owner reads that at the next finish question
           for (const x of other) if (done?.wrote === true) settle(x, { words: said(x)?.words, job: done.id });
-            else publish(`${dir}/unchanged/${keyOf(x)}@${asked.id}.json`, { words: said(x)?.words });
+            else publish(`${dir}/unchanged/${keyOf(x)}@${asked.id}.json`, { words: said(x)?.words, at: said(x)?.at });
           closeSet(dir, asked.id, 'used');
           closeBack(back.id);
           continue;
@@ -441,7 +442,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? ''))).concat(stuck);
       handed = [...new Set(extra.filter(({ a, s }) => a !== null && s.over !== undefined).map(({ s }) => s.id))];
       const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' }));
-      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${both ? `\n  That was the answer to this:\n${wrong.text}\n  Their words may be about the changed words of the screens: then mend ${p}-UI-SPEC.md too.` : wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
+      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${aboutWords(q, a)}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${both ? `\n  That was the answer to this:\n${wrong.text}\n  Their words may be about the changed words of the screens: then mend ${p}-UI-SPEC.md too.` : wrong.text.startsWith('You said: ') ? `\n  That was the answer to this: ${wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const known = Object.keys(findingsOf(env).ids), old = faults.length > 0 || refusedNow;
@@ -527,19 +528,30 @@ async function runPhase(o: RunAsk): Promise<number> {
       return s?.job === undefined ? [] : [`  - ${x.id} (${notOwner(x.name)}): you said "${s.words ?? ''}"`];
     });
   }
+  /** After "something here is wrong" a job changed code, and no review runs again here: what each report did not see, by commit order. */
+  function unseenWords(): string {
+    const names = (from: string): string[] => [...new Set(chomp(git(top, ['log', '--format=', '--name-only', `${from}..HEAD`, '--', '.', ':(exclude).planning']).stdout).split('\n').filter((x) => x !== ''))].sort();
+    const heads = (existsSync(`${dir}/back`) ? readdirSync(`${dir}/back`).filter((x) => x.endsWith('.json')) : []).flatMap((f) => readJson<{ head?: string }>(`${dir}/back/${f}`)?.head ?? []);
+    if (!heads.some((h) => names(h).length > 0)) return '';
+    return [['code review', 'REVIEW.md'], ['security check', 'SECURITY.md']].map(([what, file]) => {
+      const saved = isFile(`${pd}/${p}-${file}`) ? savedBy(top, `${pd}/${p}-${file}`) : '', unseen = saved === '' ? [] : names(saved);
+      return unseen.length === 0 ? '' : `\nThe ${what} (${p}-${file}) did not see what changed in: ${unseen.slice(0, 10).join(', ')}${unseen.length > 10 ? ` and ${unseen.length - 10} more` : ''}`;
+    }).join('');
+  }
   function listLine(x: Item): string {
-    const said = (existsSync(`${dir}/unchanged`) ? readdirSync(`${dir}/unchanged`) : []).filter((f) => f.startsWith(`${keyOf(x)}@`)).flatMap((f) => readJson<{ words: string }>(`${dir}/unchanged/${f}`) ?? []).at(-1);
+    const said = (existsSync(`${dir}/unchanged`) ? readdirSync(`${dir}/unchanged`) : []).filter((f) => f.startsWith(`${keyOf(x)}@`)).flatMap((f) => readJson<{ words: string; at: string }>(`${dir}/unchanged/${f}`) ?? []).sort((a, b) => a.at.localeCompare(b.at)).at(-1);
     return `  - ${x.id} (${notOwner(x.name)}): ${didWords(x)}${said === undefined ? '' : `\n    since then you said "${said.words}", and the job changed nothing`}`;
   }
   /** the question as it would have been asked, and that it is settled and built by now */
-  function backText(x: Item): string { return `${x.question.text}\n(Done without asking you: ${didWords(x)}. The phase is built now.)`; }
+  function backText(x: Item): string { return `${x.id} (${notOwner(x.name)}): ${x.question.text}\n(Done without asking you: ${didWords(x)}. The phase is built now.)`; }
   function settle(x: Item, how: object): void { publish(`${dir}/settled/${keyOf(x)}.json`, { by: 'owner', ...how }); }
   /** the oldest "something here is wrong" that is not carried out to its end (<state>/back/<finish question>.json) */
   function openBack(): { id: string; items: Item[] } | null {
     for (const f of existsSync(`${dir}/back`) ? readdirSync(`${dir}/back`).filter((x) => x.endsWith('.json')).sort() : []) {
       const x = readJson<{ id: string; keys: string[]; done?: boolean }>(`${dir}/back/${f}`);
       if (x === null || isFile(`${dir}/back/${x.id}.done`)) continue;
-      return { id: x.id, items: applied().filter((y) => x.keys.includes(keyOf(y))) };
+      const all = applied();
+      return { id: x.id, items: x.keys.flatMap((k) => all.find((y) => keyOf(y) === k) ?? []) };
     }
     return null;
   }
@@ -576,7 +588,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (a.choice !== 1) {
       // kept before the question is closed: killed in between, the same answer is read again
       const wrong = set.questions[0]?.options[a.choice - 1]?.label === WRONG;
-      if (wrong) publish(`${dir}/back/${set.id}.json`, { id: set.id, keys: listed().map(keyOf) });
+      if (wrong) publish(`${dir}/back/${set.id}.json`, { id: set.id, keys: listed().map(keyOf), head: commit });
       closeSet(dir, set.id, 'the owner did not say yes');
       if (wrong) return null;
       if (a.choice === 0) halt(`nothing was merged. You said: "${a.words}". Only "yes" merges, and no job works on words said here: do it in the worktree, commit it, then start again`);
@@ -611,6 +623,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (moved.length > 0) proof += `\nListed for a person before, and no longer open:\n${moved.join('\n')}`;
     if (uiYesKept(pd, p)) proof += '\nYour yes to the screens still holds, you were not asked again: not one picture changed since, and nothing new is on the sheet (code, reviews or audits changed after it).';
     const settledHere = listed();
+    proof += unseenWords();
     const after = changedAfter();
     if (after.length > 0) proof += `\nChanged after your answer (look whether it is what you meant; if not, answer "Not yet"):\n${after.join('\n')}`;
     if (settledHere.length > 0) proof += `\nSettled by the foreman, not by you (brave). To undo one, answer "${WRONG}":\n${settledHere.map(listLine).join('\n')}`;
@@ -799,6 +812,12 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
   function overOf(records: string | undefined): string[] {
     return (recordOf(records)?.over ?? []).map((x) => `${p}-${x}`);
+  }
+  /** which findings a question was about, and what the chosen option does: two questions can read the same without them */
+  function aboutWords(q: QuestionSet['questions'][number] | undefined, a: Answer): string {
+    if ((q?.findings ?? []).length === 0) return '';
+    const o = q?.options[a.choice - 1];
+    return `\n  About ${q?.findings?.map((id) => `${id} (${notOwner(q.names?.[id] ?? '')})`).join(', ')}${o === undefined ? '' : `\n  The choice: ${o.label} (${o.effect})`}`;
   }
   function notWritten(id: string): string {
     const why = sets(dir).filter((s) => s.questions.some((q) => q.id === id)).map((s) => closedWhy(dir, s.id) ?? '').find((x) => x.startsWith('it could not be written down'));

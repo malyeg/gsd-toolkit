@@ -298,7 +298,7 @@ it('brave: what needs the owner is asked, and only that; the answer and what the
   for (const id of allIds(r.out)) await w.run('answer', id, '1');
   const two = await w.run('1', '--no-wait');
   assert.equal(two.rc, 0, two.out + two.err);
-  assert.match(askOf(w, 'replan'), /The owner's answer: Mend it[\s\S]*settled by the foreman[\s\S]*F2: mend it/);
+  assert.match(askOf(w, 'replan'), /The owner's answer: Mend it\n\s+About F1 \([^\n]*no test for zero[^\n]*\)\n\s+The choice: Mend it \(the plan handles F1\)[\s\S]*About F3 \([^\n]*a name is odd[\s\S]*settled by the foreman[\s\S]*F2: mend it/);
 });
 
 it('a phase that turns careful between the questions and the replan asks about every finding, once', async (w) => {
@@ -448,7 +448,7 @@ async function wrong(w: World): Promise<{ fin: string; q: Record<string, string>
   assert.equal((await w.run('answer', fin, '3')).rc, 0);
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 3, r.out + r.err);
-  const q = Object.fromEntries([...r.out.matchAll(/\? What about (F\d)\?[\s\S]*?gsdt-foreman answer (\S+)/g)].map((m) => [m[1] as string, m[2] as string]));
+  const q = Object.fromEntries([...r.out.matchAll(/\? (F\d) \([\s\S]*?gsdt-foreman answer (\S+)/g)].map((m) => [m[1] as string, m[2] as string]));
   assert.deepEqual(Object.keys(q), ['F1', 'F2', 'F3'], r.out);
   return { fin, q };
 }
@@ -475,6 +475,8 @@ it('the list before the merge: what the foreman settled, and a way back that nev
   assert.doesNotMatch(two.out, /Settled by the foreman|Something here is wrong/);
   assert.match(two.out, /Changed after your answer[^\n]*\n\s+- F3 [^\n]*you said "Mend it"/, 'that a job changed something does not say it is the right thing');
   assert.doesNotMatch(two.out, /- F[12] [^\n]*you said/);
+  assert.match(two.out, /The code review \(01-REVIEW\.md\) did not see what changed in: app\.js\n[\s\S]*The security check \(01-SECURITY\.md\) did not see what changed in: app\.js\n/);
+  assert.doesNotMatch(r.out, /did not see what changed/);
   assert.equal(merged(w), 0);
   assert.equal((await w.run('answer', FIN.exec(two.out)?.[1] ?? '', '1')).rc, 0);
   assert.equal((await w.run('1', '--no-wait')).rc, 0);
@@ -506,6 +508,35 @@ it('the way back: answers that agree take the points off the list, and no job ru
   assert.equal(merged(w), 0);
 });
 
+it('the way back: two points with the same words are two questions, each with its own answer', async (w) => {
+  await settledAndBuilt(w);
+  // the same finding and question, settled a second time by another job
+  const [name] = readdirSync(`${w.state()}/decided`), one = JSON.parse(readFileSync(`${w.state()}/decided/${name}`, 'utf8')) as { job: string; items: { job: string }[] };
+  writeFileSync(`${w.state()}/decided/000-prepare.json`, JSON.stringify({ ...one, job: '000-prepare', items: one.items.map((x) => ({ ...x, job: '000-prepare' })) }));
+  writeFileSync(`${w.state()}/applied/000-prepare.json`, '{}');
+  const fin = await askedFinish(w);
+  await w.run('answer', fin, '3');
+  const r = await w.run('1', '--no-wait');
+  const ids = [...r.out.matchAll(/gsdt-foreman answer (\S+)/g)].map((m) => m[1] as string);
+  assert.equal(new Set(ids).size, 6, r.out + r.err);
+  for (const [i, id] of [...new Set(ids)].entries()) await w.run('answer', id, i === 3 ? 'only this one differs' : ['1', '2', '2'][i % 3] as string);
+  w.ways({ mend: w.does('fix', CODE_MEND) });
+  await w.run('1', '--no-wait');
+  assert.equal(askOf(w, 'mend').match(/only this one differs/g)?.length, 1);
+  assert.doesNotMatch(askOf(w, 'mend'), /F[23] \(/);
+});
+
+it('the way back: the newest words are the ones that are quoted', async (w) => {
+  await settledAndBuilt(w);
+  const { q } = await wrong(w);
+  await answerAll(w, q, ['the newer words', '2', '2']);
+  const [note] = appliedNow(w);
+  mkdirSync(`${w.state()}/unchanged`, { recursive: true });
+  writeFileSync(`${w.state()}/unchanged/${note?.replace('.json', '')}.F1@zzz.json`, JSON.stringify({ words: 'the older words', at: '2000-01-01T00:00:00.000Z' }));
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /since then you said "the newer words"/, r.out + r.err);
+});
+
 it('the way back: a job that changes nothing keeps the point on the list, with the words', async (w) => {
   await settledAndBuilt(w);
   const { q } = await wrong(w);
@@ -524,9 +555,9 @@ it('the way back: killed after the choice, and while the job mends: nothing is m
   rmSync(`${w.state()}/closed/${fin}.json`);
   for (const f of readdirSync(`${w.state()}/questions`)) if (f.startsWith('1-back-')) rmSync(`${w.state()}/questions/${f}`);
   const again = await w.run('1', '--no-wait');
-  assert.equal(again.out.match(/\? What about/g)?.length, 3, again.out + again.err);
+  assert.equal(again.out.match(/\? F\d \(/g)?.length, 3, again.out + again.err);
   assert.doesNotMatch(again.out, /Merge phase-1-x/);
-  const ids = Object.fromEntries([...again.out.matchAll(/\? What about (F\d)\?[\s\S]*?gsdt-foreman answer (\S+)/g)].map((m) => [m[1] as string, m[2] as string]));
+  const ids = Object.fromEntries([...again.out.matchAll(/\? (F\d) \([\s\S]*?gsdt-foreman answer (\S+)/g)].map((m) => [m[1] as string, m[2] as string]));
   await answerAll(w, ids, ['keep it shorter', '2', '2']);
   w.ways({ mend: w.does('slow', `fs.writeFileSync(here+'/mending','1');while(!fs.existsSync(here+'/go'))execSync('sleep 0.1');${CODE_MEND}`) });
   const c = w.start('1', '--no-wait');
