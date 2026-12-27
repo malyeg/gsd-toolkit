@@ -1717,8 +1717,8 @@ test('the open faults of a plan: what stands there has to be what the owner saw,
   }
 });
 
-test('the yes to the screens is about the findings put off too', () => {
-  assert.deepEqual(recordOf('screens_agreed')?.over, ['UI-SPEC.md', 'DESIGN-REVIEW.md']);
+test('the yes to the screens is about the findings put off too, and what the plans change', () => {
+  assert.deepEqual(recordOf('screens_agreed')?.over, ['UI-SPEC.md', 'DESIGN-REVIEW.md', 'plan-changes']);
 });
 
 test('only the planner changes a plan, and only a look at the design sets its stamp', () => {
