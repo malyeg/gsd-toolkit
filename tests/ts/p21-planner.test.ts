@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, mergePlan, oldLedger, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { cli as gsdCli, planOpen, wordCount } from '../../src/common.ts';
@@ -256,12 +256,15 @@ test('checkPlan: a plan has no more words than its builder can hold, counted in 
   const n = wordCount(renderPlans(arrange(two).data, items(), META).get('02-01-PLAN.md')!);
   const size = (most: number, over: string[] = []): Any => ({ size: { most, over, meta: META } });
   const big = (o: Any): string[] => problems(two, o).filter((x) => /words/.test(x));
+  const most = Math.ceil(n / 1.25);
   assert.deepEqual(big(size(n)), [], 'at the limit');
-  const p = big(size(n - 1));
-  assert.match(p[0]!, new RegExp(`^plan 01: ${n} words[^\n]*${n - 1}[^\n]*(another plan|split)`));
+  assert.deepEqual(big(size(most)), [], 'up to a quarter over it: another round of the planner costs more than one squeeze');
+  const p = big(size(most - 1));
+  assert.match(p[0]!, new RegExp(`^plan 01: ${n} words[^\n]*${most - 1}[^\n]*(another plan|split)`), 'it names the limit, not the margin');
   assert.match(p[0]!, /no id/);
   assert.deepEqual(big({}), [], 'no compact point known: no limit');
-  assert.ok(!big(size(n - 1, ['02-01-PLAN.md'])).some((x) => /plan 01/.test(x)), 'a plan that was over it before the replan does not stop the phase');
+  assert.ok(!big(size(most - 1, ['02-01-PLAN.md'])).some((x) => /plan 01/.test(x)), 'a plan that was over it before the replan does not stop the phase');
+  assert.deepEqual(overWords(arrange(two).data, ctx(size(n - 1)), 1).map((x) => [x.file, x.words]).slice(0, 1), [['02-01-PLAN.md', n]], 'over the limit at all: for the warning');
   // an answer of the wrong shape is a problem, never a crash
   for (const d of [{}, { plans: 'x' }, { plans: [{}] }, { plans: [{ tasks: [{}] }] }]) checkPlan(arrange(d as Any).data, ctx(size(1)));
 });
@@ -1632,21 +1635,58 @@ test('gsdt-plan --replan: a plan from before, with the ledger inside, gives it t
   for (const k of KINDS) assert.match(r.readers[k][0].stdin, /\| old \| HIGH \| x \|/, 'the readers still see the answers');
 });
 
-test('gsdt-plan: a plan with more words than its builder can hold goes back to be split; without a known or a workable limit it does not', () => {
-  const long = (id: string, o: Any = {}): Any => task({ id, action: `${task().action} ${'so '.repeat(1900)}`.trim(), ...o });
+/** a plan of four tasks whose file has about this many words */
+const wordy = (words: number): { whole: Any; split: Any } => {
+  const long = (id: string, o: Any = {}): Any => task({ id, action: `${task().action} ${'a '.repeat(Math.round(words / 4) - 150)}`.trim(), ...o });
   const more = (id: string): Any => long(id, { files: [{ path: 'app/prices.py', change: 'modify', what: 'x' }], test_first: 'none: the first task tests it', creates: [] });
-  const whole = { out: good({ plans: [plan({ tasks: [long('1.1'), more('1.2'), more('1.3'), more('1.4')] })] }) };
-  const split = { out: { ...good({ plans: [plan({ tasks: [long('1.1'), more('1.2')] }), plan({ id: '2', title: 'The rest', depends_on: ['1'], tasks: [more('2.1'), more('2.2')] })] }), tasks: [], drop_plans: [], drop_tasks: [] } };
-  const at = (e: Record<string, string>): Any => ({ CLAUDECODE: '', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '', GSD_COMPACT_AT: '', ...e });
-  const a = world(), r = a.run(['2'], [whole, split, noFinding], at({}));
+  return {
+    whole: { out: good({ plans: [plan({ tasks: [long('1.1'), more('1.2'), more('1.3'), more('1.4')] })] }) },
+    split: { out: { ...good({ plans: [plan({ tasks: [long('1.1'), more('1.2')] }), plan({ id: '2', title: 'The rest', depends_on: ['1'], tasks: [more('2.1'), more('2.2')] })] }), tasks: [], drop_plans: [], drop_tasks: [] } },
+  };
+};
+/** no compact point from the session these tests run in */
+const AT = (e: Record<string, string> = {}): Record<string, string> => ({ CLAUDECODE: '', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '', GSD_COMPACT_AT: '', ...e });
+
+test('gsdt-plan: a plan far over the words its builder can hold goes back to be split; without a known or a workable limit it does not', () => {
+  const { whole, split } = wordy(11_500);
+  const a = world(), r = a.run(['2'], [whole, split, noFinding], AT());
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.match(r.calls[1].stdin, /plan 01: \d+ words[^\n]*8000/);
+  assert.match(r.calls[1].stdin, /plan 01: 1[01]\d{3} words[^\n]*8000/);
   assert.deepEqual(readdirSync(a.pd).filter((f) => f.endsWith('-PLAN.md')).sort(), ['02-01-PLAN.md', '02-02-PLAN.md']);
+  assert.doesNotMatch(r.out, /words/, 'split: nothing to warn of');
   for (const e of [{ GSD_COMPACT_AT: 'default' }, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }]) {
-    const w = world(), one = w.run(['2'], [whole, noFinding], at(e));
+    const w = world(), one = w.run(['2'], [whole, noFinding], AT(e));
     assert.equal(one.rc, 0, JSON.stringify(e) + one.err + one.out);
     assert.equal(one.calls.length, 1, JSON.stringify(e));
   }
+});
+
+test('gsdt-plan: a plan a little over the limit is saved at once with a warning', () => {
+  const w = world(), r = w.run(['2'], [wordy(9_200).whole, noFinding], AT());
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 1, 'it does not go back');
+  assert.match(r.out, /⚠ 02-01-PLAN\.md has [89]\d{3} words, 8000 is the most/);
+  assert.deepEqual(r.record.too_long.map((x: Any) => x.file), ['02-01-PLAN.md']);
+});
+
+test('gsdt-plan: a paid plan is never thrown away for its size; any other fault that is left stops as before', () => {
+  const { whole } = wordy(11_500), same = { out: { ...whole.out, tasks: [], drop_plans: [], drop_tasks: [] } };
+  const w = world(), r = w.run(['2'], [whole, same, same, { readers: { rules: [found('rules', 'ten is left out')] } }, answer(['F1'], ['ten counts as well'], 0.6)], AT());
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 4, 'two tries for the size, then not asked again after the answer');
+  assert.match(r.out, /⚠ 02-01-PLAN\.md has/);
+  assert.match(w.flow(), /^step=review$/m);
+  // another fault beside the size, never mended
+  const x = world(), h = head(x), bad = wordy(11_500).whole;
+  bad.out.plans[0].tasks[0].done = [];
+  const q = x.run(['2'], [bad, bad, bad], AT());
+  assert.equal(q.rc, 1);
+  assert.match(q.err, /done is empty/);
+  assert.equal(head(x), h);
+  // what the files say is found beside the size, not after its last try
+  const y = world(), z = y.run(['2'], [whole, same, same], AT({ STUB_GSD_FAIL: 'structure' }));
+  assert.equal(z.rc, 1);
+  assert.match(z.calls[1].stdin, /words[\s\S]*Task 1 is odd/);
 });
 
 test('gsdt-plan --findings: the review findings with their ids, and no Claude', () => {

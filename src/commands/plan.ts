@@ -15,7 +15,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, lookPrompt, mendPrompt, mergePlan, oldLedger, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
+import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -34,9 +34,10 @@ Code runs the steps; the AI does small bounded jobs with short prompts:
      the repo's files and commands)
   2. Claude studies the code (read-only) and returns the plan as data
   3. code checks it: every id is proved, every path is real, the order works,
-     every task has a check, every risk is handled, no plan has more words
+     every task has a check, every risk is handled, no plan has far more words
      than one builder can hold (8,000 at a compact point of 300,000; no limit
-     below 260,000); problems go back to the same session, at most twice
+     below 260,000); problems go back to the same session, at most twice. Up to
+     a quarter over the limit, or still over it after that: saved with a warning
   4. three fresh readers look for what would break; their findings go back once,
      and they look once more at what the answers changed
   5. when the planner's last answer changed the plan, one fresh reader looks at
@@ -598,14 +599,20 @@ async function plan(a: Args): Promise<number> {
       for (let tries = 0; ; tries++) {
         const { data, ordered } = arrange(raw);
         record.ordered = ordered;
+        const long = sizeProblems(data, inp.ctx);
         let problems = checkPlan(data, inp.ctx);
         let files = new Map<string, string>();
-        if (problems.length === 0) {
+        if (problems.every((x) => long.includes(x))) {
           files = renderPlans(data, inp.items, inp.meta);
-          problems = fileProblems(inp, files, gsd);
+          problems = [...problems, ...fileProblems(inp, files, gsd)];
         }
         run.problems = problems;
         save();
+        // a paid plan is not thrown away for its size alone, and nobody asks for that again in this run
+        if (problems.length === long.length && (tries === TRIES || session === '')) {
+          inp.ctx.size?.over.push(...overWords(data, inp.ctx).map((x) => x.file));
+          return { data, files };
+        }
         if (problems.length === 0) return { data, files };
         say(`  ${problems.length} problem(s) found by the checks`);
         const listed = problems.map((x) => `  - ${x}`).join('\n');
@@ -740,6 +747,9 @@ async function plan(a: Args): Promise<number> {
       say(`  tasks: ${u.changed.length} changed${u.uses.length + u.same.length > 0 ? `, as before: ${[...u.uses, ...u.same].sort().join(', ')}` : ''}`);
     }
     record.plans = [...done.files.keys()];
+    const long = overWords(done.data, inp.ctx, 1);
+    record.too_long = long;
+    for (const x of long) say(`  ⚠ ${x.file} has ${x.words} words, ${inp.ctx.size?.most} is the most that fits in a builder's memory beside the code: it is saved, but its build may be squeezed`);
 
     if (a.dry) {
       const out = `${recordFile.replace(/\.json$/, '')}-plans`;

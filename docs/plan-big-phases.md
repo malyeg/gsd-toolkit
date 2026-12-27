@@ -74,8 +74,8 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
 
 - Most words in a plan = (compact point - 140,000) / 20: 8,000 at 300,000 and
   3,000 at 200,000. No saved build within it went over its compact point.
-- `gsdt-plan` refuses a bigger plan. For gsd-core's plans `gsdt-flow-next` warns.
-- At most 3 promises for each test. A first guess, to be tried.
+- `gsdt-plan` sends a much bigger plan back to be split. For gsd-core's plans `gsdt-flow-next` warns.
+- Dropped: at most 3 promises for each test. See "As built".
 - The dead-end advice goes; the message names the groups of step 2.
 - The review ledger moves out of the plan to a file of its own.
 
@@ -84,11 +84,25 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
   and splitting does not get there: in 34 of 36 saved plan runs at least one task alone is bigger (median 3,400
   words, at most 5,300). A refusal there would end such a run with no plan. Under 6,000 only the warning of `gsdt-flow-next` stands.
   **Open: what to do at 200,000.**
-- At 300,000 (8,000 words) 12 of the 36 saved runs would be sent back, among them small phases with 2 to 4
-  tasks (8,020 to 12,600 words). Each can be split: no task alone is over 8,000. It costs one more turn.
+- **Up to 25% over the limit a plan is saved at once, with a warning.** The first ask and the message name the limit
+  itself, 8,000 at 300,000. Counted again on 37 saved plans (4,677 to 10,982 words):
+
+  | Spare part | 0% | 10% | 15% | 20% | **25%** | 30% | 40% |
+  |---|---|---|---|---|---|---|---|
+  | Plans that go back | 12 | 8 | 7 | 5 | **2** | 1 | 0 |
+
+  25% is a good place: five plans lie close together between 9,406 and 9,829 words, and nothing but two real
+  outliers above 10,000.
+- **What the spare part rests on is cost, not room.** With the setting at 300,000 the real squeeze comes at about
+  267,000 tokens (169,000 at 200,000; measured in the logs of real phases). By the fit above about 8,700 words fit
+  without a squeeze, and 10,000 words mean about one. One squeeze costs an estimated $0.30 to $0.85. The mend rounds of the
+  saved runs cost $0.20 to $0.62, and those were small; a split writes whole tasks again, and one plan more is one
+  builder more with its own start. So it is about even at worst, not a clear gain.
+- **A paid plan is not thrown away for its size.** Still too long after the last try, and nothing else wrong: it is
+  saved with the same warning, and its size is not asked for again in that run. Any other fault that is left stops, as before.
 - The planner is not told the limit before: its first prompt is held word for word by the tests of 0.45.0.
-- **No limit of 3 promises for a test.** All 36 saved runs break it, in 143 of 920 tests, with up to 14 ids on one
-  test. As a refusal it would send back every plan, so it was not built.
+- **No limit of 3 promises for a test: dropped.** All 36 saved runs break it, in 143 of 920 tests, with up to 14 ids on one
+  test. As a refusal it would send back every plan.
 - The ledger is `<P>-PLAN-LEDGER.md`, one for the phase, with a part for each plan: so the answers of a plan that is
   dropped stay, and gsd-core does not take it for a plan. It is written word for word and never shortened.
 - The plan keeps the heading and one line for each round, with the commit of the review. The flow needs a plan that

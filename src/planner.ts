@@ -868,6 +868,23 @@ function commandPaths(command: string): string[] {
 const TESTS = /(^|\/)(__tests__|tests?|specs?)\/|(^|\/)test_[^/]*$|[._-](test|spec)s?\.[^/]+$|[a-z0-9]Tests?\.\w+$/i;
 const NO_SOURCE = /\.(md|txt|json|ya?ml|toml|ini)$|(^|\/)\.env[^/]*$/i;
 
+/**
+ * How far over its limit a plan may be and is saved all the same, with a warning. Of the 37 saved plans 12 are over the
+ * limit of 8,000 words and 2 are over 10,000; a mend round costs about what one squeeze of the builder does, and a plan
+ * more brings a builder more with its own start.
+ */
+const SPARE = 1.25;
+/** The plan files with more words than the limit times `by`, counted in the file as the builder gets it: the program adds the texts of the ids, the tables and the frame. */
+export function overWords(d: PlanData, c: Pick<PlanCtx, 'items' | 'size'>, by = SPARE): { file: string; words: number }[] {
+  const s = c.size;
+  if (s === undefined) return [];
+  return [...renderPlans(d, c.items, s.meta)].map(([file, text]) => ({ file, words: wordCount(text) })).filter((x) => x.words > s.most * by);
+}
+/** the plans that are too long, as the checks say it: the limit, never the spare part */
+export function sizeProblems(d: PlanData, c: PlanCtx): string[] {
+  return overWords(d, c).filter((x) => !c.size?.over.includes(x.file)).map((x) => `plan ${x.file.slice((c.size?.meta.P.length ?? 0) + 1, -'-PLAN.md'.length)}: ${x.words} words in the file its builder reads, the most is ${c.size?.most}: more does not fit in its memory beside the code. Move tasks to another plan or split a task; leave no id, proof or hard case out`);
+}
+
 /** Everything wrong with a plan, in words that say what to change. [] = it passed. Takes arrange()'s data. */
 export function checkPlan(d: PlanData, c: PlanCtx): string[] {
   const out: string[] = [];
@@ -990,11 +1007,7 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     });
   }
 
-  // counted in the file as the builder gets it: the program adds the texts of the ids, the tables and the frame
-  if (c.size !== undefined) for (const [f, text] of renderPlans(d, c.items, c.size.meta)) {
-    const n = wordCount(text);
-    if (n > c.size.most && !c.size.over.includes(f)) bad(`plan ${f.slice(c.size.meta.P.length + 1, -'-PLAN.md'.length)}: ${n} words in the file its builder reads, the most is ${c.size.most}: more does not fit in its memory beside the code. Move tasks to another plan or split a task; leave no id, proof or hard case out`);
-  }
+  for (const x of sizeProblems(d, c)) bad(x);
 
   const screens = all.flatMap(({ t }) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
   for (const g of c.pages) if (!screens.some((s) => namesPage(s, g))) bad(`page ${g} of the layout is in no screen entry of hard: add it to the task that changes it (its path in names)`);
