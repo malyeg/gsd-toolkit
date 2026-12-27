@@ -1,6 +1,6 @@
 # Plan: fewer needless questions from the foreman, always with fresh pictures
 
-2026-12-27. Built, not tried in a real run: mends A, B, C and F (part 1). Section 4 is the design of part 2, not built. Numbers: two real runs in the fake project, the whole run (18 questions, 2026-12-26) and the late steps
+2026-12-27. Built, not tried in a real run: mends A, B, C and F (part 1), and part 2 (section 4). Numbers: two real runs in the fake project, the whole run (18 questions, 2026-12-26) and the late steps
 before it (17 questions, 2026-12-25). The building session gave all answers, not the owner, and it judged "needless" itself.
 
 **The rule that comes first:** product, money, privacy, screens and scope stay with the owner. The foreman answers by itself only what is in a file the
@@ -83,22 +83,65 @@ agreed text said the opposite. Code can check where words stand, not what they m
 | **H. One yes at the end.** After the build, "are the changed words of the screens right?" goes into "are the built screens right?" | 3 times (6 and 13 above, one in an older run), each about a minute before the other | none is skipped: the changes are listed in the question with the pictures | every level. One yes writes both down; a no in words goes to the mend, as today. Before the build nothing changes |
 | **I. The review's routine findings are mended without asking** | 3 times, once in each run with a plan review (11 above) | the owner would have declined one: 1 of 11 and 1 of 7 were declined, both as not worth it | brave only, and always towards mending: a finding is never left out without the owner. Asked as today: a mend that changes what was agreed, adds a screen or words on one, costs money or deletes data, and what the job is not sure of |
 
-**The level.** `level: brave` or `level: careful` in `<P>-SPEC-APPROVAL.md`, written by code with the yes to the requirements. No line there: careful.
+### What is built
 
-- The requirements sheet has five fixed lines, each `no`, or `yes` with the words that say so: payments; sign-in or rights; private data; deleting or moving stored data; messages to real
-  people. One `yes`, a missing line, or "important" in the owner's words: careful. All five `no`: brave.
-- A list of words in code instead does not work: tried on the five phases of the fake project with a sheet, it calls all five careful, the tip calculator too ("payment").
-- The question of the requirements shows the level and why. A third choice says yes with the other level. No question of its own.
-- Up later, never down: when the code changes, deletes or moves stored data (the reader of the proof page finds it), code writes `careful` with the reason. Down only by the owner.
-- A finding about sign-in does not make a phase careful by itself. Each of the three reviews had one, and each mend only kept what the owner had agreed. With such a rule every
-  phase would end up careful.
+**The level.** The job of `approve` writes five lines into the requirements sheet, above `## Your answers`, each once, each exactly `<name>: no — <why>` or
+`<name>: yes — <the words that say so>`. The names: `Payments`, `Sign-in or rights`, `Private data`, `Deleting or moving stored data`, `Messages to real people`.
+Code reads them (`src/foreman-level.ts`): all five there, once, `no` with a reason is **brave**. A `yes`, a missing, double or other line, or the words
+"important", "careful" or "critical" in your answers on the sheet is **careful**. A list of words in code instead of the five lines does not work: tried on the
+five phases of the fake project with a sheet, it calls all five careful, the tip calculator too ("payment").
 
-**In every level asked, always:** the yeses (requirements, screens, a repair round, a failed owner test, the merge), and money, privacy, deleting data, new screens, what is in or out.
+The question of the requirements shows the level and why: 1 Yes, 2 "Yes, but" the other level, 3 Stop here. `gsdt-reqs approve` writes `level: brave|careful — why`
+and `known: <the yes lines>` into `<P>-SPEC-APPROVAL.md` (`--level` only for your own choice). That file is the owner's: a job that writes it is stopped. No
+`level:` line is careful.
 
-**Before the merge** the finish question lists each thing the foreman decided itself: the finding, what it did, and why. A third choice, "Something here is wrong": the foreman then asks
-that question as it would have been asked; the answer goes to a mend, and the checks run again, as after a "no" to the screens. Nothing is merged before a new yes.
+**Up later, never down by itself.** A brave phase becomes careful when a file that a plan names (`files_modified`, `files_deleted`), or that changed since the
+phase began, is of a class that was not `yes` at your yes; `.planning/` does not count. It is kept in the foreman's state folder (`careful.json`) and said once.
+The list, short on purpose:
 
-**What it gives:**
+| Class | Paths (no case) |
+|---|---|
+| Deleting or moving stored data | a folder `migration`, `migrations`, `migrate`, `prisma`, `drizzle` or `alembic`; `*.sql`; `schema.prisma`, `schema.rb`, `schema.ts` |
+| Payments | a word `payment(s)`, `billing`, `checkout`, `stripe`, `paypal` in the path |
+| Sign-in or rights | a word `auth`, `login`, `logout`, `signin`, `sign-in`, `signup`, `session(s)`, `password(s)`, `permission(s)`, `role(s)`, `rbac` |
+
+A word ends at `/ . _ -` or at a capital (`LoginForm` is login). Private data and messages to real people have no path: only the sheet says them.
+
+**One yes at the end** (both levels). When the job of `ui-agree` after the build asks one question, advises a choice that is a plain "Yes" (or "Agreed") to it,
+nothing else is open, and `ui-approve` would be next with all pictures, both are one question: the job's words whole (its other choices named) and the pictures with
+what was put off. 1 "Yes to both" writes `screens_agreed`, then `screens_approved`, each with its commit; 2 "Yes to the words only"; 3 Stop here. Own words write
+neither: a `mend` job gets them with both parts, and both are asked again. Else both are asked as before.
+
+**Routine findings** (brave only). The job of `prepare` asks one question for each finding and gives a verdict for each: `real`, `partly` or `wrong`, a reason,
+`adds` (the mend adds what nobody asked for), `changes` (what was agreed, a screen or words on one, money, deleting data, law or privacy), `sure`. Code decides:
+
+| Verdict | What happens |
+|---|---|
+| none, not whole, `sure` false, or `changes` | asked, as in careful |
+| `wrong` | skipped, listed with the reason |
+| `real` or `partly`, nothing added | mended without asking |
+| `real` and adds | asked |
+| `partly` and adds, the reviewer called it `MEDIUM` or `LOW` | put to the end, listed |
+| `partly` and adds, `BLOCKER`, `CRITICAL`, `HIGH` or no severity | asked: after the build it costs far more. The severity is read by code from the finding, never from the job |
+
+Also asked: a finding whose question does not offer what the foreman would do (the recommended choice mends; for skip and put off, a choice leaves it out), and
+all of them when only a question about no finding would be left. The planner gets the settled ones as the foreman's (`gsdt-plan --foreman…`, or a part of its own
+in the job's prompt). In `<P>-FINDINGS.md` they read `(foreman, brave: …)` or `wrong — foreman, brave: …`, never `owner:`. One put to the end gets no line: it
+is not answered, so the proof and the finish question name it.
+
+Why a mend that adds waits: the two findings that owners declined in the older runs were both "partly real", and both mends added something extra.
+
+A finding about sign-in does not make a phase careful by itself. Each of the three reviews had one, and each mend only kept what the owner had agreed.
+
+**Asked in every level:** the yeses (requirements, screens, a repair round, a failed owner test, the merge), and money, privacy, deleting data, new screens, what
+is in or out.
+
+**The list and the way back.** What the foreman settled is in its state folder (`decided/`: what, the rule, why, the question as it would have been asked). The
+finish question lists each, with a third choice "Something here is wrong". It merges nothing: each point is asked as a question of its own. An answer that is what was
+done takes the point off the list; any other goes to a `mend` job, the code changes, the checks that depend on it run again, and the finish is asked for the new
+commit. A job that changes nothing leaves the point on the list with your words. Own words at the finish mean what they meant.
+
+**What it gives**, counted on paper:
 
 | | Careful | Brave |
 |---|---|---|
@@ -108,5 +151,5 @@ that question as it would have been asked; the answer goes to a mend, and the ch
 Phase 9 (the whole run) moves stored data, so it would be careful and 11 would still be asked. For the phases of the older runs the level is not known: no job has written the five lines yet.
 No real question of the 52 is skipped in either level. H and I each save one stop in a run; I saves the one in the middle of the night, between the review and the build.
 
-**Proof before it is called done:** the 52 saved questions replayed through the code, each in both levels: which are asked, joined or skipped; each of the five lines `yes`, missing and
-unclear; a kill at each place; "something here is wrong" to the end. What the replay cannot show: whether a job writes the five lines honestly. That needs a real run.
+**Not done yet:** the 52 saved questions are not replayed through the code. Tested with stand-ins: each line of the sheet, each path, each condition of the findings rule,
+the two yeses and the way back, a kill at its main places. Only a real run shows whether a job writes the five lines and the verdicts honestly.

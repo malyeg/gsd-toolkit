@@ -62,6 +62,9 @@ Usage:
   --decline "F2: <the owner's words>"   (--replan) the owner said no to this
                     finding: the plan leaves it out. Once for each finding
   --owner "F3: <the owner's words>"     (--replan) how the owner wants it done
+  --foreman, --foreman-wrong, --foreman-later "F4: <why>"
+                    (--replan) what gsdt-foreman settled itself; never written
+                    as the owner's word
   --ui, --no-ui     has the phase screens? as for gsdt-flow-next
   --dry-run         do everything, but write the plans to a folder outside the
                     repo and change nothing in it
