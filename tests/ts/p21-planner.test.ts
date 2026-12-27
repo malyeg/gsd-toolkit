@@ -2193,6 +2193,12 @@ test('gsdt-plan --replan: "not real" does not close an open fault by itself: the
   const ok = w.run(['2', '--replan'], [no('F107'), { readers: { last: [{ session: 'last-1', cost: 0.1, out: { compared: [], findings: [] } }] } }], at(4));
   assert.equal(ok.rc, 0, ok.err + ok.out);
   assert.equal(ok.last.length, 1);
+  // the foreman's "wrong" is not the owner's no: the reader still looks
+  const f = reviewedTwo();
+  assert.equal(f.run(['2', '--replan'], lastBad(), LATER).rc, 3);
+  const its = f.run(['2', '--replan', '--foreman-wrong', 'F105: the review is wrong'], [no('F105'), { readers: { last: [lastSays('fault', 'it does not stop it'), lastSays('fault', 'it does not stop it')] } }, no('F106')], at(3));
+  assert.equal(its.rc, 3, its.err + its.out);
+  assert.equal(its.last.length > 0, true);
   const v = reviewedTwo();
   assert.equal(v.run(['2', '--replan'], lastBad(), LATER).rc, 3);
   const said = v.run(['2', '--replan', '--decline', 'F105: we live with it'], [no('F105')], at(3));

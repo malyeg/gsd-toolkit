@@ -703,7 +703,7 @@ async function plan(a: Args): Promise<number> {
       await answer(more);
     }
     // what an earlier run left open is not closed by the planner's own "not real"; only by the owner's no, or by a reader
-    const doubt = inp.leftOpen.filter((f) => done.data.answers.some((x) => x.finding === f.id && !x.real) && !a.owner.some((o) => o.declined && o.finding === f.id));
+    const doubt = inp.leftOpen.filter((f) => done.data.answers.some((x) => x.finding === f.id && !x.real) && !a.owner.some((o) => o.declined && o.by === undefined && o.finding === f.id));
     const mine = (fs: Finding[]): { finding: Finding; answer: PlanData['answers'][number] | undefined }[] => fs.map((f) => ({ finding: f, answer: done.data.answers.find((x) => x.finding === f.id) }));
     let open: Finding[] = [];
     if (!samePlan(known, done.data) || doubt.length > 0) {

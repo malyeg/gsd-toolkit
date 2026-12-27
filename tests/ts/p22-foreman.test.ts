@@ -1812,6 +1812,12 @@ test('the level: all five lines "no" with a reason are brave, and nothing else i
     assert.match(levelOf(sheetWith([...NO, NO[i] as string])).why, new RegExp(`2 lines for ${name}`, 'i'), 'double');
     for (const bad of [`${name}: no`, `${name}: no —  `, `${name}: maybe — who knows`, `${name}: yes`, `${name} - no - x`, `- ${name}: no — x`]) assert.equal(change(bad).level, 'careful', bad);
   }
+  // a second word about a class, however it is written, is a second line
+  for (const other of ['1. Payments: yes — a card is charged', '**Payments**: yes', '**Payments:** yes — a card', '| Payments: yes | a card |', '| Payments | yes |', 'The same goes for Private data: no, we keep none.', '2) `Messages to real people`: Yes']) {
+    assert.equal(levelOf(sheetWith([...NO, other])).level, 'careful', other);
+    assert.equal(levelOf(sheetWith([other, ...NO])).level, 'careful', other);
+  }
+  assert.equal(levelOf(sheetWith([...NO, 'The brief names nothing about Payments.'])).level, 'brave', 'no verdict, no line');
   assert.equal(levelOf(sheetWith([], '1a')).level, 'careful', 'no lines at all');
   assert.equal(levelOf(`# x\n\n## Your answers\n\n${NO.join('\n')}\n`).level, 'careful', 'below the answers it is not the sheet of the job');
   const said = levelOf(sheetWith(NO, '1a — and this one is important to me'));
