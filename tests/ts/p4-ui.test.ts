@@ -1318,6 +1318,11 @@ test('a big look: nothing is lost when a write, a read or an old field goes wron
   const c = bigLook(undefined, (t) => t.replace('capture: cap1\n', 'capture: cap1\nok-file:\n'));
   assert.equal(splitLook(c.r, c.look).moved, 0);
   assert.equal(U.uiLookState(c.r, c.pd, '05'), 'complete');
+  // …nor one in a second block of fields, which the reader finds as well
+  const e = bigLook(undefined, (t) => t.replace('---\n\n# Phase', '---\n---\nok-file: x\n---\n\n# Phase'));
+  const was = said(e.r, e.pd);
+  assert.equal(splitLook(e.r, e.look).moved, 0);
+  assert.deepEqual(said(e.r, e.pd), was);
   // a changed side file is said first, whatever else its change means
   const d = bigLook(undefined, (t) => t.replace('- Q1: n/a — the box scrolls', '- Q1: ok — the box scrolls'));
   splitLook(d.r, d.look);

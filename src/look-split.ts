@@ -7,7 +7,7 @@ import { planningSize } from './context.ts';
 import { ownersWord } from './design-review.ts';
 import { domainHash } from './domain.ts';
 import { putWhole } from './foreman-leave.ts';
-import { okFileOf, uiLookAll, type LookLine } from './ui.ts';
+import { okFileOf, uiFm, uiLookAll, type LookLine } from './ui.ts';
 
 export type Split = { /** ok lines moved, 0 = nothing was written */ moved: number; /** why a big look was left as it is, '' = no need to say */ why: string; /** the limit in KiB */ limit: number };
 
@@ -77,7 +77,7 @@ export function splitLook(repo: string, look: string): Split {
   const raw = readFileSync(look, 'utf8');
   if (mode === 'off' || Buffer.byteLength(raw, 'utf8') <= limit * 1024 || !/^---\r?\n[\s\S]*?\n---\r?\n/.test(raw)) return no();
   // split already; also with an empty field: a second one would never be read
-  if (/^ok-(?:file|lines):/m.test(raw.slice(0, raw.search(/\n---\r?\n/)))) return no();
+  if (uiFm(look, 'ok-file') !== '' || /^ok-(?:file|lines):/m.test(raw.slice(0, raw.search(/\n---\r?\n/)))) return no();
   const go = movable(uiLookAll(raw));
   if (go.length === 0) return no();
   const side = okFileOf(look), name = path.basename(look);
