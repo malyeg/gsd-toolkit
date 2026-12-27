@@ -15,10 +15,10 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
+import { CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, planProblems, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
-import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, groupOfFinding, groupsOfNo, oneAnswer, openId, partOfProblem, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
-import type { Group } from '../plan-groups.ts';
+import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, groupOfFinding, groupsOfNo, homesOf, oneAnswer, openId, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
+import type { Group, InGroups, Problem } from '../plan-groups.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
@@ -73,8 +73,10 @@ Usage:
                     finding: the plan leaves it out. Once for each finding
   --owner "F3: <the owner's words>"     (--replan) how the owner wants it done
   --group F3=2      (--replan, a phase in groups) the group that answers this
-                    finding: for one that names no group, or more than one. The
-                    owner says which. F3=2,3: both. Once for each finding
+                    finding. gsdt-plan finds it itself: by the part of the review,
+                    else each group whose plan, page or promise it names. Only
+                    where nobody can tell the owner says it. F3=2,3: both. Goes
+                    before what gsdt-plan finds. Once for each finding
   --groups          plan it in groups, whatever its size; --no-groups: in one run.
                     A <P>${GROUPS_SUFFIX} that is there always means groups
   --ui, --no-ui     has the phase screens? as for gsdt-flow-next
@@ -150,7 +152,7 @@ const REFUSED = '(what this plan changes in the agreed screens was refused)';
  * What this round is about: the findings of the review, and after them what the last look at the plan left open.
  * A review that is folded in already does not come back: then only what is open.
  */
-function roundFindings(top: string, pd: string, P: string, said: Pick<Args, 'homes' | 'owner'> = { homes: new Map(), owner: [] }): { review: Finding[]; open: Finding[]; /** in groups: a part of the review that nobody can read, whole */ dark: Finding[]; /** the groups that answer each finding; [] = nobody can tell, the owner has to say it */ groups: Map<string, number[]> } {
+function roundFindings(top: string, pd: string, P: string, said: Pick<Args, 'homes' | 'owner'> = { homes: new Map(), owner: [] }): { review: Finding[]; open: Finding[]; /** in groups: a part of the review that nobody can read, whole */ dark: Finding[]; /** the groups that answer each finding, each of them; [] = nobody can tell, the owner has to say it */ groups: Map<string, number[]> } {
   const from = planOpen(pd, P);
   const file = `${pd}/${P}-REVIEWS.md`, saw = lastCommit(top, file);
   // folded in: the ledger of a plan names the commit of this very review; a date or a later commit of the plan proves nothing
@@ -179,11 +181,21 @@ function freeId(id: string, taken: Set<string>): string {
   while (taken.has(`F${n}`)) n++;
   return `F${n}`;
 }
-/** The findings whose group only the owner can say, and how to say it ('' = none). */
+/** The findings whose group only the owner can say, as a question they can answer: what it is about, the parts of the phase, then the flag ('' = none). */
 function whoseWords(n: string, found: Finding[], groups: Map<string, number[]>, gs: Group[]): string {
   const lost = found.filter((f) => groups.get(f.id)?.length === 0), one = lost[0]?.id;
   if (one === undefined) return '';
-  return `${lost.length} finding(s) name no group, or more than one, so nobody can tell who answers them:\n${lost.map((f) => `  ${findingList([{ ...f, text: f.text.length > 400 ? `${f.text.slice(0, 400)}… (all of it: gsdt-plan ${n} --findings)` : f.text }])}`).join('\n')}\nThe groups:\n${gs.map((g) => `  ${g.nr}: ${g.title} (${g.plans.join(', ')})`).join('\n')}\nAsk the user which group each one is for, then add it: gsdt-plan ${n} --replan --group ${one}=${gs.at(-1)?.nr} (more than one group: ${one}=${gs.slice(-2).map((g) => g.nr).join(',')}). One that the user turns down needs no group: --decline "${one}: <their words>"`;
+  const short = (f: Finding): Finding => ({ ...f, text: f.text.length > 400 ? `${f.text.slice(0, 400)}… (all of it: gsdt-plan ${n} --findings)` : f.text });
+  return `Nobody can tell from the words which part of the phase ${lost.length === 1 ? 'this finding is' : `these ${lost.length} findings are`} for. Ask the user, in plain words:
+
+What was found:
+${lost.map((f) => `  ${findingList([short(f)])}`).join('\n')}
+
+Which part of the phase should ${lost.length === 1 ? 'mend it' : 'mend each one'}?
+${gs.map((g) => `  ${g.title}: ${g.delivers} (group ${g.nr})`).join('\n')}
+
+Then run it with their answer: gsdt-plan ${n} --replan${lost.map((f) => ` --group ${f.id}=<number>`).join('')}
+Two parts: --group ${one}=${gs.slice(-2).map((g) => g.nr).join(',')}. The user turns it down: --decline "${one}: <their words>"`;
 }
 
 /** The step gsdt-flow-next names now ('' = it gave none, with its words). With --json: the plain form says a line about
@@ -348,11 +360,12 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
 /**
  * What gsd-core and the toolkit say about the files as they would be: a throwaway folder that holds the
  * planning files with the new plans in place, the rest of the repo by link. Nothing in the repo is touched.
- * `planned`: the ids of the groups that have plans, while others wait for theirs.
+ * `planned`: the ids of the groups that have plans, while others wait for theirs. `by`: a phase in groups, to say whose each problem is.
  */
-function fileProblems(inp: Inputs, files: Map<string, string>, gsd: Gsd, planned: Item[] | null = null): string[] {
+function fileProblems(inp: Inputs, files: Map<string, string>, gsd: Gsd, planned: Item[] | null = null, by: InGroups = { nr: 0, groups: [], parts: [] }): Problem[] {
   const { top, pd, p: P } = inp.place;
-  const out: string[] = [];
+  const out: Problem[] = [], home = homesOf(by);
+  const bad = (text: string, group = 0): void => { if (!out.some((x) => x.text === text && x.group === group)) out.push({ text, group }); };
   const stage = mkdtempSync(path.join(tmpdir(), 'gsdt-plan-'));
   try {
     for (const e of readdirSync(top, { withFileTypes: true })) {
@@ -374,26 +387,27 @@ function fileProblems(inp: Inputs, files: Map<string, string>, gsd: Gsd, planned
     const words = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))) : []);
     for (const f of files.keys()) {
       const s = could('verify.plan-structure', gsd(['query', 'verify.plan-structure', `${dir}/${f}`], stage));
-      if (s.valid !== true) for (const e of words(s.errors)) out.push(`${f}: ${e}`);
+      if (s.valid !== true) for (const e of words(s.errors)) bad(`${f}: ${e}`, home.file(f));
       const m = could('frontmatter.validate', gsd(['query', 'frontmatter.validate', `${dir}/${f}`, '--schema', 'plan'], stage));
-      if (m.valid !== true) out.push(`${f}: the header misses ${[...words(m.missing), ...words(m.invalidValue)].join(', ')}`);
+      if (m.valid !== true) bad(`${f}: the header misses ${[...words(m.missing), ...words(m.invalidValue)].join(', ')}`, home.file(f));
     }
     for (const q of ['verify-command-paths', 'verify-failure-directions']) {
       const r = could(q, gsd(['check', q, P, '--raw'], stage));
-      for (const x of Array.isArray(r.commands) ? (r.commands as Json[]) : []) if (x.severity === 'blocker') out.push(`${String(x.plan)}: the check "${String(x.command)}": ${String(x.reason ?? x.status)}`);
+      for (const x of Array.isArray(r.commands) ? (r.commands as Json[]) : []) if (x.severity === 'blocker') bad(`${String(x.plan)}: the check "${String(x.command)}": ${String(x.reason ?? x.status)}`, home.file(String(x.plan)));
     }
     if (planned === null && isFile(`${dir}/${P}-CONTEXT.md`) && workflowFlag(top, 'context_coverage_gate') !== 'false') {
       const r = could('check.decision-coverage-plan', gsd(['query', 'check.decision-coverage-plan', dir, `${dir}/${P}-CONTEXT.md`], stage));
-      if (r.passed !== true) out.push(String(r.message ?? 'a decision of CONTEXT.md is in no plan'));
+      if (r.passed !== true) bad(String(r.message ?? 'a decision of CONTEXT.md is in no plan'));
     }
     const ex = exampleCoverage(stage, dir, P);
-    for (const id of ex.noPlan) if (planned === null || planned.some((i) => i.id === id)) out.push(`${id}: no plan names it`);
-    for (const x of ex.planMismatches) out.push(`a plan gives another outcome than the SPEC: ${x}`);
+    for (const id of ex.noPlan) if (planned === null || planned.some((i) => i.id === id)) bad(`${id}: no plan names it`, home.id(id));
+    for (const x of ex.planMismatches) bad(`a plan gives another outcome than the SPEC: ${x}`, home.file(ex.mismatchFile.get(x) ?? ''));
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }
-  return [...new Set(out)];
+  return out;
 }
+const textsOf = (xs: Problem[]): string[] => [...new Set(xs.map((x) => x.text))];
 
 /** gsd-core's per-phase test strategy, as a draft: only where the test audit is on and there is none. */
 function validationDraft(inp: Inputs, d: PlanData, threats: ReturnType<typeof threatIds>): string {
@@ -519,13 +533,12 @@ function land(inp: Inputs, { data: d, files, rounds: roundsText, threats, groups
 // ── a phase in groups ───────────────────────────────────────────────────────
 
 const idsOf = (inp: Inputs, gs: Group[], i: number): Item[] => inp.phase.items.filter((x) => gs[i]?.ids.includes(x.id));
-const ownerOf = (gs: Group[]): Map<string, number> => new Map(gs.flatMap((g) => g.ids.map((id) => [id, g.nr] as const)));
 /** What is wrong when the plans of these groups are put together. */
-function togetherProblems(whole: Inputs, gs: Group[], parts: (PlanData | null)[]): string[] {
+function togetherProblems(whole: Inputs, gs: Group[], parts: (PlanData | null)[]): Problem[] {
   const on = (i: number): boolean => (parts[i] ?? null) !== null;
-  return checkPlan(arrange(joinParts(parts)).data, {
+  return planProblems(arrange(joinParts(parts)).data, {
     ...whole.ctx, size: undefined, ask: [], items: gs.flatMap((_g, i) => (on(i) ? idsOf(whole, gs, i) : [])), pages: whole.phase.pages.filter((x) => gs.some((g, i) => on(i) && g.pages.includes(x))),
-    group: { nr: 0, others: new Set(), owner: ownerOf(gs) },
+    group: { nr: 0, groups: gs, parts },
   });
 }
 /** The groups that are planned while others are not: beside the kept plan in git's folder, so that nothing in the repo looks like a plan before all of it is one. */
@@ -556,7 +569,7 @@ async function plan(a: Args): Promise<number> {
     if (review === '') die(`there is no ${P}-REVIEWS.md`);
     const now = roundFindings(top, pd, P, a), found = [...now.review, ...now.dark, ...now.open];
     if (a.list) {
-      say(inParts.length === 0 ? findingList(found) : found.map((f) => `${findingList([f])}  → ${now.groups.get(f.id)?.map((g) => `group ${g}`).join(', ') || 'which group?'}`).join('\n'));
+      say(inParts.length === 0 ? findingList(found) : found.map((f) => `${findingList([f])}  → ${now.groups.get(f.id)?.map((g) => `group ${g}`).join(', ') || 'nobody can tell: ask the user (below)'}`).join('\n'));
       const ask = whoseWords(n, found, now.groups, inParts);
       if (ask !== '') say(`\n${ask}`);
       return 0;
@@ -763,7 +776,7 @@ async function plan(a: Args): Promise<number> {
           let problems = checkPlan(data, inp.ctx);
           if (problems.every((x) => long.includes(x))) {
             for (const [f, t] of renderPlans(data, inp.items, inp.meta)) files.set(f, t);
-            problems = [...problems, ...fileProblems(inp, files, gsd)];
+            problems = [...problems, ...textsOf(fileProblems(inp, files, gsd))];
           }
           return { data, ordered, files, problems, long };
         }
@@ -775,13 +788,13 @@ async function plan(a: Args): Promise<number> {
         if (taken.length > 0) return { data, ordered, files, problems: taken, long: [] };
         const long = sizeProblems(data, inp.ctx), planned = next.flatMap((p, i) => (p === null ? [] : idsOf(inp, job.groups, i)));
         // what this group breaks in a later one is for that one to mend: it is asked in its turn (broken)
-        const here = (x: string): boolean => partOfProblem(x, P, next) <= job.at;
-        let problems = [...checkPlan(full, { ...inp.ctx, size: undefined, items: planned, pages: inp.phase.pages.filter((x) => job.groups.some((g, i) => next[i] !== null && g.pages.includes(x))), group: { nr: job.at + 1, others, owner: ownerOf(job.groups), pages: job.groups[job.at]?.pages ?? [] },
-          ...(inp.ctx.before === undefined ? {} : { before: joinParts(parts.map((p, i) => (i === job.at ? inp.ctx.before as PlanData : p)), job.at) }) }).filter(here), ...long];
+        const by: InGroups = { nr: job.at + 1, groups: job.groups, parts: next }, here = (xs: Problem[]): string[] => textsOf(xs.filter((x) => x.group <= by.nr));
+        let problems = [...here(planProblems(full, { ...inp.ctx, size: undefined, items: planned, pages: inp.phase.pages.filter((x) => job.groups.some((g, i) => next[i] !== null && g.pages.includes(x))), group: by,
+          ...(inp.ctx.before === undefined ? {} : { before: joinParts(parts.map((p, i) => (i === job.at ? inp.ctx.before as PlanData : p)), job.at) }) })), ...long];
         if (problems.every((x) => long.includes(x))) {
           const beside = new Map<string, string>();
           next.forEach((p, i) => { if (p !== null) for (const [f, t] of renderPlans(p, idsOf(inp, job.groups, i), i === job.at ? inp.meta : { ...inp.meta, group: i + 1, ledger: null })) (i === job.at ? files : beside).set(f, t); });
-          problems = [...problems, ...fileProblems(inp, new Map([...beside, ...files]), gsd, next.includes(null) ? planned : null).filter(here)];
+          problems = [...problems, ...here(fileProblems(inp, new Map([...beside, ...files]), gsd, next.includes(null) ? planned : null, by))];
         }
         if (problems.every((x) => long.includes(x))) parts = next;
         return { data, ordered, files, problems, long };
@@ -921,7 +934,7 @@ async function plan(a: Args): Promise<number> {
         record.last_look = { looks: bad.length > 0 ? 2 : 1, open };
         if (open.length > 0) {
           done = { ...done, files: renderPlans(done.data, inp.items, { ...inp.meta, open }) };
-          const wrong = fileProblems(inp, done.files, gsd, job === null ? null : inp.items);
+          const wrong = textsOf(fileProblems(inp, done.files, gsd, job === null ? null : inp.items));
           if (wrong.length > 0) fail(`the plan does not pass the checks with what is left open written into it:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
         }
       }
@@ -1012,7 +1025,7 @@ async function plan(a: Args): Promise<number> {
       /** the plans of each group as files */
       const filesOf = (ps: (PlanData | null)[]): Map<string, string> => new Map(ps.flatMap((p, i) => (p === null ? [] : [...renderPlans(p, idsOf(whole, groups, i), { ...whole.meta, group: i + 1, ledger: null })])));
       /** what the checks say of this group's plans now that an earlier one is another */
-      const broken = (i: number): string[] => [...togetherProblems(whole, groups, parts), ...fileProblems(whole, filesOf(parts), gsd, parts.includes(null) ? parts.flatMap((p, k) => (p === null ? [] : idsOf(whole, groups, k))) : null)].filter((x) => partOfProblem(x, P, parts) === i);
+      const broken = (i: number): string[] => textsOf([...togetherProblems(whole, groups, parts), ...fileProblems(whole, filesOf(parts), gsd, parts.includes(null) ? parts.flatMap((p, k) => (p === null ? [] : idsOf(whole, groups, k))) : null, { nr: 0, groups, parts })].filter((x) => x.group === i + 1));
       /** what an earlier group changed and a task of this one uses: a question of the program, answered like a finding */
       const shape = (i: number): Finding[] => {
         const mine = parts[i] ?? null, before = joinParts(kept.slice(0, i).map((k) => k.was)), after = joinParts(parts.slice(0, i));
@@ -1060,7 +1073,7 @@ async function plan(a: Args): Promise<number> {
         for (const [f, t] of its) { files.set(f, t); if (said2[f] !== undefined) rounds[f] = said2[f]; }
         plans.push([...its.keys()]);
       });
-      const wrong = [...togetherProblems(whole, groups, all), ...fileProblems(whole, files, gsd)];
+      const wrong = textsOf([...togetherProblems(whole, groups, all), ...fileProblems(whole, files, gsd)]);
       if (wrong.length > 0) fail(`the groups do not fit together:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
       return {
         data: { ...data, answers: oneAnswer(all) }, files, parts: all, open: done.flatMap((d) => d.open), rounds: whole.meta.ledger === null ? '' : renderLedgerFile(data, whole.meta, rounds),

@@ -36,6 +36,7 @@ import { PERSONAS_FILE, personasState } from '../personas.ts';
 import { summaryCoverageProblems, uatChecksAfterReviewFix } from '../uat.ts';
 import { freshFor, freshStop } from '../flow-fresh.ts';
 import { sessionTakes } from '../writer-lock.ts';
+import { roundMark } from '../group-review.ts';
 import { GROUPS_SUFFIX, plannedGroups } from '../plan-groups.ts';
 import { headings, recoverReview, reviewRecoveryState, reviewRunDirectory } from '../review-recovery.ts';
 
@@ -782,7 +783,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const reviewsFile = `${pd}/${P}-REVIEWS.md`;
   // a phase planned in groups: gsdt-plan made them, and only its replan leaves the word that the plans changed for the review
   const groups = plannedGroups(has('GROUPS.md') ? readFileSync(`${pd}/${P}${GROUPS_SUFFIX}`, 'utf8') : ''), oursAgain = OURS || groups.length > 0;
-  const whose = groups.length === 0 ? '' : ` A finding that names no group, or more than one, stops gsdt-plan before Claude is asked: gsdt-plan ${N} --findings shows which. Ask the user which group it is for, never guess, and add --group F3=2 (F3=2,3 for two groups).`;
+  const whose = groups.length === 0 ? '' : ` gsdt-plan gives each finding to its groups itself. Where nobody can tell, it stops before Claude is asked and prints the question for the user (gsdt-plan ${N} --findings prints it too): ask it in those plain words, never guess, and add the answer: --group F3=2 (F3=2,3 for two groups).`;
   let revBad = '';
   // a phase past the review (a plan ran, or the replan happened: planReviewPast, src/common.ts) keeps
   // the old answer for a file with no reviewer section (never pulled back)
@@ -813,7 +814,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), ${groups.length > 0 ? 'take out only the failed part' : `delete ${P}-REVIEWS.md if one was written`}, then run this step again.`;
     if (groups.length > 0) {
       const head = (part: string): string => `"## ${headings.get(RP) ?? '<Reviewer>'} Review (${part})"`;
-      reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}). Its rounds, each saved in ${P}-REVIEWS.md under its own heading: ${groups.map((g) => `group ${g.nr} (${g.plans.join(', ')}) under ${head(`group ${g.nr}`)}`).join('; ')}; seams (where the groups meet) under ${head('seams')}.`;
+      reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}). Its rounds, each saved in ${P}-REVIEWS.md under its own heading: ${groups.map((g) => `group ${g.nr} (${g.plans.join(', ')}) under ${head(`group ${g.nr}`)}, first line "${roundMark(pd, P, `group ${g.nr}`)}"`).join('; ')}; seams (where the groups meet) under ${head('seams')}, first line "${roundMark(pd, P, 'seams')}". The first line says which plans the round read: copy it as it stands here, from the run of this command before the round.`;
     }
     // gsd-core gives the reviewer the plan files only, and the answers no longer stand in them
     if (has('PLAN-LEDGER.md')) reviewNote = `${reviewNote} Give the reviewer ${relPd}/${P}-PLAN-LEDGER.md too: it says how the findings of earlier reviews were answered, so that one that was turned down does not come back as new.`;

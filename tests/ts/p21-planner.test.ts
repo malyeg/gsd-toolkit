@@ -12,9 +12,9 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { HARD, MAX, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
+import { HARD, MAX, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, planProblems, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
-import { checkGroups, groupLimits, groupOfFinding, groupsFrom, groupsOfNo, named, oneAnswer, openId, partOfProblem, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
+import { joinParts, checkGroups, groupLimits, groupOfFinding, groupsFrom, groupsOfNo, named, oneAnswer, openId, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { groupReview, readRounds } from '../../src/group-review.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { guardArgv } from '../../src/guard.ts';
@@ -2325,14 +2325,24 @@ test('groupsFrom: when a phase needs groups, from the saved plans', () => {
   assert.equal(idsIn(20), 180);
 });
 
-test('groupOfFinding: the round says it; in a look at the seams the one group that is named, and nobody guesses between two or none', () => {
-  const gs = [grp(1, ['A'], { plans: ['02-01-PLAN.md', '02-02-PLAN.md'] }), grp(2, ['B'], { plans: ['02-03-PLAN.md'] }), grp(3, ['C'], { plans: ['02-04-PLAN.md'] })];
+test('groupOfFinding: the round says it; else every group that is named; else whose page or promise it is; the owner only where nobody can tell', () => {
+  const gs = [grp(1, ['EX-1', 'AC#1', 'D-01', 'T1'], { plans: ['02-01-PLAN.md', '02-02-PLAN.md'], pages: ['/prices', '/'] }), grp(2, ['EX-2', 'EX-10', 'AC#2'], { plans: ['02-03-PLAN.md'], pages: ['/bills', '/prices'] }), grp(3, ['EX-3', 'EX-11', 'D-02'], { plans: ['02-04-PLAN.md'], pages: ['/bills/new'] })];
   const of = (part: string, text: string): number[] => groupOfFinding({ id: 'F1', severity: '', text }, part, gs);
   assert.deepEqual(of('group 2', 'see plan 02-04'), [2]);
   assert.deepEqual(of('seams', 'plan 02-02 calls what 02-01 no longer makes'), [1], 'two plans of one group');
   assert.deepEqual(of('seams', 'Plan 02-01 has another name'), [1], 'the number of the phase is no plan');
-  assert.deepEqual(of('seams', 'plan 02-03 calls what 02-01 no longer makes'), []);
-  assert.deepEqual(of('seams', 'group 1 and group 3 both write it'), []);
+  assert.deepEqual(of('seams', 'plan 02-03 calls what 02-01 no longer makes'), [1, 2], 'each of them answers it');
+  assert.deepEqual(of('seams', 'group 1 and group 3 both write it'), [1, 3]);
+  assert.deepEqual(of('seams', 'plan 02-04 shows EX-1 on /bills'), [3], 'who is named goes before a page and a promise');
+  // no group, plan or task: whose page, whose promise
+  for (const [text, want] of [
+    ['The total of EX-2 is never shown', [2]], ['`EX-10` is lost', [2]], ['AC#1 and D-02 say two things', [1, 3]], ['(T1) has no way back', [1]], ['EX-1 to EX-3 are never tested', [1, 2, 3]], ['EX-10–EX-11 are lost', [2, 3]],
+    ['nobody comes to /bills/new', [3]], ['the page /bills shows nothing', [2]], ['`/prices` waits', [1, 2]], ['on /bills?day=1 it waits', [2]], ['/bills and EX-1', [1, 2]], ['the page / waits', [1]], ['`/` waits', [1]], ['EX-2 — 9 of them are lost', [2]],
+    // nothing of this phase, or a word that only looks like it
+    ['EX-100 is lost', []], ['read / write is slow', []], ['app/bills.py is long', []], ['src/bills is long', []], ['POST /bills is open to all', []], ['the total is wrong', []],
+    // two ways to read it
+    ['EX-1 to 3 are lost', []], ['EX-1 to D-02', []], ['plans 02-03 show EX-1', []],
+  ] as const) assert.deepEqual(of('seams', text), want, text);
   assert.deepEqual(of('', 'nobody is named'), []);
   assert.deepEqual(of('group 7', 'plan 02-04 is late'), [3], 'a round of a group that is not there says nothing');
 });
@@ -2345,7 +2355,10 @@ test('named: a plan, a task or a group, in every way people write it; the number
     ['Plan 02-01 is late', '1'], ['plan 2-03 is late', '3'], ['02-03-PLAN.md is late', '3'], ['see .planning/phases/02-x/02-02-PLAN.md', '2'], ['`02-02` is late', '2'], ['plan `02-03`, not more', '3'],
     ['plan 2 is late', '2'], ['Plan 02 is late', '2'], ['plan 3.', '3'], ['task 3.1 is late', '3'], ['tasks 1.2 and 1.3', '1'], ['task 02-03.1', '3'], ['Task 2 of plan 02-01', '1'], ['task 2 is late', ''],
     ['plans 01 and 03', '1,3'], ['plans 02-01 and 02-03', '1,3'], ['plans 1, 2, and 3', '1,2,3'], ['groups 1 and 3', '1,3'], ['Group 2 waits', '2'], ['phase 2 is late', ''], ['phase 02 needs it', ''],
+    // a plan of another phase names nothing here
+    ['plan 05-02 made it', ''], ['plan 05-02 made it, plan 02-03 calls it', '3'], ['`05-02-PLAN.md`', ''],
     // two ways to read it, or nothing of this phase
+    ['plan 05-2 made it', ' ?'], ['plans 05-02 are late', ' ?'],
     ['plans 02-03 are late', '3 ?'], ['plans 1 to 3', '1,3 ?'], ['groups 1–3', '1,3 ?'], ['plan 9 is late', ' ?'], ['group 8 is late', ' ?'], ['plan 01-03 made it', ' ?'], ['plan 2.1 is late', ' ?'],
     // no plan at all
     ['app/report.py:02-03', ''], ['lines 02-03 of the file', ''], ['on 2026-02-01', ''], ['on 02-03-2026', ''], ['two of them', ''],
@@ -2356,10 +2369,26 @@ test('named: a plan, a task or a group, in every way people write it; the number
   for (const [text, want] of [['plan 12a-1', '1'], ['12A-12 is late', '2'], ['plan 12', '2'], ['phase 12A', ''], ['plan 12-01', ' ?']] as const) assert.equal(is(letter, text), want, text);
 });
 
-test('partOfProblem: whose plans the checks speak of; oneAnswer: one line for a finding that two groups answered', () => {
-  const parts = [partOf(1), partOf(2), partOf(3)].map((p) => arrange(p.out).data);
-  const at = (x: string): number => partOfProblem(x, '02', parts);
-  assert.deepEqual(['task 03.1: no name', 'plan 02: no title', '02-03-PLAN.md: odd', 'risk R201: where names x', 'app/x is created by task 01.1 and by task 03.1: only', 'app/x is created by task 03.1 and by task 01.1: only', 'EX-1: no task proves it', 'plan 09: gone'].map(at), [2, 1, 2, 1, 2, 2, -1, -1]);
+test('planProblems: in groups each problem has its group as data; the words can mislead', () => {
+  const groups = [1, 2, 3].map((k) => grp(k, cut(k), { pages: k === 3 ? ['/c'] : [] })), its = (k: number, o: Any = {}, t: Any = {}): PlanData => arrange(partOf(k, o, t).out).data;
+  const all = [...cut(1), ...cut(2), ...cut(3)].map((id) => ({ ...items().find((i) => i.id === 'EX-1')!, id }));
+  const said = (parts: (PlanData | null)[], nr = 1, o: Any = {}): string[] => planProblems(arrange(joinParts(parts, nr - 1)).data, ctx({ items: all, exists: (f: string) => /^app\/(report|prices)\.py$/.test(f), group: { nr, groups, parts }, ...o })).map((x) => `${x.group} ${x.text.slice(0, 60)}`);
+  assert.deepEqual(said([its(1), its(2), its(3)]), []);
+  const risk = { id: 'R101', kind: 'caller', finding: 'part 3 is called', where: 'app/none.py', task: '3.1', dismissed: '' };
+  const got = said([its(1), its(2), its(3, { risks: [risk], threats: [{ ...(good().threats as Any)[0], task: '9.1' }], new_packages: [{ name: 'left-pad', manager: 'pip', why: 'x', task: '9.1' }] }, { proves: [{ ids: cut(3).slice(1), by: 'test_g3', start: 'a price of 5000 cents', expect: 'g3() returns 4500' }], done: [] })], 1, { pages: ['/c'] });
+  assert.deepEqual(got, ['3 task 03.1: done is empty', '3 page /c of the layout is in no screen entry of hard: add it ', `3 ${cut(3)[0]} (Ada gives 10% off 50.00 and sees 45.00 — not: 40.00):`, '3 risk R101: every risk needs its own id',
+    '3 risk R101: where names app/none.py: there is no file app/non', '3 threat 3 (discount()): task 09.1 does not exist', '3 new package left-pad: name the task that installs it'], 'nothing of it is for group 1, though that one has a risk R101 too');
+  // two make one file: the later one mends it, in whatever order the words name them
+  const twice = { files: [{ path: 'app/same.py', change: 'create', what: 'x' }] }, alone = its(3, {}, twice);
+  alone.plans[0]!.depends_on = [];
+  assert.deepEqual(said([its(1), its(2, {}, twice), alone]).filter((x) => /same/.test(x)), ['3 app/same.py is created by task 02.1 and by task 03.1: only the '.slice(0, 62)]);
+  // what the group in hand answers and has too much of is its own; without groups there is none
+  assert.deepEqual(said([its(1), its(2), its(3)], 2, { ask: ['F1'] }), ['2 finding F1 has no answer']);
+  assert.deepEqual([...new Set(planProblems(arrange({} as Any).data, ctx()).map((x) => x.group))], [0]);
+});
+
+test('oneAnswer: one line for a finding that two groups answered; one that says real makes it real', () => {
+  const parts = [partOf(1), partOf(2)].map((p) => arrange(p.out).data);
   const a = (finding: string, real: boolean, how: string, task: string): Any => ({ finding, real, how, task });
   assert.deepEqual(oneAnswer([{ ...parts[0]!, answers: [a('F1', false, 'not mine', ''), a('F2', true, 'x', '1.1')] }, { ...parts[1]!, answers: [a('F1', true, 'takes cents', '2.1')] }]), [a('F1', true, 'group 1: not mine; group 2: takes cents', '2.1'), a('F2', true, 'x', '1.1')]);
 });
@@ -2508,12 +2537,13 @@ test('gsdt-plan in groups: a later group cannot take an id, a file or a number o
 test('checkPlan: two groups that create one new file without knowing of each other', () => {
   // in one wave the order is set by code and the later one is told to modify; here nothing orders them
   const p2 = plan({ id: '2', tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }] })] });
-  one(good({ plans: [plan(), p2, plan({ id: '3', depends_on: ['2'], tasks: [task({ id: '3.1', files: [{ path: 'tests/test_discount.py', change: 'create', what: 'x' }] })] })] }), /tests\/test_discount\.py is created by task 01\.1 and by task 03\.1/, { group: { nr: 0, others: new Set(), owner: new Map() } });
+  one(good({ plans: [plan(), p2, plan({ id: '3', depends_on: ['2'], tasks: [task({ id: '3.1', files: [{ path: 'tests/test_discount.py', change: 'create', what: 'x' }] })] })] }), /tests\/test_discount\.py is created by task 01\.1 and by task 03\.1/, { group: { nr: 0, groups: [], parts: [] } });
 });
 
 test('checkPlan: a group answers the hard cases of its own pages itself, also when another group has the page too', () => {
   const two = uiGood({ plans: [plan({ tasks: [uiTask()] }), plan({ id: '2', depends_on: ['1'], tasks: [task({ id: '2.1', files: [{ path: 'app/report.py', change: 'modify', what: 'x' }] })] })] });
-  const group = (pages: string[]): Any => ({ group: { nr: 2, others: new Set(['01']), owner: new Map(), pages } });
+  const [p1, p2] = arrange(two).data.plans, part = (p: Any): Any => ({ ...arrange(two).data, plans: [p], risks: [], threats: [] });
+  const group = (pages: string[]): Any => ({ group: { nr: 2, groups: [grp(1, [], { pages: ['/prices'] }), grp(2, [], { pages })], parts: [part(p1), part(p2)] } });
   assert.doesNotMatch(uiProblems(two, group([])), /page \/prices/);
   assert.match(uiProblems(two, group(['/prices'])), /page \/prices of the layout is in no screen entry of hard in this group/);
 });
@@ -2666,6 +2696,77 @@ test('a review by group: a round is old when its plans were changed after it by 
   assert.equal(states(w), 'group 1 good, group 2 good, group 3 good, group 4 old, seams old');
 });
 
+test('a review by group: a round that only quotes the words of a failure is a review; one that ends with them is none', () => {
+  const pd = path.join(tmp(), '.planning/phases/02-x'), state = (text: string): string => { write(path.join(pd, '02-REVIEWS.md'), `## Codex Review (group 1)\n\n${text}\n\n## Codex Review (group 2)\n\n${none}\n\n## Codex Review (seams)\n\n${none}\n`); return groupReview(pd, '02')!.rounds[0]!.state; };
+  for (const k of [1, 2]) write(path.join(pd, `02-0${k}-PLAN.md`), '# x\n');
+  write(path.join(pd, '02-GROUPS.md'), renderGroups('02', 'x', [grp(1, ['A'], { plans: ['02-01-PLAN.md'] }), grp(2, ['B'], { plans: ['02-02-PLAN.md'] })]));
+  const more = '\n- **LOW**: the names are long', limit = "You've hit your usage limit. Upgrade to Pro or try again at 5pm.";
+  for (const text of [
+    `- **HIGH**: nobody says what a clerk sees after "usage limit reached"`, '- **HIGH**: `usage limit reached` is never tested', `- **HIGH**: usage limit reached is never tested${more}`,
+    'The plan shows the words usage limit reached to the clerk.\n\nNo findings.', `### HIGH: the words\n\nThe page never says usage limit reached.\n\n### LOW: the names are long\n\nMake them short.`,
+    `The clerk sees the words usage limit reached.\n\n### Risk Assessment\n\nLOW. The work is small.`, `| Finding | Severity |\n|---|---|\n| the text "failed or returned empty" is lost | HIGH |`, `- **MEDIUM**: the job says it failed or returned empty, both at once${more}`,
+  ]) assert.equal(state(text), 'good', text);
+  for (const text of [
+    // the failure of finding 2 of the review of this code, and shorter ones
+    `codex review failed or returned empty output. stderr:\nretry 1\nretry 2\nretry 3\nretry 4\nretry 5\nERROR: ${limit}`, limit, `ERROR: ${limit}\nexit code 1`,
+    // cut off half way
+    `- **HIGH**: zero is not tested\n\n${limit}`, `- **HIGH**: zero is not tested\n  ${limit}`, `- **HIGH**: the plan does not ${limit}`, `### Concerns\n\n- **HIGH**: zero is not tested\n\nstream error: usage limit reached\nexit status 1`,
+    `- **HIGH**: nobody says "usage limit reached"\n\n${limit}`,
+    `- **HIGH**: the plan does not ${limit}\n\n### Diagnosis\n\ncodex ran at effort=high`,
+    // nobody can tell
+    '- **HIGH**: nobody handles usage limit reached', `${limit}\n\n- **HIGH**: zero is not tested`, `2026-12-27 ERROR request failed: usage limit reached\n\n### Concerns\n\nNone.`,
+  ]) assert.equal(state(text), 'failed', text);
+});
+
+test('a review by group: the line that says which plans it read counts, also when the new words are the old ones', () => {
+  const w = reviewedGroups(allGood), file = path.join(w.pd, '02-REVIEWS.md');
+  const mark = (part: string): string => new RegExp(`Review \\(${part}\\)", first line "(Plans read: [0-9a-f]{12})"`).exec(w.flow())?.[1] ?? '';
+  const put = (part: string, line: string): void => { const t = readFileSync(file, 'utf8'), h = `## Codex Review (${part})\n\n`; assert.ok(t.includes(h)); write(file, t.replace(new RegExp(`(## Codex Review \\(${part}\\)\\n\\n)(Plans read:[^\\n]*\\n\\n)?`), `$1${line}\n\n`)); };
+  const plan3 = onlyPlan(w, 3), was = readFileSync(plan3, 'utf8');
+  write(plan3, was.replace('g3(5000) is 4500', 'g3(5000) is 4400'));
+  commit(w, '2030-01-02T00:00:00Z');
+  assert.equal(states(w), 'group 1 good, group 2 good, group 3 old, group 4 good, seams old');
+  // reviewed again, and it says the same: only the line is another one
+  const old3 = mark('group 3'), old0 = mark('seams');
+  assert.notEqual(old3, '');
+  assert.notEqual(old3, old0);
+  put('group 3', old3);
+  put('seams', old0);
+  assert.equal(states(w), 'group 1 good, group 2 good, group 3 good, group 4 good, seams good');
+  commit(w, '2030-01-03T00:00:00Z');
+  assert.equal(states(w), 'group 1 good, group 2 good, group 3 good, group 4 good, seams good');
+  assert.equal(readRounds(readFileSync(file, 'utf8')).flatMap((r) => [...r.findings, ...r.dark]).length, 0, 'the line is no word of the reviewer');
+  // the plans change once more, by hand: the line names the ones before, committed or not
+  write(plan3, was.replace('g3(5000) is 4500', 'g3(5000) is 4300'));
+  assert.match(states(w), /group 3 old.*seams old/);
+  commit(w, '2030-01-04T00:00:00Z');
+  assert.match(states(w), /group 3 old.*seams old/);
+  // a wrong line, and one that is no such line, change nothing: git tells, and the words are the old ones
+  for (const line of ['Plans read: 0123456789ab', 'Plans read: all of them', `Plans read: ${mark('group 4').slice(12)}`]) { put('group 3', line); assert.match(states(w), /group 3 old/, line); }
+  commit(w, '2030-01-05T00:00:00Z');
+  assert.match(states(w), /group 3 old/, 'nor when it is committed');
+  // a new round that nobody committed, about plans that are nowhere: not sure
+  write(file, readFileSync(file, 'utf8').replace(/(## Codex Review \(group 3\)\n\n)[^\n]*\n\n[^\n]*/, '$1Plans read: 0123456789ab\n\nSound. No findings.\n\nNo findings.'));
+  assert.match(states(w), /group 3 old/);
+  // only the line, and nothing under it
+  write(file, readFileSync(file, 'utf8').replace(/(## Codex Review \(group 4\)\n)[\s\S]*?(?=## Codex)/, `$1\n${mark('group 4')}\n\n`));
+  assert.match(reviewsProblem(file, 'codex') ?? '', /group 4\) is empty/);
+});
+
+test('a review by group: with its line a round stays good through the replan that folds it in, also one that adds a plan', () => {
+  const w = wide();
+  assert.equal(w.run(['2', '--groups'], [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]).rc, 0);
+  const flow = w.flow(), by = Object.fromEntries(Object.keys(allGood).map((k) => [k, `${new RegExp(`\\(${k}\\)", first line "([^"]+)"`).exec(flow)![1]}\n\n${k === 'group 4' ? '- **HIGH**: zero is not tested' : none}`]));
+  reviewIt(w, by);
+  assert.match(w.flow(), /^step=replan$/m);
+  const five = { ...partOf(4).out.plans[0], id: '5', title: 'Zero', depends_on: ['4'], links: [], tasks: [{ ...partOf(4).out.plans[0].tasks[0], id: '5.1', name: 'Zero', files: [{ path: 'tests/test_zero.py', change: 'create', what: 'zero' }], read_first: ['app/g4.py'], proves: [{ ids: cut(4).slice(0, 1), by: 'test_zero', start: 'a price of 0 cents', expect: 'g4() returns 0' }], checks: [{ command: 'python -m pytest tests/test_zero.py', fails_when: 'non-zero exit' }] }] };
+  const r = w.run(['2', '--replan'], [{ out: rev({ answers: [{ finding: 'F1', real: true, how: 'a plan of its own', task: '5.1' }], plans: [five] }) }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(plansOf(w).length, 5);
+  assert.doesNotMatch(states(w), /old|missing|failed/);
+  assert.match(w.flow(), /^step=execute$/m);
+});
+
 test('a review by group: a group whose plans nobody knows any more is not reviewed', () => {
   const w = reviewedGroups(allGood), file = path.join(w.pd, '02-GROUPS.md'), was = groupsText(w), why = (): string => reviewsProblem(path.join(w.pd, '02-REVIEWS.md'), 'codex') ?? '';
   write(file, was.replace('plans: 02-03-PLAN.md', 'plans: none yet'));
@@ -2741,11 +2842,12 @@ test('the review of a phase in groups, walked by the words of the flow: every ro
   assert.equal(line('step', flow), 'review');
   assert.doesNotMatch(line('run', flow), /^\/gsd-review/, 'run as it is, it writes over the parts that are there');
   // the rounds as the note names them: the files of each, and the heading word for word
-  const rounds = [...note.matchAll(/(group \d+|seams) \(([^)]*)\) under "(## [^"]+)"/g)].map((m) => ({ files: m[2]!.match(/02-\d\d-PLAN\.md/g) ?? [], head: m[3]! }));
-  assert.deepEqual(rounds, [...[1, 2, 3, 4].map((k) => ({ files: [`02-0${k}-PLAN.md`], head: `## Codex Review (group ${k})` })), { files: [], head: '## Codex Review (seams)' }]);
+  const rounds = [...note.matchAll(/(group \d+|seams) \(([^)]*)\) under "(## [^"]+)", first line "(Plans read: [0-9a-f]{12})"/g)].map((m) => ({ files: m[2]!.match(/02-\d\d-PLAN\.md/g) ?? [], head: m[3]!, line: m[4]! }));
+  assert.equal(new Set(rounds.map((r) => r.line)).size, 5);
+  assert.deepEqual(rounds.map(({ files, head }) => ({ files, head })), [...[1, 2, 3, 4].map((k) => ({ files: [`02-0${k}-PLAN.md`], head: `## Codex Review (group ${k})` })), { files: [], head: '## Codex Review (seams)' }]);
   const file = path.join(w.pd, '02-REVIEWS.md'), folders: string[] = [];
   /** the four points of the step text, done as they stand there */
-  const round = (r: { files: string[]; head: string }, said: string | null): void => {
+  const round = (r: { files: string[]; head: string; line: string }, said: string | null): void => {
     const dir = go('--fresh-review-run-dir').stdout.trim() as string;
     folders.push(dir);
     write(path.join(dir, 'gsd-review-prompt.md'), `# Cross-AI Plan Review Request\n\n### Plans to Review\n\n${r.files.map((f) => `#### .planning/phases/02-discounts/${f}\n${readFileSync(path.join(w.pd, f), 'utf8')}`).join('\n')}\n${groupsText(w)}`);
@@ -2753,7 +2855,7 @@ test('the review of a phase in groups, walked by the words of the flow: every ro
     const result = JSON.parse(readFileSync(path.join(dir, 'gsd-review-lane-result-codex.json'), 'utf8')) as Any;
     if (result.ok !== true || result.stubbed !== false) return;
     if (!existsSync(file)) write(file, '# Cross-AI Plan Review — Phase 2\n');
-    appendFileSync(file, `\n${r.head}\n\n${readFileSync(path.join(dir, 'gsd-review-codex.md'), 'utf8')}`);
+    appendFileSync(file, `\n${r.head}\n\n${r.line}\n\n${readFileSync(path.join(dir, 'gsd-review-codex.md'), 'utf8')}`);
     sh(w.wt, 'git', ['add', '-A']);
     spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
   };
@@ -2869,7 +2971,9 @@ test('groupsOfNo: the group whose plan or task the words name; else every group 
   assert.deepEqual(to('02-02-PLAN.md was never asked for this', ['02-01-PLAN.md', '02-03-PLAN.md']), [1, 3], 'named, but it changes nothing on the screens');
   assert.deepEqual(to('no', []), [1, 2, 3], 'nobody can say whose it is: all of them look');
   assert.deepEqual(to('plan 2-03 is slow', ['02-01-PLAN.md', '02-02-PLAN.md', '02-03-PLAN.md']), [3], 'the 2 is the phase');
-  assert.deepEqual(to('plan 01 and plan 03 are slow', ['02-01-PLAN.md', '02-02-PLAN.md', '02-03-PLAN.md']), [], 'two are named: the owner says it');
+  assert.deepEqual(to('plan 01 and plan 03 are slow', ['02-01-PLAN.md', '02-02-PLAN.md', '02-03-PLAN.md']), [1, 3], 'two are named: both take it back');
+  assert.deepEqual(to('plan 01 and plan 02 are slow', ['02-01-PLAN.md', '02-03-PLAN.md']), [1], 'only a group that changes a screen has something to take back');
+  assert.deepEqual(to('plans 01-03 are slow', ['02-01-PLAN.md', '02-03-PLAN.md']), [], 'two ways to read it: the owner says it');
 });
 
 test('gsdt-plan in groups: every plan over the limit is named once, with the words of its saved file', () => {
@@ -2941,28 +3045,30 @@ test('a plan of a group that proves no requirement is one the real gsd-core can 
   assert.deepEqual([s.valid, m.valid], [true, true], JSON.stringify([s, m]));
 });
 
-test('gsdt-plan --replan in groups: a finding of the seams that names two groups or none waits for the owner, before Claude is asked', () => {
+test('gsdt-plan --replan in groups: a finding that names two groups goes to both and each answers; one that nobody can place waits for the owner', () => {
   const w = reviewedGroups({ ...allGood, seams: '- **HIGH**: plan 02-02 gives what plan 02-04 does not take\n- **LOW**: the names are long' });
-  assert.match(w.flow(), /never guess, and add --group F3=2/);
+  assert.match(w.flow(), /never guess, and add the answer: --group F3=2/);
   const r = w.run(['2', '--replan'], []);
   assert.equal(r.rc, 1);
   assert.equal(r.calls.length, 0);
-  assert.match(r.err, /2 finding\(s\) name no group, or more than one[\s\S]*F1 \(HIGH\): plan 02-02 gives[\s\S]*F2 \(LOW\)[\s\S]*2: Part 2 \(02-02-PLAN\.md\)[\s\S]*--group F1=4 \(more than one group: F1=3,4\)/);
+  assert.match(r.err, /which part of the phase this finding is for[\s\S]*What was found:\n  F2 \(LOW\): the names are long\n[\s\S]*Part 2: A clerk can do part 2\. \(group 2\)[\s\S]*--replan --group F2=<number>\nTwo parts: --group F2=3,4/);
+  assert.doesNotMatch(r.err, /F1/, 'nobody is asked about the one that names its groups');
   const list = w.run(['2', '--findings'], []);
-  assert.match(list.out, /F1[^\n]*→ which group\?[\s\S]*--group F1=4/);
+  assert.match(list.out, /^F1[^\n]*→ group 2, group 4\nF2[^\n]*→ nobody can tell: ask the user[\s\S]*Which part of the phase should mend it\?/);
   for (const [args, why] of [[['--group', 'F9=2'], /no finding F9/], [['--group', 'F1=9'], /no group 9/], [['--group', 'F1'], /F3=2,3 for two groups/], [['--group', 'F1=2', '--group', 'F1=3'], /F1 has two --group/]] as const) {
     const q = w.run(['2', '--replan', ...args], []);
     assert.deepEqual([q.rc, why.test(q.err)], [64, true], q.err);
   }
   assert.equal(w.run(['2', '--group', 'F1=2'], []).rc, 64, 'only a replan has findings');
-  // one is still open
-  assert.match(w.run(['2', '--replan', '--group', 'F1=2,4'], []).err, /1 finding\(s\) name no group/);
-  // both groups answer the first; what the owner turns down needs no group
+  // the owner's word goes before what the program finds
+  assert.match(w.run(['2', '--findings', '--group', 'F1=3', '--group', 'F2=1'], []).out, /^F1[^\n]*→ group 3\nF2[^\n]*→ group 1$/m);
+  // both groups answer the first: it counts only when each has; what the owner turns down needs no group
   const two = { out: rev({ answers: [{ finding: 'F1', real: true, how: 'it gives cents', task: '2.1' }], changes: [{ task: '2.1', edits: [], done: ['whole cents come out'] }] }) };
-  const four = { out: rev({ answers: [{ finding: 'F1', real: false, how: 'plan 02-02 mends it', task: '' }, { finding: 'F2', real: false, how: 'the owner likes them', task: '' }] }) };
-  const q = w.run(['2', '--replan', '--group', 'F1=2,4', '--decline', 'F2: the names are fine'], [two, four], LATER);
+  const other = { finding: 'F2', real: false, how: 'the owner likes them', task: '' }, four = { finding: 'F1', real: false, how: 'plan 02-02 mends it', task: '' };
+  const q = w.run(['2', '--replan', '--decline', 'F2: the names are fine'], [two, { out: rev({ answers: [other] }) }, { out: rev({ answers: [other, four] }) }], LATER);
   assert.equal(q.rc, 0, q.err + q.out);
-  assert.deepEqual(q.calls.map((c: Any) => /You plan group (\d) only/.exec(c.stdin)?.[1]), ['2', '4']);
+  assert.deepEqual(q.calls.map((c: Any) => /You plan group (\d) only/.exec(c.stdin)?.[1] ?? 'fix'), ['2', '4', 'fix']);
+  assert.match(q.calls[2].stdin, /finding F1 has no answer/);
   const said = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8');
   assert.match(said, /plan F1: fixed — task 02\.1: group 2: it gives cents; group 4: plan 02-02 mends it/);
   assert.match(said, /plan F2: declined — owner: "the names are fine"/);

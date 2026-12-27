@@ -14,7 +14,8 @@ import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
 import { byGroup, roundsRead } from './group-review.ts'; // import cycle: call-time only
-import { GROUPS_SUFFIX, groupsFrom, plannedGroups } from './plan-groups.ts';
+import { GROUPS_SUFFIX, groupsFrom, homesOf, plannedGroups } from './plan-groups.ts';
+import type { InGroups, Problem } from './plan-groups.ts';
 import { normalizePath } from './spawn.ts';
 
 // ── the plan as data ────────────────────────────────────────────────────────
@@ -847,8 +848,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   fresh?: string[];
   /** the most words of a plan file (planWordsMost); `over`: the files that had more before this replan */
   size?: { most: number; over: string[]; meta: RenderMeta };
-  /** a phase planned in groups (src/plan-groups.ts): the plan checked here holds the other groups too. `nr` 0 = all of them together */
-  group?: { nr: number; /** the plans of the other groups */ others: Set<string>; /** the group of each id of the phase */ owner: Map<string, number>; /** the pages this group changes */ pages?: string[] };
+  /** a phase planned in groups (src/plan-groups.ts): the plan checked here is all of its `parts` put together */
+  group?: InGroups;
 };
 /** findings, again: of one reader, in the first and the second look */
 export const MAX = { plans: 9, tasks: 4, files: 12, action: 6000, findings: 6, again: 3 };
@@ -921,15 +922,18 @@ export function sizeProblems(d: PlanData, c: PlanCtx): string[] {
 }
 
 /** Everything wrong with a plan, in words that say what to change. [] = it passed. Takes arrange()'s data. */
-export function checkPlan(d: PlanData, c: PlanCtx): string[] {
-  const out: string[] = [];
-  const bad = (s: string): void => {
-    if (!out.includes(s)) out.push(s);
+export const checkPlan = (d: PlanData, c: PlanCtx): string[] => [...new Set(planProblems(d, c).map((x) => x.text))];
+/** The same, each with the group that has to mend it: said here, where it is known, and never read out of the words. */
+export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
+  const out: Problem[] = [];
+  const g = c.group, home = homesOf(g ?? { nr: 0, groups: [], parts: [] }), nr = g?.nr ?? 0;
+  const bad = (text: string, group = 0): void => {
+    if (!out.some((x) => x.text === text && x.group === group)) out.push({ text, group });
   };
-  for (const s of d.shape ?? []) bad(s);
-  const g = c.group, own = d.plans.filter((p) => g?.others.has(p.id) !== true);
-  if (own.length === 0 && g?.nr !== 0) bad('there is no plan');
-  if (own.length > MAX.plans && g?.nr !== 0) bad(`${own.length} plans: the most is ${MAX.plans}. Join small plans where the joined one keeps the other limits, and leave no id out. If that is not enough, ${g === undefined ? PHASE_TOO_BIG : `group ${g.nr} is too big for one run: it has to be split in GROUPS.md`}`);
+  for (const s of d.shape ?? []) bad(s, nr);
+  const own = d.plans.filter((p) => g === undefined || nr === 0 || home.plan(p.id) === nr);
+  if (own.length === 0 && g?.nr !== 0) bad('there is no plan', nr);
+  if (own.length > MAX.plans && g?.nr !== 0) bad(`${own.length} plans: the most is ${MAX.plans}. Join small plans where the joined one keeps the other limits, and leave no id out. If that is not enough, ${g === undefined ? PHASE_TOO_BIG : `group ${g.nr} is too big for one run: it has to be split in GROUPS.md`}`, nr);
   const all = d.plans.flatMap((p) => p.tasks.map((t) => ({ p, t })));
   const taskIds = new Set<string>();
   const known = (id: string): boolean => all.some((x) => x.t.id === id);
@@ -950,9 +954,9 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
   const madeBy = (file: string, p: OnePlan, i: number, own: boolean): boolean =>
     (makers.get(file) ?? []).some((m) => (m.p === p ? m.i < i || (own && m.i === i) : needs(p).has(m.p.id)));
 
-  const seenPlans = new Set<string>();
+  const seenPlans = new Set<string>(), all0 = bad;
   for (const p of d.plans) {
-    const at = `plan ${p.id}`;
+    const at = `plan ${p.id}`, whose = home.plan(p.id), bad = (s: string): void => all0(s, whose);
     if (!/^\d\d+$/.test(p.id)) bad(`${at}: the id must be a number ("1", "2", …)`);
     if (seenPlans.has(p.id)) bad(`${at}: the id is used twice`);
     seenPlans.add(p.id);
@@ -1007,9 +1011,9 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
         if (HOLLOW.test(q.start)) bad(`${w}: ${q.by}: start is empty: name the data (fixture, helper or values), who is signed in and the steps before`);
         if (HOLLOW.test(q.expect) || NO_EXPECT.test(q.expect)) bad(`${w}: ${q.by}: expect must be the exact thing the assertion looks at (a value, a text, a status)`);
         for (const id of q.ids) {
-          const of = g?.owner.get(id);
-          if (g !== undefined && of !== undefined && of !== g.nr && g.nr > 0 && !g.others.has(p.id)) bad(`${w}: proves ${id}, which belongs to group ${of}: leave it there`);
-          else if (of === undefined && !c.items.some((x) => x.id === id)) bad(`${w}: proves ${id}, which is not one of the ids of this phase`);
+          const of = home.id(id);
+          if (of !== 0 && of !== nr && nr > 0 && whose === nr) bad(`${w}: proves ${id}, which belongs to group ${of}: leave it there`);
+          else if (of === 0 && !c.items.some((x) => x.id === id)) bad(`${w}: proves ${id}, which is not one of the ids of this phase`);
         }
       }
       for (const h of t.hard) {
@@ -1047,25 +1051,26 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
     });
   }
 
-  for (const x of sizeProblems(d, c)) bad(x);
+  for (const x of sizeProblems(d, c)) bad(x, nr);
   // two groups are planned apart: what both create without knowing of each other is seen here only
   if (g !== undefined) for (const [f, ms] of makers) for (const [i, a] of ms.entries()) for (const b of ms.slice(i + 1)) {
-    if (a.p !== b.p && !needs(b.p).has(a.p.id) && !needs(a.p).has(b.p.id)) bad(`${f} is created by task ${a.id} and by task ${b.id}: only the first one creates it, the later one says "modify" and depends_on plan ${a.p.id}`);
+    if (a.p !== b.p && !needs(b.p).has(a.p.id) && !needs(a.p).has(b.p.id)) bad(`${f} is created by task ${a.id} and by task ${b.id}: only the first one creates it, the later one says "modify" and depends_on plan ${a.p.id}`, Math.max(home.plan(a.p.id), home.plan(b.p.id)));
   }
 
   const screens = all.flatMap(({ t }) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
-  for (const g of c.pages) if (!screens.some((s) => namesPage(s, g))) bad(`page ${g} of the layout is in no screen entry of hard: add it to the task that changes it (its path in names)`);
+  for (const x of c.pages) if (!screens.some((s) => namesPage(s, x))) bad(`page ${x} of the layout is in no screen entry of hard: add it to the task that changes it (its path in names)`, home.page(x));
   const mine = own.flatMap((p) => p.tasks).flatMap((t) => t.hard.filter((h) => h.kind === 'screen').flatMap((h) => h.names));
-  for (const x of g?.pages ?? []) if (screens.some((s) => namesPage(s, x)) && !mine.some((s) => namesPage(s, x))) bad(`page ${x} of the layout is in no screen entry of hard in this group: another group has one, but this group changes the page too`);
-  if (screens.length === 0 && c.pages.length === 0 && c.items.some((i) => i.kind === 'screen')) bad('this phase has agreed screens, but no task has a screen entry in hard');
+  for (const x of g?.groups.find((y) => y.nr === nr)?.pages ?? []) if (screens.some((s) => namesPage(s, x)) && !mine.some((s) => namesPage(s, x))) bad(`page ${x} of the layout is in no screen entry of hard in this group: another group has one, but this group changes the page too`, nr);
+  const shown = c.items.find((i) => i.kind === 'screen');
+  if (screens.length === 0 && c.pages.length === 0 && shown !== undefined) bad('this phase has agreed screens, but no task has a screen entry in hard', home.id(shown.id));
   for (const i of c.items) {
     if (i.kind === 'screen' && i.open) continue; // nobody agreed what is right: an assumption, not a promise
-    if (!all.some(({ t }) => t.proves.some((q) => q.ids.includes(i.id)))) bad(`${i.id} (${i.text.length > 90 ? `${i.text.slice(0, 90)}…` : i.text}): no task proves it`);
+    if (!all.some(({ t }) => t.proves.some((q) => q.ids.includes(i.id)))) bad(`${i.id} (${i.text.length > 90 ? `${i.text.slice(0, 90)}…` : i.text}): no task proves it`, home.id(i.id));
   }
 
   const risks = new Set<string>();
-  for (const r of d.risks) {
-    const w = `risk ${r.id}`;
+  for (const [i, r] of d.risks.entries()) {
+    const w = `risk ${r.id}`, bad = (s: string): void => all0(s, home.entry('risks', i));
     if (r.id === '' || risks.has(r.id)) bad(`${w}: every risk needs its own id`);
     risks.add(r.id);
     if (r.finding === '') bad(`${w}: no finding`);
@@ -1087,19 +1092,22 @@ export function checkPlan(d: PlanData, c: PlanCtx): string[] {
   }
   if (c.security && d.threats.length === 0) bad('threats is empty: name the trust boundary this phase touches and what guards it (one line is enough)');
   d.threats.forEach((t, i) => {
+    const bad = (s: string): void => all0(s, home.entry('threats', i));
     if (t.task !== '' && !known(t.task)) bad(`threat ${i + 1} (${t.component}): task ${t.task} does not exist`);
     if (t.task === '' && t.accepted.length < 10) bad(`threat ${i + 1} (${t.component}): name the task that does it, or say in accepted why none is needed`);
   });
   const changes = d.screen_changes ?? [];
-  if (changes.length > 0 && (c.agreed ?? '') === '') bad('screen_changes: this phase has no agreed screens (UI-AGREED.md): leave the list empty and say it in assumptions');
+  if (changes.length > 0 && (c.agreed ?? '') === '') bad('screen_changes: this phase has no agreed screens (UI-AGREED.md): leave the list empty and say it in assumptions', home.entry('screen_changes', 0));
   for (const [i, x] of changes.entries()) {
+    const bad = (s: string): void => all0(s, home.entry('screen_changes', i));
     if (!known(x.task)) bad(`screen_changes ${i + 1}: task ${x.task === '' ? '""' : x.task} does not exist`);
     if (x.was.length < 3 || x.now.length < 3) bad(`screen_changes ${i + 1}: say what the agreed screens say (was) and what they must say instead (now)`);
   }
   // in the text nobody reads it: the build would start without the owner's yes
   if (changes.length === 0 && /ui_deviation/.test(JSON.stringify(d))) bad('ui_deviation_from does not belong in the text: put each change of the agreed screens in screen_changes (the program writes the mark at the top of the plan), or keep to the agreed screens and leave the word out');
-  for (const n of d.new_packages) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`);
+  for (const [i, n] of d.new_packages.entries()) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`, home.entry('new_packages', i));
   for (const f of c.ask) {
+    const bad = (s: string): void => all0(s, nr);
     const mine = d.answers.filter((x) => x.finding === f);
     const a = mine[0];
     const before = c.before !== undefined && (c.fresh ?? c.ask).includes(f) ? c.before : null;
