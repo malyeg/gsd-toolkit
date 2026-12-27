@@ -37,7 +37,8 @@ import { PERSONAS_FILE, personasState } from '../personas.ts';
 import { summaryCoverageProblems, uatChecksAfterReviewFix } from '../uat.ts';
 import { freshFor, freshStop } from '../flow-fresh.ts';
 import { sessionTakes } from '../writer-lock.ts';
-import { recoverReview, reviewRecoveryState, reviewRunDirectory } from '../review-recovery.ts';
+import { GROUPS_SUFFIX, plannedGroups } from '../plan-groups.ts';
+import { headings, recoverReview, reviewRecoveryState, reviewRunDirectory } from '../review-recovery.ts';
 
 export const HELP = `
 gsdt-flow-next — which phase-flow step comes next, read from the phase folder.
@@ -801,13 +802,18 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (has('REVIEWS.md')) revBad = chomp(reviewsProblem(reviewsFile, RP || confGet(REPO, 'review_provider'), planReviewPast(REPO, pd, P)) ?? '');
   if (!has('REVIEWS.md') || revBad !== '') {
     const flag = providerReviewFlag(RP);
-    const recovery = has('REVIEWS.md') ? 'none' : reviewRecoveryState(REPO, pd, P, RP);
-    let reviewRun = flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
+    const groups = plannedGroups(has('GROUPS.md') ? readFileSync(`${pd}/${P}${GROUPS_SUFFIX}`, 'utf8') : '');
+    // a saved run holds one round over all plans: nothing to recover for a phase that is reviewed by group
+    const saved = has('REVIEWS.md') ? 'none' : reviewRecoveryState(REPO, pd, P, RP), recovery = groups.length > 0 && saved === 'ready' ? 'none' : saved;
+    // /gsd-review as it is reads all plans, and writes a new file over the rounds that are done
+    let reviewRun = groups.length > 0 ? `one review round for each group and one for the seams, with the first steps of gsd-review only: the step text of review says how, note= names the rounds` : flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
     let reviewNote = RP === '' ? '' : `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
     // A rerun costs a full review, and a large file may be a real one this check
     // misread: have it looked at first.
     if (recovery === 'signed-out' || revBad.endsWith(REVIEW_SIGNED_OUT)) {
       reviewNote = (revBad || 'Claude returned a login prompt') + '. ' + REVIEW_LOGIN_HELP;
+    } else if (revBad !== '' && groups.length > 0) {
+      reviewNote = `${P}-REVIEWS.md is not complete (${revBad}): keep the good parts in it, run only the rounds that are missing or failed, and add them. ${reviewNote}`;
     } else if (revBad !== '') {
       const revLines = (readFileSync(reviewsFile, 'latin1').match(/\n/g) ?? []).length; // wc -l
       if (revLines > 40) {
@@ -818,7 +824,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       // a hand-written file: say what a review looks like (gsd-core writes one section per reviewer)
       if (revBad === REVIEWS_NO_SECTION) reviewNote = `${reviewNote} A review made by hand puts its findings under a ## <Reviewer> Review heading (e.g. ## Claude Review), as gsd-core writes one per reviewer.`;
     }
-    if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), delete ${P}-REVIEWS.md if one was written, then run this step again.`;
+    if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), ${groups.length > 0 ? 'take out only the failed part' : `delete ${P}-REVIEWS.md if one was written`}, then run this step again.`;
+    if (groups.length > 0) {
+      const head = (part: string): string => `"## ${headings.get(RP) ?? '<Reviewer>'} Review (${part})"`;
+      reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}). Its rounds, each saved in ${P}-REVIEWS.md under its own heading: ${groups.map((g) => `group ${g.nr} (${g.plans.join(', ')}) under ${head(`group ${g.nr}`)}`).join('; ')}; seams (where the groups meet) under ${head('seams')}.`;
+    }
+    // gsd-core gives the reviewer the plan files only, and the answers no longer stand in them
+    if (has('PLAN-LEDGER.md')) reviewNote = `${reviewNote} Give the reviewer ${relPd}/${P}-PLAN-LEDGER.md too: it says how the findings of earlier reviews were answered, so that one that was turned down does not come back as new.`;
     if (recovery === 'ready') {
       reviewRun = `gsdt-flow-next ${N} --recover-review`;
       reviewNote = `A completed ${RP} review matches the current phase inputs. Recover it locally, read and verify the findings, and commit ${P}-REVIEWS.md before presenting the findings to the user.`;

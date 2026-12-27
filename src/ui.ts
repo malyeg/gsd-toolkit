@@ -302,6 +302,8 @@ function uiPlanChanges(pdir: string, p: string): { name: string; from: string; m
     return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => (task ? l.replace(/^\|\s*[\d.]*\s*\|/, '') : l)).join('\n') : part || from }];
   });
 }
+/** the plan files that change the agreed screens */
+export const uiChangingPlans = (pdir: string, p: string): string[] => uiPlanChanges(pdir, p).filter((x) => !x.marked).map((x) => x.name);
 /** each change a plan names, for the question: what was agreed, and what the plan does; '' = none is named in a part of its own */
 export function uiPlanChangeWords(pdir: string, p: string): string {
   const flat = (t: string): string => t.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();

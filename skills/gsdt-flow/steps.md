@@ -78,6 +78,15 @@ Complete the preparation in `note=`, including the validation strategy when requ
 
 Run the configured independent review. Check each finding against the plans (real, partly real, wrong), then **stop**: show the user the findings, checked, before the replan; never fold a finding in on trust. Replanning belongs to the separate `replan` step. If the review capability is unavailable, print the required next step and wait; do not treat the gate as complete. If the reviewer hit its usage limit (Codex: "hit your usage limit"), run `gsdt-codex-wait --wait-only` as a background job (a foreground call is cut off; it waits for the reset and keeps a Mac awake), delete a `<P>-REVIEWS.md` the failed review left, then run the step again. Exit 75 = it gave up: tell the user; the gate stays open. A review made by hand (a separate reviewer session) puts its findings under a `## <Reviewer> Review` heading, as gsd-core does: a file with no such section is no review — unless the phase is already past the review (a plan ran, or a plan was committed after it).
 
+**A phase planned in groups** (`note=` says so and names each round, its plan files and its heading). All rounds together are the one review. Do not run `/gsd-review` from start to end for it: that gives the reviewer all plans at once, and its last steps write a new `<P>-REVIEWS.md` over what is there. For each round:
+
+1. Get a new folder with `gsdt-flow-next <N> --fresh-review-run-dir`. It is the `RUN_DIR` of this round.
+2. Follow gsd-review's steps `gather_context`, `build_prompt` and `invoke_reviewers` with that folder and the configured reviewer only. Under "Plans to Review" and in the Plan Coverage Manifest put only the plan files of this round, then the whole `<P>-GROUPS.md` and this sentence: "Only this group is reviewed here; what another group does is no gap." The round `seams` has no manifest. It gets `<P>-GROUPS.md` and, whole, each task that names a file or a `creates:` name of another group, and it asks only: does the use fit what the other group makes, is the order right, do two groups write the same thing?
+3. Read `gsd-review-lane-result-<slug>.json` in the folder. It is a review only with both `"ok": true` and `"stubbed": false`: a failed one still says ok, and one that never started is not stubbed. Else put nothing into the file, mend the cause (a usage limit: wait as said above) and do this round again.
+4. Add the whole text of `gsd-review-<slug>.md`, unchanged, at the end of `<P>-REVIEWS.md` under the heading of this round, exactly as `note=` gives it. The first round starts the file with `# Cross-AI Plan Review — Phase <N>`. When a failed part stands there under the same heading, take that one out first. Commit the file.
+
+Leave out gsd-review's steps `write_reviews` and `present_results`. After the last round run `gsdt-flow-next <N>`: it names each part that is missing.
+
 ## `replan`
 
 Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked against the plans (real, partly real, wrong). If this session has not shown them (a new or cleared session), check them and show them now, and **stop** for the user. Then invoke/follow the `run=` command. When it is `gsdt-plan`, that program does not see this chat: hand it the user's own answers with `--decline` and `--owner` as `note=` says, never one the user did not give. A plan with a part "Open: not ready to build" keeps this step open: show the user what stands there and treat it as findings. Never fold a finding in on trust. In a job of `gsdt-foreman` (its prompt says so and gives the owner's answers) the user has seen them: do not show them again, do not stop, and fold in only what the answers say.
@@ -160,8 +169,8 @@ review before starting another run.
 During review challenge both unnecessary waits and unsafe overlap with evidence
 from the tasks. If the reviewer prompt is fixed, check both when assessing the
 findings, and flag yourself a serial or one-worker test command with no named
-reason. Prescribed commands survive the review unchanged. Use the existing review with no extra review round. At the existing
-owner stop show plan IDs by wave, wave counts before and after any proposed
+reason. Prescribed commands survive the review unchanged. Use the existing review with no extra review round (the rounds of a phase
+planned in groups are one review). At the existing owner stop show plan IDs by wave, wave counts before and after any proposed
 regrouping, and remaining constraints. Leave plans untouched during review.
 Apply only accepted changes during replan and report the resulting waves
 before execution.
@@ -169,7 +178,8 @@ before execution.
 After interruption run `gsdt-flow-next` again. Before dispatch, get a directory
 with `gsdt-flow-next <N> --review-run-dir`. If either reports `--recover-review`,
 recover locally, verify and commit the report and present findings at the
-owner stop. For an explicit rerun use `--fresh-review-run-dir`.
+owner stop. For an explicit rerun use `--fresh-review-run-dir`. A phase planned
+in groups has nothing to recover: each round gets a fresh directory.
 Give the helper that exact directory as `RUN_DIR` in Core's `gather_context`
 and every native lane. Keep it until the review is saved. If the slash command
 cannot pass it, follow the installed workflow with that directory in the review
