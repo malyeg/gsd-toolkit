@@ -220,6 +220,9 @@ test('phaseSizes: a file of the phase over the limit, a plan by its words', () =
 
 const strays = (names: string[], own = ''): string[] => strayFiles(names, own).map((s) => `${s.name}>${s.home}`);
 
+test('the files a big phase and a no to a screen bring are on the list', () => {
+  assert.deepEqual(strayFiles(['09-PLAN-LEDGER.md', '09-UI-NO.md', '09-GROUPS.md', '09-UI-LOOK-ok.md']), []);
+});
 test('strayFiles: every file the steps write is on the list, padded, decimal and plan numbers too', () => {
   const kinds = PHASE_FILES.map((f) => f.kind);
   assert.equal(new Set(kinds).size, kinds.length, 'each kind once');
