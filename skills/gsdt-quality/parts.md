@@ -61,9 +61,14 @@ Pass these rules to each executor, including for gap fixes.
 4. **Keep every required gate.** At every required gate run all prescribed
    checks, and repeat any a fix invalidated. Keep project isolation and
    timeout settings intact.
-5. **Give the reason for a repeat launch** of a full run. A required gate
-   always runs; an old result never stands in for it; changed or
-   uncertain inputs need fresh evidence.
+5. **Never use a full run to reproduce or watch a failure.** Narrow first:
+   the failing file or test, repeated, under made load if it fails only under
+   load. Then ONE full run to confirm. A required gate always runs; an old
+   result never stands in for it. Full runs are counted: on the same code a
+   second one needs its reason in the command (`FULL_RUN_WHY="…"`: a crash of
+   the machine, a port or a container; a clean pass a gate still owes after a
+   flaky one), a third needs the owner's typed yes. When it is refused, pass on
+   the sentence it prints, go on with other work, and never start it another way.
 6. **Start a long run once.** Wait for its completion signal where the agent
    has one; otherwise poll at a bounded, sensible interval. Keep the result
    and reread it as needed (a cut-off result may be read again). Never report success while a required run is still
@@ -75,9 +80,12 @@ Pass these rules to each executor, including for gap fixes.
 
 ## `flaky` — a failure that comes and goes
 
-1. **Reproduce before changing anything**, under the load it failed in: the
-   same worker count, the same data, the same order if known. A pass on a
-   quiet rerun proves nothing.
+1. **Reproduce before changing anything, never with a full run.** Take the
+   failing file or test and repeat it many times under made
+   load: the same worker count, a few other files next to it or a busy
+   processor, the same data, the same order if known. A pass on a quiet rerun
+   proves nothing. Does it not come back? Add output that shows the cause and
+   leave it to the next full run a gate needs anyway.
 2. **Name the cause.** The usual ones: shared data changed by another test
    (two reads compared while others write); acting before the last action
    finished (pressing before a save completed); dependence on test order or
@@ -87,8 +95,8 @@ Pass these rules to each executor, including for gap fixes.
 3. **Fix the cause:** own data per test, wait for something observable (an
    enabled control, a shown result), remove the order dependence, or fix the
    product.
-4. **Prove the fix.** Repeat the case several times under the original load,
-   then run the required suites. A successful retry alone closes nothing.
+4. **Prove the fix.** Repeat the case several times under the same made load,
+   then ONE full run of the required suites. A successful retry alone closes nothing.
 5. **Never add an automatic retry, a longer sleep or a skip** to make it
    pass. Marking a test as known-unstable is the owner's decision, recorded
    with a reason.
@@ -97,7 +105,11 @@ Pass these rules to each executor, including for gap fixes.
 
 1. **Run everything prescribed** on the integrated build, including the
    serial runs the plan prescribes, security, accessibility and the human
-   checks. Report failures and skips as they are.
+   checks. Report failures and skips as they are. One full run of each suite
+   on the same code: after a failure, narrow first (the file, repeated, under
+   made load), mend it, then ONE full run to confirm. Never a full run to
+   reproduce or watch a failure; a second one on unchanged code needs its reason
+   (`FULL_RUN_WHY="…"`), a third the owner's typed yes.
 2. **Sort every failure before acting:** a new regression, an expected
    failure, a fixture or data problem, or a defect already present on older
    code. Record separately the cause, the result on the baseline, and what it

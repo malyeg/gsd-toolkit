@@ -58,6 +58,19 @@ and a new hook has to be approved by hand.
 - An AI that edits a code file to start the count again, or that writes into the record or the count, is not stopped.
 - Test output that git does not ignore changes the code's hash.
 
+## As built
+
+- Three hook events, not two: Claude reports a command that fails with `PostToolUseFailure` (from its docs, not tried
+  live). Without it no red run would have a time.
+- "Still running" = the run's shell is a child of the same Claude process in the list of processes. No list: not running.
+- A command that also runs another check (`npm test; node scripts/check-pages.mjs`) has a count of its own. Nobody knows
+  whose time it was, and a quick suite must not be held for it.
+- A yes that was used is noted in the shared git folder, so it does not open a second worktree. A run cut short before
+  3 minutes gives it back.
+- `full_run` holds several commands with `;` between them.
+- Measured on a busy Mac: 8 ms for a command that is no test (4 to 5 ms are the shell itself), 95 ms for a focused test,
+  about 160 ms for a full one (Node alone: 30 ms).
+
 ## Later: the foreman
 
 The foreman's jobs have no person at the terminal. Its third run has to become a question of the foreman to the owner,

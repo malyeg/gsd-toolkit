@@ -129,6 +129,8 @@ import {
   uiPlaywrightMcp,
   uiStack,
 } from '../ui.ts';
+import { fullRunNames } from '../full-cmd.ts';
+import { fullRules } from '../full-run.ts';
 import { VM_RE, shellHasBlock, zshrcShown } from '../node-switch.ts';
 import { DOMAIN_DIR, SEED_FIX, SEED_MISSING, domainGate, domainOn, domainSeedNeed, domainSeeded, domainStatus } from '../domain.ts';
 import { gsdVersion, installMode, readManifest, setupManifestPath } from '../version.ts';
@@ -902,6 +904,15 @@ class Doctor {
         }
       }
 
+      // Full test runs are counted (src/full-run.ts): on or off, and which commands count.
+      if (claudeConfigured(MAIN)) {
+        const counted = confGet(MAIN, 'full_run_limit') === 'off' ? null : fullRunNames(MAIN, fullRules(MAIN));
+        note(
+          counted === null ? 'full test runs are not counted (full_run_limit = off)'
+            : `full test runs are counted: ${counted.join(', ') || 'no test command found, name it with full_run in .gsd.conf'}`,
+        );
+      }
+
       // The 0.10.0 rename.
       const mig = spawnSync(...selfArgv('migrate', ['--check', '--repo', MAIN], pkg), { stdio: 'ignore' });
       if (!mig.error && mig.status === 0) pass('uses the gsdt-* command names');
@@ -1560,7 +1571,7 @@ class Doctor {
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
-      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files film film_dir planner experimental_memory phase_files'.split(' '),
+      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files film film_dir planner experimental_memory phase_files full_run full_run_limit'.split(' '),
       ...'foreman_model foreman_files foreman_hosts foreman_check foreman_until foreman_job_minutes foreman_silent_minutes'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model codex_helper_model codex_exec_model'.split(' '),
     ]);
@@ -1596,6 +1607,8 @@ class Doctor {
     if (!['', 'on', 'off'].includes(v)) fail(`study = '${v}' is not a value (use on or off)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'acceptance');
     if (!['', 'on', 'off'].includes(v)) fail(`acceptance = '${v}' is not a value (use on or off)`, 'edit .gsd.conf', 'T018');
+    v = confGet(MAIN, 'full_run_limit');
+    if (!['', 'on', 'off'].includes(v)) fail(`full_run_limit = '${v}' is not a value (use on or off)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'batch_finish');
     if (!['', 'auto', 'manual'].includes(v)) fail(`batch_finish = '${v}' is not a value (use auto or manual)`, 'edit .gsd.conf', 'T018');
     v = confGet(MAIN, 'planning_max_kib');

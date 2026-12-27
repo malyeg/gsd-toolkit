@@ -1847,9 +1847,11 @@ describe('the gsdt-quality skill — checks that prove the work, fast', () => {
     has('plan: the review flags it', part('plan'), /plan review flags a serial or one-worker command/);
     has('build: shared prerequisite first', part('build'), /shared prerequisite.*one representative case first/);
     has('build: never from a launch acknowledgement', part('build'), 'never from a launch acknowledgement');
-    has('build: a reason to repeat a full run', part('build'), 'Give the reason for a repeat launch');
+    has('build: no full run to watch a failure', part('build'), /Never use a full run to reproduce or watch a failure.*FULL_RUN_WHY.*third needs the owner's typed yes/);
     has('flaky: no automatic retry', part('flaky'), /Never add an automatic retry, a longer sleep or a skip/);
-    has('flaky: reproduce under the same load', part('flaky'), /under the load it failed in/);
+    has('flaky: reproduce narrow, under made load', part('flaky'), /never with a full run.*under made load/);
+    hasnt('flaky: the load is not a full run', part('flaky'), /under the load it failed in/);
+    has('run: one full run to confirm', part('run'), /narrow first.*then ONE full run to confirm/);
     has('run: same-revision comparison', part('run'), /compare both ways on the same revision, the same test ids and the same fixture/);
     has('run: serial pass clears nothing', part('run'), 'a serial pass does not clear a parallel failure');
   });

@@ -35,6 +35,10 @@
 # repo it applies every rule (it is the only hook that sees a slash command the
 # user TYPES). An unreadable payload is let through in this mode.
 #
+# --full-run --global: the user-level hook on Bash calls that counts full test
+# runs (src/full-run.ts, docs/plan-full-runs.md). None of the rules above; it
+# fails open.
+#
 # Block = exit 2 (stderr shown), usage error = 64. Escape hatch: GSD_SKIP_GUARD=1.
 # Repo settings (base branch, install cmd, flow): .gsd.conf, see gsdt-bootstrap-repo.
 #

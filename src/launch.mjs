@@ -19,7 +19,10 @@ const quiet = (name === 'rules' || name === 'notify') && args.includes('--hook')
 // with exit 1 (that is not a block). It blocks (2), or with --global lets it
 // through, like the bash guard did with a payload it could not read.
 const guarding = name === 'worktree-guard';
+// …and with --full-run it counts full test runs (a user hook on every Bash call): fails open, in one line
+const counting = guarding && args.includes('--full-run');
 const guardFail = (why) => {
+  if (counting) process.stdout.write(`${JSON.stringify({ systemMessage: `gsdt: full test runs are not counted (${why})` })}\n`);
   if (args.includes('--global')) process.exit(0);
   process.stderr.write(`BLOCKED: gsdt-worktree-guard: ${why}\n`);
   process.exit(2);
@@ -35,8 +38,8 @@ if (!name || !/^[a-z][a-z0-9-]*$/.test(name)) {
   process.exit(2);
 }
 try {
-  const ts = new URL(`./commands/${name}.ts`, import.meta.url);
-  const mod = await import((existsSync(ts) ? ts : new URL(`../dist/commands/${name}.js`, import.meta.url)).href);
+  const ts = new URL(`./commands/${counting ? 'full-run' : name}.ts`, import.meta.url);
+  const mod = await import((existsSync(ts) ? ts : new URL(`../dist/commands/${counting ? 'full-run' : name}.js`, import.meta.url)).href);
   process.exitCode = await mod.main(args);
 } catch (e) {
   if (guarding) guardFail(String(e instanceof Error ? e.message : e).split('\n')[0]);

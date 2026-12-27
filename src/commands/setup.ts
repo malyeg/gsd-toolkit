@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
-import { PY_SPACE, dumpJson, parseJson, readStrict } from '../claude-settings.ts';
+import { JNum, PY_SPACE, dumpJson, parseJson, readStrict } from '../claude-settings.ts';
 import type { JVal } from '../claude-settings.ts';
 import {
   readStdinLine,
@@ -51,11 +51,12 @@ Usage:
 What it does:
   - copies the toolkit's skills into each agent's skill dir (Claude: ~/.claude/skills,
     Codex: ~/.agents/skills), marked as the toolkit's so a later run replaces them in place
-  - Claude: registers three user-level hooks in ~/.claude/settings.json: the guard
+  - Claude: registers four user-level hooks in ~/.claude/settings.json: the guard
     (refuses /gsd-new-project and /gsd-ingest-docs before gsdt-init), the
-    SessionStart hook that loads gsdt-rules in a set-up repo, and gsdt-notify (a
-    desktop notification when a session in a set-up repo waits for you)
-  - Codex: registers the same user-level hooks in ~/.codex/hooks.json (your other hooks and
+    SessionStart hook that loads gsdt-rules in a set-up repo, gsdt-notify (a
+    desktop notification when a session in a set-up repo waits for you), and the
+    count of full test runs (full_run_limit = off in .gsd.conf turns it off)
+  - Codex: registers the first three in ~/.codex/hooks.json (your other hooks and
     keys kept): SessionStart loads gsdt-rules; UserPromptSubmit runs the guard on a typed
     $gsd-… (or /gsd-…) and notes the session; Stop, PermissionRequest and SessionEnd run
     gsdt-notify (gsdt-list sees the session; a notification when it waits for your approval).
@@ -326,7 +327,7 @@ const ourHook = (h: JVal): boolean => {
  * each event's list; every other hook stays where it is. false = an event is not a list (said, left
  * unchanged).
  */
-function applyHooks(hooks: Map<string, JVal>, wanted: Array<[string, string | null, string]>, mode: 'on' | 'off', settings: string, provider: string): boolean {
+function applyHooks(hooks: Map<string, JVal>, wanted: Array<[string, string | null, string, number?]>, mode: 'on' | 'off', settings: string, provider: string): boolean {
   for (const event of wanted.map((w) => w[0]).filter((e) => hooks.has(e))) {
     const groups = hooks.get(event) as JVal;
     if (!Array.isArray(groups)) continue;
@@ -350,10 +351,12 @@ function applyHooks(hooks: Map<string, JVal>, wanted: Array<[string, string | nu
         return false;
       }
     }
-    for (const [event, matcher, c] of wanted) {
+    for (const [event, matcher, c, timeout] of wanted) {
       const e = new Map<string, JVal>();
       if (matcher !== null) e.set('matcher', matcher);
-      e.set('hooks', [new Map<string, JVal>([['type', 'command'], ['command', c]])]);
+      const h = new Map<string, JVal>([['type', 'command'], ['command', c]]);
+      if (timeout !== undefined) h.set('timeout', new JNum(String(timeout)));
+      e.set('hooks', [h]);
       if (!hooks.has(event)) hooks.set(event, []);
       (hooks.get(event) as JVal[]).push(e);
     }
@@ -377,6 +380,14 @@ function writeHookFile(settings: string, text: string | null, next: string): voi
 
 /** the command a hook runs: the program from the bin dir and fixed flags; a program that is gone is a no-op */
 const hookCmd = (prog: string, flag: string): string => `[ ! -x '${prog}' ] || exec '${prog}' ${flag}`;
+
+/**
+ * The hook on every Bash call that counts full test runs (src/full-run.ts). The shell looks at the command first (not at
+ * the folder or the output): Node starts only when it may be a test or calls a script. In pure sh, Git's on Windows.
+ */
+const fullRunCmd = (guard: string): string =>
+  `[ ! -x '${guard}' ] || { p=$(cat); c=\${p#*'"tool_input"'}; c=\${c%%'"tool_response"'*}; case "\${c%%'"error":'*}" in ` +
+  `*test*|*e2e*|*npm*|*yarn*|*bun*|*make*|*just*|*.sh*|*bash*|*zsh*|*'"sh '*|*' sh '*) printf %s "$p" | '${guard}' --full-run --global ;; esac; }`;
 
 /**
  * The Codex user hooks in ~/.codex/hooks.json (Codex's format: the same nesting as Claude's
@@ -463,7 +474,7 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string, p
   }
   if (!data.has('hooks')) data.set('hooks', new Map());
   const hooks = data.get('hooks') as Map<string, JVal>;
-  const wanted: Array<[string, string | null, string]> = [
+  const wanted: Array<[string, string | null, string, number?]> = [
     ['PreToolUse', 'Skill', cmd],
     ['UserPromptExpansion', 'gsd.*', cmd],
     ['SessionStart', null, rulesCmd],
@@ -475,6 +486,8 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string, p
     ['Stop', null, notifyCmd],
     ['SubagentStop', null, notifyCmd],
     ['SessionEnd', null, notifyCmd],
+    // full test runs are counted; a command that fails has an event of its own
+    ...['PreToolUse', 'PostToolUse', 'PostToolUseFailure'].map((e): [string, string, string, number] => [e, 'Bash', fullRunCmd(guard), 10]),
   ];
   if (!applyHooks(hooks, wanted, mode, settings, provider)) return;
   if (hooks.size === 0) data.delete('hooks');
@@ -485,6 +498,7 @@ export function userHook(provider: string, mode: 'on' | 'off', binDir: string, p
     out(`✔ ${provider} user hook: /gsd-new-project only after gsdt-init → ${settings}\n`);
     out(`✔ ${provider} user hook: sessions in a set-up repo load gsdt-rules → ${settings}\n`);
     out(`✔ ${provider} user hook: a session waiting for you in a set-up repo shows a notification (gsdt-notify) → ${settings}\n`);
+    out(`✔ ${provider} user hook: a full test run on unchanged code needs a reason the second time and your yes the third (full_run_limit) → ${settings}\n`);
     if (modOn) out(`✔ ${provider}: /gsdt-flow --auto can start steps in a cleared session (the gsdt-flow-fresh mod) → ${settings}\n`);
   } else if (next !== text) {
     out(`✂ ${provider} user hook removed from ${settings}\n`);
