@@ -19,7 +19,7 @@ This file is public: no names of other projects.
 |---|---|---|---|
 | | **Now** | | |
 | 1 | [The foreman ready for a real project](#1-the-foreman-ready-for-a-real-project) | high | building |
-| 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | first piece merged (not released); the rest waits for the owner's go |
+| 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | building; first piece merged (not released) |
 | | **Next** | | |
 | 3 | [Small jobs stay cheap](#3-small-jobs-stay-cheap) | medium | waits for a real run with the scope rule |
 | 4 | [No proof, no merge: the last parts](#4-no-proof-no-merge-the-last-parts) | medium | planned |
@@ -54,15 +54,30 @@ This file is public: no names of other projects.
 ### 2. Big phases, fewer tokens, guards against big files
 
 - **2a. Big phases, fewer tokens for each build, and guards against files that grow
-  too big** (feature): designing; first piece merged (not released).
-  [Plan](plan-big-phases.md). Merged: a line for each file or plan that is too big,
-  and two warnings of `gsdt-doctor` (costly model for all builders, old compact
-  point). The rest waits for the owner's go, also a list of the files a phase may
-  have (117 kinds were counted in three projects). Why: in one real build the helpers
-  filled their memory about 5 to 13 times each. After each squeeze they get the rules
-  again and read files a second time; the first call after a squeeze was about 17% of
-  their cost. A higher compact point alone saves little (3 to 13% in a rough replay).
-- **2b. Our own planner on a real phase** (test): waits for 2a.
+  too big, the first piece** (feature): merged (not released).
+  [Plan](plan-big-phases.md). A line for each file or plan that is too big, and two
+  warnings of `gsdt-doctor` (costly model for all builders, old compact point). Why: in
+  one real build the helpers filled their memory about 5 to 13 times each. After each
+  squeeze they get the rules again and read files a second time. In two real phases
+  the squeezes made up 43% of the cost; not all of it can be saved. A compact point of
+  300,000 in place of 200,000 makes the builders 9 to 35% cheaper in a replay on paper,
+  about 10% in real life.
+- **2b. A phase planned in groups, and a limit for the words of a plan** (feature):
+  building. [Plan](plan-big-phases.md), steps 1 and 2.
+- **2c. One file for each page of the UI-SPEC** (feature): building.
+  [Plan](plan-big-phases.md), step 3.
+- **2d. Side files: closed lines leave `UI-LOOK` and the closed rounds** (feature):
+  building. [Plan](plan-big-phases.md), "Three kinds of answer".
+- **2e. A list of the files a phase may have** (feature): building.
+  [Plan](plan-big-phases.md), "A list of files for a phase". 117 kinds were counted in
+  three projects.
+- **2f. A thin brief for gsd-core's builder** (test): planned, no plan of its own yet. Each builder reads
+  about 75,000 tokens of gsd-core's text, 43,000 to 56,000 of them through its brief.
+  One short brief of ours may save 8 to 18% of the builders' cost with their builder kept
+  (a replay on paper). Test: one saved plan of the made-up project, three builds as today and
+  three with the thin brief. It wins when the middle cost is at least 20% lower and no
+  hidden check is lost. Needs the owner's yes, and no real phase being built.
+- **2g. Our own planner on a real phase** (test): waits for 2b.
   [Plan](plan-planner-setting.md). `gsdt-plan` allows 36 tasks at most, and real
   phases had more. Also to see there: the late-fix rule at a real late fix, and a
   whole run with the mend after the look at the planner's last answer.
@@ -96,8 +111,11 @@ This file is public: no names of other projects.
 
 ### 6. Replace more of gsd-core
 
-- **6a. Replace more of gsd-core, the builder first** (feature): idea.
-  [From scratch](plan-from-scratch.md).
+- **6a. Replace more of gsd-core, the builder first** (feature): idea; waits for the
+  result of 2f. [From scratch](plan-from-scratch.md). Counted on 2026-12-27: gsd-core's
+  text is 4 to 14% of a big phase, so leaving it out fully saves 4 to 14% at most, for
+  two large and about six medium pieces. If the thin brief does not win, a builder of
+  our own is not worth it on cost.
 
 ### 7. Phone apps in phase videos
 
@@ -177,8 +195,8 @@ Not agreed. Each needs a talk first.
 - Also merged, as part of an open job: the first piece of 2a, and the three lines of
   the proof page in 4a.
 
-Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 is 2a,
-8 is 1b, 9 is 3a, 10 is 2b, 11 is 1d, 12 is 4a, 13 is 5a, 14 is 5b, 15 is 3b, 16 is 6a,
+Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 is 2a to 2e,
+8 is 1b, 9 is 3a, 10 is 2g, 11 is 1d, 12 is 4a, 13 is 5a, 14 is 5b, 15 is 3b, 16 is 6a,
 17 is 1c, 18 is 7a, 19 is 8.
 
 ## Done

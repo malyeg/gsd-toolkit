@@ -38,7 +38,8 @@ becomes its release notes.
 - **`gsdt-flow-next` says when a file of the phase is too big**, one line for each file, once for each size: a file over `planning_max_kib` (64 KiB), and a
   plan with more words than one builder can hold (8,000 at the default compact point of 300,000). It says the biggest parts and what to do. It only warns: no
   gate and no file changes. `--json` has them in a new field, `sizes`. `gsdt-doctor` names the same files for each open phase. `planning_size = off` silences it.
-- **`gsdt-doctor` has two new warnings.** T063: every builder runs on the costly model (it asks gsd-core which one they get). T037: a worktree compacts sooner than
+- **`gsdt-doctor` has two new warnings.** T063: every builder runs on Fable, twice Opus's price for each token (it asks gsd-core which one they get). For Opus
+  `--verbose` only notes that a cheaper builder is not proven on a big phase: in the one counted, Sonnet cost about the same for each task. T037: a worktree compacts sooner than
   the project says, because it was made with an older `compact_at`; it names the command that puts it right.
 - **`gsdt-start`, run inside a Claude session, no longer takes the compact point out of the worktree.** It took the session's own window for one you had
   exported. Now it writes the project's. Run in your own terminal, a window you exported there still wins, as before.

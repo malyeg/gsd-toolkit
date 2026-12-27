@@ -742,19 +742,23 @@ class Doctor {
           'T059',
         );
       }
-      // T063 (a warning): every builder on the costly model. gsd-core answers it, with its profiles, overrides and the
-      // user's own defaults; "inherit" is the session's model.
+      // T063 (a warning): every builder on Fable, twice Opus's price for each token. Opus is only a tip: in the one big phase
+      // counted, Sonnet cost about the same for each task (docs/plan-big-phases.md). gsd-core says which model it is, with its
+      // profiles, overrides and the user's own defaults; "inherit" is the session's model.
       if (claudeConfigured(MAIN) && isFile(`${MAIN}/.planning/config.json`)) {
         const gsd = cli();
         const r = gsd === null ? null : run(gsd, ['query', 'resolve-model', 'gsd-executor', '--raw'], { cwd: MAIN });
         const said = r !== null && r.status === 0 ? chomp(r.stdout).trim() : '';
         const model = said === 'inherit' && DOCTOR_PROVIDER === 'claude' ? DOCTOR_MODEL : said;
-        if (/^(claude-)?(opus|fable)(-[-\w.]+)?(\[1m\])?$/.test(model)) {
+        const runs = `every builder runs on ${model}${said === 'inherit' ? " (the session's model)" : ''}`;
+        if (/^(claude-)?fable(-[-\w.]+)?(\[1m\])?$/.test(model)) {
           this.warn(
-            `every builder runs on ${model}${said === 'inherit' ? " (the session's model)" : ''}: the usual split is Sonnet builds, Opus reviews`,
-            'in .planning/config.json take gsd-executor out of model_overrides, or set model_profile to balanced; one harder plan can ask for more with agent_hint',
+            `${runs}: each token costs twice as much as on Opus, and nobody has compared if the builds are better`,
+            'in .planning/config.json give gsd-executor another model in model_overrides; one harder plan can ask for more with agent_hint',
             'T063',
           );
+        } else if (/^(claude-)?opus(-[-\w.]+)?(\[1m\])?$/.test(model)) {
+          tip(`${runs}. That a Sonnet builder is cheaper is not proven on a big phase: it may write more. Compare a few plans first`);
         }
       }
       // T099 (a warning): the flow then plans with gsd-core (flowPlanner, src/common.ts)

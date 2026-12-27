@@ -1367,14 +1367,17 @@ describe('sizes, the compact point and the builders\' model (docs/plan-big-phase
     json(S);
     hasnt('"T037"');
   });
-  it('every builder on the costly model → T063; gsd-core is asked, not guessed', () => {
+  it('every builder on Fable → T063; on Opus only a note, that a cheaper builder is not proven; gsd-core is asked, not guessed', () => {
     const X = path.join(WORK, 'costly');
-    for (const [model, warns] of [['opus', true], ['claude-fable-5-2', true], ['sonnet', false], ['opusplan', false], ['claude-opus-5-6[1m]', true], ['inherit', false], ['', false]] as const) {
+    for (const [model, says] of [['opus', 'note'], ['claude-fable-5-2', 'warns'], ['fable', 'warns'], ['sonnet', ''], ['opusplan', ''], ['claude-opus-5-6[1m]', 'note'], ['inherit', ''], ['', '']] as const) {
       stubExe(X, 'gsd_run', `case "$*" in *resolve-model*gsd-executor*) echo '${model}' ;; *) echo '${IDENT}' ;; esac`, `echo %* | findstr resolve-model >nul && (echo ${model}) || echo ${IDENT}`);
       DPATH = joinPath([X, ...BASEDIRS]);
       json(S);
-      if (warns) has(/"warnings":\[[^\]]*"code":"T063","message":"every builder runs on (opus|claude-(opus|fable))/);
+      if (says === 'warns') has(/"warnings":\[[^\]]*"code":"T063","message":"every builder runs on (claude-)?fable/);
       else hasnt('"T063"');
+      if (says === 'note') has(/every builder runs on (claude-)?opus[^"]*not proven/);
+      else hasnt('not proven');
+      hasnt('Sonnet builds, Opus reviews');
     }
     DPATH = null;
   });
