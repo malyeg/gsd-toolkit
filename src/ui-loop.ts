@@ -6,7 +6,7 @@ import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:f
 import { git, isFile } from './common.ts';
 import { builtPlans, inspectReview, openRow, putOffRow, reviewRequired, settledText } from './design-review.ts';
 import { domainToday } from './domain.ts';
-import { frontmatterValues } from './planning.ts';
+import { frontmatterValues, isGapPlan } from './planning.ts';
 import { relUnder } from './spawn.ts';
 import { uiAgree, uiCheckState, uiFm, uiGates, uiLookAnswers, uiLookState } from './ui.ts';
 
@@ -161,7 +161,6 @@ export function gapRounds(repo: string, dir: string, p: string): number {
   const report = `${rel}/${p}-VERIFICATION.md`;
   const log = git(repo, ['-c', 'core.quotePath=false', '--literal-pathspecs', 'log', '--reverse', '--format=@%H', '--name-status', '--no-renames', '--', rel]);
   if (log.status !== 0) return 0;
-  const isGapPlan = (t: string): boolean => frontmatterValues(t.split('\n')).get('gap_closure') === 'true';
   let rounds = 0;
   let waiting = false;
   const answer = (): void => {

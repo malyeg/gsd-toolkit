@@ -2020,6 +2020,30 @@ it('a review folded in by hand stays that when a gap round adds a plan', async (
   assert.deepEqual(kinds(w).filter((k) => ['gaps', 'prepare', 'execute'].includes(k)), ['execute', 'gaps', 'execute'], r.out + r.err);
 });
 
+it('two gap rounds are used: the owner is asked, and "one more round" goes on to the build', async (w) => {
+  const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, x: string): void => writeFileSync(`${pd}/${f}`, x), commit = (m: string): void => { w.git(w.wt, 'add', '.'); w.git(w.wt, 'commit', '-qm', m); };
+  put('01-REVIEWS.md', '# Review\n\n## Codex Review\n\n- HIGH: no test for zero, and that is long enough to be a review of its own\n');
+  commit('review');
+  put('01-01-PLAN.md', `${w.plan()}\nfolded in\n`);
+  commit('folded');
+  const conf = `${w.root}/main/.gsd.conf`;
+  writeFileSync(conf, readFileSync(conf, 'utf8').replace('foreman_until = execute\n', ''));
+  // each build finds a gap, each gap gets a plan as gsd-core's template writes it; when gsdt-flow-next says stop, the job asks the owner
+  const n = "const all=fs.readdirSync(pd).filter(x=>/-PLAN/.test(x)).length,id='01-0'+(all+1);";
+  w.ways({
+    gaps: `${w.does('gap', `${n}const next=require('child_process').spawnSync(process.execPath,[${JSON.stringify(`${PKG}/src/launch.mjs`)},'flow-next','1'],{encoding:'utf8'}).stdout;if(/^stop=.*gap rounds are used/m.test(next)&&!/answer: One more round/.test(ask))q({text:'One more round?',options:[{label:'One more round',effect:'planned and built'},{label:'Leave it out',effect:'a to-do'}],recommended:1});else{fs.writeFileSync(pd+id+'-PLAN.md','---\\nphase: 01\\nplan: 0'+(all+1)+'\\ngap_closure: true     # Flag for tracking\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}`)}!`,
+    execute: `${w.does('built', "const all=fs.readdirSync(pd).filter(x=>/-PLAN/.test(x)).length;fs.writeFileSync(pd+'01-0'+all+'-SUMMARY.md','---\\nphase: 01\\nplan: 0'+all+'\\n---\\ndone\\n');fs.writeFileSync(pd+'01-VERIFICATION.md','---\\nstatus: '+(all>3?'passed':'gaps_found')+'\\n---\\n'+all+'\\n');fs.writeFileSync('round.txt',String(all));git('add .');git('commit -qm round');fs.writeFileSync('round.txt',all+'x')")}!`,
+  });
+  const one = await w.run('1', '--no-wait'), part = (): string[] => kinds(w).filter((k) => ['gaps', 'prepare', 'execute'].includes(k));
+  assert.match(one.out, /One more round\?/, one.out + one.err);
+  assert.deepEqual(part(), ['execute', 'gaps', 'execute', 'gaps', 'execute', 'gaps'], 'two rounds, then the owner');
+  assert.match(w.calls().at(-1)?.ask ?? '', /gsdt-foreman job: gaps/);
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
+  const two = await w.run('1', '--no-wait');
+  assert.deepEqual(part().slice(6), ['gaps', 'execute'], two.out + two.err);
+  assert.equal(existsSync(`${pd}/01-04-SUMMARY.md`), true);
+});
+
 for (const hand of [false, true]) it(`a gap plan that the owner test wrote does not open the plan review again (${hand ? 'folded in by hand' : 'answered here'})`, async (w) => {
   const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, x: string): void => writeFileSync(`${pd}/${f}`, x);
   if (hand) {
