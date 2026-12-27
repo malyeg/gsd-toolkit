@@ -515,6 +515,10 @@ export function frontmatterValues(lines: string[]): Map<string, string> {
   }
   return out;
 }
+/** THE answer to "does this plan close a gap" (`gap_closure: true` at its top), read as gsd-core reads it: its own template has a note
+    behind the word (`gap_closure: true     # Flag for tracking`). */
+export const isGapPlan = (text: string): boolean =>
+  unquote((frontmatterValues(text.replace(/\r\n/g, '\n').split('\n')).get('gap_closure') ?? '').replace(/\s#.*$/, '')) === 'true';
 
 /**
  * The 3-way answer git would give for one key: when only one side changed it

@@ -1299,7 +1299,7 @@ test('mergePlan: a changed screen stays through a revision, and an entry with no
   assert.equal(rev({ screen_changes: [change({ now: '' })] }).screen_changes?.length, 0);
 });
 
-test('gsdt-plan: a plan that changes the agreed screens says so at its top, and the owner comes before the review', () => {
+test('gsdt-plan: a plan that changes the agreed screens says so at its top, the owner is asked once, after the review and a cheap replan', () => {
   const w = agreedScreens();
   const r = w.run(['2'], [{ out: agreedPlan({ screen_changes: [change()] }) }, noFinding]);
   assert.equal(r.rc, 0, r.err + r.out);
@@ -1308,7 +1308,97 @@ test('gsdt-plan: a plan that changes the agreed screens says so at its top, and 
   const text = readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8');
   assert.equal(new RegExp(`^ui_deviation_from: ${hash}$`, 'm').test(text.split('\n---\n')[0]!), true, text.slice(0, 900));
   assert.match(text, /The keyboard never waits \| Save does nothing for half a second/);
+  assert.match(w.flow(), /^step=review$/m, 'the reviewer sees the change in the plan first');
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: nothing tests the wait\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  assert.match(w.flow(), /^step=replan$/m);
+  const small = { ...good({ plans: [], risks: [], threats: [], assumptions: ['none'], screen_changes: [change()], answers: [{ finding: 'F1', real: false, how: 'the test is there', task: '' }] }), tasks: [], drop_plans: [], drop_tasks: [] };
+  const again = w.run(['2', '--replan'], [{ out: small }, noFinding, noFinding, noFinding], LATER);
+  assert.equal(again.rc, 0, again.err + again.out);
+  assert.match(again.out, /only what the review changes is written again/, 'the agreement is still the one the plan was made for');
+  assert.doesNotMatch(again.out, /the whole plan is made again/);
+  assert.match(w.flow(), /^step=ui-agree$/m, 'now, and before the build');
+  assert.match(w.flow(), /^note=.*The keyboard never waits.*Save does nothing for half a second/m, 'each change is named');
+});
+
+/** agreed screens, and a plan that changes one of them: reviewed, replanned, and the change written into the UI-SPEC */
+function changedScreen(): World & { spec: string; ui: (...a: string[]) => { rc: number; words: string }; commit: () => void } {
+  const w = agreedScreens(), spec = path.join(w.pd, '02-UI-SPEC.md'), was = readFileSync(spec, 'utf8');
+  const commit = (at = '2030-01-01T00:00:00Z'): void => { sh(w.wt, 'git', ['add', '-A']); spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: at } }); };
+  assert.equal(w.run(['2'], [{ out: agreedPlan({ screen_changes: [change()] }) }, noFinding]).rc, 0);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: nothing tests the wait\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  commit();
+  const r = w.run(['2', '--replan'], [{ out: smallFix({ screen_changes: [change()], answers: [{ finding: 'F1', real: false, how: 'the test is there', task: '' }] }) }, noFinding, noFinding, noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
   assert.match(w.flow(), /^step=ui-agree$/m);
+  write(spec, `${was}\nSave does nothing for half a second.\n`);
+  commit('2030-01-03T00:00:00Z');
+  const ui = (...x: string[]): { rc: number; words: string } => { const u = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'ui', ...x], { cwd: w.wt, encoding: 'utf8' }); return { rc: u.status ?? 1, words: u.stdout + u.stderr }; };
+  return Object.assign(w, { spec: was, ui, commit: () => commit('2030-01-04T00:00:00Z') });
+}
+const smallFix = (o: Any): Any => ({ ...good({ plans: [], risks: [], threats: [], assumptions: ['none'], ...o }), tasks: [], drop_plans: [], drop_tasks: [] });
+const AFTER_NO = { GIT_COMMITTER_DATE: '2030-01-05T00:00:00Z' };
+
+test('the owner says no to a changed screen: the agreed words come back, the no is one finding for a cheap replan, and then the build is next', () => {
+  const w = changedScreen(), spec = path.join(w.pd, '02-UI-SPEC.md');
+  assert.match(w.flow(), /^then=gsdt-ui agree 2 --by .*--no "/m, 'both answers are named');
+  const no = w.ui('agree', '2', '--no', `the owner: no, Save must never wait${' and so on'.repeat(600)}\u2028, but only on a phone`);
+  assert.equal(no.rc, 0, no.words);
+  assert.equal(readFileSync(spec, 'utf8'), w.spec, 'the UI-SPEC says again what was agreed');
+  w.commit();
+  assert.match(w.flow(), /^step=replan$/m);
+  assert.match(w.flow(), /^note=.*Save must never wait.*but only on a phone/m, 'all of the words');
+  const back = [change({ now: '' })], mended = uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })], done: ['Save answers at once'] });
+  const said = { ...smallFix({ screen_changes: back, answers: [{ finding: 'F201', real: false, how: 'the wait is needed', task: '' }] }) };
+  const does = { ...smallFix({ screen_changes: back, answers: [{ finding: 'F201', real: true, how: 'Save answers at once', task: '1.1' }] }), tasks: [mended] };
+  const r = w.run(['2', '--replan'], [{ out: said }, { out: does }, noFinding, noFinding, noFinding], AFTER_NO);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /F201[\s\S]*Save must never wait/);
+  assert.match(r.calls[1].stdin, /F201[^\n]*(said no|refused)/, 'the planner cannot wave a no away');
+  assert.match(r.out, /only what the review changes is written again/, 'not a new round of everything');
+  assert.doesNotMatch(r.calls[0].stdin, /nothing tests the wait/, 'the review is worked in already');
+  assert.match(w.flow(), /^step=execute$/m, w.flow());
+});
+
+test('after a no the plan may change the screen in another way: the owner is asked once more; the same change again is named as refused', () => {
+  const w = changedScreen(), text = (): string => readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8');
+  assert.equal(w.ui('agree', '2', '--no', 'the owner: no, too slow').rc, 0);
+  w.commit();
+  const first = text();
+  write(path.join(w.pd, '02-01-PLAN.md'), `${first}\nOne more word.\n`);
+  assert.match(w.flow(), /^step=ui-agree$/m, 'another plan: never the build, never the same replan for ever');
+  assert.match(w.flow(), /^note=.*said no to this very change before: .*too slow/m);
+  write(path.join(w.pd, '02-01-PLAN.md'), first.replace('Save does nothing for half a second', 'Save waits for the server'));
+  assert.match(w.flow(), /^step=ui-agree$/m);
+  assert.doesNotMatch(w.flow(), /said no to this very change/);
+});
+
+test('gsdt-ui agree --no: nothing to refuse, or words nobody saved in Git, is refused itself; the same no twice is one', () => {
+  const w = changedScreen(), spec = path.join(w.pd, '02-UI-SPEC.md'), file = path.join(w.pd, '02-UI-NO.md');
+  write(spec, `${readFileSync(spec, 'utf8')}not committed\n`);
+  assert.match(w.ui('agree', '2', '--no', 'the owner: no').words, /not committed/);
+  assert.equal(existsSync(file), false);
+  sh(w.wt, 'git', ['checkout', '--', '.']);
+  const plan = path.join(w.pd, '02-01-PLAN.md');
+  write(plan, `${readFileSync(plan, 'utf8')}by hand\n`);
+  assert.match(w.ui('agree', '2', '--no', 'the owner: no').words, /02-01-PLAN\.md.*not committed/, 'taken back later, the no would be about no plan');
+  sh(w.wt, 'git', ['checkout', '--', '.']);
+  write(path.join(w.pd, '02-02-PLAN.md'), 'another plan\n');
+  w.commit();
+  sh(w.wt, 'git', ['mv', path.join(w.pd, '02-02-PLAN.md'), path.join(w.pd, 'notes.md')]);
+  assert.match(w.ui('agree', '2', '--no', 'the owner: no').words, /02-02-PLAN\.md.*not committed/, 'renamed and staged');
+  assert.equal(existsSync(file), false);
+  sh(w.wt, 'git', ['mv', path.join(w.pd, 'notes.md'), path.join(w.pd, '02-02-PLAN.md')]);
+  write(path.join(w.pd, 'TEST-PLAN.md'), 'no plan of this phase\n');
+  assert.equal(w.ui('agree', '2', '--no', 'the owner: no').rc, 0);
+  const one = readFileSync(file, 'utf8');
+  assert.equal(w.ui('agree', '2', '--no', 'the owner: no').rc, 0);
+  assert.equal(readFileSync(file, 'utf8'), one);
+  const x = agreedScreens();
+  assert.equal(x.run(['2'], [{ out: agreedPlan() }, noFinding]).rc, 0);
+  const none = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--no', 'the owner: no'], { cwd: x.wt, encoding: 'utf8' });
+  assert.match(none.stderr, /no plan changes the agreed screens/);
 });
 
 test('gsdt-plan --replan: a review that changes an agreed screen stops at ui-agree, not at the build', () => {

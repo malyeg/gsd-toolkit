@@ -13,6 +13,7 @@ import { chomp, claudeConfigured, commandOnPath, confGet, git, isDir, isFile, ph
 import { compactResolve, providerSkillRoot } from './provider.ts';
 import { matchingSummaries } from './roadmap.ts';
 import { uiGates } from './ui.ts';
+import { strayFiles, type Stray } from './phase-files.ts';
 
 /** GSD_CONTEXT_BIG_KIB — a GSD planning file, or AGENTS.md, over this is noted */
 export const CONTEXT_BIG_KIB = 32;
@@ -198,12 +199,22 @@ export function sizeLines(repo: string, sizes: SizeLine[]): string[] {
   ];
 }
 
-/** Those not said yet in this worktree, and remembers them: each file once for each size. The list is in git's own
- *  folder, so it is never a change of the project. */
-export function sizesNotSaid(repo: string, sizes: SizeLine[]): SizeLine[] {
-  if (sizes.length === 0) return [];
+/** The files of the phase folder `pd` ('' = none) that are not on the list of src/phase-files.ts. */
+export function phaseStrays(repo: string, pd: string): (Stray & { rel: string })[] {
+  if (pd === '') return [];
+  try {
+    return strayFiles(phaseFileNames(pd), confGet(repo, 'phase_files')).map((s) => ({ ...s, rel: relUnder(repo, `${pd}/${s.name}`) }));
+  } catch {
+    return []; // no folder yet
+  }
+}
+
+/** Those whose key was not said yet in this worktree, and remembers them. The list is in git's own folder, so it is
+ *  never a change of the project. */
+function notSaid<T>(repo: string, items: T[], key: (item: T) => string): T[] {
+  if (items.length === 0) return [];
   const dir = git(repo, ['rev-parse', '--absolute-git-dir']);
-  if (dir.status !== 0) return sizes;
+  if (dir.status !== 0) return items;
   const file = `${chomp(dir.stdout)}/gsdt-sizes-said`;
   let said: string[] = [];
   try {
@@ -211,8 +222,7 @@ export function sizesNotSaid(repo: string, sizes: SizeLine[]): SizeLine[] {
   } catch {
     /* the first time */
   }
-  const key = (s: SizeLine): string => `${s.size}\t${s.rel}`;
-  const fresh = sizes.filter((s) => !said.includes(key(s)));
+  const fresh = items.filter((s) => !said.includes(key(s)));
   if (fresh.length > 0) {
     try {
       writeFileSync(file, [...said, ...fresh.map(key)].map((l) => `${l}\n`).join(''));
@@ -222,6 +232,12 @@ export function sizesNotSaid(repo: string, sizes: SizeLine[]): SizeLine[] {
   }
   return fresh;
 }
+
+/** each file once for each size */
+export const sizesNotSaid = (repo: string, sizes: SizeLine[]): SizeLine[] => notSaid(repo, sizes, (s) => `${s.size}\t${s.rel}`);
+
+/** a file that is not on the list: once, however it grows */
+export const straysNotSaid = <T extends { rel: string }>(repo: string, strays: T[]): T[] => notSaid(repo, strays, (s) => `extra\t${s.rel.replace(/[\r\n]/g, ' ')}`); // a record is one line
 
 /** "~32.6k tokens" from a byte count (characters / 4) */
 function approxTokens(bytes: number): string {

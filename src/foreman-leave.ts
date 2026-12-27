@@ -86,7 +86,13 @@ export const leaveProblem = (ask: Ask[], pd: string, p: string, step: string): s
 
 /** a file that only this one writes: what is left of it after a kill may go */
 const halfOf = (name: string): string => `.gsdt-foreman-leave-${name}.tmp`;
-export const halves = (p: string): string[] => ['UI-LOOK', 'UX-AUDIT', 'DESIGN-REVIEW', 'FINDINGS'].map((x) => halfOf(`${p}-${x}.md`));
+export const halves = (p: string): string[] => ['UI-LOOK', 'UX-AUDIT', 'DESIGN-REVIEW', 'FINDINGS', 'UI-SPEC', 'UI-NO'].map((x) => halfOf(`${p}-${x}.md`));
+/** The new text of a file of the phase, whole or not at all: a kill leaves the old one. */
+export function putWhole(file: string, text: string): void {
+  const half = path.join(path.dirname(file), halfOf(path.basename(file)));
+  writeFileSync(half, text);
+  renameSync(half, file);
+}
 /** Told right before the file `name` changes, with the name of the new text beside it */
 export type Note = (name: string, half: string) => void;
 /** Whole or not at all: a foreman that is killed here leaves the old file, and the next one takes the half one away. False = somebody

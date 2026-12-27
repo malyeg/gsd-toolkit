@@ -33,8 +33,8 @@ This file is public: no names of other projects.
 
 ### 1. The foreman ready for a real project
 
-- **1a. Three serious faults of the foreman** (fix): building. Faults 7, 8 and 9 of
-  [the list](plan-foreman-part3.md#faults-serious). Older faults:
+- **1a. Three serious faults of the foreman** (fix): merged (not released). Faults
+  7, 8 and 9 of [the list](plan-foreman-part3.md#faults-serious). Older faults:
   [part 2](plan-foreman-part2.md), at the end, and
   ["leave it"](plan-foreman-leave-it.md#open). Nobody has reviewed the last five
   mends of the first real run.
@@ -68,7 +68,7 @@ This file is public: no names of other projects.
   [Plan](plan-big-phases.md), step 3.
 - **2d. Side files: closed lines leave `UI-LOOK` and the closed rounds** (feature):
   building. [Plan](plan-big-phases.md), "Three kinds of answer".
-- **2e. A list of the files a phase may have** (feature): building.
+- **2e. A list of the files a phase may have** (feature): built (not merged).
   [Plan](plan-big-phases.md), "A list of files for a phase". 117 kinds were counted in
   three projects.
 - **2f. A thin brief for gsd-core's builder** (test): planned, no plan of its own yet. Each builder reads

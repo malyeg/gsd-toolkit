@@ -21,7 +21,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WIN, relUnder } from './spawn.ts';
-import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, run, type Gate } from './common.ts';
+import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, plansHash, run, SCREEN_CHANGES, SCREENS_NO, screensNo, type Gate } from './common.ts';
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
@@ -288,16 +288,65 @@ export function uiAgreeState(checkout: string, pdir: string, p: string): AgreeSt
   return h !== '' && h === domainHashFile(spec) && fileKey(rec, 'later') === designPutOffDigest(pdir, p) ? 'ok' : 'changed';
 }
 
-/** A plan can record the agreed revision its proposed material UI change departs from. */
-export function uiPlanDeviationProblem(pdir: string, p: string): string {
-  const revision = domainHashFile(`${pdir}/${p}-UI-SPEC.md`);
-  for (const name of uiPlanFiles(pdir, p)) {
-    const metadata = frontmatterValues(lines(readText(`${pdir}/${name}`) ?? ''));
+/** the plans that change the agreed screens, and what they change: the part about it (a table without its task numbers, else its words).
+    A plan without that part (gsd-core): only the revision it departs from; a new change departs from the one agreed last. Never the whole plan: a ticked task is no change of a screen. */
+function uiPlanChanges(pdir: string, p: string): { name: string; from: string; marked: boolean; what: string }[] {
+  return uiPlanFiles(pdir, p).flatMap((name) => {
+    const text = lf(readText(`${pdir}/${name}`) ?? '');
+    const metadata = frontmatterValues(lines(text));
     const from = metadata.get('ui_deviation_from');
-    if (from === undefined) continue;
-    if (!/^[0-9a-f]{64}$/.test(from)) return `${name} has an invalid ui_deviation_from value — use the spec hash from ${p}-UI-AGREED.md`;
-    if (revision === '' || from === revision || metadata.get('ui_deviation_resolved') !== 'true') {
-      return `${name} proposes a material change to the agreed screens — reconcile ${p}-UI-SPEC.md with the plan and its acceptance criteria`;
+    if (from === undefined) return [];
+    const part = text.split(`\n${SCREEN_CHANGES}\n`)[1]?.split(/^(?:## |<)/m)[0]?.trim() ?? '';
+    const table = part.split('\n').filter((l) => l.startsWith('|')), rows = table.slice(2), task = /^\|\s*Task\s*\|/i.test(table[0] ?? '');
+    // the mark in the plan itself: phases from before the agreement named the changes
+    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => (task ? l.replace(/^\|\s*[\d.]*\s*\|/, '') : l)).join('\n') : part || from }];
+  });
+}
+/** each change a plan names, for the question: what was agreed, and what the plan does; '' = none is named in a part of its own */
+export function uiPlanChangeWords(pdir: string, p: string): string {
+  const flat = (t: string): string => t.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
+  const all = uiPlanChanges(pdir, p).filter((x) => !x.marked && x.what !== x.from).flatMap((x) => x.what.split('\n')).map((l) => flat(l.replace(/\s*\|\s*$/, ''))).filter((l) => l !== '');
+  return all.length === 0 ? '' : `Ask about each change (agreed | this plan): ${all.map((l, i) => `(${i + 1}) ${l}`).join('; ')}. Say which of them nobody asked for, and recommend to leave those out. `;
+}
+/** the owner's no to exactly what the plans change now ('' = none): asked again, it is said */
+export function uiSaidNo(pdir: string, p: string): string {
+  const now = uiPlanChangesDigest(pdir, p);
+  return now === '' ? '' : (screensNo(pdir, p).filter((x) => x.changes === now && x.by !== DESIGN_NO).at(-1)?.by ?? '');
+}
+export const DESIGN_NO = 'the design review';
+/** how often the design review may send a plan back before the owner decides; the owner's own no starts the count again */
+export const DESIGN_NO_LIMIT = 2;
+export function designNoRounds(pdir: string, p: string): number {
+  const all = screensNo(pdir, p), own = all.map((x) => x.by !== DESIGN_NO).lastIndexOf(true);
+  return all.length - own - 1;
+}
+/** the design review's no to these very plans stands already: killed between its writes, it is finished, and is no new round */
+export function designNoHalf(pdir: string, p: string): boolean {
+  const last = screensNo(pdir, p).at(-1);
+  return last !== undefined && last.by === DESIGN_NO && last.plans === plansHash(pdir, p);
+}
+/** <P>-UI-NO.md with one no more; the same no about the same plans is one */
+export function uiNoText(pdir: string, n: string, p: string, by: string, items: string[]): string {
+  const file = `${pdir}/${p}-${SCREENS_NO}`, all = screensNo(pdir, p), last = all.at(-1), plans = plansHash(pdir, p);
+  const was = isFile(file) ? lf(readText(file) ?? '') : `# Phase ${n}: a change of the agreed screens that goes back to the planner\n\nWritten by gsdt-ui agree. While the plans are still the ones a no is about, the planner has it as a finding and nothing is built.\n`;
+  if (last !== undefined && last.by === by && last.plans === plans) return was;
+  const from = 201 + all.reduce((s, x) => s + x.items.length, 0);
+  return `${was}\n## No ${all.length + 1}, ${domainToday()}\n\nby: ${by}\nplans: ${plans}\nchanges: ${uiPlanChangesDigest(pdir, p)}\n\n${items.map((x, i) => `- F${from + i}: ${x}`).join('\n')}\n`;
+}
+/** What the plans change in the agreed screens, as one hash; '' = nothing. <P>-UI-AGREED.md keeps it: the yes is for these changes, and nobody writes it into a plan. */
+export function uiPlanChangesDigest(pdir: string, p: string): string {
+  const all = uiPlanChanges(pdir, p).filter((x) => !x.marked).map((x) => x.what);
+  return all.length === 0 ? '' : createHash('sha256').update(JSON.stringify(all)).digest('hex');
+}
+/** A plan names the agreed revision that its change of the screens departs from. Settled: the owner agreed to exactly these changes. `agreeing`: that yes is being written now. */
+export function uiPlanDeviationProblem(pdir: string, p: string, agreeing = false): string {
+  const revision = domainHashFile(`${pdir}/${p}-UI-SPEC.md`);
+  const settled = fileKey(`${pdir}/${p}-UI-AGREED.md`, 'changes') === uiPlanChangesDigest(pdir, p);
+  for (const x of uiPlanChanges(pdir, p)) {
+    if (!/^[0-9a-f]{64}$/.test(x.from)) return `${x.name} has an invalid ui_deviation_from value — use the spec hash from ${p}-UI-AGREED.md`;
+    if (settled && !x.marked) continue;
+    if (revision === '' || x.from === revision || (!x.marked && !agreeing)) {
+      return `${x.name} proposes a material change to the agreed screens — reconcile ${p}-UI-SPEC.md with the plan and its acceptance criteria`;
     }
   }
   return '';
@@ -328,8 +377,8 @@ export function uiAgree(checkout: string, pdir: string, p: string, existingOnly 
 }
 
 /** the text of <P>-UI-AGREED.md */
-export function uiAgreeText(n: string, p: string, specHash: string, by: string, later = ''): string {
-  return `spec: ${specHash}\n${later && `later: ${later}\n`}by: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThis record covers the screens described in this revision of ${p}-UI-SPEC.md.\n`;
+export function uiAgreeText(n: string, p: string, specHash: string, by: string, later = '', changes = ''): string {
+  return `spec: ${specHash}\n${later && `later: ${later}\n`}${changes && `changes: ${changes}\n`}by: ${by}\ndate: ${domainToday()}\n\n# Phase ${n}: the screens are agreed\n\nThis record covers the screens described in this revision of ${p}-UI-SPEC.md.\n`;
 }
 
 // ── does the phase have screens? (<P>-SCREENS.md) ───────────────────────────
@@ -681,7 +730,7 @@ export function uiMinFont(checkout: string, env?: NodeJS.ProcessEnv): number {
 const CONF_APART = new Set([
   'planner', 'study', 'start_mode', 'batch_finish', // how the work is planned and started
   'session_name', 'session_prefix', 'remote_control', 'compact_at', 'experimental_memory', // the session itself
-  'flow_since', 'flow_skip', 'planning_size', 'planning_max_kib', // reports about .planning/
+  'flow_since', 'flow_skip', 'planning_size', 'planning_max_kib', 'phase_files', // reports about .planning/
   'film', // is there a video at all; a film has its own state for it
   'foreman_model', 'foreman_files', 'foreman_hosts', 'foreman_check', 'foreman_until', 'foreman_job_minutes', 'foreman_silent_minutes', // read from the main checkout only
   'tracker', 'tracker_command', 'tracker_profile', 'tracker_status_start', 'tracker_status_finish', 'tracker_list', // gsdt-tracker only

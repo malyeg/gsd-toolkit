@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, syml
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_OPEN, planOpen, run as sh, testCmd, wordCount, workflowFlag } from '../common.ts';
+import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_OPEN, planOpen, run as sh, SCREENS_NO, screensNo, testCmd, wordCount, workflowFlag } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
 import { planWordsMost } from '../context.ts';
 import { coreVersion } from '../core.ts';
@@ -21,7 +21,7 @@ import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
-import { uiAgreeState } from '../ui.ts';
+import { DESIGN_NO, uiAgreeState } from '../ui.ts';
 import { gsdVersion } from '../version.ts';
 
 export const HELP = `
@@ -122,6 +122,7 @@ function parse(argv: string[]): Args {
   return a;
 }
 
+const REFUSED = '(what this plan changes in the agreed screens was refused)';
 /**
  * What this round is about: the findings of the review, and after them what the last look at the plan left open.
  * A review that is folded in already does not come back: then only what is open.
@@ -131,7 +132,7 @@ function roundFindings(top: string, pd: string, P: string): { review: Finding[];
   const file = `${pd}/${P}-REVIEWS.md`, saw = lastCommit(top, file);
   // folded in: the ledger of a plan names the commit of this very review; a date or a later commit of the plan proves nothing
   const past = left.length > 0 && saw !== '' && notInGit(top, path.relative(top, file)) === '' && readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`)));
-  return { review: past ? [] : reviewFindings(readText(file)), open: left.map((x) => ({ id: x.id, severity: 'high', text: `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
+  return { review: past ? [] : reviewFindings(readText(file)), open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${x.text}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
 }
 
 /** The step gsdt-flow-next names now ('' = it gave none, with its words). With --json: the plain form says a line about
@@ -230,6 +231,8 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
     const now = roundFindings(top, pd, P);
     leftOpen = now.open;
     findings = [...now.review, ...now.open];
+    // the owner's own no, in their words: said once, to gsdt-ui agree --no
+    if (screensNo(pd, P).at(-1)?.by !== DESIGN_NO) for (const f of now.open) if (f.text.startsWith(REFUSED) && !a.owner.some((o) => o.finding === f.id)) a.owner.push({ finding: f.id, declined: false, words: f.text.slice(REFUSED.length + 1) });
     ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings, owner: a.owner };
   }
   const basis = hashOf(JSON.stringify([items, lf(readText(`${top}/.planning/REQUIREMENTS.md`)), read.filter((f) => f.startsWith('.planning/')).map((f) => [f, lf(readText(`${top}/${f}`))])]));
@@ -254,7 +257,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd): Inputs {
   return {
     prev, basis, leftOpen, meta,
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
-    ctx: { items, tdd, security, agreed, ask: findings.map((f) => f.id), declined: a.owner.filter((o) => o.declined).map((o) => o.finding), pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
+    ctx: { items, tdd, security, agreed, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: a.owner.filter((o) => o.declined).map((o) => o.finding), pages: layoutPagesOf(`${pd}/${P}-LAYOUT.md`), exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
   };
 }
 

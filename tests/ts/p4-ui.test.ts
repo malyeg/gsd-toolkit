@@ -3,7 +3,7 @@
 // Run: node --test tests/ts/p4-ui.test.ts
 // Regenerate with UPDATE_GOLDEN=1 (from the new code only); review a regenerated golden by diff.
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { golden, test } from './golden.ts';
@@ -474,6 +474,7 @@ test('.gsd.conf: lines no screen depends on leave the check as it is', () => {
   assert.equal(check(), 'passed');
   for (const [what, conf] of [
     ['a planner', `${CONF}planner = gsdt\n`],
+    ['a project\'s own kinds of file', `${CONF}phase_files = NOTES\n`],
     ['what a real merge brought', `${CONF}foreman_model = m-1\nforeman_check = PW="$(npm root -g)/pw" node scripts/check.mjs\n`],
     ['more than one, in the middle', CONF.replace('ui_gates', 'study = on\n  start_mode=discuss # why\ntracker_list = 5\nui_gates')],
     ['no line ending at the end', `${CONF}planner = gsdt`],
@@ -1211,4 +1212,13 @@ test('uiTasks — the jobs in a LAYOUT: sign in, tasks, problems', () => {
 test('constants', () => {
   gold(`${U.UI_STUB}\n${U.UI_WIDTHS}\n${U.UI_RULES}`);
   gold(`${U.UX_RULES}\n${U.TASK_VERBS.join(' ')}\n${U.TASK_WIDTHS.join(' ')}`);
+});
+
+test('what a plan changes in the agreed screens: the screen counts, only the number of the task does not', () => {
+  const d = mkdtempSync(path.join(tmpdir(), 'changes-'));
+  const of = (table: string): string => { writeFileSync(path.join(d, '01-01-PLAN.md'), `---\nui_deviation_from: ${'a'.repeat(64)}\n---\n\n## Changes to the agreed screens\n\n${table}\n`); return U.uiPlanChangesDigest(d, '01'); };
+  assert.notEqual(of('| Screen | Agreed | This plan |\n|---|---|---|\n| Profile | at once | asks |'), of('| Screen | Agreed | This plan |\n|---|---|---|\n| Billing | at once | asks |'));
+  assert.equal(of('| Task | Agreed | This plan |\n|---|---|---|\n| 1 | at once | asks |'), of('| Task | Agreed | This plan |\n|---|---|---|\n| 2 | at once | asks |'));
+  assert.notEqual(of('| Task | Agreed | This plan |\n|---|---|---|\n| Edit Profile | at once | asks |'), of('| Task | Agreed | This plan |\n|---|---|---|\n| Edit Billing | at once | asks |'), 'words there are no number');
+  rmSync(d, { recursive: true });
 });

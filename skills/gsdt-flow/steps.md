@@ -114,7 +114,7 @@ Rerun the named checks against the reviewed fixes. Update each affected UAT test
 
 ## `code-review`
 
-Invoke/follow `gsd-code-review <N> --fix` when issues exist.
+Invoke/follow `gsd-code-review <N> --fix` when issues exist. A phase has one `<P>-REVIEW-FIX.md`: another round of repairs goes into it under a heading of its own, never into a new file.
 
 ## `ui-review`
 
@@ -258,7 +258,7 @@ review and the owner's decision on its findings.
 
 applies: plan, review, replan, execute, verifier, ui-agree
 
-For a phase with screens, compare each plan and its acceptance criteria with the agreed UI-SPEC when planning completes, when reviewing findings, and before execution. If a plan proposes a material change to the visible layout, a user interaction, or what passes a screen test, write `ui_deviation_from: <spec hash from UI-AGREED.md>` in that plan's frontmatter. Record the old behavior, proposed behavior, and evidence in the plan. This opens `ui-agree` even if the original spec is still unchanged. If the changed behavior is needed, revise the UI-SPEC and the affected plan and acceptance criteria together. Once they agree, record `ui_deviation_resolved: true` in the plan. If the plan returns to the agreed behavior, remove its deviation fields. Run `gsdt-flow-next` again before implementation.
+For a phase with screens, compare each plan and its acceptance criteria with the agreed UI-SPEC when planning completes, when reviewing findings, and before execution. If a plan proposes a material change to the visible layout, a user interaction, or what passes a screen test, write `ui_deviation_from: <spec hash from UI-AGREED.md>` in that plan's frontmatter. Record the old behavior, proposed behavior, and evidence in the plan, in a part `## Changes to the agreed screens`. The user is asked about it once: after the plan review and the replan, right before the build (`ui-agree`). Until then leave the UI-SPEC as it is. The plan already says the new behavior, in its tasks and acceptance criteria. At `ui-agree`, write that into the UI-SPEC and nothing else. The user's yes settles it: `gsdt-ui agree` keeps which changes it was for, and another change asks again. Name each change (agreed, and this plan), say which ones nobody asked for, and recommend to leave those out. Only the planner changes a plan. When the user says no, to all or to a part: `gsdt-ui agree <N> --no "<who: their words>"`. It keeps the no in `<P>-UI-NO.md` as one finding for the replan, and the UI-SPEC says again what was agreed. After that replan the user is asked once more, only when a change is left. A serious finding of the design review about such a change goes the same way (`--review-no`), twice at most; then the user decides. (`ui_deviation_resolved: true` in a plan from before still counts.) Run `gsdt-flow-next` again before implementation.
 
 ## An answer for every finding
 

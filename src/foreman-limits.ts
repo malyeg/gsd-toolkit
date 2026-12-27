@@ -8,6 +8,7 @@ import path from 'node:path';
 import { chomp, git, isFile, lf } from './common.ts';
 import { ownersWord } from './design-review.ts';
 import { ENV_SAFE_PARTS, isEnvName } from './env-names.ts';
+import { isGapPlan } from './planning.ts';
 import { findingsDeclined } from './findings.ts';
 import type { Declined } from './findings.ts';
 import { shellQuote } from './provider.ts';
@@ -242,7 +243,7 @@ export const exceptionRows = (t: string): string[] => lf(t).split('\n').filter((
 /** The bad lines of a look that he left as they are, each with its screen and what is asked there: moved to another one it is another line.
     gsdt-ui look moves an answer to a `was:` under it for new pictures: that is the same line, and a job may bring it back as it was. */
 const lookLines = (t: string): string[] => [...new Set(uiLookAll(t).filter((x) => x.verdict === 'bad' && ownersWord(x.text)).map((x) => `${x.page} at ${x.w}px | ${x.id} | ${x.asks} | ${x.text}`))];
-const FINDINGS = /-FINDINGS\.md$/i;
+const FINDINGS = /-FINDINGS\.md$/i, NO_FILE = /-UI-NO\.md$/i;
 /** what gsdt-plan was told to leave out of the plan: the review (its commit from before the job) and the owner's words */
 export type Said = { sha: string; id: string; words: string };
 const declinedLine = (d: Declined): string => `${d.under} review — ${d.sha} | ${d.kind} ${d.id}: ${d.words}`;
@@ -258,6 +259,8 @@ const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-(UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionRows],
   [FINDINGS, (t) => findingsDeclined(t).map(declinedLine)],
   [/-PLAN\.md$/i, leftLines],
+  // the design review's no is written by the job of that step (gsdt-ui agree --review-no); every other one is the owner's
+  [NO_FILE, (t) => lf(t).split(/^## /m).slice(1).filter((x) => /^by: *(.*)$/m.exec(x)?.[1]?.trim() !== 'the design review')],
   // a full phase has two readers, and a phase a study, unless the owner says no: that word is not a job's
   [/-GAP-REVIEW\.md$/i, matches(/^second:\s*none\b.*$/gim)],
   [/-BRIEFING\.md$/i, matches(/^level:\s*skip\b.*$/gim)],
@@ -281,6 +284,8 @@ export function ownerFiles(top: string, said: Said[] = []): Record<string, strin
       nth.set(h, i + 1);
       out[`${where}:${file}#${h}${i === 0 ? '' : `x${i}`}`] = 'line';
     }
+    // only added to: the last no is the one that counts
+    if (NO_FILE.test(file)) out[`${where}:${file}#rounds`] = lf(text).trimEnd();
     if (ROUNDS.test(file)) out[`${where}:${file}#rounds`] = text.split('\n').filter((l) => /^(yes|repair):/.test(l)).join('\n');
   };
   const wanted = (f: string): boolean => OWNER_FILE.test(f) || OWNER_LINES.some(([re]) => re.test(f));
@@ -297,11 +302,33 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
     const what = k.slice(k.indexOf(':') + 1);
     if (!what.endsWith('#rounds') && before[k] !== h && before[`worktree:${what}`] !== h && before[`commit:${what}`] !== h) out.add(name(k));
   }
-  // rounds are only added: one that is gone or moved would give one more without the owner
+  // rounds are only added: one that is gone or moved would give one more without the owner (and the planner would not hear a no that is gone)
   for (const [k, was] of Object.entries(before)) if (k.startsWith('worktree:') && k.endsWith('#rounds') && !(after[k] ?? '').startsWith(was)) out.add(name(k));
   // without its approval a SPEC counts as written by hand, and screens with a plan as agreed long ago: nobody asks the owner again
   for (const k of Object.keys(before)) if (/-(SPEC-APPROVAL|UI-AGREED)\.md$/i.test(k) && after[k] === undefined) out.add(name(k));
   return [...out].sort();
+}
+
+/** the jobs that write plans; and those that compare the screens with the reviewed design */
+export const PLANS_CHANGE = ['plan', 'replan', 'gaps'];
+const STAMPS = ['design-validate', 'ui-phase'];
+/** What only some jobs may change: each plan, and the stamp that says which text the design review saw. Empty for the jobs that may.
+    That a job which may set the stamp really looked, no code can know: its words stand under `comparison:`. */
+export function plansAndStamp(pd: string, p: string, kind: string): Record<string, string> {
+  const out: Record<string, string> = {}, hash = (t: string): string => createHash('sha256').update(t).digest('hex');
+  if (!existsSync(pd)) return out;
+  if (!PLANS_CHANGE.includes(kind)) for (const f of readdirSync(pd)) if (f.startsWith(`${p}-`) && f.endsWith('-PLAN.md') && isFile(`${pd}/${f}`)) {
+    const text = readFileSync(`${pd}/${f}`, 'utf8');
+    out[f] = `${isGapPlan(text) ? 'gap ' : ''}${hash(text)}`;
+  }
+  const review = `${p}-DESIGN-REVIEW.md`;
+  if (!STAMPS.includes(kind) && isFile(`${pd}/${review}`)) out[review] = lf(readFileSync(`${pd}/${review}`, 'utf8')).split('\n').filter((l) => /^(inputs|spec|comparison):/.test(l)).join('\n');
+  return out;
+}
+/** gsd-core's /gsd-verify-work plans the repair of what the owner test found by itself: that job may add gap plans, and touch no other */
+export const ADDS_GAPS = ['verify-work'];
+export function keptChanged(before: Record<string, string>, after: Record<string, string>, kind = ''): string[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((f) => before[f] !== after[f] && !(ADDS_GAPS.includes(kind) && before[f] === undefined && after[f]?.startsWith('gap ') === true)).sort().map((f) => (f.endsWith('-PLAN.md') ? `it changed ${f}: only the planner changes a plan` : `it renewed the stamp of ${f}, which says that the design review saw this text`));
 }
 
 // ── the test of the limits ──────────────────────────────────────────────────

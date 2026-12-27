@@ -17,10 +17,14 @@ import {
   coreSkillDir,
   listingSize,
   phaseSizes,
+  phaseStrays,
   planWordsMost,
   sizeLines,
+  sizesNotSaid,
+  straysNotSaid,
   tokensFmt,
 } from '../../src/context.ts';
+import { PHASE_FILES, strayFiles, strayLines } from '../../src/phase-files.ts';
 import { repo, tmp, withEnv, write } from './helpers.ts';
 
 // the temp dir spelled one way (macOS: /var/folders vs /private/var/folders), so goldenNorm sees it
@@ -218,3 +222,89 @@ test('phaseSizes: a file of the phase over the limit, a plan by its words', () =
   write(`${r}/.gsd.conf`, 'planning_max_kib = 100\nproviders = codex\n');
   assert.deepEqual(names(), [], 'planning_max_kib moves the limit');
 }));
+
+// ── files of a phase that are not on the list (docs/plan-big-phases.md, "A list of files for a phase") ──
+
+const strays = (names: string[], own = ''): string[] => strayFiles(names, own).map((s) => `${s.name}>${s.home}`);
+
+test('the files a big phase and a no to a screen bring are on the list', () => {
+  assert.deepEqual(strayFiles(['09-PLAN-LEDGER.md', '09-UI-NO.md', '09-GROUPS.md', '09-UI-LOOK-ok.md']), []);
+});
+test('strayFiles: every file the steps write is on the list, padded, decimal and plan numbers too', () => {
+  const kinds = PHASE_FILES.map((f) => f.kind);
+  assert.equal(new Set(kinds).size, kinds.length, 'each kind once');
+  for (const f of PHASE_FILES) assert.ok(f.holds !== '' && Array.isArray(f.readBy), f.kind);
+  // by name, not from the list itself: what the steps of the flow and the gates need, and what gsd-core writes
+  const must = 'BRIEF BRIEFING REQS-DRAFT GAP-REVIEW REQS-SHEET SPEC-APPROVAL SPEC DOMAIN CONTEXT DISCUSSION-LOG RESEARCH PATTERNS SCREENS LAYOUT DESIGN-REVIEW UI-SPEC UI-AGREED UI-NO UI-CHECK UI-LOOK UX-AUDIT UI-ROUNDS UI-REVIEW UI-APPROVAL PLAN PLAN-LEDGER REVIEWS SUMMARY REVIEW REVIEW-FIX FINDINGS VERIFICATION UAT ACCEPTANCE VALIDATION SECURITY FILM FILM-RESULT PROOF MEMORY MEMORY-RECALL TDD-DEVIATIONS'.split(' ');
+  assert.deepEqual(strays(must.map((k) => `03-${k}.md`)), []);
+  for (const k of ['SPEC', 'CONTEXT', 'PLAN', 'REVIEWS', 'UI-SPEC', 'UI-LOOK', 'VERIFICATION']) assert.ok((PHASE_FILES.find((f) => f.kind === k)?.readBy.length ?? 0) > 0, `${k} is read by a step`);
+  assert.deepEqual(strays(['MEMORY-RECALL.md', 'TDD-DEVIATIONS.md', '03-01-PLAN.pre-bounce.md', '03-02-login-PLAN.pre-bounce.md']), [], 'what gsd-core writes beside the plans');
+  for (const n of ['03', '08', '02.1', '12A']) assert.deepEqual(strays(kinds.map((k) => `${n}-${k}.md`)), [], n);
+  assert.deepEqual(strays(['03-01-PLAN.md', '03-01-SUMMARY.md', '02.1-10-PLAN.md', '03-02-login-form-PLAN.md', '12.5-PLAN.md', '03-02-USER-SETUP.md']), []);
+  // the flow and gsd-core read every <P>-*UAT.md, the UAT of one plan too
+  assert.deepEqual(strays(['03-01-UAT.md', '03-R2-UAT.md']), []);
+  assert.deepEqual(strays(['03-01-REVIEW.md', '03-02-NOTES.md']), ['03-01-REVIEW.md>03-REVIEW.md', '03-02-NOTES.md>'], 'a review of one plan belongs in the review of the phase');
+  // what gsd-core and the film write without a number, or with a tail of their own
+  assert.deepEqual(strays(['SKELETON.md', 'COVERAGE.md', 'DEEP-VERIFY-CHECKPOINTS.md', 'deferred-items.md', 'RESEARCH.md', '.continue-here.md', '.continue-here.latest.x.md',
+    '03-REVIEW.iter2.md', '03-REVIEW-FIX.iter3.md', '03-FILM.ar.md', '03-FILM-RESULT.ar.md', '03-HUMAN-UAT.md']), []);
+});
+
+test('strayFiles: only .md files; a kind that starts like a known one names its home, another one none', () => {
+  assert.deepEqual(strays(['03-sketch.html', 'shot.png', '03-DISCUSS-CHECKPOINT.json', 'NOTES.txt']), []);
+  assert.deepEqual(strays(['03-LAYOUT-DARK.md', '03-REVIEW-FIX-R3.md', '03-DESIGN-REVIEW-2.md', '03-REVIEW-iter2.md', '02.1-UX-AUDIT-notes.md', 'LAYOUT-PHONE.md']), [
+    '02.1-UX-AUDIT-notes.md>02.1-UX-AUDIT.md',
+    '03-DESIGN-REVIEW-2.md>03-DESIGN-REVIEW.md',
+    '03-LAYOUT-DARK.md>03-LAYOUT.md',
+    '03-REVIEW-FIX-R3.md>03-REVIEW-FIX.md',
+    '03-REVIEW-iter2.md>03-REVIEW.md',
+    'LAYOUT-PHONE.md>LAYOUT.md',
+  ]);
+  assert.deepEqual(strays(['03-UI-LOOK-ok-2.md']), ['03-UI-LOOK-ok-2.md>'], 'the longest kind decides, also one that is no home');
+  // a plan, a summary and an old ticket are no home for more text; a longer word is not a kind
+  assert.deepEqual(strays(['03-PLAN-CHECK-V2.md', '03-TICKET-PAY-04.md', '03-LAYOUTS.md', '03-RUNBOOK.md', '03-FIX-CR02-SUMMARY.md', 'README.md']), [
+    '03-FIX-CR02-SUMMARY.md>', '03-LAYOUTS.md>', '03-PLAN-CHECK-V2.md>', '03-RUNBOOK.md>', '03-TICKET-PAY-04.md>', 'README.md>',
+  ]);
+});
+
+test('strayFiles: phase_files adds the project\'s own kinds, and their tails', () => {
+  const names = ['03-NOTES.md', '03-NOTES-2.md', '03-RUNBOOK.md', 'TICKET-PAY-04.md', '03-NOTEBOOK.md'];
+  assert.deepEqual(strays(names, 'notes, RUNBOOK.md  ticket-pay'), ['03-NOTEBOOK.md>']);
+  assert.deepEqual(strays(['NOTES-2-draft.md', 'NOTES-2026-12-27.md'], 'NOTES'), [], 'a number after the kind is no phase number');
+});
+
+test('strayLines: one line for each file, a count and the first names when there are many', () => {
+  assert.deepEqual(strayLines([]), []);
+  assert.deepEqual(strayLines(strayFiles(['03-LAYOUT-DARK.md', '03-RUNBOOK.md'])), [
+    '03-LAYOUT-DARK.md is not a file the flow reads; its content belongs in 03-LAYOUT.md',
+    '03-RUNBOOK.md: no step reads it',
+  ]);
+  const many = strayLines(strayFiles(['03-LAYOUT-DARK.md', '03-A.md', '03-B.md', '03-C.md', '03-D.md']));
+  assert.deepEqual(many, ['5 files of this phase are not files the flow reads: 03-A.md, 03-B.md, 03-C.md and 2 more (gsdt-flow-next --json lists them all). A project\'s own kinds: phase_files in .gsd.conf']);
+  assert.match(strayLines(strayFiles(['03-LAYOUT-DARK.md', '03-LAYOUT-X.md', '03-Z1.md', '03-Z2.md']))[0]!, /: 03-LAYOUT-DARK\.md \(belongs in 03-LAYOUT\.md\), /);
+});
+
+test('phaseStrays: the folder\'s own files, phase_files from .gsd.conf, and each said once', () => {
+  const r = repo(undefined, 'base = develop\n');
+  const pd = `${r}/.planning/phases/03-shop`;
+  assert.deepEqual(phaseStrays(r, ''), []);
+  write(`${pd}/03-LAYOUT-DARK.md`, 'x');
+  write(`${pd}/03-NOTES.md`, 'x');
+  write(`${pd}/03-SHOTS/UX-WALK-old.md`, 'x'); // a subfolder is not looked into
+  assert.deepEqual(phaseStrays(r, pd).map((s) => s.rel), ['.planning/phases/03-shop/03-LAYOUT-DARK.md', '.planning/phases/03-shop/03-NOTES.md']);
+  write(`${r}/.gsd.conf`, 'phase_files = NOTES\n');
+  const one = phaseStrays(r, pd);
+  assert.deepEqual(one.map((s) => s.name), ['03-LAYOUT-DARK.md']);
+  assert.equal(straysNotSaid(r, one).length, 1);
+  assert.equal(straysNotSaid(r, one).length, 0, 'said once');
+  write(`${pd}/03-LAYOUT-DARK.md`, 'xx');
+  assert.equal(straysNotSaid(r, phaseStrays(r, pd)).length, 0, 'once for each file, whatever its size');
+  write(`${pd}/03-RESEARCH.md`, 'x'.repeat(70 * 1024));
+  assert.equal(sizesNotSaid(r, phaseSizes(r, pd)).length, 1, 'the size lines keep their own record in the same file');
+  write(`${pd}/03-OTHER.md`, 'x');
+  assert.deepEqual(straysNotSaid(r, phaseStrays(r, pd)).map((s) => s.name), ['03-OTHER.md']);
+  if (process.platform !== 'win32') {
+    write(`${pd}/03-new\nname.md`, 'x');
+    assert.equal(straysNotSaid(r, phaseStrays(r, pd)).length, 1);
+    assert.equal(straysNotSaid(r, phaseStrays(r, pd)).length, 0, 'said once, also with a line break in its name');
+  }
+});

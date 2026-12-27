@@ -391,6 +391,18 @@ for a file that is not on the list. Proof on saved phases: each extra file of th
 three projects is named, no file on the list is, and a project's own kinds are quiet.
 Then one phase of the made-up project with screens makes no extra file.
 
+**As built** (`src/phase-files.ts`):
+- The list holds more than the table: what gsd-core writes (`AI-SPEC`, `DISCOVERY`, `SKELETON`, `COVERAGE`, `DEEP-VERIFY`, the `.iterN` copies of its
+  code fix, and more), our older `TICKET`, `STORY` and `SHOTS`, the film's versions, and `GROUPS` and `UI-LOOK-ok` of the steps above. **A new kind of
+  file must be added here.**
+- A plan, a summary, an old ticket, the brief and a side file are no home for more text: a file that starts like one gets "no step reads it".
+- A review of one plan (`03-01-REVIEW.md`) belongs in `03-REVIEW.md`. Every `<P>-*UAT.md` counts as read, as in the flow. Hidden files never count.
+- One line for each file up to three; over it, one line with the count, the first three, and where the rest is (`--json`, field `extra`).
+- Said once for each file, in the same record as the sizes. `planning_size = off` does not silence it: it is not about size.
+- Saved phases of the made-up project: 520 folders, 7,945 `.md` files, none named. File names of real projects: 1,685 phases, 64,511 files, 1,457 named
+  in 614 phases (81 phases with more than three); 562 of them have a home, most often `REVIEW-FIX`, `REVIEW` and `LAYOUT`.
+- Not checked yet: a new phase with screens that makes no extra file.
+
 ## Later: the foreman
 
 - Its own review prompt (`reviewPrompt`) holds the plan files only. It should add `<P>-PLAN-LEDGER.md`, so that a second

@@ -16,7 +16,7 @@ import { chomp, confGet, findMain, flowPlanner, git, installCmd, isDir, isFile, 
 import { automaticAudit } from './compact-audit.ts';
 import { unmarkedDone } from './roadmap.ts';
 import { inspectReview, reviewRequired } from './design-review.ts';
-import { uiAgree, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
+import { uiAgree, uiAgreeState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate, exampleCoverage } from './domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
@@ -530,7 +530,8 @@ export function guard(opts: GuardOpts): GuardResult {
       if ((r = stackWaits())) return r;
       if (!prd && (r = need('CONTEXT.md', 'discuss-phase', `/gsd-discuss-phase ${N}`))) return r;
       if ((r = stackContextWaits())) return r;
-      if ((r = screensWait())) return r;
+      // what a plan changes in the agreed screens is asked after the replan; the build waits for it (gsd-execute-phase)
+      if (!(pdir !== '' && uiAgreeState(dir, pdir, P) === 'ok' && uiAgree(dir, pdir, P).state === 'deviation') && (r = screensWait())) return r;
       break;
     }
     case 'gsd-review': {
