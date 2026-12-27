@@ -69,9 +69,9 @@ if(full==='study'){put('BRIEFING.md','level: targeted\\n\\n## The ask\\n\\nx\\n'
 if(full==='draft'){put('REQS-DRAFT.md','# Requirements\\n\\n1. **Hold**: held.\\n');done()}
 if(full==='gap-review'){fs.appendFileSync(f('GAP-REVIEW.md'),'\\n## Answers\\n\\n- G1: real - fixed\\n');fs.appendFileSync(f('REQS-DRAFT.md'),'2. fixed (G1)\\n');done()}
 if(full==='approve'){
- if(!has('REQS-SHEET.md')){put('REQS-SHEET.md','# What you agree to\\n\\n## Your answers\\n\\n');done();q({...ANY,text:'Which colour?'},{...ANY,text:'Which size?'})}
+ if(!has('REQS-SHEET.md')){put('REQS-SHEET.md','# What you agree to\\n\\n'+(ways.sheet??'')+'## Your answers\\n\\n');done();q({...ANY,text:'Which colour?'},{...ANY,text:'Which size?'})}
  else if(/make it green/.test(ask)){fs.appendFileSync(f('REQS-DRAFT.md'),'4. green\\n');done()}
- else{put('REQS-SHEET.md','# What you agree to\\n\\n## Your answers\\n\\n1 and 1, the owner\\n');fs.appendFileSync(f('REQS-DRAFT.md'),'3. red\\n');done()}}
+ else{put('REQS-SHEET.md','# What you agree to\\n\\n'+(ways.sheet??'')+'## Your answers\\n\\n1 and 1, the owner\\n');fs.appendFileSync(f('REQS-DRAFT.md'),'3. red\\n');done()}}
 if(full==='discuss'){if(!told||!/Which day/.test(ask))q({...ANY,text:'Which day?'},{...ANY,text:'Which hour?'});else{put('CONTEXT.md','# decided\\n');done()}}
 if(full==='keep'){put('DOMAIN.md','nothing: no lasting fact\\n');done()}
 if(full==='ui-decision')q({text:'Does it have screens?',options:[{label:'Yes',effect:'screens',records:'screens_yes'},{label:'No',effect:'none',records:'screens_no'}],recommended:2});
@@ -216,6 +216,60 @@ const early = (w: World): string => {
   return pd;
 };
 const allIds = (out: string): string[] => [...new Set([...out.matchAll(/gsdt-foreman answer (\S+)/g)].map((m) => m[1] as string))];
+
+/** up to the question about the requirements: its output and its id. `line` = what the job writes into the sheet about screens */
+async function askedReqs(w: World, line: string): Promise<{ pd: string; out: string; id: string }> {
+  const pd = early(w);
+  w.ways({ sheet: line });
+  for (const id of allIds((await w.run('1', '--no-wait')).out)) await w.run('answer', id, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  return { pd, out: r.out, id: allIds(r.out)[0] as string };
+}
+const YES_SCREENS = 'Screens: yes — the brief: "a page where a person changes their name"\n\n';
+
+it('screens come with the yes to the requirements: the question says it, one yes writes both, a kill writes nothing twice', async (w) => {
+  const { pd, out, id } = await askedReqs(w, YES_SCREENS);
+  assert.match(out, /This phase has screens: yes\. From: the brief: "a page where a person changes their name"/);
+  assert.match(out, /this choice writes down: your yes to the requirements[^\n]*that this phase has screens/);
+  await w.run('answer', id, '1');
+  w.ways({ discuss: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /written down: your yes to the requirements[\s\S]*written down: that this phase has screens/, r.out + r.err);
+  assert.match(readFileSync(`${pd}/01-SCREENS.md`, 'utf8'), new RegExp(`^screens: yes\\nby: the owner, through gsdt-foreman \\(${id}\\): Yes`));
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', '.planning/phases/01-x/01-SCREENS.md'), '');
+  const count = (f: string): number => w.git(w.wt, 'log', '--format=%s', '--grep=(gsdt-foreman ', '--', `.planning/phases/01-x/${f}`).split('\n').filter((l) => l !== '').length;
+  assert.deepEqual([count('01-SPEC-APPROVAL.md'), count('01-SCREENS.md')], [1, 1]);
+  // killed after the last commit, before the question was closed: nothing twice
+  rmSync(`${w.state()}/closed/${id}.json`);
+  await w.run('1', '--no-wait');
+  assert.deepEqual([count('01-SPEC-APPROVAL.md'), count('01-SCREENS.md')], [1, 1]);
+  // killed between the two: the next start writes what is missing, and only that
+  w.git(w.wt, 'reset', '-q', '--hard', 'HEAD~1'); // the throwaway worktree of this test: the screens commit is gone
+  rmSync(`${w.state()}/closed/${id}.json`);
+  await w.run('1', '--no-wait');
+  assert.match(readFileSync(`${pd}/01-SCREENS.md`, 'utf8'), /^screens: yes$/m);
+  assert.deepEqual([count('01-SPEC-APPROVAL.md'), count('01-SCREENS.md')], [1, 1]);
+});
+
+it('screens come with the yes to the requirements: words are no yes, and neither is written', async (w) => {
+  const { pd, id } = await askedReqs(w, YES_SCREENS);
+  await w.run('answer', id, 'make it green');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.ok(!existsSync(`${pd}/01-SPEC-APPROVAL.md`) && !existsSync(`${pd}/01-SCREENS.md`));
+});
+
+it('screens that are not clear from the sheet are not in the question, and are asked as before', async (w) => {
+  const { pd, out, id } = await askedReqs(w, 'Screens: probably, a page is named\nScreens: yes — somewhere\n\n');
+  assert.doesNotMatch(out, /This phase has screens/);
+  assert.doesNotMatch(out, /that this phase has screens/);
+  await w.run('answer', id, '1');
+  for (const x of allIds((await w.run('1', '--no-wait')).out)) await w.run('answer', x, '1');
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!existsSync(`${pd}/01-SCREENS.md`), 'nothing is written before the owner answered');
+  assert.match(r.out, /Does it have screens\?/, r.out + r.err);
+});
 
 it('from the brief to the plan: each step a job, the questions of one step together, the yes written by code', async (w) => {
   const pd = early(w);

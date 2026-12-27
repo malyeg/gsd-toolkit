@@ -71,6 +71,8 @@ becomes its release notes.
   (`gap_closure: true     # Flag for tracking`), and such a plan was not counted: the stop came too late, or never. A phase that has two or more rounds
   behind it already gets the same stop when its verification still reports gaps: `gsdt-flow-next` then names no command but both ways on, one more round
   or leave it out of the phase, and the owner picks.
+- **"Has this phase screens?" comes with your yes to the requirements**, when the requirements sheet says it plainly: the question names it and where
+  it is written, and your one yes writes both down. When it is not plain, you are asked on its own, as before.
 
 ## 0.47.0
 

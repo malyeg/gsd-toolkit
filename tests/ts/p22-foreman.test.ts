@@ -12,7 +12,7 @@ import { aboutHash, answerQuestion, answersOf, closeSet, openSet, ownEdit, saveQ
 import type { Ask } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf } from '../../src/foreman.ts';
+import { sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf } from '../../src/foreman.ts';
 import { leftNamed, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src/foreman-open.ts';
@@ -1785,4 +1785,10 @@ test('the owner test may add a gap plan for what it found, and touch no plan tha
     assert.match(now().join(), /01-01-PLAN/, 'nor taken away');
   }
   rmSync(d, { recursive: true });
+});
+
+test('the screens line of the sheet: only the one fixed form counts, and never the owner\'s own words', () => {
+  assert.deepEqual(sheetScreens('# Sheet\nScreens: yes — the brief: "a page"\n\n## Your answers\n\nScreens: no — just kidding\n'), { has: 'yes', from: 'the brief: "a page"' });
+  assert.equal(sheetScreens('Screens: no — the brief: "a report by mail"\n')?.has, 'no');
+  for (const t of ['', 'screens: yes\n', 'Screens: maybe — x\n', 'Screens: yes\n', 'Screens: yes — a\nScreens: yes — a\n', 'Screens: yes — a\n  screens: no\n', '## Your answers\nScreens: yes — a\n']) assert.equal(sheetScreens(t), null, t);
 });

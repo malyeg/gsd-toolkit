@@ -10,14 +10,14 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
-import { DESIGN_NO_LIMIT, designNoRounds, uiPlanChangesDigest } from './ui.ts';
+import { DESIGN_NO_LIMIT, designNoRounds, uiPlanChangesDigest, uiScreensAnswer } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
 import { builtPlans, plansWait } from './design-review.ts';
 import { reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
-import { browses, isLate, leftItem, leftWords, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
+import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { findFinding, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
@@ -528,7 +528,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       'design-validate': ' When gsdt-flow-next says that the user decides about a finding: ask one question for each open finding, its number and what it is, with the option "Leave it as it is" (records: leave:<its id>) and the option "Back to the planner". Never run gsdt-ui agree --no: an answer goes to the planner by itself.',
       'gap-review': ' A full phase gets its second reader from you: a fresh helper. Never write "second: none" and never "level: skip": those are the owner\'s.',
       study: ' What the skill shows the owner after the study ("what I understood") is one question with its open points; when nothing is open, go on without it.',
-      approve: ` Do the first of these that is still open, commit, and end. (1) ${p}-REQS-SHEET.md is not there: write it, then result "question" with every question of the sheet, each with its options. (2) The owner's answers are below and not in the sheet: write them under "## Your answers" (their words, the date), and what they change into ${p}-REQS-DRAFT.md. (3) The owner wants something changed, or gsdt-reqs approve refused: mend exactly that in the draft and the sheet. The yes itself is asked for and written down after you; never ask for it.`,
+      approve: ` Do the first of these that is still open, commit, and end. (1) ${p}-REQS-SHEET.md is not there: write it, then result "question" with every question of the sheet, each with its options. (2) The owner's answers are below and not in the sheet: write them under "## Your answers" (their words, the date), and what they change into ${p}-REQS-DRAFT.md. (3) The owner wants something changed, or gsdt-reqs approve refused: mend exactly that in the draft and the sheet. The yes itself is asked for and written down after you; never ask for it. Whether the phase has screens goes into that yes: when the brief or the requirements say it plainly, the sheet has one line for it above "## Your answers", exactly \`Screens: yes — <where it is written, its words>\` or \`Screens: no — <the same>\`, and you write or bring it up to date. When it is not plain, leave the line out: the owner is asked later. Never guess it.`,
       discuss: ` Do not talk it through one by one: when something only the owner knows is open, and no answer below settles it, change nothing and return all of it as questions. With the answers, or with nothing open, write ${p}-CONTEXT.md and commit.`,
       'ui-decision': ` Do not run gsdt-ui screens. Always result "question", one question: does this phase have screens? Say where it is written, if it is. One option records screens_yes, the other screens_no. When the owner answered in words below, say how you read them and recommend that option.`,
       layout: ` The sketches are made first and committed, with a picture of each option. Then one result "question" with all that the owner picks: the sketch (give the full path of each picture), the jobs, their budgets. With the answers below, write ${p}-LAYOUT.md.`,
@@ -562,7 +562,11 @@ async function runPhase(o: RunAsk): Promise<number> {
       const lines = was === '' ? [] : lf(git(top, ['diff', '-U0', was, '--', spec]).stdout).split('\n').filter((l) => /^[-+](?![-+]{2} )/.test(l));
       what = `The requirements of phase ${n} changed after your yes. Read them: ${spec}${lines.length === 0 ? '' : `\nWhat changed (- before, + now):\n${lines.slice(0, 30).map((l) => `  ${l}`).join('\n')}${lines.length > 30 ? `\n  … and ${lines.length - 30} more lines` : ''}`}\nIs this still what you want built?`;
     }
-    return save('approve', [{ text: `${what} If not, answer in your words: it is changed, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'reqs_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to read' }], recommended: 1 }], over);
+    // the screens go with this yes when the sheet says it plainly, and nothing has settled it yet
+    const open = isFile(draft) && isFile(sheet) && uiScreensAnswer(pd, p) === '' && !['UI-SPEC.md', 'LAYOUT.md', 'UI-AGREED.md'].some((x) => isFile(`${pd}/${p}-${x}`)) && builtPlans(pd, p).total === 0;
+    const screens = open ? sheetScreens(readFileSync(sheet, 'utf8')) : null;
+    if (screens !== null) what = `${what.replace(/\nIs this what you want built\?$/, '')}\nThis phase has screens: ${screens.has}. From: ${screens.from}\nIs this what you want built, ${screens.has === 'yes' ? 'with' : 'without'} screens?`;
+    return save('approve', [{ text: `${what} If not, answer in your words: it is changed, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'reqs_approved', ...(screens === null ? {} : { also: [`screens_${screens.has}`] }) }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to read' }], recommended: 1 }], over);
   }
 
   /** The question about the screens: with the pictures, and what was found and put off. */
@@ -593,17 +597,20 @@ async function runPhase(o: RunAsk): Promise<number> {
   function recordYes(): void {
     next: for (const s of sets(dir)) {
       if (closedWhy(dir, s.id) !== null || s.questions.some((q) => leaveOf(q) !== '')) continue; // those: recordLeaves
-      const picks = s.questions.flatMap((q) => { const a = answerOf(dir, q.id), k = a === null ? undefined : q.options[a.choice - 1]?.records; return a === null || k === undefined ? [] : [{ a, k }]; });
+      // `more` = the same choice says this too: its own commit mark, so a kill between the two leaves the second to be written
+      const picks = s.questions.flatMap((q) => { const a = answerOf(dir, q.id), o = a === null ? undefined : q.options[a.choice - 1]; return a === null || o?.records === undefined ? [] : [o.records, ...(o.also ?? [])].map((k, i) => ({ a, k, more: i > 0 })); });
       if (picks.length === 0 || s.questions.some((q) => answerOf(dir, q.id) === null)) continue;
       // killed between the rename of the draft and the commit: the same words now stand in the SPEC
       const half = picks.some(({ k }) => k === 'reqs_approved') && !isFile(`${pd}/${p}-REQS-DRAFT.md`) && isFile(`${pd}/${p}-SPEC.md`) && aboutHash(pd, s.over, { [`${p}-REQS-DRAFT.md`]: `${p}-SPEC.md` }) === s.about;
       if (!half && (!goesOn(dir, s) || (s.step === 'ui-approve' && s.shown !== shownNow()))) continue;
-      for (const { a, k } of picks) {
+      for (const { a, k, more } of picks) {
         const what = recordOf(k);
         if (what === null || what.cmd === null) continue;
         noLinks();
-        const files = what.files.map((x) => `${pd}/${p}-${x}`), mark = `(gsdt-foreman ${a.id})`;
+        const files = what.files.map((x) => `${pd}/${p}-${x}`), mark = `(gsdt-foreman ${a.id}${more ? ` ${k}` : ''})`;
         if (chomp(git(top, ['log', '-1', '--format=%H', '--fixed-strings', `--grep=${mark}`]).stdout) !== '') continue; // killed after its commit
+        // answered on another way since the question was asked (by hand): that stands
+        if (more && uiScreensAnswer(pd, p) !== '' && !files.some((f) => readFileSync(f, 'utf8').includes(`(${a.id})`))) continue;
         const cut = k === 'reqs_approved' && isFile(`${pd}/${p}-REQS-DRAFT.md`); // its last step renames the draft
         if (cut || !files.some((f) => isFile(f) && readFileSync(f, 'utf8').includes(`(${a.id})`))) { // else killed before its commit
           const [cmd, args] = selfArgv(what.cmd, what.args(n, `the owner, through gsdt-foreman (${a.id}): ${a.words.replace(/\s+/g, ' ')}`));
@@ -1102,7 +1109,7 @@ async function runPhase(o: RunAsk): Promise<number> {
 }
 
 /** only the questions about the review sort findings into the plan */
-const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined })) });
+const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined })) });
 type Event = Record<string, unknown> & { type?: string };
 function events(text: string): Event[] {
   return text.split('\n').flatMap((l) => {

@@ -15,7 +15,7 @@ import { base, findMain, git } from './common.ts';
 import { normalizePath } from './spawn.ts';
 import { uiPlanChangesDigest } from './ui.ts';
 
-export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string };
+export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string; /** the same choice says these too, written after `records` in this order; only the foreman's own questions have it */ also?: string[] };
 export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string>; /** the finding a choice would leave as it is, word for word from its file: by code, never by a job */ shows?: string };
 export type Question = Ask & { id: string };
 /** the questions of one step, saved together: never half of them */
@@ -31,10 +31,10 @@ export function questionText(q: Question): string {
   const f = q.findings ?? [];
   return [q.text, ...shownLines(q).map((l) => `  ${l}`), ...f.flatMap((id) => (q.names?.[id] === undefined ? [] : [`  ${id}: ${q.names[id]}`])), ...q.options.flatMap((o, i) => {
     const no = f.filter((id) => o.leaves_out?.includes(id) === true), yes = f.filter((id) => !no.includes(id));
-    const rec = recordOf(o.records);
+    const says = [o.records, ...(o.also ?? [])].flatMap((k) => recordOf(k)?.says ?? []);
     return [`  ${i + 1}. ${o.label}${i + 1 === q.recommended ? ' (recommended)' : ''}: ${o.effect}`,
       // said by code: the label is a job's, and may call it something else
-      ...(rec === null ? [] : [`     this choice writes down: ${rec.says}`]),
+      ...(says.length === 0 ? [] : [`     this choice writes down: ${says.join(', and ')}`]),
       ...(f.length === 0 ? [] : [`     ${[yes.length === 0 ? '' : `goes into the plan: ${yes.join(', ')}`, no.length === 0 ? '' : `left out: ${no.join(', ')}`].filter((x) => x !== '').join('; ')}`])];
   }), `  gsdt-foreman answer ${q.id} <number or your words>`].join('\n');
 }
