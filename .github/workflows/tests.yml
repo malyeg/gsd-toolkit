@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [ts-a, ts-b, ts-c, ts-d, ts-e, node-a, node-b, os]   # the file groups are in tests/shards.json
+        shard: [ts-a, ts-b, ts-c, ts-d, ts-e, node-a, node-b, node-c, node-foreman, os]   # the file groups are in tests/shards.json
     runs-on: ${{ inputs.os || 'ubuntu-latest' }}
     timeout-minutes: 40
     defaults:
@@ -75,8 +75,8 @@ jobs:
           npm install --no-audit --no-fund playwright@1.63.0
           if [ "$RUNNER_OS" = Linux ]; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
       - name: ffmpeg for the film suite
-        # film-browser.test.ts (shard node-a) puts real videos together.
-        if: runner.os == 'Linux' && matrix.shard == 'node-a'
+        # film-browser.test.ts (shard node-c) puts real videos together.
+        if: runner.os == 'Linux' && matrix.shard == 'node-c'
         run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
       - name: tests (node --test, shard ${{ matrix.shard }})
         timeout-minutes: ${{ 30 }}   # a hang ends here with its log kept, not at the job's 40

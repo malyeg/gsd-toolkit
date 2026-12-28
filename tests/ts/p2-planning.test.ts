@@ -609,12 +609,20 @@ test('the workflow still runs every node test, in shards', () => {
   const shards = JSON.parse(read(path.join(PKG, 'tests', 'shards.json'))) as Record<string, string[]>;
   const listed = /shard: \[([^\]]*)\]/.exec(yml)?.[1]?.split(',').map((s) => s.trim()).sort();
   assert.deepEqual(listed, Object.keys(shards).sort());
-  const res = Object.values(shards).flat().map((g) => new RegExp(`^${g.replace(/[.+^$(){}|\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`));
+  const res = Object.entries(shards).flatMap(([name, globs]) => globs.map((g) => ({ name, re: new RegExp(`^${g.replace(/[.+^$(){}|\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`) })));
+  const inShards = (f: string) => res.filter((r) => r.re.test(f)).map((r) => r.name);
   for (const dir of ['node', 'ts', 'os']) {
     for (const f of readdirSync(path.join(PKG, 'tests', dir)).filter((n) => n.endsWith('.test.ts'))) {
-      assert.ok(res.some((r) => r.test(`tests/${dir}/${f}`)), `tests/${dir}/${f} is in no shard`);
+      const names = inShards(`tests/${dir}/${f}`);
+      assert.ok(names.length > 0, `tests/${dir}/${f} is in no shard`);
+      assert.equal(names.length, 1, `tests/${dir}/${f} runs more than once: ${names.join(', ')}`);
     }
   }
+  // The film runner needs ffmpeg, and only one shard installs it.
+  assert.deepEqual(inShards('tests/node/film-browser.test.ts'), [/matrix\.shard == '([^']+)'/.exec(yml)?.[1]]);
+  // The slowest file by far: 16 of the 25 minutes its shard took in the 0.48.0 release. So it runs alone.
+  const own = inShards('tests/node/foreman.test.ts')[0]!;
+  assert.deepEqual(readdirSync(path.join(PKG, 'tests', 'node')).filter((n) => n.endsWith('.test.ts') && inShards(`tests/node/${n}`).includes(own)), ['foreman.test.ts']);
 });
 
 // Not in the oracle: gsd-core's phase.add appends "### Phase N" after the Progress table, and a merge can then
