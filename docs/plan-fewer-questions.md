@@ -240,7 +240,7 @@ The bigger gain is time: fewer rounds of checks. How much is not measured; it ne
 **A small first step with most of the counted gain:** the question about the built screens gives each find that was left its own choice "mend it after all", so that code need not read it out of
 your words; and an answer given later, in whatever step, takes the old "leave it" off the list. That is 9, 15 and 16, and 14 when the job marks its choice; it touches no gate. The third state, the one mend and the one check can follow.
 
-### The small first step, built 2026-12-27 (not released, not tried in a real run)
+### The small first step, built 2026-12-27 (released in 0.48.0, not tried in a real run)
 
 - The question about the built screens, also when it is joined with the changed words, has a choice "Mend UX-5 after all" for each finding that was left. The choice
   holds the report, the number and the text. Code takes the old word out of the report at once; when the text is another one by then, nothing is written and you are asked anew.

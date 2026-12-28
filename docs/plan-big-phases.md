@@ -1,7 +1,7 @@
 # Plan: big phases, and fewer tokens for each build
 
-Status: **the first small piece of the size guards and step 4 are merged, not released; steps 1 to 3, the side files and the
-list of files are being built** (the owner's go, 2026-12-27). [Roadmap](ROADMAP.md) number 2.
+Status: **released in 0.48.0: the first small piece of the size guards, steps 1, 2 and 4, step 3 as words only, the side files and the
+list of files.** The code that cuts a UI-SPEC into files is parked. [Roadmap](ROADMAP.md) number 2.
 Measured on saved builds of a made-up project, on made-up plans and on the logs of three real phases; no paid run.
 
 ## What it must solve
@@ -44,7 +44,7 @@ the review ledger, which a builder does not need.
 **Why plans are long.** Many promises, each with its own test (320 to 600 words
 for each), not the wording. In a phase from a brief of 40 words the plans had
 26,859 words, and 30 of 68 proofs had only a line of our own design steps
-behind them. That is step 3a of the roadmap; the scope rule (merged, not released)
+behind them. That is step 3a of the roadmap; the scope rule (released in 0.48.0)
 comes first.
 
 **The design steps** grew the same way: they had no rule for what belongs to a
