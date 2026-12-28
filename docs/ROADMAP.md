@@ -1,7 +1,7 @@
 # Roadmap
 
 What we want to do with the toolkit, in one place. This is the one plan with
-the state of every piece. Last checked: 2026-12-27.
+the state of every piece. Last checked: 2026-12-28.
 
 Eight jobs, each with its [steps](#steps) below. **Status** is one of: idea,
 designing, planned, running (a trial), building, built (not merged), merged (not
@@ -19,7 +19,7 @@ This file is public: no names of other projects.
 |---|---|---|---|
 | | **Now** | | |
 | 1 | [The foreman ready for a real project](#1-the-foreman-ready-for-a-real-project) | high | building |
-| 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | building; first piece merged (not released) |
+| 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | building; first pieces released in 0.48.0 |
 | | **Next** | | |
 | 3 | [Small jobs stay cheap](#3-small-jobs-stay-cheap) | medium | waits for a real run with the scope rule |
 | 4 | [No proof, no merge: the last parts](#4-no-proof-no-merge-the-last-parts) | medium | planned |
@@ -33,19 +33,19 @@ This file is public: no names of other projects.
 
 ### 1. The foreman ready for a real project
 
-- **1a. Three serious faults of the foreman** (fix): merged (not released). Faults
+- **1a. Three serious faults of the foreman** (fix): released in 0.48.0. Faults
   7, 8 and 9 of [the list](plan-foreman-part3.md#faults-serious). Older faults:
   [part 2](plan-foreman-part2.md), at the end, and
   ["leave it"](plan-foreman-leave-it.md#open). Nobody has reviewed the last five
   mends of the first real run.
 - **1b. Fewer needless questions from the foreman, always with fresh pictures**
-  (fix): merged (not released), with part 2, brave or careful. Not tried in a real run.
+  (fix): released in 0.48.0, with part 2, brave or careful. Not tried in a real run.
   [Plan](plan-fewer-questions.md);
   [the list](plan-foreman-part3.md#faults-fewer-needless-questions-fresh-pictures);
   [what is open](plan-foreman-leave-it.md#open). Its faults 21 and 22, on the proof
   page, are mended: see number 4.
 - **1c. Gather the owner's late wishes first, then check once** (feature): the small first
-  step is merged (not released): "mend it after all" is a choice, and the newest answer
+  step is released in 0.48.0: "mend it after all" is a choice, and the newest answer
   counts. The big part is decided after a real run.
   [Plan, and what to measure](plan-fewer-questions.md#5-late-wishes-gather-mend-once-check-once).
 - **1d. The foreman on a real project** (test): the last step. Waits for 1a, 1b and
@@ -56,7 +56,7 @@ This file is public: no names of other projects.
 ### 2. Big phases, fewer tokens, guards against big files
 
 - **2a. Big phases, fewer tokens for each build, and guards against files that grow
-  too big, the first piece** (feature): merged (not released).
+  too big, the first piece** (feature): released in 0.48.0.
   [Plan](plan-big-phases.md). A line for each file or plan that is too big, and two
   warnings of `gsdt-doctor` (costly model for all builders, old compact point). Why: in
   one real build the helpers filled their memory about 5 to 13 times each. After each
@@ -65,16 +65,16 @@ This file is public: no names of other projects.
   300,000 in place of 200,000 makes the builders 9 to 35% cheaper in a replay on paper,
   about 10% in real life.
 - **2b. A phase planned in groups, and a limit for the words of a plan** (feature):
-  merged (not released). [Plan](plan-big-phases.md), steps 1 and 2.
-- **2c. A long UI-SPEC, read by page heading** (feature): merged (not released).
+  released in 0.48.0. [Plan](plan-big-phases.md), steps 1 and 2.
+- **2c. A long UI-SPEC, read by page heading** (feature): released in 0.48.0.
   [Plan](plan-big-phases.md), step 3. Words only: a heading for each page, a size line over
   8,000 words, and each plan names the headings its builder reads.
 - **2c-2. Code that cuts the UI-SPEC into a file for each page** (feature): parked on the branch
   `task/big-phases-files`, with eight open faults. [Plan](plan-big-phases.md), step 3. Look again
   after the next real phase, if its spec comes with page headings.
-- **2d. A side file: the ok lines leave a big `UI-LOOK`** (feature): merged (not
-  released). [Plan](plan-big-phases.md), "Three kinds of answer".
-- **2e. A list of the files a phase may have** (feature): merged (not released).
+- **2d. A side file: the ok lines leave a big `UI-LOOK`** (feature): released in
+  0.48.0. [Plan](plan-big-phases.md), "Three kinds of answer".
+- **2e. A list of the files a phase may have** (feature): released in 0.48.0.
   [Plan](plan-big-phases.md), "A list of files for a phase". 117 kinds were counted in
   three projects.
 - **2f. A thin brief for gsd-core's builder** (test): planned, no plan of its own yet. Each builder reads
@@ -87,7 +87,7 @@ This file is public: no names of other projects.
   [Plan](plan-planner-setting.md). `gsdt-plan` allows 36 tasks at most, and real
   phases had more. Also to see there: the late-fix rule at a real late fix, and a
   whole run with the mend after the look at the planner's last answer.
-- **2h. Full test runs are counted** (feature): merged (not released). [Plan](plan-full-runs.md).
+- **2h. Full test runs are counted** (feature): released in 0.48.0. [Plan](plan-full-runs.md).
   One gate had 7 full browser runs, 120 minutes; 58 of them on unchanged code, only to
   see a failure again. Now a second full run on the same code needs a reason, and a
   third the owner's typed yes.
@@ -95,7 +95,7 @@ This file is public: no names of other projects.
 ### 3. Small jobs stay cheap
 
 - **3a. Shorter plans for small phases** (feature): waits for a real run with the
-  scope rule (merged, not released). [Small plan](plan-small-plan.md). 26,859 words as
+  scope rule (released in 0.48.0). [Small plan](plan-small-plan.md). 26,859 words as
   built for a phase of 40 words, 17,634 for one of 96. The cause is many promises,
   each with its own test (320 to 600 words of plan for each), not the wording. In the
   first, 30 of 68 proofs had only a line of our own design steps behind them. Idea:
@@ -109,7 +109,7 @@ This file is public: no names of other projects.
 ### 4. No proof, no merge: the last parts
 
 - **4a. The last parts** (feature): planned. [Plan](plan-proof-before-merge.md).
-  Three wrong lines of the proof page are mended, merged (not released): faults 20, 21
+  Three wrong lines of the proof page are mended, released in 0.48.0: faults 20, 21
   and 22 of [the whole run](plan-foreman-part3.md#faults-serious).
 - **4b. One look at the late mends** (feature): idea. After the last mend, one code review
   and one security look over the whole diff since the last review, before the finish
@@ -186,32 +186,7 @@ Not agreed. Each needs a talk first.
 
 ## Finished, waits for a release
 
-- **The foreman runs one whole made-up phase, from the brief to the merge** (test):
-  done, landed on 2026-12-26 in 7 h 38 min, about $150, 18 questions:
-  [numbers and faults](plan-foreman-part3.md#the-first-whole-run-from-the-brief-to-the-landing-fake-project-2026-12-26).
-- **Scope rule for the design steps, and short retests** (feature): merged (not
-  released), no plan needed. A phase of 40 words got a kept bill form and a message box
-  that nobody asked for, and most of the late serious findings were about them. Now each
-  finding says whether the phase caused it; what it did not cause becomes a
-  to-do. A retest looks only at the mend and what it touched, two rounds at
-  most (one small change was once tested again for 16 minutes). Tried on saved
-  reports only. Open: the audit of the built screens, and the time it saves.
-- **Fewer screen checks opened again for nothing, and small settings** (fix): merged
-  (not released). [Part 3](plan-foreman-part3.md). Lines of `.gsd.conf` that no screen
-  depends on no longer count. Before, a newer `main` started two jobs (about $3.55) for
-  nothing new. Open: a comment line there, and the toolkit's own files outside
-  `.planning/`.
-- **`gsdt-batch-report` finds batches in their own worktree** (fix): merged (not
-  released), no plan needed. It also says in the README and in `gsdt-finish --help`
-  that a pre-merge script has to go to `$GSDT_VALIDATION_DIR`. One that goes to its own
-  folder tests the old code in the run before the merge; the run on the joined
-  code, before the push, is right. Not changed in code: that would break scripts
-  that are right today.
-- **The foreman shows a plan's open faults** (feature): merged (not released).
-  [Part 3](plan-foreman-part3.md), C. Not seen in the whole run: a job took the mark
-  "not ready to build" away before the foreman could ask. Step 1a mends that.
-- Also merged, as part of an open job: the first piece of 2a, and the three lines of
-  the proof page in 4a.
+Nothing now.
 
 Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 is 2a to 2e,
 8 is 1b, 9 is 3a, 10 is 2g, 11 is 1d, 12 is 4a, 13 is 5a, 14 is 5b, 15 is 3b, 16 is 6a,
@@ -220,6 +195,35 @@ Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 
 ## Done
 
 The last ones; the rest is in the [changelog](../CHANGELOG.md).
+
+In 0.48.0, with what is still open. The pieces of an open job stand at their step above.
+
+- **Scope rule for the design steps, and short retests** (feature): released in
+  0.48.0, no plan needed. A phase of 40 words got a kept bill form and a message box
+  that nobody asked for, and most of the late serious findings were about them. Now each
+  finding says whether the phase caused it; what it did not cause becomes a
+  to-do. A retest looks only at the mend and what it touched, two rounds at
+  most (one small change was once tested again for 16 minutes). Tried on saved
+  reports only. Open: the audit of the built screens, and the time it saves.
+- **Fewer screen checks opened again for nothing, and small settings** (fix): released in
+  0.48.0. [Part 3](plan-foreman-part3.md). Lines of `.gsd.conf` that no screen
+  depends on no longer count. Before, a newer `main` started two jobs (about $3.55) for
+  nothing new. Open: a comment line there, and the toolkit's own files outside
+  `.planning/`.
+- **`gsdt-batch-report` finds batches in their own worktree** (fix): released in
+  0.48.0, no plan needed. It also says in the README and in `gsdt-finish --help`
+  that a pre-merge script has to go to `$GSDT_VALIDATION_DIR`. One that goes to its own
+  folder tests the old code in the run before the merge; the run on the joined
+  code, before the push, is right. Not changed in code: that would break scripts
+  that are right today.
+- **The foreman shows a plan's open faults** (feature): released in 0.48.0.
+  [Part 3](plan-foreman-part3.md), C. Not seen in the whole run: a job took the mark
+  "not ready to build" away before the foreman could ask. Step 1a mends that.
+- **The foreman runs one whole made-up phase, from the brief to the merge** (test):
+  done, landed on 2026-12-26 in 7 h 38 min, about $150, 18 questions:
+  [numbers and faults](plan-foreman-part3.md#the-first-whole-run-from-the-brief-to-the-landing-fake-project-2026-12-26).
+
+Older releases:
 
 - 0.47.0: a look at the last answer of `gsdt-plan` ([plan](plan-small-plan.md)); the foreman's finish after the owner's yes, for a fake project only ([plan](plan-foreman-part3.md))
 - 0.46.0: a cheaper replan by `gsdt-plan` ([plan](plan-small-plan.md)); the owner's "leave it" in the foreman, written by the program ([plan](plan-foreman-leave-it.md)); stricter reading of code examples and of old answers
