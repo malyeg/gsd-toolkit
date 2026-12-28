@@ -620,9 +620,11 @@ test('the workflow still runs every node test, in shards', () => {
   }
   // The film runner needs ffmpeg, and only one shard installs it.
   assert.deepEqual(inShards('tests/node/film-browser.test.ts'), [/matrix\.shard == '([^']+)'/.exec(yml)?.[1]]);
-  // The slowest file by far: 16 of the 25 minutes its shard took in the 0.48.0 release. So it runs alone.
-  const own = inShards('tests/node/foreman.test.ts')[0]!;
-  assert.deepEqual(readdirSync(path.join(PKG, 'tests', 'node')).filter((n) => n.endsWith('.test.ts') && inShards(`tests/node/${n}`).includes(own)), ['foreman.test.ts']);
+  // The two slowest files (one file until it took 18 minutes alone): each runs in a shard of its own.
+  for (const slow of ['foreman.test.ts', 'foreman-2.test.ts']) {
+    const own = inShards(`tests/node/${slow}`)[0]!;
+    assert.deepEqual(readdirSync(path.join(PKG, 'tests', 'node')).filter((n) => n.endsWith('.test.ts') && inShards(`tests/node/${n}`).includes(own)), [slow]);
+  }
 });
 
 // Not in the oracle: gsd-core's phase.add appends "### Phase N" after the Progress table, and a merge can then

@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [ts-a, ts-b, ts-c, ts-d, ts-e, node-a, node-b, node-c, node-foreman, os]   # the file groups are in tests/shards.json
+        shard: [ts-a, ts-b, ts-c, ts-d, ts-e, node-a, node-b, node-c, node-foreman, node-foreman-2, os]   # the file groups are in tests/shards.json
     runs-on: ${{ inputs.os || 'ubuntu-latest' }}
     timeout-minutes: 40
     defaults:

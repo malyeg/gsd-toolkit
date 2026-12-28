@@ -8,5 +8,6 @@
   "node-b": ["tests/node/[m-z]*.test.ts"],
   "node-c": ["tests/node/[eg-l]*.test.ts", "tests/node/f[a-np-z]*.test.ts"],
   "node-foreman": ["tests/node/foreman.test.ts"],
+  "node-foreman-2": ["tests/node/foreman-2.test.ts"],
   "os": ["tests/os/*.test.ts"]
 }

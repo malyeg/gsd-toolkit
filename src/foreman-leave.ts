@@ -1,6 +1,6 @@
 // src/foreman-leave.ts — the owner's "leave this finding as it is", written by code right after the answer and never by
 // a job. docs/plan-foreman-leave-it.md. A finding is found by its key and known by its own text: the same number with
-// another text is another finding. Tests: tests/ts/p22-foreman.test.ts, tests/node/foreman.test.ts.
+// another text is another finding. Tests: tests/ts/p22-foreman.test.ts, tests/node/foreman-2.test.ts.
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { git, isFile, lf } from './common.ts';

@@ -224,7 +224,7 @@ the branch after each.
 7. The real run in the made-up project, then docs.
 
 Tests: `tests/ts/p22-foreman.test.ts` (functions), `tests/node/writer-lock.test.ts`
-and `tests/node/foreman.test.ts` (the command with stub `claude` and `codex`),
+and `tests/node/foreman.test.ts` with `foreman-2.test.ts` (the command with stub `claude` and `codex`),
 one line in `tests/shards.json`.
 
 ## How each line is proven

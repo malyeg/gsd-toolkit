@@ -1,6 +1,6 @@
 // src/foreman-open.ts — a plan that is written but not ready to build (planOpen, src/common.ts): its open faults as
 // questions to the owner, and the owner's "leave it" written into the plan by code, so that no paid run is needed for
-// that. docs/plan-foreman-part3.md, C. Tests: tests/ts/p22-foreman.test.ts, tests/node/foreman.test.ts.
+// that. docs/plan-foreman-part3.md, C. Tests: tests/ts/p22-foreman.test.ts, tests/node/foreman-2.test.ts.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { PLAN_OPEN, git, isFile, lf } from './common.ts';
