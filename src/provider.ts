@@ -778,6 +778,15 @@ export function compactResolve(repo: string): Result<string> {
   return { ok: true, value: BigInt(v).toString() };
 }
 
+/** The name under which Claude reads its compact point. */
+export const COMPACT_ENV = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW';
+/** a window the user exported wins. Inside a Claude session it is only what that session was started with (most often by gsdt-start itself): no word of the user */
+const windowExported = (): boolean => Boolean(process.env[COMPACT_ENV]) && !process.env.CLAUDECODE;
+/** The compact point (compactResolve) in the environment of a Claude that a command starts by itself; undefined = the CLI's own. */
+export const compactEnv = (tokens: string): Record<string, string | undefined> => (windowExported() ? {} : { [COMPACT_ENV]: tokens || undefined });
+/** … and among the arguments of a Codex */
+export const compactCodex = (tokens: string): string[] => (tokens === '' ? [] : ['-c', `model_auto_compact_token_limit=${tokens}`]);
+
 /**
  * gsd_compact_settings — repo, worktree, tokens ('' = remove ours). Returns what
  * bash echoed (a note, or '' ). Best effort, never fatal. (lib/gsd_claude_env.py = claudeEnv.)
@@ -788,14 +797,12 @@ export function compactSettings(repo: string, wt: string, tokens = ''): string {
   let providers = confGet(repo, 'providers');
   providers = providers || confGet(repo, 'provider');
   if (!`,${providers || 'claude'},`.includes(',claude,')) return '';
-  // a window the user exported wins, and the file would beat it. Inside a Claude session it is only what that session
-  // was started with (most often by gsdt-start itself): no word of the user
-  if (process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW && !process.env.CLAUDECODE) n = '';
+  if (windowExported()) n = ''; // the file would beat it
   if (n === '' && !isFile(`${wt}/${f}`)) return '';
   if (git(wt, ['ls-files', '--error-unmatch', '--', f]).status === 0 || git(wt, ['check-ignore', '-q', '--', f]).status !== 0) {
     return `• ${f} is tracked or not gitignored — compact point not saved there (a plain 'claude' keeps the CLI's own)\n`;
   }
-  const rc = claudeEnv(`${wt}/${f}`, 'CLAUDE_CODE_AUTO_COMPACT_WINDOW', n !== '' ? n : undefined);
+  const rc = claudeEnv(`${wt}/${f}`, COMPACT_ENV, n !== '' ? n : undefined);
   return rc === 0 ? '' : `• could not update ${f} (not a JSON object?) — compact point not saved there\n`;
 }
 
@@ -918,10 +925,10 @@ export function providerArgv(p: string, c: string, prompt: string, model = '', c
   // `--remote-control` takes an OPTIONAL value, so it is always given one: a bare flag would eat the prompt.
   const named = p === 'claude' && session.name !== '';
   // Claude reads the compact point only from its environment; a value the user already exported wins.
-  if (compact !== '' && p === 'claude' && !process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) {
-    argv = ['env', `CLAUDE_CODE_AUTO_COMPACT_WINDOW=${compact}`, c];
+  if (compact !== '' && p === 'claude' && !process.env[COMPACT_ENV]) {
+    argv = ['env', `${COMPACT_ENV}=${compact}`, c];
   }
-  if (compact !== '' && p === 'codex') argv.push('-c', `model_auto_compact_token_limit=${compact}`);
+  if (p === 'codex') argv.push(...compactCodex(compact));
   if ((p === 'claude' || p === 'codex') && model !== '' && model !== 'default') argv.push('--model', model);
   if (p === 'claude' && advisor !== '' && advisor !== 'default') argv.push('--advisor', advisor);
   if (named) argv.push('--name', session.name);

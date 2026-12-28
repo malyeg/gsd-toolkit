@@ -21,6 +21,7 @@ import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswe
 import type { Group, InGroups, Problem } from '../plan-groups.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
+import { compactEnv, compactResolve } from '../provider.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
 import { putWhole } from '../foreman-leave.ts';
@@ -555,6 +556,8 @@ async function plan(a: Args): Promise<number> {
   }
   if (a.record !== '' && insideRepo(top, a.record)) usage(`--record: ${a.record} is inside the repo; name a file outside it`);
   if ((process.env.ANTHROPIC_API_KEY ?? '') !== '' && !a.allowKey) die('ANTHROPIC_API_KEY is set, so every run would be billed to that key. Unset it, or say --allow-api-key');
+  const compact = compactResolve(pl.main);
+  if (!compact.ok) return die(compact.message);
   const program = gsdCli();
   if (program === null) return die(cliMissing());
   const gsd = gsdRunner(program, top);
@@ -623,7 +626,7 @@ async function plan(a: Args): Promise<number> {
 
   const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin'>): ReturnType<typeof askClaude> => {
     let mine: (() => void) | null = null;
-    return askClaude({ ...o, cwd: top, timeoutMs: a.minutes * 60_000 }, (k) => {
+    return askClaude({ ...o, cwd: top, env: compactEnv(compact.value), timeoutMs: a.minutes * 60_000 }, (k) => {
       if (mine !== null) kills.delete(mine);
       mine = k;
       if (k !== null) kills.add(k);

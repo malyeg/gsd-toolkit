@@ -7,6 +7,15 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Next
+
+- **The jobs of `gsdt-foreman` keep to your compact point.** `compact_at` in
+  `.gsd.conf` says at how many tokens a session is squeezed (300,000 when you say
+  nothing). `gsdt-start` obeyed it, but the jobs of the foreman never heard of it and
+  were squeezed later. Now each of its Claude jobs and Codex reviews gets it, and so
+  does each Claude that `gsdt-plan` starts, also when you run it yourself. A value that
+  is not allowed stops both commands before anything is paid, as it stops `gsdt-start`.
+
 ## 0.48.0
 
 **In short**

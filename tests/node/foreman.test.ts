@@ -204,6 +204,37 @@ it('a phase that gsdt-plan would plan in groups stops before the plan is paid, a
   assert.deepEqual(paid(w), []);
 });
 
+/** where each AI that the foreman started is squeezed: Claude by its environment, Codex by its arguments */
+const windows = (w: World): string[] => [...new Set((w.calls() as unknown as { kind: string; window?: string; args?: string[] }[]).map((c) => (c.kind === 'codex' ? `codex ${c.args?.find((a) => a.startsWith('model_auto_compact_token_limit='))?.split('=')[1] ?? 'its own'}` : `claude ${c.window ?? 'its own'}`)))].sort();
+
+for (const [line, at] of [['', '300000'], ['compact_at = 400000', '400000'], ['compact_at = default', 'its own']] as const) {
+  it(`the compact point of the project reaches every job (${line || 'nothing set'}), and never the one the foreman was started with`, async (w) => {
+    if (line !== '') w.conf(line);
+    Object.assign(w.env, { CLAUDECODE: '1', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' });
+    await answered(w);
+    assert.equal((await w.run('1', '--no-wait')).rc, 0);
+    assert.deepEqual(kinds(w).filter((k, i, all) => all.indexOf(k) === i).sort(), ['codex', 'execute', 'prepare', 'replan']);
+    assert.deepEqual(windows(w), [`claude ${at}`, `codex ${at}`]);
+  });
+
+  it(`planner = gsdt: the compact point of the project reaches the Claude that gsdt-plan starts (${line || 'nothing set'})`, async (w) => {
+    w.conf(`planner = gsdt\n${line}`);
+    w.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '200000';
+    unplanned(w, specOf(2));
+    await w.run('1', '--no-wait');
+    assert.ok(kinds(w).includes('?'), 'gsdt-plan asked the AI');
+    assert.deepEqual(windows(w), [`claude ${at}`]);
+  });
+}
+
+it('a compact point that is none stops the foreman before any job, with the words of gsdt-start', async (w) => {
+  w.conf('compact_at = 5');
+  const r = await w.run('1', '--no-wait');
+  assert.notEqual(r.rc, 0);
+  assert.match(r.err, /invalid compact_at '5' \(expected tokens 100000-1000000, or default\)/);
+  assert.deepEqual(w.calls(), []);
+});
+
 it('one promise fewer: planned as ever', async (w) => {
   w.conf('planner = gsdt');
   unplanned(w, specOf(149));

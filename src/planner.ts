@@ -1767,7 +1767,7 @@ export type AiRun = {
   /** a phase planned in groups: which one */
   group?: number;
 };
-export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void };
+export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** the compact point (compactEnv) */ env: Record<string, string | undefined>; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void };
 
 /**
  * One headless Claude run: the prompt on stdin, only the reading tools, the answer as data that fits the
@@ -1783,7 +1783,7 @@ export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void
   let out = '', errText = '', begun = false;
   // claude reads a file named "@path" into the prompt; what a run sees is what it was given and what it opens
   const program = startProgram({
-    cmd: 'claude', args, cwd: o.cwd, env: { ...process.env, CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, timeoutMs: o.timeoutMs,
+    cmd: 'claude', args, cwd: o.cwd, env: { ...process.env, ...o.env, CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, timeoutMs: o.timeoutMs,
     input: o.prompt.replace(/(^|\s)@(?=[~./])/g, '$1'), onOut: (s) => { out += s; if (o.onBegin && !begun && out.includes('"message_start"')) { begun = true; o.onBegin(); } }, onErr: (s) => { errText += s; },
   });
   onChild(program.stop);

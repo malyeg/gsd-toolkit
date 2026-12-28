@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from
 import path from 'node:path';
 import { lf } from './common.ts';
 import { roadmapSection } from './planner.ts';
+import { compactCodex } from './provider.ts';
 import { relUnder } from './spawn.ts';
 
 const read = (f: string): string => {
@@ -51,12 +52,13 @@ export const toolDirs = (there: (d: string) => boolean = existsSync): string[] =
 
 const PROFILE = 'gsdt_review';
 /** `codex exec` that may read the worktree and its Git folder, not the secrets, and write nothing. */
-export function codexReviewArgs(o: { wt: string; gitDir: string; secrets: string[]; readRoots: string[]; mcpOff: string[]; out: string }): string[] {
+export function codexReviewArgs(o: { wt: string; gitDir: string; secrets: string[]; readRoots: string[]; mcpOff: string[]; out: string; /** the compact point, '' = Codex's own */ compact: string }): string[] {
   const rule = (f: string, r: string): string => `${JSON.stringify(f)}=${JSON.stringify(r)}`;
   const fs = [':minimal', o.wt, o.gitDir, ...o.readRoots, ...toolDirs()].map((f) => rule(f, 'read')).concat(o.secrets.map((f) => rule(f, 'deny')));
   return [
     'exec', '--ephemeral', '-c', `default_permissions=${JSON.stringify(PROFILE)}`,
     '-c', `permissions.${PROFILE}.filesystem={${[...new Set(fs)].join(', ')}}`, '-c', `permissions.${PROFILE}.network.enabled=false`,
+    ...compactCodex(o.compact),
     ...(o.mcpOff.length > 0 ? ['-c', `mcp_servers={${o.mcpOff.map((m) => `${JSON.stringify(m)}={enabled=false}`).join(',')}}`] : []),
     '-C', o.wt, '-o', o.out, '-',
   ];

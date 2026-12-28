@@ -904,7 +904,7 @@ const n = fs.readdirSync(d).filter((f) => f.startsWith('call-' + who + '-')).len
 fs.writeFileSync(path.join(d, 'pid-' + who), String(process.pid));
 const at = Date.now();
 if (argv.includes('stream-json') && !process.env.STUB_NO_SIGN) process.stdout.write(JSON.stringify({ type: 'stream_event', event: { type: 'message_start' } }) + '\\n');
-fs.writeFileSync(path.join(d, 'call-' + who + '-' + n + '.json'), JSON.stringify({ argv, stdin, system, at, cwd: process.cwd() }));
+fs.writeFileSync(path.join(d, 'call-' + who + '-' + n + '.json'), JSON.stringify({ argv, stdin, system, at, cwd: process.cwd(), window: process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || 'its own' }));
 const all = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'));
 let a = all[who][n - 1];
 if (a === undefined && who === 'last') a = { session: 'last-1', cost: 0.1, out: { compared: [{ old: 'x', now: 'x', then: '' }], findings: [] } };
@@ -1865,6 +1865,22 @@ test('gsdt-plan: a plan far over the words its builder can hold goes back to be 
     assert.equal(one.rc, 0, JSON.stringify(e) + one.err + one.out);
     assert.equal(one.calls.length, 1, JSON.stringify(e));
   }
+});
+
+test('gsdt-plan: each Claude it starts gets the compact point as gsdt-start gives it', () => {
+  const windows = (e: Record<string, string>): string[] => {
+    const r = world().run(['2'], [{ out: good() }, noFinding], AT(e));
+    assert.equal(r.rc, 0, r.err + r.out);
+    return [...r.calls, ...KINDS.flatMap((k) => r.readers[k])].map((c: Any) => c.window);
+  };
+  assert.deepEqual(windows({}), Array(4).fill('300000'), 'the project says nothing: the default');
+  assert.deepEqual(windows({ GSD_COMPACT_AT: '400000', CLAUDECODE: '1', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }), Array(4).fill('400000'), 'what this session was started with is no word of the user');
+  assert.deepEqual(windows({ GSD_COMPACT_AT: 'default', CLAUDECODE: '1', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }), Array(4).fill('its own'));
+  assert.deepEqual(windows({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000' }), Array(4).fill('200000'), 'one the user exported wins');
+  const bad = world().run(['2'], [{ out: good() }, noFinding], AT({ GSD_COMPACT_AT: '5' }));
+  assert.notEqual(bad.rc, 0);
+  assert.match(bad.err, /invalid compact_at '5'/);
+  assert.equal(bad.calls.length, 0, 'nothing was paid');
 });
 
 test('gsdt-plan: a plan a little over the limit is saved at once with a warning', () => {

@@ -15,7 +15,7 @@ import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts'
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
 import { builtPlans, plansWait } from './design-review.ts';
-import { reviewerFor } from './provider.ts';
+import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
 import type { Later } from './foreman.ts';
@@ -224,7 +224,10 @@ async function runPhase(o: RunAsk): Promise<number> {
     for (let i = 0; i < 30 && openJob === undefined && living().length > 0; i++) await sleep(100); // a watcher that is just ending
     const strange = living();
     if (openJob === undefined && strange.length > 0) halt(`process ${strange.map((h) => h.pid).join(', ')} of an earlier foreman still runs: end it, then start again`);
-    const env = cleanEnv(process.env, { [WRITER_ENV]: token, GSDT_FLOW_FRESH: '0', NPM_CONFIG_USERCONFIG: '/dev/null' }) as Record<string, string>;
+    // the project's compact point, as gsdt-start reads it; the one the foreman itself was started with is no word about the project
+    const compact = compactResolve(main);
+    if (!compact.ok) return halt(compact.message);
+    const env = cleanEnv(process.env, { ...(compact.value === '' ? {} : { [COMPACT_ENV]: compact.value }), [WRITER_ENV]: token, GSDT_FLOW_FRESH: '0', NPM_CONFIG_USERCONFIG: '/dev/null' }) as Record<string, string>;
     const named = words(confGet(main, 'foreman_files')), shut = envShut(top, named);
     const secrets = [...secretFiles(main, top, named), ...homeSecrets(env)]; // one list for the job, its browser checks and the reviewer
     checkPayer(env);
@@ -1173,7 +1176,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     const wall = walls(env);
     // git's own settings are outside the reviewer's limits, and it stops when it cannot read them
     const renv = { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
-    const args = codexReviewArgs({ wt: top, gitDir, secrets, readRoots: wall.readRoots, mcpOff: wall.mcpOff, out: `${run}/report.tmp` });
+    const args = codexReviewArgs({ wt: top, gitDir, secrets, readRoots: wall.readRoots, mcpOff: wall.mcpOff, out: `${run}/report.tmp`, compact: env[COMPACT_ENV] ?? '' });
     const see = (f: string): number | null => spawnSyncX('codex', ['sandbox', '-P', 'gsdt_review', ...args.slice(args.indexOf('-c') + 2, args.indexOf('-C')), '-C', top, '--', isDir(f) ? 'ls' : 'cat', f], { cwd: top, env: renv, encoding: 'utf8', timeout: 20_000 }).status;
     if (see(`${main}/.git/HEAD`) !== 0 || secrets.filter(readable).some((f) => see(f) === 0)) halt("the reviewer's limits do not hold here (Codex): do the review by hand");
     await job(kind, step, { cmd: 'codex', args, env: renv, input: text }, run); // finish() saves the report

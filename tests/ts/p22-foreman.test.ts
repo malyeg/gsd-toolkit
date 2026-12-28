@@ -718,7 +718,7 @@ test('the reviewer may start git and node from Homebrew: the program folders, ne
 });
 
 test('the reviewer reads the worktree and not the secrets, has no network and no MCP server', () => {
-  const a = codexReviewArgs({ wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env'], readRoots: ['/opt'], mcpOff: ['one'], out: '/s/report.md' }).join('\n');
+  const a = codexReviewArgs({ wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env'], readRoots: ['/opt'], mcpOff: ['one'], out: '/s/report.md', compact: '' }).join('\n');
   for (const re of [/"\/w"="read"/, /"\/m\/\.git"="read"/, /"\/w\/\.env"="deny"/, /network\.enabled=false/, /"one"=\{enabled=false\}/, /default_permissions="gsdt_review"/, /--ephemeral/]) assert.match(a, re);
   assert.doesNotMatch(a, /="write"/);
 });

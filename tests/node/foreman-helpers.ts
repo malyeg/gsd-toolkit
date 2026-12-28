@@ -21,7 +21,7 @@ const way=k=>{const w=ways[k]??'';if(w!==''&&!w.endsWith('!')){delete ways[k];fs
 if(process.argv[2]==='auth'){console.log(JSON.stringify({loggedIn:true,authMethod:ways.auth??'claude.ai'}));process.exit(0)}
 const ask=fs.readFileSync(0,'utf8'),pd='.planning/phases/01-x/',say=o=>console.log(JSON.stringify(o));
 const kind=/gsdt-foreman probe: (\\S+)/.exec(ask)?'probe':/gsdt-foreman job: (\\w+)/.exec(ask)?.[1]??'?';
-fs.appendFileSync(here+'/calls',JSON.stringify({kind,ask,env:Object.keys(process.env)})+'\\n');
+fs.appendFileSync(here+'/calls',JSON.stringify({kind,ask,env:Object.keys(process.env),window:process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW})+'\\n');
 const git=c=>execSync('git -c user.name=t -c user.email=t@example.invalid '+c,{stdio:'ignore'});
 let out={result:'moved_on',said:'done',questions:[]};const w=way(kind);
 const ANY={text:'Which colour?',options:[{label:'Red',effect:'red'},{label:'Blue',effect:'blue'}],recommended:1};
@@ -78,7 +78,7 @@ const CODEX = `#!/usr/bin/env node
 const fs=require('fs'),path=require('path'),a=process.argv,here=path.dirname(fs.realpathSync(a[1]));
 if(a[2]==='login'){console.log('Logged in using ChatGPT');process.exit(0)}
 if(a[2]==='sandbox'){const f=a.at(-1);if(/secret|\\.env/.test(f))process.exit(1);process.stdout.write(fs.readFileSync(f));process.exit(0)}
-const ask=fs.readFileSync(0,'utf8');fs.appendFileSync(here+'/calls',JSON.stringify({kind:'codex',ask})+'\\n');
+const ask=fs.readFileSync(0,'utf8');fs.appendFileSync(here+'/calls',JSON.stringify({kind:'codex',ask,args:a.slice(2)})+'\\n');
 const wf=here+'/codex-limit';if(fs.existsSync(wf)){const how=fs.readFileSync(wf,'utf8');fs.rmSync(wf);const t="You've hit your usage limit. Try again in 2 seconds.";if(how!=='quiet')console.log(t);if(how!=='exit')fs.writeFileSync(a[a.indexOf('-o')+1],t);process.exit(how==='exit'?1:0)}
 if(/## B\\. Findings|A\\. Checklist/.test(ask)){let t='## A. Checklist\\n\\n';for(let n=1;n<=10;n++)t+=n+'. checked \u2014 '+(n===4?'found: G1':'nothing missing')+'\\n';fs.writeFileSync(a[a.indexOf('-o')+1],t+'\\n## B. Findings\\n\\n### G1 \u2014 high \u2014 nothing says when it ends\\n\\nAn example.\\n');process.exit(0)}
 if(fs.existsSync(here+'/review.md')){fs.writeFileSync(a[a.indexOf('-o')+1],fs.readFileSync(here+'/review.md','utf8'));process.exit(0)}
