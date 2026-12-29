@@ -10,20 +10,20 @@ import { mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
-import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
+import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiAgree, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
 import { builtPlans, plansWait } from './design-review.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
-import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested } from './foreman.ts';
+import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested, yesesOf } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { CLASSES, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
 import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
 import { groupReview, roundsRead } from './group-review.ts';
-import { findFinding, findingIn, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, reviewAt, takeBack } from './foreman-leave.ts';
+import { findFinding, findingIn, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
 import { aboutThese, leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
@@ -34,7 +34,7 @@ import { badRows, phaseProof, proofShort, proofView } from './proof.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
 import type { Said } from './foreman-limits.ts';
-import { allRefs, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState, keptChanged, ADDS_GAPS, PLANS_CHANGE, plansAndStamp } from './foreman-limits.ts';
+import { allRefs, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState, keptChanged, ADDS_GAPS, PLANS_CHANGE, plansAndStamp, STAMPS, stampBack, stampOnly } from './foreman-limits.ts';
 import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, finishInto, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
@@ -47,7 +47,7 @@ import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWri
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean; /** what the foreman settled of the same review */ decided?: Item[] };
-type Before = { /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string> } };
+type Before = { /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** and the whole design review, as a hash */ design?: string; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string> } };
 export class Halt extends Error {}
 const halt = (why: string): never => {
   throw new Halt(why);
@@ -196,6 +196,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     }
   }
   const { pd, p } = phaseDir(top, branch) as { pd: string; p: string };
+  const designFile = `${pd}/${p}-DESIGN-REVIEW.md`, hashOf = (t: string): string => createHash('sha256').update(t).digest('hex');
   // looked up only now: the one that held it until here may have started a job in the meantime
   const openJob = jobs().find((j) => isFile(`${dir}/jobs/${j}/ask.json`) && !isFile(`${dir}/jobs/${j}/record.json`));
   const free = (): void => releaseWriter(top, token, process.env, process.pid);
@@ -724,7 +725,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       : back ? `The foreman had settled some points of phase ${n} by itself, and the owner, looking at the list before the merge, wants other than what was done: their answers are below. Change the code so that it does what they say (also take out what was added, when they say so), test first, run the tests, and commit. Where ${p}-FINDINGS.md says something else about one of these findings, bring the line up to date without giving anyone's word.`
       : kind === 'mend' ? `The owner looked at the finished screens of phase ${n} and is not content: their words are below. Mend exactly that in the code, test first, run the tests, and commit. Do not check or approve the screens: they are checked again after you.` : `/gsdt-flow ${n}`;
     const late = isLate(kind, built()) || kind === 'mend';
-    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, and never write, change or move a line that gives the owner's word ("owner: …", "declined"): code writes it after the answer, before the next job starts, and a job that does is stopped.${PLANS_CHANGE.includes(kind) ? '' : ` Only the planner changes a plan: never write, change or remove a ${p}-NN-PLAN.md, also not to bring it in line with another file; say in "said" what it would need. A job that does is stopped.${ADDS_GAPS.includes(kind) ? ' One exception: for what the test found you may add new plans that say gap_closure: true, as the workflow says.' : ''}`} Never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(kind, check !== '')}${!late && kind !== 'execute' ? '' : `\n\nA finding that may stay as it is: a question by itself, about that one finding, with leave:<its number> on the option that leaves it and no other "records" in it. leave:UX-1 (${p}-UX-AUDIT.md), leave:WR-01 (${p}-REVIEW.md), and a bad line of ${p}-UI-LOOK.md with its page and width, leave:R4 /visits 375. Write the finding into its file first, and commit a code review: the owner reads it as it stands there. The label of that option stays in the file as the owner's words, so it says what it does ("Leave it as it is"). An answer in their own words writes nothing down: do what they say, or ask once more. Asking again about one the owner left before goes the same way: the newest answer takes the older word off. A "was:" line with the owner's word is about older pictures: answer from the new ones.`}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind, check !== '') : ''}${kind === 'ui-agree' ? pictureWords(check !== '') : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants what the owner said, as the sheet of the requirements does, quote the answer word for word, and only for what it is about. That a finding stays as it is, or is mended after all, is written down already: in ${p}-FINDINGS.md you write only what is fixed or wrong, and leave out the line of any other):\n${told.join('\n')}`}${settled.length === 0 ? '' : `\n\nPoints settled by the foreman, a program, not by the owner. Never write one of them as the owner's word and give none the verdict "declined"; for one not mended now write no line in ${p}-FINDINGS.md:\n${settled.join('\n')}`}\n`;
+    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, and never write, change or move a line that gives the owner's word ("owner: …", "declined"): code writes it after the answer, before the next job starts, and a job that does is stopped.${PLANS_CHANGE.includes(kind) ? '' : ` Only the planner changes a plan: never write, change or remove a ${p}-NN-PLAN.md, also not to bring it in line with another file; say in "said" what it would need. A job that does is stopped.${ADDS_GAPS.includes(kind) ? ' One exception: for what the test found you may add new plans that say gap_closure: true, as the workflow says.' : ''}`} Never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(kind, check !== '')}${!late && kind !== 'execute' ? '' : `\n\nA finding that may stay as it is: a question by itself, about that one finding, with leave:<its number> on the option that leaves it and no other "records" in it. leave:UX-1 (${p}-UX-AUDIT.md), leave:WR-01 (${p}-REVIEW.md), and a bad line of ${p}-UI-LOOK.md with its page and width, leave:R4 /visits 375. Write the finding into its file first, and commit a code review: the owner reads it as it stands there. The label of that option stays in the file as the owner's words, so it says what it does ("Leave it as it is"). An answer in their own words writes nothing down: do what they say, or ask once more. Asking again about one the owner left before goes the same way: the newest answer takes the older word off. A "was:" line with the owner's word is about older pictures: answer from the new ones.`}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind, check !== '') : ''}${kind === 'ui-agree' ? pictureWords(check !== '') + earlyYes() : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants what the owner said, as the sheet of the requirements does, quote the answer word for word, and only for what it is about. That a finding stays as it is, or is mended after all, is written down already: in ${p}-FINDINGS.md you write only what is fixed or wrong, and leave out the line of any other):\n${told.join('\n')}`}${settled.length === 0 ? '' : `\n\nPoints settled by the foreman, a program, not by the owner. Never write one of them as the owner's word and give none the verdict "declined"; for one not mended now write no line in ${p}-FINDINGS.md:\n${settled.join('\n')}`}\n`;
   }
 
   /** what a late step has to know beside its own text (docs/plan-foreman-part2.md) */
@@ -733,7 +734,26 @@ async function runPhase(o: RunAsk): Promise<number> {
     const byHand = kind === 'verify-work'
       ? 'What only a person can check (another program, a device, a screen reader) is no question: do not ask whether it is checked now or later, it is later. Keep each as its own `### ` check under `## Tests` of the UAT file, open: `result: skipped`, `reason: Deferred follow-up: by hand, later: <what a person has to do, and why you cannot>` (GSD lets a skipped check pass by only with those first words; never write there that the owner said it), `deferred_until: external`; and save each as a to-do, marked "not this phase". Never write it down as passed: the owner reads each one before the merge. This is only for what you cannot try: what you can try, try, and what needs the owner\'s judgment is a question as ever. When gsdt-flow-next still holds the phase at verify-work for one of these, then ask: one question for all of them.'
       : 'What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.';
-    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done. A long one answers "still runs" with the command to wait on; a walk leaves its report in .gsdt-walk/.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: result "question", and put "records" on the option that is this yes: screens_agreed (gsdt-ui agree), repair_round (gsdt-ui repair --by) or accept_fail:<A-id> (gsdt-accept overrule; one question for each line). After the answer it is written down for you. ${byHand}`;
+    const yeses = yesesOf(kind);
+    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done. A long one answers "still runs" with the command to wait on; a walk leaves its report in .gsdt-walk/.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: ${yeses.length === 0 ? 'result "question", in plain words; no option of this step writes such a yes down.' : `result "question", and put "records" on the option that is this yes: ${yeses.join(' or ')}; this step can write down no other. After the answer it is written down for you.`} ${byHand}${STAMPS.includes(kind) ? '' : `\n\nWhen a mend changes what ${p}-UI-SPEC.md says, change it there and commit it, with a picture of the screen before and after when a browser can run (in .planning/sketches/agree-${p}/); the commit message names the change and what it makes worse. Leave the lines inputs, source, spec and comparison of ${p}-DESIGN-REVIEW.md alone, also when a tool says that design-validate is open${kind === 'ui-agree' ? '' : ', and do not ask for the yes to the changed screens'}: ${kind === 'ui-agree' ? 'the step design-validate does that' : 'the steps design-validate and ui-agree do that, before the owner sees the screens'}. The line spec: of ${p}-UX-AUDIT.md is not meant.`}`;
+  }
+
+  /** The yes to the screens belongs to ui-agree. One that another job asked for is put off, with its words kept for that step (<job>/early.json),
+      but only while the flow is sure to come there. With another "records" in the same question it is refused as ever. */
+  function putOffYes(id: string, asks: Ask[], step: string, keep: boolean): Ask[] {
+    const early = recordOf('screens_agreed')?.steps.includes(step) === true ? [] : asks.filter((q) => q.options.some((x) => x.records === 'screens_agreed') && q.options.every((x) => x.records === undefined || x.records === 'screens_agreed'));
+    if (early.length === 0 || !uiAgree(top, pd, p).open || !nextSteps().includes('ui-agree')) return asks;
+    if (keep) {
+      publish(`${dir}/jobs/${id}/early.json`, early.map((q) => q.text));
+      say('• the yes to the changed screens is asked later, at its own step (ui-agree)');
+    }
+    return asks.filter((q) => !early.includes(q));
+  }
+  /** what was put off since ui-agree asked last */
+  function earlyYes(): string {
+    const last = records().findLast((r) => r.kind === 'ui-agree' && r.result === 'question')?.id ?? '';
+    const texts = jobs().filter((j) => j > last).flatMap((j) => readJson<string[]>(`${dir}/jobs/${j}/early.json`) ?? []);
+    return texts.length === 0 ? '' : `\n\nAn earlier job wanted to ask for this yes, and the owner did not see it. What is still true of it belongs into your question, also what the change makes worse and what stays open:\n${texts.map((t) => `- ${t.replace(/\n/g, '\n  ')}`).join('\n')}`;
   }
 
   /** the yes of ui-agree, before the build or after it: with pictures of the screens as they are now */
@@ -873,8 +893,11 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
   /** flow-next's own preview: ui-agree now and ui-approve right after it, so no other step stands between the two yeses */
   function approveIsNext(): boolean {
-    const steps = [...flowNext([n, '--repo', top, '--all'], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top).stdout.matchAll(/^step=(\S+)/gm)].map((m) => m[1]);
+    const steps = nextSteps();
     return steps[0] === 'ui-agree' && steps[1] === 'ui-approve';
+  }
+  function nextSteps(): string[] {
+    return [...flowNext([n, '--repo', top, '--all'], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top).stdout.matchAll(/^step=(\S+)/gm)].map((m) => m[1] as string);
   }
   function saveBoth(of: string, first: string, now: ReturnType<typeof sheetNow>): void {
     const text = `${first}${PART2}${builtPart(now)}\n\nAre both right? If something is wrong, answer in your words: nothing is written down, it is mended, and you are asked again.`;
@@ -1260,7 +1283,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if ((only !== '' && aboutHash(pd) !== only) || !stillHolds(x)) return null; // the plans, or what an answer is about, moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), ...(said === undefined ? {} : { said }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...(Object.keys(x.decided ?? {}).length === 0 ? {} : { decided: x.decided }) } satisfies Before);
+    publish(`${jd}/before.json`, { kind, step, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), ...(isFile(designFile) ? { design: hashOf(readFileSync(designFile, 'utf8')) } : {}), ...(said === undefined ? {} : { said }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...(Object.keys(x.decided ?? {}).length === 0 ? {} : { decided: x.decided }) } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -1276,7 +1299,12 @@ async function runPhase(o: RunAsk): Promise<number> {
     const refsNow = allRefs(top);
     const refs = movedRefs(top, own, was.refs, refsNow);
     // the files as the job left them; nobody saw that, or somebody changed them since: then nothing it asked or took holds for them
-    const still = end.state !== undefined && end.state === leftAs(pd);
+    // the old stamp was put back already, and the foreman was killed after it: then that file counts as the job left it
+    const design = `${p}-DESIGN-REVIEW.md`, designNow = isFile(designFile) ? readFileSync(designFile, 'utf8') : '';
+    let back = readJson<{ left: string; now: string }>(`${jd}/stamp.json`);
+    if (back !== null) for (const x of halves(p)) if (isFile(`${pd}/${x}`)) rmSync(`${pd}/${x}`); // killed in the middle of the write
+    if (back !== null && back.now !== designNow) back = null;
+    const still = end.state !== undefined && end.state === leftAs(pd, back === null ? {} : { [design]: back.left });
     // and only a job that ran has had the answers: one that was held back at the door changes nothing about them, here and below
     const ran = !['moved', 'no-start', 'no-lock'].includes(end.how);
     if (still && ran) for (const x of was.handed ?? []) { const s = sets(dir).find((y) => y.id === x); if (s !== undefined) publish(`${dir}/taken/${x}@${id}.json`, { about: aboutHash(pd), state: aboutSet(s) }); }
@@ -1284,7 +1312,23 @@ async function runPhase(o: RunAsk): Promise<number> {
     const past = was.past === undefined ? [] : pastOwner().filter((x) => was.past?.includes(x) === false);
     const mine = new Set(chomp(git(top, ['rev-list', own, '--not', ...Object.entries(was.refs).filter(([r]) => r !== own && r !== `refs/remotes/origin/${branch}`).map(([, c]) => c)]).stdout).split('\n').filter((c) => c !== ''));
     const far = movedRemote(top, own, B, mine, was.remote, await remote());
-    const caught = [...ownerFilesChanged(was.owner, ownerFiles(top, was.said)).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(smaller ? [`${p}-BRIEFING.md said level: ${was.level}, and now ${level === '' ? 'it is gone' : level}: a yes of the owner hangs on it`] : []), ...(was.agreed === true && builtPlans(pd, p).total > 0 && !approvedSpec() ? [`it changed ${p}-SPEC.md, which the owner approved, and made a plan at once: with a plan there nobody asks them again`] : []), ...(was.kept === undefined ? [] : keptChanged(was.kept, plansAndStamp(pd, p, was.kind), was.kind)), ...past.map((f) => `it made ${f}, which comes only after the owner's yes to the requirements`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
+    const kept = was.kept === undefined ? [] : keptChanged(was.kept, plansAndStamp(pd, p, was.kind), was.kind);
+    let caught = [...ownerFilesChanged(was.owner, ownerFiles(top, was.said)).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(smaller ? [`${p}-BRIEFING.md said level: ${was.level}, and now ${level === '' ? 'it is gone' : level}: a yes of the owner hangs on it`] : []), ...(was.agreed === true && builtPlans(pd, p).total > 0 && !approvedSpec() ? [`it changed ${p}-SPEC.md, which the owner approved, and made a plan at once: with a plan there nobody asks them again`] : []), ...kept, ...past.map((f) => `it made ${f}, which comes only after the owner's yes to the requirements`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
+    // Only the stamp of the design review, and the old one is sure: it goes back, so the flow sends the work to the review. All else halts.
+    if (back === null && still && caught.length === 1 && stampOnly(kept, p) && was.design !== undefined) {
+      const old = git(top, ['show', `${was.refs[own] ?? ''}:${path.relative(top, designFile)}`]), now = old.status === 0 && hashOf(old.stdout) === was.design ? stampBack(designNow, old.stdout) : null;
+      if (now !== null) {
+        noLinks();
+        rmSync(`${jd}/stamp.json`, { force: true });
+        publish(`${jd}/stamp.json`, { left: designNow, now });
+        if (putText(designFile, designNow, now, (name, half) => ownEdit(dir, name, half))) back = { left: designNow, now };
+      }
+    }
+    if (back !== null) {
+      caught = caught.filter((x) => !stampOnly([x], p)); // a plan that changed since, after a kill, still halts
+      commitOwn([designFile], `docs(${p}): the old stamp of the design review is back: that job was not the review (gsdt-foreman ${id})`);
+      say(`• ${id} renewed the stamp of ${design}, and it was not the design review: its old lines inputs, source, spec and comparison are back. Only the step design-validate may say that the review saw a change`);
+    }
     let result = form?.result ?? 'failed', said = form?.said ?? String(last?.result ?? end.why), until = limitOf(ev);
     if ((was.kind === 'review' || was.kind === 'reqs-review') && caught.length === 0) [result, said, until] = reviewEnd(was, end, jd);
     const plan = (was.kind === 'replan' || was.kind === 'plan') && was.run !== '' ? planEnd(end.code, isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : end.why, readJson(was.run)) : null;
@@ -1292,12 +1336,14 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (until > 0) result = 'usage limit';
     const ids = was.kind === 'prepare' ? was.findings : undefined, no = ids === undefined || (form?.questions ?? []).length === 0 ? '' : findingsProblem(form?.questions ?? [], Object.keys(ids));
     if (no !== '') [result, said] = ['failed', `the questions do not fit the findings: ${no}`];
-    const yes = asksProblem(form?.questions ?? [], was.step);
+    const mayKeep = caught.length === 0 && until === 0 && still, wanted = putOffYes(id, form?.questions ?? [], was.step, mayKeep), early = wanted.length < (form?.questions ?? []).length;
+    if (mayKeep && early && wanted.length === 0 && result === 'question') result = 'moved_on'; // the rest of its work is done
+    const yes = asksProblem(wanted, was.step);
     if (yes !== '') [result, said] = ['failed', yes];
     const refused = no !== '' ? said : yes;
-    const asks = no === '' && yes === '' && caught.length === 0 && until === 0 && still ? (form?.questions ?? []).map((q) => (ids !== undefined ? { ...q, shows: undefined } : plainAsk(q))) : [];
+    const asks = no === '' && yes === '' && caught.length === 0 && until === 0 && still ? wanted.map((q) => (ids !== undefined ? { ...q, shows: undefined } : plainAsk(q))) : [];
     // held back until the owner has looked (--seen); by then the files may be others
-    if (caught.length > 0 && still) publish(`${jd}/asked.json`, Object.fromEntries(groups(id, (form?.questions ?? []).map(plainAsk)).map(([g, qs]) => [g, aboutHash(pd, overAsks(was.kind, qs))])));
+    if (caught.length > 0 && still) publish(`${jd}/asked.json`, Object.fromEntries(groups(id, wanted.map(plainAsk)).map(([g, qs]) => [g, aboutHash(pd, overAsks(was.kind, qs))])));
     let asked = false;
     if (was.kind === 'prepare' && asks.length > 0) {
       const named = ids === undefined ? asks : asks.map((q) => ({ ...q, names: Object.fromEntries((q.findings ?? []).map((f) => [f, ids[f] ?? ''])) }));
@@ -1408,7 +1454,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       if (o.seen === r.id) {
         // the owner has looked: what the job asked is still a question, and paying the job again would only ask it again
         const form = events(isFile(`${dir}/jobs/${r.id}/out`) ? readFileSync(`${dir}/jobs/${r.id}/out`, 'utf8') : '').findLast((e) => e.type === 'result')?.structured_output as { result?: string; questions?: Ask[] } | null | undefined;
-        const asks = r.kind !== 'prepare' && form?.result === 'question' ? (form.questions ?? []).map(plainAsk) : [];
+        const asks = r.kind !== 'prepare' && form?.result === 'question' ? putOffYes(r.id, form.questions ?? [], r.step, true).map(plainAsk) : [];
         const no = asksProblem(asks, r.step);
         if (no !== '') say(`• its question is not asked: ${no}`);
         else saveAsks(r.id, r.kind, asks, readJson<Record<string, string>>(`${dir}/jobs/${r.id}/asked.json`) ?? {});

@@ -60,7 +60,7 @@ export function stateDir(top: string, phase: string, env: NodeJS.ProcessEnv = pr
 }
 
 const PLAN_CHANGES = '-plan-changes';
-/** What an answer is about: every plan of the phase and its review. Another plan file changes it too. `over`: these files instead (`dir:<path from the folder>` = all that is in there); `as`: that name now stands in this other file; `texts`: the text of <file>#<finding>, instead of a look at it. */
+/** What an answer is about: every plan of the phase and its review. Another plan file changes it too. `over`: these files instead (`dir:<path from the folder>` = all that is in there); `as`: that name now stands in this other file; `texts`: the text of <file>#<finding>, or of the file `dir:<path>/<file>`, instead of a look at it. */
 export function aboutHash(pd: string, over?: string[], as: Record<string, string> = {}, texts: Record<string, string> = {}): string {
   const h = createHash('sha256');
   let names: string[] = [];
@@ -91,7 +91,7 @@ export function aboutHash(pd: string, over?: string[], as: Record<string, string
     } catch {
       // not there yet
     }
-    for (const f of files) h.update(`${f}\0`).update(createHash('sha256').update(readFileSync(path.join(root, f))).digest());
+    for (const f of files) h.update(`${f}\0`).update(createHash('sha256').update(texts[`${d}/${f}`] ?? readFileSync(path.join(root, f))).digest());
   }
   for (const n of names) {
     h.update(`${n}\0`).update(createHash('sha256').update(readFileSync(path.join(pd, as[n] ?? n))).digest());

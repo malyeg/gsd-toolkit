@@ -18,6 +18,15 @@ becomes its release notes.
 - **`gsdt-plan <N> --groups` no longer fails at its end over its own groups file.** When
   a risk in a plan named `<P>-GROUPS.md`, which the same run had just written, the last
   check said there is no such file. A file that is really not there still fails.
+- **`gsdt-foreman`: "mend it after all" can change a screen you agreed to.** Until now the run stopped there:
+  the foreman told the mending job to ask for your yes, and then refused the question, and never told it to
+  leave the mark of the design review alone. Now the job only mends. The design review looks at the change in
+  its own step, and then you are asked for your yes to it, before the merge.
+  - A job that writes the mark of the design review all the same no longer stops the run: the foreman puts the
+    old mark back, says so, and the review really looks. It still stops when the job did anything else it
+    may not do, or when the old mark cannot be put back for sure.
+  - A job that asks for your yes to the screens too early no longer counts as failed: that question waits for its
+    step, its words go along, and the job's other questions are asked at once.
 
 ## 0.48.0
 

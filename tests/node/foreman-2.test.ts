@@ -268,6 +268,160 @@ for (const level of ['careful', 'brave']) it(`the screens: "mend it after all" i
   assert.equal(setsOf(w).filter((x) => /^job-(left|more)-/.test(x.step)).length, 0, 'no question between');
 });
 
+// ── a mend that changes an agreed screen: the mend mends, the design review looks, and the owner says yes, each in its own step
+const DESIGN = '.planning/phases/01-x/01-DESIGN-REVIEW.md', SPEC = '.planning/phases/01-x/01-UI-SPEC.md', AGREED = '.planning/phases/01-x/01-UI-AGREED.md';
+const OLD_SPEC = createHash('sha256').update('# screens\n').digest('hex');
+const specLine = (w: World): string => /^spec: (.*)$/m.exec(has(w, DESIGN))?.[1] ?? '';
+/** what the stub's mend does: the words of the screen change, and the audit says it is mended */
+const CHANGES = `fs.appendFileSync(f('UI-SPEC.md'),'Save waits\\n');const H=require('crypto').createHash('sha256').update(fs.readFileSync(f('UI-SPEC.md'))).digest('hex');
+const set=(x,g)=>fs.writeFileSync(f(x),g(fs.readFileSync(f(x),'utf8')));
+set('UX-AUDIT.md',t=>t.replace(/^spec: .*$/m,'spec: '+H).replace(/open \\| -$/m,'fixed | retest: seen in the running app'));`;
+const STAMPS = "set('DESIGN-REVIEW.md',t=>t.replace(/^spec: .*$/m,'spec: '+H).replace(/^comparison: .*$/m,'comparison: compared by the one who mended')+'D9 | low | / | read | text | asked: R1; a word | mend | fixed | retest: read again\\n');set('DESIGN-REVIEW.md',t=>t.replace(/^findings: .*$/m,'findings: listed'));";
+const LOOKS = "const H=require('crypto').createHash('sha256').update(fs.readFileSync(f('UI-SPEC.md'))).digest('hex');fs.writeFileSync(f('DESIGN-REVIEW.md'),fs.readFileSync(f('DESIGN-REVIEW.md'),'utf8').replace(/^spec: .*$/m,'spec: '+H));done()";
+const YES = { text: 'Is the list right?', options: [{ label: 'Yes, it is right', effect: 'agreed', records: 'screens_agreed' }, { label: 'No', effect: 'say what' }], recommended: 1 };
+/** screens with a design review and an audit, both whole; UX-1 was left, and now the owner picked "Mend UX-1 after all" */
+async function mendPicked(w: World): Promise<void> {
+  const pd = shown(w), ui = (...a: string[]): string => { const u = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); return u.stdout + u.stderr; };
+  writeFileSync(`${pd}/01-LAYOUT.md`, 'design-review: required\nuser: staff\nsketch: skip owner agreed\npages: /\ntasks: none owner agreed\n');
+  ui('validate', '1');
+  ui('audit', '1');
+  const whole = (f: string, found: string, rows: string): void => writeFileSync(`${w.wt}/${f}`, `${has(w, f).replace(/^(reviewer|patterns|scale|recovery|visual|context|access|exploration): *$/gm, '$1: Tried it with 200 rows, and the focus stayed.').replace('comparison: pending', 'comparison: the dialog of the design is kept').replace(/^findings: *$/m, `findings: ${found}`)}${rows}`);
+  whole(DESIGN, 'none', '');
+  whole(AUDIT, 'listed', `UX-1 | high | Visits | open the list | seen twice | ${DATE} | mend it | accepted | owner: the owner (1-job-x): Leave it as it is\n`);
+  writeFileSync(`${w.wt}/${AGREED}`, `spec: ${OLD_SPEC}\nby: the owner: yes\ndate: 2026-01-01\n`);
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'reviewed and agreed');
+  const r = await w.run('1', '--no-wait'), pick = /(\d)\. Mend UX-1 after all/.exec(r.out)?.[1] ?? '';
+  assert.notEqual(pick, '', r.out + r.err);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', pick);
+}
+const steps = (w: World): string[] => readdirSync(`${w.state()}/jobs`).sort().map((j) => j.slice(4));
+const FIRST = ['ux-audit', 'design-validate', 'ui-agree'];
+
+it('a mend that changes an agreed screen: the design review looks, the owner says yes, and the mending job was told to do neither', async (w) => {
+  await mendPicked(w);
+  w.ways({ ux: w.does('mends', `${CHANGES}done()`), design: w.does('looks', LOOKS) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.deepEqual(steps(w), FIRST, r.out + r.err);
+  assert.match(r.out, /Do you agree that Save waits\?[\s\S]*1\. Yes to both/);
+  assert.match(has(w, AGREED), new RegExp(OLD_SPEC), 'nobody said yes yet');
+  const [ux, design, agree] = ['ux', 'design', 'ui'].map((k) => w.calls().find((c) => c.kind === k)?.ask ?? '') as [string, string, string];
+  assert.doesNotMatch(ux, /screens_agreed/);
+  assert.match(ux, /repair_round/);
+  assert.match(ux, /Leave the lines inputs, source, spec and comparison of 01-DESIGN-REVIEW\.md alone/);
+  assert.doesNotMatch(design, /Leave the lines inputs/);
+  assert.match(agree, /screens_agreed/);
+  assert.match(agree, /Leave the lines inputs/);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  await w.run('1', '--no-wait');
+  assert.match(has(w, AGREED), new RegExp(createHash('sha256').update(has(w, SPEC)).digest('hex')));
+});
+
+it('a mending job renews the stamp of the design review: the old lines come back, the review looks, and nothing halts', async (w) => {
+  await mendPicked(w);
+  let seen = '';
+  w.ways({ ux: w.does('mends', `${CHANGES}${STAMPS}done()`), design: w.does('looks', `fs.writeFileSync(here+'/seen',fs.readFileSync(f('DESIGN-REVIEW.md')));${LOOKS}`) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.deepEqual(steps(w), FIRST, r.out + r.err);
+  assert.equal((r.out.match(/the stamp of 01-DESIGN-REVIEW\.md[^\n]*back/g) ?? []).length, 1, r.out);
+  seen = readFileSync(`${w.root}/bin/seen`, 'utf8');
+  assert.match(seen, new RegExp(`^spec: ${OLD_SPEC}$`, 'm'));
+  assert.match(seen, /^comparison: the dialog of the design is kept$/m);
+  assert.match(seen, /^D9 \| low/m, 'what the job found stays');
+  assert.equal(w.git(w.wt, 'status', '--porcelain'), '');
+  assert.match(w.git(w.wt, 'log', '--format=%s', '--', DESIGN), /stamp[^\n]*\(gsdt-foreman 001-ux-audit\)/);
+});
+
+for (const [what, js, says] of [
+  ['and it touched the yes to the screens', "fs.appendFileSync(f('UI-AGREED.md'),'by: me\\n');", /it wrote the owner's yes in .*UI-AGREED/],
+  ['and it changed a plan', "fs.appendFileSync(pd+'01-01-PLAN.md','\\nmine\\n');", /it changed 01-01-PLAN\.md/],
+  ['and the review is gone', "fs.rmSync(f('DESIGN-REVIEW.md'));", /it renewed the stamp of 01-DESIGN-REVIEW\.md/],
+] as const) it(`a mending job renews the stamp of the design review, ${what}: the run halts as before, and nothing is put back`, async (w) => {
+  await mendPicked(w);
+  w.ways({ ux: w.does('mends', `${CHANGES}${STAMPS}${js}done()`) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.out + r.err, says);
+  assert.match(r.out + r.err, /it renewed the stamp of 01-DESIGN-REVIEW\.md[\s\S]*--seen 001-ux-audit/);
+  assert.notEqual(specLine(w), OLD_SPEC);
+  assert.deepEqual(steps(w), ['ux-audit']);
+});
+
+it('a mending job renews a stamp that was not committed before it: nobody can put it back for sure, so the run halts', async (w) => {
+  await mendPicked(w);
+  writeFileSync(`${w.wt}/${DESIGN}`, `${has(w, DESIGN)}\n`);
+  w.ways({ ux: w.does('mends', `${CHANGES}${STAMPS}done()`) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.out + r.err, /it renewed the stamp of 01-DESIGN-REVIEW\.md/);
+  assert.notEqual(specLine(w), OLD_SPEC);
+});
+
+it('kill -9 after the old stamp is back and before its commit: the next start commits it once, and the questions of the job are asked', async (w) => {
+  await mendPicked(w);
+  // this git kills the one that called it, at that commit, the first time
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), cut = `${w.root}/cut`;
+  writeFileSync(`${w.root}/bin/git`, `#!/bin/sh\ncase "$*" in *commit*"old stamp"*) if [ ! -f '${cut}' ]; then : > '${cut}'; kill -9 $PPID; exit 1; fi;; esac\nexec '${real}' "$@"\n`);
+  chmodSync(`${w.root}/bin/git`, 0o755);
+  w.ways({ ux: w.does('mends', `${CHANGES}${STAMPS}done();q({text:'Which colour?',options:[{label:'Red',effect:'red'},{label:'Blue',effect:'blue'}],recommended:1})`) });
+  await w.run('1', '--no-wait');
+  assert.ok(existsSync(cut), 'it was killed there');
+  assert.equal(specLine(w), OLD_SPEC, 'the old lines are back');
+  assert.notEqual(w.git(w.wt, 'status', '--porcelain', '--', DESIGN), '', 'and not committed');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /Which colour\?/);
+  assert.equal(w.git(w.wt, 'status', '--porcelain'), '');
+  assert.equal(w.git(w.wt, 'log', '--format=%s', '--', DESIGN).split('\n').filter((l) => l.includes('old stamp')).length, 1);
+  assert.deepEqual(steps(w), ['ux-audit'], 'the job is not done again');
+});
+
+it('a mending job asks for the yes to the screens too early: that one waits for its step, its other question is asked now', async (w) => {
+  await mendPicked(w);
+  w.ways({ ux: w.does('mends', `${CHANGES}done();q(...${JSON.stringify([YES, { text: 'Which colour?', options: [{ label: 'Red', effect: 'red' }, { label: 'Blue', effect: 'blue' }], recommended: 1 }])})`), design: w.does('looks', LOOKS) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /ux-audit: question/);
+  assert.match(r.out, /the yes to the changed screens is asked later, at its own step/);
+  assert.match(r.out, /Which colour\?/);
+  assert.doesNotMatch(r.out, /Is the list right\?/);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  const two = await w.run('1', '--no-wait');
+  assert.deepEqual(steps(w), FIRST, two.out + two.err);
+  assert.match(two.out, /Do you agree that Save waits\?/);
+  assert.match(w.calls().filter((c) => c.kind === 'ui').at(-1)?.ask ?? '', /did not see it[\s\S]*Is the list right\?/, 'what it would have said is not lost');
+});
+
+it('a mending job asks only for the yes to the screens, and renewed the stamp too: both walls hold, and the run goes on by itself', async (w) => {
+  await mendPicked(w);
+  w.ways({ ux: w.does('mends', `${CHANGES}${STAMPS}done();q(${JSON.stringify(YES)})`), design: w.does('looks', LOOKS) });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.deepEqual(steps(w), FIRST, r.out + r.err);
+  assert.match(r.out, /1\. Yes to both/);
+  assert.match(has(w, AGREED), new RegExp(OLD_SPEC));
+});
+
+it('a job that went too far also asked for the yes to the screens: after --seen that yes waits for its step, and is not refused', async (w) => {
+  await mendPicked(w);
+  w.ways({ ux: w.does('mends', `${CHANGES}${STAMPS}fs.appendFileSync(pd+'01-01-PLAN.md','\\nmine\\n');done();q(${JSON.stringify(YES)})`), design: w.does('looks', LOOKS) });
+  assert.equal((await w.run('1', '--no-wait')).rc, 1);
+  const r = await w.run('1', '--no-wait', '--seen', '001-ux-audit');
+  assert.match(r.out, /asked later, at its own step/, r.out + r.err);
+  assert.doesNotMatch(r.out, /ux-audit cannot|Is the list right\?/);
+});
+
+it('a job asks for the yes to the screens and nothing of them changed: refused as before', async (w) => {
+  await mendPicked(w);
+  w.ways({ ux: w.does('asks', `fs.writeFileSync(f('UX-AUDIT.md'),fs.readFileSync(f('UX-AUDIT.md'),'utf8').replace(/open \\| -$/m,'fixed | retest: seen in the app'));done();q(${JSON.stringify(YES)})`) });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /ux-audit: failed/, r.out + r.err);
+  assert.doesNotMatch(r.out, /asked later, at its own step|Is the list right\?/);
+  assert.match(JSON.parse(readFileSync(`${w.state()}/jobs/001-ux-audit/record.json`, 'utf8')).refused, /would record screens_agreed, and ux-audit cannot/);
+});
+
 it('the screens: more than one may be mended: the others are offered once more before any job', async (w) => {
   const { id } = await askedTwo(w), jobs = realCalls(w);
   await w.run('answer', id, '4');

@@ -10,9 +10,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, closeSet, openSet, ownEdit, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
 import type { Ask } from '../../src/questions.ts';
-import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp } from '../../src/foreman-limits.ts';
+import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp, stampBack } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf } from '../../src/foreman.ts';
+import { sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf, yesesOf } from '../../src/foreman.ts';
 import { leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src/foreman-open.ts';
@@ -1257,6 +1257,16 @@ test('recordsProblem: a yes can be asked for only by the step it belongs to', ()
   assert.match(recordsProblem(ask('something'), 'ui-agree'), /cannot/);
 });
 
+test('the yeses a late job is told of are the ones its step may ask for, no more and no fewer', () => {
+  const all = ['screens_agreed', 'repair_round', 'accept_fail:<A-id>'];
+  for (const step of [...LATE, 'mend']) {
+    const may = all.filter((r) => recordsProblem([{ text: 'q', options: [{ label: 'Yes', effect: 'e', records: r.replace('<A-id>', 'A1') }], recommended: 1 }], step) === '');
+    assert.deepEqual(yesesOf(step).map((x) => x.split(' ')[0]), may, step);
+  }
+  assert.deepEqual(yesesOf('ui-agree').length, 1);
+  assert.deepEqual(yesesOf('ux-audit').join().includes('screens_agreed'), false);
+});
+
 test('untested: the report names every check that nobody passed', () => {
   const d = mkdtempSync(path.join(tmpdir(), 'uat-'));
   writeFileSync(path.join(d, '01-UAT.md'), '---\nstatus: complete\n---\n\n## Runs\n\n### First round, on commit abc1234\n\n- npm test: 12 passed\n\n## Tests\n\n### 1. Excel\nexpected: x\nresult: skipped\n\n### 2. Login\nresult: pass\n\n### 3. Phone\nresult: [pending]\n\n### 4. Reader\nexpected: y\n\n## Summary\n\n### Closing run\n\ntotal: 4\n');
@@ -1763,6 +1773,20 @@ test('only the planner changes a plan, and only a look at the design sets its st
   for (const k of ['plan', 'replan', 'gaps']) assert.deepEqual(Object.keys(plansAndStamp(d, '01', k)), ['01-DESIGN-REVIEW.md'], k);
   for (const k of ['design-validate', 'ui-phase']) assert.deepEqual(Object.keys(plansAndStamp(d, '01', k)), ['01-02-PLAN.md'], k);
   rmSync(d, { recursive: true });
+});
+
+test('the old stamp of the design review comes back whole, and what else the job wrote there stays; not sure = nothing', () => {
+  const was = '# Review\n\ninputs: a\nsource: layout ["x","1"]\nsource: sketch ["y","2"]\nspec: s1\n\nDescribe.\ncomparison: kept\n\nfindings: none\n\n## Findings\n';
+  const now = '# Review\n\ninputs: b\nsource: layout ["x","9"]\nspec: s2\n\nDescribe.\ncomparison: looked by me\n\nfindings: listed\n\n## Findings\nF1 | low | source: the job\n';
+  const back = '# Review\n\ninputs: a\nsource: layout ["x","1"]\nsource: sketch ["y","2"]\nspec: s1\n\nDescribe.\ncomparison: kept\n\nfindings: listed\n\n## Findings\nF1 | low | source: the job\n';
+  assert.equal(stampBack(now, was), back);
+  assert.equal(stampBack(back, was), back, 'twice is once');
+  assert.equal(stampBack(now.replace(/\n/g, '\r\n'), was), back.replace(/\n/g, '\r\n'));
+  assert.equal(stampBack(now, was.replace(/^spec: .*\n/m, '')), null, 'no old line');
+  assert.equal(stampBack(now, was.replace('spec: s1', 'spec: s1\nspec: s3')), null, 'two of them: nobody can tell which');
+  assert.equal(stampBack(now.replace(/^comparison: .*\n/m, ''), was), null, 'its place is gone');
+  assert.equal(stampBack(`${now}spec: s2\n`, was), null, 'a line that would still say it');
+  assert.equal(stampBack('', was), null);
 });
 
 test('the yes to the changed screens is one question: a yes to one change and a no to another would agree to both', () => {

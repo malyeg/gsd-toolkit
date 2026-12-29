@@ -92,6 +92,9 @@ export function recordOf(records: string | undefined): Rec | null {
 }
 /** what a job may ask for: never the yes to the screens, that question is the foreman's own */
 export const JOB_RECORDS = '^(screens_yes|screens_no|screens_agreed|repair_round|accept_fail:A[0-9]+|leave:[A-Z]+-?[0-9]+( \\S+ [0-9]+(px)?)?)$';
+/** The yeses of the owner that a skill may want in this step, as the job is told of them: only those `steps` above lets it ask for. */
+export const yesesOf = (step: string): string[] => [['screens_agreed', 'screens_agreed (gsdt-ui agree)'], ['repair_round', 'repair_round (gsdt-ui repair --by)'], ['accept_fail:A1', 'accept_fail:<A-id> (gsdt-accept overrule; one question for each line)']]
+  .flatMap(([k, says]) => (recordOf(k)?.steps.includes(step) === true ? [says as string] : []));
 /** What is wrong with what a job wants written down; '' = nothing. */
 export const recordsProblem = (ask: Ask[], step: string): string => (ask.filter((q) => q.options.some((o) => o.records === 'screens_agreed')).length > 1 ? 'the changed screens are one question, with every change in it: the yes covers them all' : '') || ask.flatMap((q) => q.options).flatMap((o) => (o.records === undefined || (new RegExp(JOB_RECORDS).test(o.records) && recordOf(o.records)?.steps.includes(step) === true) ? [] : [`"${o.label}" would record ${o.records}, and ${step} cannot`])).join('; ');
 

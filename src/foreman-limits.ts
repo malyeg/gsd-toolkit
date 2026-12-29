@@ -311,7 +311,8 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
 
 /** the jobs that write plans; and those that compare the screens with the reviewed design */
 export const PLANS_CHANGE = ['plan', 'replan', 'gaps'];
-const STAMPS = ['design-validate', 'ui-phase'];
+export const STAMPS = ['design-validate', 'ui-phase'];
+const stampOf = (text: string): string => lf(text).split('\n').filter((l) => /^(inputs|spec|comparison):/.test(l)).join('\n');
 /** What only some jobs may change: each plan, and the stamp that says which text the design review saw. Empty for the jobs that may.
     That a job which may set the stamp really looked, no code can know: its words stand under `comparison:`. */
 export function plansAndStamp(pd: string, p: string, kind: string): Record<string, string> {
@@ -322,9 +323,22 @@ export function plansAndStamp(pd: string, p: string, kind: string): Record<strin
     out[f] = `${isGapPlan(text) ? 'gap ' : ''}${hash(text)}`;
   }
   const review = `${p}-DESIGN-REVIEW.md`;
-  if (!STAMPS.includes(kind) && isFile(`${pd}/${review}`)) out[review] = lf(readFileSync(`${pd}/${review}`, 'utf8')).split('\n').filter((l) => /^(inputs|spec|comparison):/.test(l)).join('\n');
+  if (!STAMPS.includes(kind) && isFile(`${pd}/${review}`)) out[review] = stampOf(readFileSync(`${pd}/${review}`, 'utf8'));
   return out;
 }
+/** The design review as a job left it (`now`), with the stamp it had before (`was`): the lines inputs, source, spec and comparison. What else
+    the job wrote there stays. null = nobody can put it back for sure. */
+export function stampBack(now: string, was: string): string | null {
+  const head = (t: string): string[] => { const l = lf(t).split('\n'), at = l.findIndex((x) => /^## Findings[ \t]*$/.test(x)); return at < 0 ? l : l.slice(0, at); };
+  const old = head(was), from = /^(inputs|source|spec):/, said = /^comparison:/;
+  if ([/^inputs:/, /^spec:/, said].some((re) => old.filter((l) => re.test(l)).length !== 1)) return null;
+  const ls = head(now), a = ls.findIndex((l) => from.test(l)), b = ls.findIndex((l) => said.test(l));
+  if (a < 0 || b < 0) return null;
+  const top = ls.flatMap((l, i) => [...(i === a ? old.filter((x) => from.test(x)) : []), ...(i === b ? old.filter((x) => said.test(x)) : []), ...(from.test(l) || said.test(l) ? [] : [l])]);
+  const text = [...top, ...lf(now).split('\n').slice(ls.length)].join('\n');
+  return stampOf(text) === stampOf(was) ? (now.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text) : null;
+}
+export const stampOnly = (kept: string[], p: string): boolean => kept.length === 1 && kept[0]?.startsWith(`it renewed the stamp of ${p}-DESIGN-REVIEW.md`) === true;
 /** gsd-core's /gsd-verify-work plans the repair of what the owner test found by itself: that job may add gap plans, and touch no other */
 export const ADDS_GAPS = ['verify-work'];
 export function keptChanged(before: Record<string, string>, after: Record<string, string>, kind = ''): string[] {

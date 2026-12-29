@@ -25,7 +25,8 @@ export type JobAsk = {
 export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start' | 'moved'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
   /** perhaps from this job and still there: named, never ended on a guess */ left: Proc[]; /** the plans and the review as the job left them; empty = nobody saw it */ about: string; /** the whole phase folder and the sketches as the job left them (leftAs) */ state?: string; why: string; at: string };
 export const stillHolds = (ask: Pick<JobAsk, 'holds'>): boolean => (ask.holds ?? []).every((x) => aboutHash(x.pd, x.over) === x.about);
-export const leftAs = (pd: string): string => aboutHash(pd, ['dir:.', 'dir:../../sketches', '../../STACK-CHOICE.md']);
+/** `texts`: a file of the folder that the foreman changed since, by name, as the job left it */
+export const leftAs = (pd: string, texts: Record<string, string> = {}): string => aboutHash(pd, ['dir:.', 'dir:../../sketches', '../../STACK-CHOICE.md'], {}, Object.fromEntries(Object.entries(texts).map(([f, t]) => [`dir:./${f}`, t])));
 const ownerEnv = (env: NodeJS.ProcessEnv): Record<string, string> => Object.fromEntries(Object.entries(env).filter((x): x is [string, string] => x[1] !== undefined && !/^(GSD_SKIP\w*|GSD_LOCK_HELD|GSDT_JOB)$/.test(x[0])));
 const LOOK_MS = 250;
 const at = (): string => new Date().toISOString();

@@ -97,7 +97,7 @@ export function putWhole(file: string, text: string): void {
 export type Note = (name: string, half: string) => void;
 /** Whole or not at all: a foreman that is killed here leaves the old file, and the next one takes the half one away. False = somebody
     changed the file since it was read (`was`): nothing is written over them. */
-function put(file: string, was: string, now: string, note?: Note): boolean {
+export function put(file: string, was: string, now: string, note?: Note): boolean {
   if (was === now) return true;
   const name = path.basename(file), half = path.join(path.dirname(file), halfOf(name));
   writeFileSync(half, now);
