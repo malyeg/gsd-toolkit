@@ -916,6 +916,7 @@ if (who !== 'planner' && process.env.STUB_TOGETHER) {
   while (['rules', 'promises', 'tests'].some((k) => !fs.existsSync(path.join(d, 'pid-' + k)))) { if (Date.now() - t0 > 15000) { process.stderr.write('stub: alone'); process.exit(8); } nap(20); }
 }
 if (a.wait) nap(a.wait);
+if (a.remove) fs.rmSync(path.join(process.cwd(), a.remove));
 if (a.sleep) setTimeout(() => {}, a.sleep);
 else if (a.raw !== undefined) { process.stdout.write(a.raw); process.exit(a.code || 0); }
 else process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: a.session || 'plan-1', num_turns: 3, total_cost_usd: a.cost, modelUsage: a.cost === undefined ? undefined : { 'model-a': { inputTokens: n, outputTokens: 10 * n, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: a.cost } }, structured_output: a.out }));
@@ -2504,6 +2505,20 @@ test('gsdt-plan --groups: 100 promises in four groups, planned to the end; only 
   assert.deepEqual(r.record.groups.map((g: Any) => g.plans), plansOf(w).map((f) => [f]));
   assert.deepEqual(r.record.runs.map((x: Any) => x.group ?? 0), [0, ...[1, 2, 3, 4].flatMap((k) => [k, k, k, k])]);
   assert.equal(existsSync(gitDir(w, '02-groups.json')), false, 'nothing half done is left');
+});
+
+test('gsdt-plan --groups: the check of all groups together sees the files as they are then: the split this run saved, and one that went away', () => {
+  const risk = (k: number, where: string): Any => partOf(k, { risks: [{ ...partOf(k).out.risks[0], where }] });
+  const w = wide(), r = w.run(['2', '--groups'], [split4(), risk(1, '.planning/phases/02-discounts/02-GROUPS.md:3'), partOf(2), partOf(3), partOf(4)]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 5, 'nothing went back');
+  // a file that is not there is still a fault: here it goes away after the last group was checked
+  const x = wide(), nothing = { session: 'rules-1', cost: 0.1, out: { findings: [] } };
+  write(path.join(x.wt, 'notes.txt'), 'one\n');
+  const q = x.run(['2', '--groups'], [split4(), risk(1, 'notes.txt:1'), { readers: { rules: [nothing, nothing, nothing, { ...nothing, remove: 'notes.txt' }] } }, partOf(2), partOf(3), partOf(4)]);
+  assert.equal(q.rc, 1, q.err + q.out);
+  assert.match(q.err, /the groups do not fit together:\n  - risk R101: where names notes\.txt:1: there is no file notes\.txt/);
+  assert.deepEqual(plansOf(x), []);
 });
 
 test('gsdt-plan --groups: an id in two groups or in none goes back; still wrong: nothing is changed', () => {

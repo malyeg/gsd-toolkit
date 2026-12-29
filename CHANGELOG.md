@@ -15,6 +15,9 @@ becomes its release notes.
   were squeezed later. Now each of its Claude jobs and Codex reviews gets it, and so
   does each Claude that `gsdt-plan` starts, also when you run it yourself. A value that
   is not allowed stops both commands before anything is paid, as it stops `gsdt-start`.
+- **`gsdt-plan <N> --groups` no longer fails at its end over its own groups file.** When
+  a risk in a plan named `<P>-GROUPS.md`, which the same run had just written, the last
+  check said there is no such file. A file that is really not there still fails.
 
 ## 0.48.0
 

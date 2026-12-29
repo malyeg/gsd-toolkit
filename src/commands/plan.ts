@@ -514,11 +514,12 @@ function land(inp: Inputs, { data: d, files, rounds: roundsText, threats, groups
 // ── a phase in groups ───────────────────────────────────────────────────────
 
 const idsOf = (inp: Inputs, gs: Group[], i: number): Item[] => inp.phase.items.filter((x) => gs[i]?.ids.includes(x.id));
-/** What is wrong when the plans of these groups are put together. */
+/** What is wrong when the plans of these groups are put together. The files are looked at afresh, as for each group: `whole` was collected before this run saved GROUPS.md. */
 function togetherProblems(whole: Inputs, gs: Group[], parts: (PlanData | null)[]): Problem[] {
+  const { exists, lines, ignored, scripts } = repoFacts(whole.place.top);
   const on = (i: number): boolean => (parts[i] ?? null) !== null;
   return planProblems(arrange(joinParts(parts)).data, {
-    ...whole.ctx, size: undefined, ask: [], items: gs.flatMap((_g, i) => (on(i) ? idsOf(whole, gs, i) : [])), pages: whole.phase.pages.filter((x) => gs.some((g, i) => on(i) && g.pages.includes(x))),
+    ...whole.ctx, exists, lines, ignored, scripts, size: undefined, ask: [], items: gs.flatMap((_g, i) => (on(i) ? idsOf(whole, gs, i) : [])), pages: whole.phase.pages.filter((x) => gs.some((g, i) => on(i) && g.pages.includes(x))),
     group: { nr: 0, groups: gs, parts },
   });
 }
