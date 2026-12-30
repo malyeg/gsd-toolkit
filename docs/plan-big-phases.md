@@ -100,6 +100,15 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
   builder more with its own start. So it is about even at worst, not a clear gain.
 - **A paid plan is not thrown away for its size.** Still too long after the last try, and nothing else wrong: it is
   saved with the same warning, and its size is not asked for again in that run. Any other fault that is left stops, as before.
+- **What is still over the limit when the plans are saved, code cuts in two** (`src/plan-cut.ts`), between two tasks, where the longer
+  half is the shortest, and again until each half fits. No AI and no new round: it is part of the same commit, after the look at all plans.
+  Each task stays word for word; only "task 4.3" becomes the new number where that task moved. The second half is a new plan of the same
+  group ("goes on from plan 04"), waits for the first, and who waited for the first waits for both. A plan that speaks of
+  "plan 04" gets one sentence that this is two plans now. The must-haves of the whole plan go to the second half; the first has the
+  first done line of each of its tasks. All checks run on the result; when one does not like it, or a plan of a later group would then be
+  built before the second half, the plan stays whole, with the warning. The run record says it (`cut`). On the 13 plans of the second whole run:
+  six over the limit became two each, the longest half about 6,100 words. There is no limit, so no cut, where the
+  limit would be under 6,000 words (`compact_at = 200000`).
 - The planner is not told the limit before: its first prompt is held word for word by the tests of 0.45.0.
 - **No limit of 3 promises for a test: dropped.** All 36 saved runs break it, in 143 of 920 tests, with up to 14 ids on one
   test. As a refusal it would send back every plan.

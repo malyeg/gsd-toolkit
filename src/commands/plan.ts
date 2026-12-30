@@ -10,6 +10,7 @@ import path from 'node:path';
 import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_OPEN, planOpen, run as sh, SCREENS_NO, screensNo, testCmd, wordCount, workflowFlag } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
 import { planWordsMost, specPages } from '../context.ts';
+import { cutLong } from '../plan-cut.ts';
 import { coreVersion } from '../core.ts';
 import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
@@ -1213,27 +1214,42 @@ async function plan(a: Args): Promise<number> {
       };
       if (a.replan) await together();
 
-      const data = arrange(joinParts(parts)).data, all = splitParts(data, parts) as PlanData[];
+      const joined = splitParts(arrange(joinParts(parts)).data, parts) as PlanData[];
       const quiet = done.every((d) => d.findings.length === 0);
-      const files = new Map<string, string>(), rounds = { ...whole.meta.oldLedgers }, plans: string[][] = [];
-      all.forEach((p, i) => {
-        const d = done[i] as Done;
-        // a review that found nothing is said once, in the first plan
-        const meta: RenderMeta = { ...whole.meta, group: i + 1, open: d.open, ledger: whole.meta.ledger !== null && (d.findings.length > 0 || (quiet && i === 0)) ? { ...whole.meta.ledger, findings: d.findings } : null };
-        // nothing of this group changed: its files stay byte for byte, and only the ledger says how it answered
-        const g = groups[i] as Group, own = kept[i]?.part ?? null, stay = own !== null && samePlan(own, p) && d.open.length === 0 && !planOpen(pd, P).some((x) => g.plans.includes(x.file));
-        const its = stay ? new Map(g.plans.map((f) => [f, readFileSync(`${pd}/${f}`, 'utf8')])) : renderPlans(p, idsOf(whole, groups, i), meta), said2 = ledgerRounds(p, meta);
-        for (const [f, t] of its) { files.set(f, t); if (said2[f] !== undefined) rounds[f] = said2[f]; }
-        plans.push([...its.keys()]);
-      });
-      const wrong = textsOf([...togetherProblems(whole, groups, all), ...fileProblems(whole, files, gsd)]);
+      const build = (ps: PlanData[]): { files: Map<string, string>; rounds: Record<string, string>; plans: string[][] } => {
+        const files = new Map<string, string>(), rounds = { ...whole.meta.oldLedgers }, plans: string[][] = [];
+        ps.forEach((p, i) => {
+          const d = done[i] as Done;
+          // a review that found nothing is said once, in the first plan
+          const meta: RenderMeta = { ...whole.meta, group: i + 1, open: d.open, ledger: whole.meta.ledger !== null && (d.findings.length > 0 || (quiet && i === 0)) ? { ...whole.meta.ledger, findings: d.findings } : null };
+          // nothing of this group changed: its files stay byte for byte, and only the ledger says how it answered
+          const g = groups[i] as Group, own = kept[i]?.part ?? null, stay = own !== null && samePlan(own, p) && d.open.length === 0 && !planOpen(pd, P).some((x) => g.plans.includes(x.file));
+          const its = stay ? new Map(g.plans.map((f) => [f, readFileSync(`${pd}/${f}`, 'utf8')])) : renderPlans(p, idsOf(whole, groups, i), meta), said2 = ledgerRounds(p, meta);
+          for (const [f, t] of its) { files.set(f, t); if (said2[f] !== undefined) rounds[f] = said2[f]; }
+          plans.push([...its.keys()]);
+        });
+        return { files, rounds, plans };
+      };
+      const wrongOf = (ps: PlanData[]): string[] => textsOf([...togetherProblems(whole, groups, ps), ...fileProblems(whole, build(ps).files, gsd)]);
+      const wrong = wrongOf(joined);
       // the mends after the look are given up then: the next run looks again from the plans before them, and does not fail the same way for ever
       if (wrong.length > 0 && look !== undefined && look.found.length > 0) keep(look.first);
       if (wrong.length > 0) fail(`the groups do not fit together:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
+      const all = cutThem(joined, (ps) => build(ps).files, wrongOf), data = joinParts(all), { files, rounds, plans } = build(all);
       return {
         data: { ...data, answers: oneAnswer(all) }, files, parts: all, open: done.flatMap((d) => d.open), rounds: whole.meta.ledger === null ? '' : renderLedgerFile(data, whole.meta, rounds),
         threats: all.flatMap((p, i) => threatIds(p, P, i + 1)), groups: renderGroups(P, whole.title, madeWhere(groups, all).map((g, i) => ({ ...g, plans: plans[i] ?? [] })), tail),
       };
+    };
+
+    /** a plan that its builder cannot hold is cut between two tasks, by code; one that no check lets be cut stays whole, and is told below */
+    const cutThem = (parts: PlanData[], filesOf: (ps: PlanData[]) => Map<string, string>, wrongOf: (ps: PlanData[]) => string[]): PlanData[] => {
+      if (whole.ctx.size === undefined) return parts;
+      const c = cutLong(parts, whole.ctx.size.most, (ps) => new Map([...filesOf(ps)].map(([f, t]) => [f.slice(P.length + 1, -'-PLAN.md'.length), wordCount(t)])), wrongOf);
+      record.cut = { cuts: c.cuts, whole: c.whole };
+      for (const x of c.cuts) say(`  plan ${x.plan} had ${x.words} words: cut before task ${x.tasks[0]?.[0]}, word for word; the rest is plan ${x.into} (${x.now.join(' and ')} words)`);
+      for (const x of c.whole) say(`  plan ${x.plan} is too long and stays whole: ${x.why}`);
+      return c.parts;
     };
 
     const groups = await theGroups();
@@ -1243,7 +1259,9 @@ async function plan(a: Args): Promise<number> {
       if (!a.replan && ids > 1) tooLong = `gsdt-plan ${n} --groups plans it in parts, or --timeout <min> gives it longer`;
       if (!a.replan && ids > most) say(`  ${ids} ids: the first turn may take longer than its ${a.minutes} minutes (about ${most} ids)`);
       const m = await make(whole);
-      made = { data: m.data, files: m.files, open: m.open, rounds: whole.meta.ledger === null ? '' : renderLedgerFile(m.data, whole.meta), threats: threatIds(m.data, P), groups: '' };
+      const filesOf = ([d]: PlanData[]): Map<string, string> => (d === m.data ? m.files : renderPlans(d as PlanData, whole.items, { ...whole.meta, open: m.open }));
+      const d = cutThem([m.data], filesOf, (ps) => textsOf([...planProblems(ps[0] as PlanData, { ...whole.ctx, size: undefined }), ...fileProblems(whole, filesOf(ps), gsd)]))[0] as PlanData;
+      made = { data: d, files: filesOf([d]), open: m.open, rounds: whole.meta.ledger === null ? '' : renderLedgerFile(d, whole.meta), threats: threatIds(d, P), groups: '' };
     } else made = await inGroups(groups);
     const { data, files, open } = made;
     record.plans = [...files.keys()];

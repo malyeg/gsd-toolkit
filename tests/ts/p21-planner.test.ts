@@ -14,6 +14,7 @@ import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
 import { changedFor, findingsMost, firstMinutes, planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
+import { cutLong, cutPlan } from '../../src/plan-cut.ts';
 import { joinParts, bigGroups, checkGroups, groupLimits, groupsPrompt, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups, goneHits, goneNames } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
@@ -1960,12 +1961,98 @@ test('gsdt-plan: each Claude it starts gets the compact point as gsdt-start give
   assert.equal(bad.calls.length, 0, 'nothing was paid');
 });
 
-test('gsdt-plan: a plan a little over the limit is saved at once with a warning', () => {
+/** three plans: 4 has three tasks, 5 waits for it and speaks of it, 6 does neither */
+const toCut = (): PlanData => arrange(good({
+  plans: [
+    plan({ id: '4', title: 'Prices', truths: ['all is there'], tasks: [
+      task({ id: '4.1', files: [{ path: 'app/a.py', change: 'create', what: 'a' }], action: 'Makes a. Task 4.3 calls it.', done: ['a is there', 'and works'] }),
+      task({ id: '4.2', files: [{ path: 'app/b.py', change: 'create', what: 'b' }], action: 'Goes on after task 4.1, before tasks 4.2, 4.3 and 5.1. It costs 4.3 euros.' }),
+      task({ id: '4.3', files: [{ path: 'app/a.py', change: 'modify', what: 'c' }], action: 'Uses app/b.py (task 04.2), not task 14.3 or tasks 4.2 to 4.3.' }),
+    ], links: [{ from: 'app/b.py', to: 'app/a.py', via: 'b()' }] }),
+    plan({ id: '5', depends_on: ['4'], links: [], objective: 'Goes on from plan 4.', tasks: [task({ id: '5.1', files: [{ path: 'app/d.py', change: 'create', what: 'd' }], action: 'Calls what task 4.3 makes.' })] }),
+    plan({ id: '6', depends_on: [], links: [], objective: 'Its own.', tasks: [task({ id: '6.1', files: [{ path: 'app/e.py', change: 'create', what: 'e' }], action: 'Alone.' })] }),
+  ],
+  risks: [{ ...good().risks[0]!, id: 'R1', task: '4.3' }, { ...good().risks[0]!, id: 'R2', task: '4.1' }], threats: [], answers: [{ finding: 'F1', real: true, how: 'see task 4.2', task: '4.2' }],
+})).data;
+
+test('cutPlan: a plan in two between two tasks, word for word; what names a moved task gets its new number', () => {
+  const d = toCut(), c = cutPlan([d], '04', 1)!, [n] = c.parts as [PlanData], by = (id: string): Any => n.plans.find((p) => p.id === id);
+  assert.deepEqual([c.into, c.tasks], ['07', [['04.2', '07.1'], ['04.3', '07.2']]]);
+  assert.deepEqual(n.plans.map((p) => p.id), ['04', '07', '05', '06'], 'the second half stands beside the first');
+  assert.deepEqual(n.plans.map((p) => p.wave), [1, 2, 3, 1]);
+  assert.deepEqual([by('07').depends_on, by('05').depends_on, by('06').depends_on], [['04'], ['04', '07'], []]);
+  assert.match(by('07').title, /^Prices \(goes on from plan 04\)$/);
+  assert.match(by('07').objective, /goes on from plan 04[\s\S]*07\.1 was its task 04\.2, 07\.2 was its task 04\.3/);
+  assert.match(by('04').objective, /goes on in plan 07/);
+  // the texts of the tasks: only the numbers of moved tasks are others
+  assert.equal(by('04').tasks[0].action, 'Makes a. Task 07.2 calls it.');
+  assert.equal(by('07').tasks[0].action, 'Goes on after task 4.1, before tasks 07.1, 07.2 and 5.1. It costs 4.3 euros.');
+  assert.equal(by('07').tasks[1].action, 'Uses app/b.py (task 07.1), not task 14.3 or tasks 4.2 to 4.3.');
+  assert.equal(by('05').tasks[0].action, 'Calls what task 07.2 makes.');
+  assert.match(by('05').objective, /^Goes on from plan 4\. Plan 04 was cut in two: its tasks 04\.2 \(now 07\.1\), 04\.3 \(now 07\.2\) stand in plan 07\. "Plan 04" means both\.$/);
+  assert.equal(by('06').objective, 'Its own.', 'it does not speak of plan 4');
+  // true after the whole plan is true after its second half
+  assert.deepEqual([by('04').truths, by('07').truths], [['a is there'], ['all is there']]);
+  assert.deepEqual([by('04').links, by('07').links.length], [[], 1]);
+  assert.deepEqual(n.risks.map((r) => r.task), ['07.2', '04.1']);
+  assert.deepEqual(n.answers.map((a) => [a.task, a.how]), [['07.1', 'see task 07.1']]);
+  // nothing is lost, and nothing is said twice
+  const all = (x: PlanData): string[] => x.plans.flatMap((p) => p.tasks).map((t) => JSON.stringify({ ...t, id: '' }).replace(/\d+\.\d/g, '#')).sort();
+  assert.deepEqual(all(n), all(d));
+  assert.equal(cutPlan([d], '05', 1), null, 'one task');
+});
+
+test('cutLong: the longer half is as short as it can be; what a check does not like stays whole', () => {
+  const d = toCut(), words = (ps: PlanData[]): Map<string, number> => new Map(ps.flatMap((x) => x.plans).map((p) => [p.id, p.tasks.reduce((n, t) => n + ({ a: 50, b: 20, c: 60 }[t.files[0]!.what] ?? 10), 0)]));
+  const c = cutLong([d], 100, words, () => []);
+  assert.deepEqual(c.cuts.map((x) => [x.plan, x.into, x.words, x.now]), [['04', '07', 130, [70, 60]]]);
+  const no = cutLong([d], 100, words, () => ['a rule is broken']);
+  assert.deepEqual([no.cuts, no.whole], [[], [{ plan: '04', why: 'a rule is broken' }]]);
+  assert.equal(no.parts[0], d, 'untouched');
+  assert.deepEqual(cutLong([d], 55, words, () => []).whole, [{ plan: '07', why: 'it is one task' }], 'cut as far as it goes');
+  // two groups that are built one after the other must stay so
+  const [p4, p5, p6] = d.plans as [Any, Any, Any], groups = [{ ...d, plans: [p4] }, { ...d, plans: [{ ...p6, wave: 2, depends_on: ['04'] }, p5], risks: [], answers: [] }] as PlanData[];
+  assert.equal(cutLong(groups, 100, words, () => []).cuts.length, 1);
+  const free = [{ ...d, plans: [p4] }, { ...d, plans: [{ ...p6, wave: 2 }], risks: [], answers: [] }] as PlanData[];
+  assert.match(cutLong(free, 100, words, () => []).whole[0]!.why, /later group/);
+});
+
+test('gsdt-plan: a plan over the limit is cut in two by code: no more Claude, the ROADMAP names both, the review comes next', () => {
   const w = world(), r = w.run(['2'], [wordy(9_200).whole, noFinding], AT());
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 1, 'it does not go back');
+  const files = readdirSync(w.pd).filter((f) => f.endsWith('-PLAN.md')).sort();
+  assert.deepEqual(files, ['02-01-PLAN.md', '02-02-PLAN.md']);
+  for (const f of files) assert.ok(wordCount(text(w, f)) < 8000, f);
+  assert.deepEqual([r.record.too_long, r.record.cut.whole, r.record.cut.cuts.map((x: Any) => [x.plan, x.into, x.tasks])], [[], [], [['01', '02', [['01.3', '02.1'], ['01.4', '02.2']]]]]);
+  assert.match(r.out, /plan 01 had \d{4} words: cut before task 01\.3, word for word; the rest is plan 02/);
+  assert.match(readFileSync(path.join(w.wt, '.planning/ROADMAP.md'), 'utf8'), /02-01-PLAN\.md[\s\S]*02-02-PLAN\.md/);
+  assert.match(w.flow(), /^step=review$/m);
+});
+
+test('gsdt-plan --replan in groups: a cut in the last replan makes no review old and starts no new round', () => {
+  const w = seamWorld(), filler = 'a '.repeat(1950).trim(), more = (t: number): Any => ({ ...partOf(2).out.plans[0].tasks[0], id: `2.${t}`, name: `More of part 2, ${t}`, action: `Go on in app/g2.py. ${filler}`, files: [{ path: 'app/g2.py', change: 'modify', what: 'x' }], test_first: 'none: the first task tests it', creates: [] });
+  const grown: Any = { out: rev({ answers: [{ finding: 'F1', real: true, how: 'it gives 0 for 0', task: '2.1' }], changes: [{ task: '2.1', edits: [{ field: 'action', old: 'never returns less than 0', new: `gives 0 for 0. ${filler}` }] }], tasks: [more(2), more(3), more(4)] }) };
+  const r = w.run(['2', '--replan'], [grown, FITS], { ...LATER, ...AT() });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(r.record.cut.cuts.map((x: Any) => [x.plan, x.into]), [['02', '05']]);
+  assert.match(text(w, '02-GROUPS.md'), /plans: [^\n]*02-02-PLAN\.md[^\n]*02-05-PLAN\.md/);
+  assert.match(text(w, '02-03-PLAN.md'), /depends_on: \[[^\]]*"02-02"[^\]]*"02-05"/);
+  assert.match(text(w, '02-05-PLAN.md'), /goes on from plan 02/);
+  assert.doesNotMatch(w.flow(), /^step=(review|replan|plan)$/m);
+  assert.equal(r.together.length, 1, 'the look is not done again for a cut');
+});
+
+test('gsdt-plan: a plan of one task over the limit is saved whole with a warning', () => {
+  const one = wordy(9_200).whole, p = one.out.plans[0];
+  p.tasks = [{ ...p.tasks[0], proves: p.tasks[0].proves.map((x: Any) => ({ ...x, expect: `${x.expect} ${'b '.repeat(6000)}`.trim() })) }];
+  const w = world(), r = w.run(['2'], [one, noFinding], AT());
   assert.equal(r.rc, 0, r.err + r.out);
   assert.equal(r.calls.length, 1, 'it does not go back');
   assert.match(r.out, /⚠ 02-01-PLAN\.md has [89]\d{3} words, 8000 is the most/);
   assert.deepEqual(r.record.too_long.map((x: Any) => x.file), ['02-01-PLAN.md']);
+  assert.deepEqual(r.record.cut, { cuts: [], whole: [{ plan: '01', why: 'it is one task' }] });
+  assert.match(r.out, /plan 01 is too long and stays whole: it is one task/);
 });
 
 test('gsdt-plan: a paid plan is never thrown away for its size; any other fault that is left stops as before', () => {
@@ -1973,7 +2060,7 @@ test('gsdt-plan: a paid plan is never thrown away for its size; any other fault 
   const w = world(), r = w.run(['2'], [whole, same, same, { readers: { rules: [found('rules', 'ten is left out')] } }, answer(['F1'], ['ten counts as well'], 0.6)], AT());
   assert.equal(r.rc, 0, r.err + r.out);
   assert.equal(r.calls.length, 4, 'two tries for the size, then not asked again after the answer');
-  assert.match(r.out, /⚠ 02-01-PLAN\.md has/);
+  assert.ok(r.record.cut.cuts.length > 0, 'what the planner did not split, code cuts');
   assert.match(w.flow(), /^step=review$/m);
   // another fault beside the size, never mended
   const x = world(), h = head(x), bad = wordy(11_500).whole;
@@ -3253,7 +3340,7 @@ test('gsdt-plan --replan in groups: the owner\'s no to a changed screen goes to 
   assert.doesNotMatch(w.flow(), /^step=(plan|review|replan|ui-agree)$/m);
 });
 
-test('gsdt-plan in groups: every plan over the limit is named once, with the words of its saved file', () => {
+test('gsdt-plan in groups: every plan over the limit is cut, by the words of its saved file', () => {
   const w = wide(), more = (k: number, t: number): Any => ({ ...partOf(k).out.plans[0].tasks[0], id: `${k}.${t}`, name: `More of part ${k}`, action: `Go on in app/g${k}.py. ${'a '.repeat(1950)}`.trim(), files: [{ path: `app/g${k}.py`, change: 'modify', what: 'x' }], test_first: 'none: the first task tests it', creates: [] });
   const long = (k: number): Any => { const p = partOf(k), x = p.out.plans[0]; x.tasks = [{ ...x.tasks[0], action: `${x.tasks[0].action} ${'a '.repeat(1950)}`.trim() }, more(k, 2), more(k, 3), more(k, 4)]; return p; };
   const say = (finding: string, x: string): Any => ({ out: { ...good({ plans: [], risks: [], threats: [], answers: [{ finding, real: true, how: 'done', task: '1.1' }] }), tasks: [{ ...long(1).out.plans[0].tasks[0], done: [`${x} counts`] }], drop_plans: [], drop_tasks: [] } });
@@ -3262,8 +3349,9 @@ test('gsdt-plan in groups: every plan over the limit is named once, with the wor
   assert.equal(r.rc, 0, r.err + r.out);
   const saved = (f: string): Any => ({ file: f, words: wordCount(readFileSync(path.join(w.pd, f), 'utf8')) });
   assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /Open: not ready to build[\s\S]*still an old name/);
-  assert.deepEqual(r.record.too_long, [saved('02-01-PLAN.md'), saved('02-03-PLAN.md')]);
-  assert.equal(r.out.match(/⚠ 02-0\d-PLAN\.md has/g)?.length, 2);
+  assert.deepEqual([r.record.cut.cuts.map((x: Any) => [x.plan, x.into]), r.record.too_long], [[['01', '05'], ['03', '06']], []], 'each is cut by what its saved file holds');
+  for (const f of ['02-01-PLAN.md', '02-05-PLAN.md', '02-03-PLAN.md', '02-06-PLAN.md']) assert.ok(saved(f).words <= 8000, f);
+  assert.deepEqual(r.record.cut.cuts[0].now, [saved('02-01-PLAN.md').words, saved('02-05-PLAN.md').words]);
 });
 
 test('openId: what is left open in a group has a number that no review, no other group and no no of the owner has', () => {
