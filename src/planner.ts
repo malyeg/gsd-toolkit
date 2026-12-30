@@ -191,6 +191,34 @@ export const LAST_SCHEMA = obj({
     fix: say('the smallest change to the plan'),
   })),
 });
+/** The look at all plans of a phase in groups together, after a replan: each group was changed alone, by a planner that knew the later ones only as they were. */
+export const TOGETHER_KINDS = ['contradiction', 'missing', 'small'] as const;
+export const TOGETHER_SCHEMA = obj({
+  pairs: { ...list(obj({
+    name: say('a function, option, field, route, file, state or rule that more than one plan speaks of'),
+    made: say('what the plan that makes it says it does: its number and its exact words, also when, for whom and what it never does'),
+    used: say('what each other plan counts on, says of it or changes in it: its number and its exact words'),
+  })), description: 'one entry for each such name, the changed plans first' },
+  findings: list(obj({
+    kind: { type: 'string', enum: [...TOGETHER_KINDS], description: 'contradiction: two plans cannot both be right; missing: a plan uses what no plan makes, or no longer; small: anything else' },
+    one: say('the number of the plan and its exact words'), other: say('the number of the other plan and its exact words'),
+    what: say('what goes wrong when both are built as they stand, step by step with real values'),
+    change: say('the number of the one plan to change: the one that is wrong by the agreement; else the later one'), fix: say('the smallest change to that plan'),
+  })),
+});
+/** Past this many characters of plan a reader gets no proofs, hard cases and checks: what they repeat stands in the action and the done lines. At about 2.6 characters a token this leaves room for the reading of code below a compact point of 300,000 (a try with 303,000 characters took 256,000 tokens in all). */
+const TOGETHER_WHOLE = 350_000;
+/** All plans as one text for that look, each under its number and group. */
+export function plansTogether(d: PlanData, groupOf: (plan: string) => number, whole = TOGETHER_WHOLE): string {
+  const j = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
+  const lines = (o: object, skip: string[]): string[] => Object.entries(o).filter(([k, v]) => !skip.includes(k) && j(v) !== '' && j(v) !== '[]').map(([k, v]) => `${k}: ${j(v)}`);
+  const text = (skip: string[]): string => d.plans.map((p) => [`===== plan ${p.id} (group ${groupOf(p.id)}): ${p.title} =====`, ...lines(p, ['id', 'title', 'tasks', 'wave']),
+    ...p.tasks.flatMap((t) => [`-- task ${t.id}: ${t.name}`, ...lines(t, ['id', 'name', ...skip])]),
+    ...d.risks.filter((r) => p.tasks.some((t) => t.id === r.task)).map((r) => `risk ${r.id}, task ${r.task}: ${r.finding} [${r.where}]`)].join('\n')).join('\n\n');
+  const all = text([]);
+  return all.length <= whole ? all : `(The proofs, the hard cases and the check commands are left out here.)\n\n${text(['proves', 'hard', 'checks'])}`;
+}
+
 /** One form for the two readers of the planner's model at a replan: with another form they could not share their start in the cache (measured). */
 const DEEP = obj({
       promises: { ...list(obj({
@@ -1710,6 +1738,39 @@ ${o.plans}
 /** The same look at the one mend of what that reader found, in its own session. */
 export function mendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string): string {
   return `The planner answered your findings. This is the last look: nothing is changed after it. Do your job again, only on what is below: is each finding really closed by these words, whole? Is a "not real" right? Did the mend take away something the old words (-) held, or does it make something else go wrong? Write \`compared\` first. A finding that is not closed comes back as "open". ${LAST_FINDINGS}
+
+Your findings and the answers:
+${answered(mine)}
+
+What changed:
+${changed === '' ? 'nothing: the answers alone' : changed}
+`;
+}
+
+const TOGETHER_FINDINGS = 'Then `findings`, the worst first, only what you confirmed with the words of both plans. None: an empty list.';
+/** The look at all plans together: only where two of them meet. `changed` = the plans of this replan; `gone` = what was made before it and is not any more. */
+export function togetherPrompt(o: { n: string; title: string; read: string[]; changed: string[]; gone: string[]; plans: string }): string {
+  return `Below are all plans for phase ${o.n} (${o.title}) of this project. Nobody has built them yet. You only read: use Read, Grep and Glob.
+
+The phase is planned in groups. After a review the groups were changed one after the other, each by a planner that saw only its own part and knew the later plans as they were before. Each plan was checked by itself. Nobody has read them together since. You do, and look for one thing: where two plans say different things about the same thing. After you it is built as it stands, plan after plan, each by a builder who reads only that plan.
+
+Changed in this replan: ${o.changed.join(', ')}.${o.gone.length > 0 ? `\nMade by a plan before this replan, and by none now: ${o.gone.join('; ')}. Does a plan still use one?` : ''}
+Binding when two plans differ; open what you need: ${o.read.join(', ')}.
+
+Your job:
+1. Write \`pairs\` first. Go through what one plan makes and another uses, calls, changes or explains. Copy the words of both: when it acts, when it does nothing, what it asks first, what it gives back, its options and their defaults, who may, what is kept. A sentence in a risk or in a reason counts as much as one in the action: the builder believes it.
+2. Hold the two beside each other. Can one builder follow this plan and another that one, and does it then work? Look above all at "never", "always", "only", "nothing", "as before" and at a plan that explains how another one's code behaves.
+3. A name, option or field that a plan uses: does a plan still make it, before it is used, with this shape?
+What one plan does wrong by itself was looked at: leave it. ${TOGETHER_FINDINGS}
+
+The plans as they are now:
+
+${o.plans}
+`;
+}
+/** The same reader looks at the one mend of what it found. */
+export function togetherMendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string): string {
+  return `The planners answered your findings. This is the last look: nothing is changed after it. Is each one closed, so that both plans now say the same? Is a "not real" right? Does the new text fit what the other plans say? Write \`pairs\` first, for what is below. What is not closed comes back as a finding. ${TOGETHER_FINDINGS}
 
 Your findings and the answers:
 ${answered(mine)}

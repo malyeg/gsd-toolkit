@@ -9,6 +9,14 @@ becomes its release notes.
 
 ## Next
 
+- **After a replan in groups one reader holds all plans beside each other.** `gsdt-plan <N> --replan` changes one group
+  after the other, and nobody read them together afterwards: in our second whole run four plans said opposite
+  things about one function. Now a fresh reader looks for places where two plans cannot both be right, or where a
+  plan uses what no plan makes any more. The group that is wrong is asked once, the same reader looks at that mend,
+  and what is still left keeps the plan "not ready to build". It costs one or two reads for each replan that changed
+  something. The question to a later group ("does it still fit?") also shows the whole change now; it was cut off.
+- **`<P>-GROUPS.md` says what a group really makes.** When a planner makes something earlier than the split said, the
+  entry of that earlier group gets it, with the group that had it. The next planner and the reviewers read that file.
 - **"Mend it before group N": a finding about later screens no longer holds up the whole phase.** In a phase
   planned in groups, a medium finding of the design review stopped every group, also those it did not touch.
   Now you can say that it is mended before group N: its row in `<P>-DESIGN-REVIEW.md` gets the state

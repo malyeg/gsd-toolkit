@@ -15,9 +15,9 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
+import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
-import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
+import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
 import type { Group, InGroups, Problem } from '../plan-groups.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -224,7 +224,7 @@ type Inputs = {
   phase: { items: Item[]; pages: string[] };
 };
 /** One group's run: `parts` = the plans of every group so far, null = not planned */
-type Job = { groups: Group[]; at: number; parts: (PlanData | null)[]; findings: Finding[]; leftOpen: Finding[]; apart: Finding[] };
+type Job = { groups: Group[]; at: number; parts: (PlanData | null)[]; findings: Finding[]; leftOpen: Finding[]; apart: Finding[]; /** only the mend of what the look at all plans together found: that reader looks at it, no other */ mend?: boolean };
 
 /** where the last plan is kept as data: a replan changes that, and does not write the whole plan again */
 const keptFile = (top: string, P: string): string => path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-plan.json`);
@@ -827,8 +827,8 @@ async function plan(a: Args): Promise<number> {
         const uses = read1.data.plans.flatMap((p) => p.tasks).filter((t) => touched?.uses.includes(t.id));
         return changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`), changed: changedText(prev as PlanData, read1.data, true), uses: uses.map((t) => JSON.stringify(t)).join('\n'), findings: inp.findings.map((f) => { const x = read1.data.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${f.text}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n') }) + note;
       };
-      const idle = prev !== null && samePlan(prev, read1.data);
-      if (idle) say('  the review changed nothing in the plan: no reader is needed');
+      const mending = job?.mend === true, idle = prev !== null && (mending || samePlan(prev, read1.data));
+      if (idle) { if (!mending) say('  the review changed nothing in the plan: no reader is needed'); }
       else if (touched !== null) {
         const docs = inp.read.filter((f) => f.startsWith('.planning/'));
         const part: PlanData = { ...read1.data, plans: read1.data.plans.map((p) => ({ ...p, tasks: p.tasks.filter((t) => touched.changed.includes(t.id) || touched.uses.includes(t.id)) })) };
@@ -841,7 +841,7 @@ async function plan(a: Args): Promise<number> {
       const found = idle ? [] : await look(1, READER_ORDER, (k) => (prev === null ? whole(k, read1) : some(k)), count);
       await answer(found);
       // the last plan that the readers know whole; what comes after it nobody has looked at
-      let known = prev !== null && changeHidden(prev, read1.data, true) ? prev : read1.data;
+      let known = mending ? read1.data : prev !== null && changeHidden(prev, read1.data, true) ? prev : read1.data;
       count += found.length;
       const changed = changedText(read1.data, done.data, prev !== null);
       if (changed !== '') {
@@ -1008,7 +1008,7 @@ async function plan(a: Args): Promise<number> {
         const uses = usesChanged(joinParts([before, mine]), joinParts([after, mine]), true).uses.filter((id) => mine.plans.some((p) => p.tasks.some((t) => t.id === id))), wrong = broken(i);
         const id = freeId(`F${100 * (i + 1) + 50}`, new Set(given?.to.keys()));
         const ask = [...(uses.length > 0 ? [`An earlier group changed something that task ${uses.join(', ')} of this group uses. Does each still fit? Change only what does not; not real when all fits.`] : []), ...(wrong.length > 0 ? [`An earlier group changed, and the checks find in this one now, so it is real: ${wrong.join(' | ')}.`] : [])];
-        return ask.length === 0 ? [] : [{ id, severity: '', text: `(from the program) ${ask.join(' ')} What changed there:\n${changedText(before, after, true).slice(0, 8000)}` }];
+        return ask.length === 0 ? [] : [{ id, severity: '', text: `(from the program) ${ask.join(' ')} What changed there:\n${changedText(before, after, true)}` }];
       };
       for (let i = done.length; i < of; i++) {
         const g = groups[i] as Group;
@@ -1037,6 +1037,65 @@ async function plan(a: Args): Promise<number> {
         stays = said();
       }
 
+      /** Every group was changed by itself: one reader holds all plans beside each other. What it finds goes to the groups it names, in one turn each, and it looks at that mend; what is then left stays open. */
+      const together = async (): Promise<void> => {
+        const before = joinParts(kept.map((k) => k.was)), now = (): PlanData => joinParts(parts), first = now();
+        if (samePlan(before, first)) return;
+        const oneLine = (t: string): string => t.replace(/\s+/g, ' ').trim();
+        const groupOf = (id: string): number => parts.findIndex((p) => p?.plans.some((x) => Number(x.id) === Number(id))) + 1;
+        /** "4", "04", "plan 04" or a file like 02-04-PLAN.md */
+        const planOf = (x: Json): string => /(\d+)(?=\D*$)/.exec(String(x.change ?? ''))?.[1] ?? '';
+        let session = '', seen: Seen | null = null;
+        const read = async (nr: 1 | 2, prompt: string): Promise<{ group: number; serious: boolean; text: string }[]> => {
+          say(nr === 1 ? '▶ a fresh reader holds all plans beside each other…' : '▶ the same reader looks at the mend…');
+          for (const attempt of [1, 2] as const) {
+            const r = await start({ role: 'critic', prompt, schema: TOGETHER_SCHEMA, model: a.model, resume: session, seen });
+            const d = r.data as Json | null, xs = d?.findings;
+            Object.assign(r.run, { reader: 'together', look: nr, attempt });
+            const bad = d === null ? '' : !Array.isArray(xs) ? 'the answer has no list of findings' : !Array.isArray(d.pairs) || d.pairs.length === 0 ? 'it compared nothing'
+              : xs.some((x: Json) => !(TOGETHER_KINDS as readonly unknown[]).includes(x?.kind) || String(x?.what ?? '').trim() === '' || groupOf(planOf(x)) === 0) ? 'a finding says no kind, no words or no plan to change' : '';
+            if (bad !== '') Object.assign(r.run, { result: 'error', reason: bad });
+            record.runs.push(r.run);
+            save();
+            tell(r.run);
+            if (r.run.session !== 'unknown') [session, seen] = [r.run.session, r.seen];
+            if (r.run.result === 'ok') return (xs as Json[]).map((x) => ({ group: groupOf(planOf(x)), serious: x.kind !== 'small', text: oneLine(`${String(x.what)} One plan says: ${String(x.one)} The other: ${String(x.other)}${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`) }));
+            if (attempt === 2 || r.run.result === 'timeout') fail(`nobody compared the plans with each other, so it is not known whether they fit: ${r.run.reason}`);
+          }
+          return [];
+        };
+        /** serious ones as findings, with a number that no other finding has */
+        const taken = new Set([...(given?.to.keys() ?? []), ...done.flatMap((d) => [...d.findings, ...d.open]).map((f) => f.id)]);
+        const numbered = (fs: { group: number; serious: boolean; text: string }[]): { group: number; f: Finding }[] => fs.filter((x) => { if (!x.serious) say(`  small, not changed: ${x.text}`); return x.serious; }).map((x) => {
+          const id = freeId(`F${100 * x.group + 60}`, taken);
+          taken.add(id);
+          return { group: x.group, f: { id, severity: 'high', text: `(all plans together) ${x.text}` } };
+        });
+        const made = (d: PlanData): string[] => d.plans.flatMap((p) => p.tasks).flatMap((t) => t.creates), left = new Set(made(first));
+        const found = numbered(await read(1, togetherPrompt({ n, title: whole.title, read: whole.read.filter((f) => f.startsWith('.planning/')), changed: first.plans.filter((p) => !before.plans.some((q) => JSON.stringify(q) === JSON.stringify(p))).map((p) => p.id), gone: made(before).filter((c) => !left.has(c)), plans: plansTogether(first, groupOf) })));
+        say(`  ${found.length === 0 ? 'the plans fit together' : `${found.length} place(s) where two plans do not fit`}`);
+        let open: { group: number; f: Finding }[] = [];
+        if (found.length > 0) {
+          const answers: PlanData['answers'] = [];
+          for (const [i, g] of groups.entries()) {
+            const its = found.filter((x) => x.group === i + 1).map((x) => x.f), was = parts[i] as PlanData;
+            if (its.length === 0) continue;
+            say(`Group ${g.nr} of ${of}: ${g.title} — ${its.length} finding(s) of that look`);
+            nowGroup = g.nr;
+            const m = await make(collect(pl, a, gsd, { groups, at: i, parts, findings: its, leftOpen: [], apart: its, mend: true }, { ...was, answers: [] }));
+            answers.push(...m.data.answers);
+            // what this group answered before stays: the ledger and the count of the review ask for it
+            parts = m.parts.map((p, k) => (k === i && p !== null ? { ...p, answers: [...was.answers, ...m.data.answers] } : p));
+            (done[i] as Done).findings.push(...its);
+            nowGroup = 0;
+          }
+          open = numbered(await read(2, togetherMendPrompt(found.map(({ f }) => ({ finding: f, answer: answers.find((x) => x.finding === f.id) })), bothWays(first, now()))));
+          for (const x of open) (done[x.group - 1] as Done).open.push({ ...x.f, id: openId(x.f.id, x.group) });
+        }
+        record.together = { looks: found.length > 0 ? 2 : 1, found: found.map((x) => ({ group: x.group, ...x.f })), open: open.map((x) => ({ group: x.group, ...x.f })) };
+      };
+      if (a.replan) await together();
+
       const data = arrange(joinParts(parts)).data, all = splitParts(data, parts) as PlanData[];
       const quiet = done.every((d) => d.findings.length === 0);
       const files = new Map<string, string>(), rounds = { ...whole.meta.oldLedgers }, plans: string[][] = [];
@@ -1054,7 +1113,7 @@ async function plan(a: Args): Promise<number> {
       if (wrong.length > 0) fail(`the groups do not fit together:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
       return {
         data: { ...data, answers: oneAnswer(all) }, files, parts: all, open: done.flatMap((d) => d.open), rounds: whole.meta.ledger === null ? '' : renderLedgerFile(data, whole.meta, rounds),
-        threats: all.flatMap((p, i) => threatIds(p, P, i + 1)), groups: renderGroups(P, whole.title, groups.map((g, i) => ({ ...g, plans: plans[i] ?? [] })), tail),
+        threats: all.flatMap((p, i) => threatIds(p, P, i + 1)), groups: renderGroups(P, whole.title, madeWhere(groups, all).map((g, i) => ({ ...g, plans: plans[i] ?? [] })), tail),
       };
     };
 

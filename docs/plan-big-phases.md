@@ -128,6 +128,12 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
   `<P>-REVIEWS.md`. It counts only when all groups are in it.
 - A replan touches the group with the finding, and a group that uses something
   whose shape changed.
+- After such a replan one fresh reader gets all plans in one text and looks only for places where two of them do
+  not fit (`together` in `src/commands/plan.ts`). In the second whole run nobody did, and four plans said opposite things
+  about one function. Over 350,000 characters the proofs, hard cases and check commands are left out of that text; the 13 plans
+  of that run are 303,000 without them. A blind try on the saved plans found those places and seven more. The groups it names mend once, the same reader looks again, the rest stays open.
+- `creates:` in `<P>-GROUPS.md` follows the plans: what an earlier group makes after all is added there (`madeWhere`). An id that
+  the split gave too early is not moved: code cannot see that.
 
 **As built** (`src/plan-groups.ts`, `src/commands/plan.ts`):
 

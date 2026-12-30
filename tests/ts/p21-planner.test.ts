@@ -14,7 +14,7 @@ import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
 import { planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
-import { joinParts, checkGroups, groupLimits, groupsFrom, oneAnswer, openId, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
+import { joinParts, checkGroups, groupLimits, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
 import { exampleCoverage } from '../../src/domain.ts';
@@ -900,7 +900,7 @@ const form = Object.keys(JSON.parse(argv[argv.indexOf('--json-schema') + 1]).pro
 const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : '');
 const system = opt('--system-prompt-file') === '' ? '' : fs.readFileSync(opt('--system-prompt-file'), 'utf8');
 const said = fs.readFileSync(0, 'utf8'), stdin = (opt('--resume') === '' ? system : '') + said;
-const who = form.includes('compared') ? 'last' : form.includes('rules') ? 'rules' : !form.includes('findings') ? 'planner' : said.includes('break the promises') || opt('--resume').startsWith('promises') ? 'promises' : 'tests';
+const who = form.includes('pairs') ? 'together' : form.includes('compared') ? 'last' : form.includes('rules') ? 'rules' : !form.includes('findings') ? 'planner' : said.includes('break the promises') || opt('--resume').startsWith('promises') ? 'promises' : 'tests';
 const n = fs.readdirSync(d).filter((f) => f.startsWith('call-' + who + '-')).length + 1;
 fs.writeFileSync(path.join(d, 'pid-' + who), String(process.pid));
 const at = Date.now();
@@ -909,6 +909,7 @@ fs.writeFileSync(path.join(d, 'call-' + who + '-' + n + '.json'), JSON.stringify
 const all = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'));
 let a = all[who][n - 1];
 if (a === undefined && who === 'last') a = { session: 'last-1', cost: 0.1, out: { compared: [{ old: 'x', now: 'x', then: '' }], findings: [] } };
+if (a === undefined && who === 'together') a = { session: 'together-1', cost: 0.1, out: { pairs: [{ name: 'x', made: 'x', used: 'x' }], findings: [] } };
 if (a === undefined && who !== 'planner') a = { session: who + '-1', cost: 0.1, out: { findings: [] } };
 if (a === undefined) { process.stderr.write('stub: no answer ' + n); process.exit(9); }
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -948,7 +949,7 @@ else if (k === 'commit') {
 
 /** the toolkit whose gsdt-plan runs; another one only to save what an older version sends (see SENT) */
 const PLAN_PKG = process.env.GSDT_PLAN_PKG || PKG;
-type World = { wt: string; stub: string; rec: string; start: (args: string[], answers: Any[]) => { child: ChildProcess; code: Promise<number | null> }; run: (args: string[], answers: Any[], env?: Record<string, string>) => { rc: number; out: string; err: string; calls: Any[]; readers: Record<'rules' | 'promises' | 'tests', Any[]>; last: Any[]; record: Any }; flow: () => string; pd: string };
+type World = { wt: string; stub: string; rec: string; start: (args: string[], answers: Any[]) => { child: ChildProcess; code: Promise<number | null> }; run: (args: string[], answers: Any[], env?: Record<string, string>) => { rc: number; out: string; err: string; calls: Any[]; readers: Record<'rules' | 'promises' | 'tests', Any[]>; last: Any[]; together: Any[]; record: Any }; flow: () => string; pd: string };
 function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}): World {
   const root = tmp();
   const main = path.join(root, 'main'), stub = path.join(root, 'stub'), bin = path.join(root, 'bin');
@@ -984,7 +985,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
   const prepare = (answers: Any[]): void => {
     for (const f of readdirSync(stub)) spawnSync('rm', ['-f', path.join(stub, f)]);
     const of = (k: string): Any[] => answers.flatMap((x) => x.readers?.[k] ?? []);
-    write(path.join(stub, 'answers.json'), JSON.stringify({ planner: answers.filter((x) => x.readers === undefined), rules: of('rules'), promises: of('promises'), tests: of('tests'), last: of('last') }));
+    write(path.join(stub, 'answers.json'), JSON.stringify({ planner: answers.filter((x) => x.readers === undefined), rules: of('rules'), promises: of('promises'), tests: of('tests'), last: of('last'), together: of('together') }));
   };
   return {
     wt, stub, rec, pd,
@@ -998,7 +999,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
       prepare(answers);
       const r = spawnSync('node', [path.join(PLAN_PKG, 'src/launch.mjs'), 'plan', ...args, '--record', rec], { cwd: wt, env: env(e), encoding: 'utf8', timeout: 60_000 });
       const calls = (k: string): Any[] => readdirSync(stub).filter((f) => f.startsWith(`call-${k}-`)).sort().map((f) => JSON.parse(readFileSync(path.join(stub, f), 'utf8')));
-      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, last: calls('last'), record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
+      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, last: calls('last'), together: calls('together'), record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
     },
   };
 }
@@ -3320,4 +3321,77 @@ test('gsdt-plan in groups: a group that is not planned yet is split in two: the 
   assert.equal(r.rc, 0, r.err + r.out);
   assert.deepEqual(r.calls.map((c: Any) => /You plan group (\d) only/.exec(c.stdin)?.[1]), ['3', '4', '5']);
   assert.equal(plansOf(w).length, 5);
+});
+
+// ── all plans together after a replan in groups ────────────────────────────────────────
+const SHAPED: Any = { out: rev({ answers: [{ finding: 'F1', real: true, how: 'it gives 0 for 0', task: '2.1' }], changes: [{ task: '2.1', edits: [{ field: 'action', old: 'never returns less than 0', new: 'gives 0 for 0' }] }] }) };
+const FITS: Any = { out: rev({ answers: [{ finding: 'F350', real: false, how: 'g2 keeps its name', task: '' }] }) };
+const clash = (o: Any = {}): Any => ({ session: 'together-1', cost: 0.1, out: { pairs: [{ name: 'g2', made: 'gives 0 for 0', used: 'g2 refuses 0' }], findings: [{ kind: 'contradiction', one: '2: gives 0 for 0', other: '4: g2 refuses 0', what: 'plan 4 waits for a refusal that never comes', change: '4', fix: 'wait for 0', ...o }] } });
+const mended = (finding: string, k: number, x: string): Any => ({ out: rev({ answers: [{ finding, real: true, how: `${x} is said`, task: `${k}.1` }], changes: [{ task: `${k}.1`, edits: [], done: [x] }] }) });
+const seamWorld = (): World => reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not said' });
+const text = (w: World, f: string): string => readFileSync(path.join(w.pd, f), 'utf8');
+
+test('gsdt-plan --replan in groups: afterwards one reader compares all plans, and only the group it names is asked again', () => {
+  const w = seamWorld();
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [clash()] } }, mended('F460', 4, 'g2 gives 0')], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.together.length, 2, 'the look, and the same reader once more at the mend');
+  for (const k of [1, 2, 3, 4]) assert.match(r.together[0].stdin, new RegExp(`===== plan 0${k} \\(group ${k}\\)`), `plan ${k} is there whole`);
+  assert.match(r.together[0].stdin, /gives 0 for 0/);
+  assert.match(r.together[0].stdin, /Changed in this replan: 02\./);
+  assert.equal(r.calls.length, 3);
+  assert.match(r.calls[2].stdin, /You plan group 4 only/);
+  assert.match(r.calls[2].stdin, /F460[^\n]*plan 4 waits for a refusal/);
+  assert.equal(r.last.length, 0, 'the reader that found it looks at the mend');
+  assert.match(r.together[1].stdin, /g2 gives 0/);
+  assert.match(text(w, '02-04-PLAN.md'), /g2 gives 0/);
+  assert.equal(r.record.together.looks, 2);
+  assert.deepEqual(r.record.together.open, []);
+  assert.doesNotMatch(w.flow(), /^step=(review|replan|plan)$/m);
+});
+
+test('gsdt-plan --replan in groups: what the plans still say against each other after the mend stays open, and nothing is built', () => {
+  const w = seamWorld();
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [clash(), clash({ what: 'plan 4 still waits' })] } }, mended('F460', 4, 'something else')], LATER);
+  assert.equal(r.rc, 3, r.err + r.out);
+  assert.match(text(w, '02-04-PLAN.md'), /plan 4 still waits/);
+  assert.match(w.flow(), /^step=replan$[\s\S]*plan 4 still waits/m);
+});
+
+test('gsdt-plan --replan in groups: no look when no plan changed, and a small remark changes nothing', () => {
+  const w = reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not said' });
+  const no = { out: rev({ answers: [{ finding: 'F1', real: false, how: 'it stands in the action', task: '' }] }) };
+  assert.equal(w.run(['2', '--replan'], [no], LATER).together.length, 0);
+  const v = seamWorld(), r = v.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [clash({ kind: 'small' })] } }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 2);
+  assert.match(r.out, /small, not changed: plan 4 waits/);
+});
+
+test('gsdt-plan --replan in groups: a look that compared nothing or names no plan is asked once more, then the run fails and the groups are kept', () => {
+  const w = seamWorld(), empty = { session: 'together-1', cost: 0.1, out: { pairs: [], findings: [] } };
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [empty, clash({ change: '9' })] } }], LATER);
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /kept: group 1, 2, 3, 4 of 4[\s\S]*nobody compared the plans/);
+  const q = w.run(['2', '--replan'], [], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.equal(q.calls.length, 0, 'only the look is done again');
+  assert.equal(q.together.length, 1);
+});
+
+test('the question to a later group says all that changed before it, however long it is', () => {
+  const w = seamWorld();
+  const big = { out: rev({ answers: SHAPED.out.answers, changes: [{ task: '2.1', edits: [{ field: 'action', old: 'never returns less than 0', new: 'gives 0 for 0' }], done: Array.from({ length: 60 }, (_x, i) => `case ${i}: ${'a long word about it '.repeat(9)}`) }] }) };
+  const r = w.run(['2', '--replan'], [big, FITS], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[1].stdin, /case 59: /);
+});
+
+test('madeWhere: the groups file says what an earlier group really makes', () => {
+  const gs = [grp(1, ['A']), grp(2, ['B'], { creates: ['app/trips.py: list_trips(db)'] }), grp(3, ['C'], { creates: ['app/trips.py: change_trip(db, id, body) and move_trip(db)'] })];
+  const makes = (k: number, ...creates: string[]): PlanData => good({ plans: [plan({ id: String(k), tasks: [task({ id: `${k}.1`, creates })] })] });
+  const now = madeWhere(gs, [makes(1, 'g1(cents)'), makes(2, 'list_trips(db)', 'change_trip(db, id, name)', 'helper()'), makes(3, 'change_trip: takes days', 'move_trip(db)')]);
+  assert.deepEqual(now[1]!.creates, ['app/trips.py: list_trips(db)', 'change_trip(db, id, name) (made here; the split had it in group 3)']);
+  assert.deepEqual([now[0], now[2]], [gs[0], gs[2]]);
+  assert.deepEqual(madeWhere(now, [makes(1), makes(2, 'change_trip(db, id, name)'), null]), now, 'a second time it adds nothing');
 });

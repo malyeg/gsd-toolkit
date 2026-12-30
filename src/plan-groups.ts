@@ -216,6 +216,25 @@ export function openId(id: string, group = 1): string {
   const n = Number(id.slice(1)), from = group === 1 ? 100 : 1000 * group;
   return n > from ? id : `F${from + n}`;
 }
+/** the name that an entry of `creates` of a task makes: list_trips in "list_trips(db)" */
+const callName = (c: string): string => /([A-Za-z_$][\w$]*)\s*[(:]/.exec(c)?.[1] ?? '';
+/**
+ * The groups with what they really make. A planner sometimes makes earlier what the split gave to a later group: then the
+ * earlier entry says so too, or the next planner and the reviewers believe the file. Nothing is taken away: the later group may go on building it.
+ */
+export function madeWhere(groups: Group[], parts: (PlanData | null)[]): Group[] {
+  const says = (g: Group, name: string): boolean => g.creates.some((c) => c.split(/[^\w$]+/).includes(name));
+  return groups.map((g, i) => {
+    const more: string[] = [];
+    for (const c of (parts[i]?.plans ?? []).flatMap((p) => p.tasks).flatMap((t) => t.creates)) {
+      const name = callName(c);
+      const by = name.length < 3 || says(g, name) || more.some((x) => callName(x) === name) ? undefined : groups.find((x) => x.nr > g.nr && says(x, name));
+      if (by !== undefined) more.push(`${flat(c)} (made here; the split had it in group ${by.nr})`);
+    }
+    return more.length === 0 ? g : { ...g, creates: [...g.creates, ...more] };
+  });
+}
+
 // ── whose is it? for the checks ─────────────────────────────────────────────
 
 /** What is wrong, in words for who mends it, and the group that has to (0 = no group alone, or a phase without groups). The words say it to people; code reads only `group`. */
