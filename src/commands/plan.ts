@@ -15,7 +15,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
+import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
 import type { Group, InGroups, Problem } from '../plan-groups.ts';
@@ -1016,7 +1016,7 @@ async function plan(a: Args): Promise<number> {
         const uses = usesChanged(joinParts([before, mine]), joinParts([after, mine]), true).uses.filter((id) => mine.plans.some((p) => p.tasks.some((t) => t.id === id))), wrong = broken(i);
         const id = freeId(`F${100 * (i + 1) + 50}`, taken);
         const ask = [...(uses.length > 0 ? [`An earlier group changed something that task ${uses.join(', ')} of this group uses. Does each still fit? Change only what does not; not real when all fits.`] : []), ...(wrong.length > 0 ? [`An earlier group changed, and the checks find in this one now, so it is real: ${wrong.join(' | ')}.`] : [])];
-        return ask.length === 0 ? [] : [{ id, severity: '', text: `(from the program) ${ask.join(' ')} What changed there:\n${changedText(before, after, true)}` }];
+        return ask.length === 0 ? [] : [{ id, severity: '', text: `(from the program) ${ask.join(' ')} What changed there, in what it builds:\n${changedFor(before, after, mine)}` }];
       };
       for (let i = done.length; i < of; i++) {
         const g = groups[i] as Group;

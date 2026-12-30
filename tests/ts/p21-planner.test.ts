@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
+import { changedFor, planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { joinParts, checkGroups, groupLimits, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundsRead } from '../../src/group-review.ts';
@@ -3452,12 +3452,25 @@ test('planNamed: the plan that a finding says to change, only where it is surely
     ['4 or 5', 0], ['plans 4 and 5', 0], ['plan 4, task 5.1', 0], ['the later one', 0], ['', 0]] as const) assert.equal(planNamed(said), id, said);
 });
 
-test('the question to a later group says all that changed before it, however long it is', () => {
-  const w = seamWorld();
-  const big = { out: rev({ answers: SHAPED.out.answers, changes: [{ task: '2.1', edits: [{ field: 'action', old: 'never returns less than 0', new: 'gives 0 for 0' }], done: Array.from({ length: 60 }, (_x, i) => `case ${i}: ${'a long word about it '.repeat(9)}`) }] }) };
+test('the question to a later group says every change that this group uses, however long it is, and names the others', () => {
+  const w = seamWorld(), creates = ['g2(cents)', ...Array.from({ length: 60 }, (_x, i) => `case_${i}(cents), ${'a long word about it '.repeat(9)}`)];
+  const big = { out: rev({ answers: SHAPED.out.answers, changes: [{ task: '2.1', edits: [{ field: 'action', old: 'never returns less than 0', new: 'gives 0 for 0' }], creates, done: ['a new last line'] }] }) };
   const r = w.run(['2', '--replan'], [big, FITS], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.match(r.calls[1].stdin, /case 59: /);
+  assert.match(r.calls[1].stdin, /case_59\(cents\)/);
+  assert.doesNotMatch(r.calls[1].stdin, /a new last line/, 'its proofs, tests and done lines are not for this group');
+});
+
+test('changedFor: what earlier groups changed, for a group that uses one of them', () => {
+  const t = (id: string, name: string, action: string, o: Any = {}): Any => task({ id, files: [{ path: `app/${name}.py`, change: 'create', what: name }], read_first: [], action, creates: [`${name}(cents)`], proves: [], ...o });
+  const d = (...tasks: Any[]): PlanData => good({ plans: [plan({ id: '1', links: [], tasks })], risks: [], threats: [] });
+  const was = d(t('1.1', 'round_up', 'Rounds up.'), t('1.2', 'make_mail', 'Makes a mail.'), t('1.3', 'old_sum', 'Sums.')), now = d(t('1.1', 'round_up', 'Rounds down.'), t('1.2', 'make_mail', 'Makes two mails.'));
+  const mine = (action: string): PlanData => good({ plans: [plan({ id: '2', depends_on: [], links: [], tasks: [t('2.1', 'pay', action)] })], risks: [], threats: [] });
+  const a = changedFor(was, now, mine('Calls round_up(cents) once.'));
+  assert.match(a, /Rounds down\./);
+  assert.doesNotMatch(a, /two mails/);
+  assert.match(a, /Also changed, but no task of this group names what they make: 1\.2, 1\.3\./);
+  assert.match(changedFor(was, now, mine('Calls old_sum(cents) once.')), /^(?![\s\S]*names what they make:[^\n]*1\.3)[\s\S]*1\.3/, 'a task that went away and is used is said');
 });
 
 test('madeWhere: an entry with its file in front is known by what it makes, not by the ending of the file', () => {

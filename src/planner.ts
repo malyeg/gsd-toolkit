@@ -867,6 +867,32 @@ export function usesChanged(before: PlanData, after: PlanData, shape = false): {
   return { changed: diff.map((t) => t.id), uses: uses.map((t) => t.id), same: tasks(after).filter((t) => !diff.includes(t) && !uses.includes(t)).map((t) => t.id) };
 }
 
+/**
+ * What earlier groups changed, for a later group that uses some of it: of each changed task that `mine` uses what it builds (its files, what
+ * it creates, its action) and its risks, not its proofs and checks; the others by number. One reader compares all plans in whole afterwards.
+ */
+export function changedFor(before: PlanData, after: PlanData, mine: PlanData): string {
+  const tasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks), own = new Set(tasks(mine).map((t) => t.id));
+  const both = (d: PlanData): PlanData => ({ ...d, plans: [...d.plans, ...mine.plans] });
+  const { changed } = usesChanged(before, after, true), ids = [...changed, ...tasks(before).filter((t) => !tasks(after).some((x) => x.id === t.id)).map((t) => t.id)];
+  // only this one task changed: does a task of this group use it then?
+  const used = ids.filter((id) => {
+    const was = tasks(before).find((t) => t.id === id), now = tasks(after).find((t) => t.id === id);
+    const only = { ...after, plans: after.plans.map((p) => ({ ...p, tasks: p.tasks.flatMap((t) => (t.id !== id ? [t] : was === undefined ? [] : [was])) })) };
+    if (now === undefined && was !== undefined) only.plans = only.plans.map((p) => (before.plans.find((q) => q.id === p.id)?.tasks.includes(was) === true ? { ...p, tasks: [...p.tasks, was] } : p));
+    return usesChanged(both(only), both(after), true).uses.some((x) => own.has(x));
+  });
+  const part = (d: PlanData): PlanData => ({
+    ...d, threats: [], assumptions: [], out_of_scope: [], new_packages: [], screen_changes: [], answers: [], risks: d.risks.filter((r) => used.includes(r.task)),
+    plans: d.plans.flatMap((p) => {
+      const its = p.tasks.filter((t) => used.includes(t.id)).map((t) => ({ ...t, test_first: '', read_first: [], hard: [], proves: [], checks: [], done: [] }));
+      return its.length > 0 ? [{ ...p, truths: [], links: [], tasks: its }] : [];
+    }),
+  });
+  const rest = ids.filter((id) => !used.includes(id));
+  return `${changedText(part(before), part(after), true)}${rest.length > 0 ? `\nAlso changed, but no task of this group names what they make: ${rest.join(', ')}.` : ''}`;
+}
+
 // ── who looks again at a replan: code counts, no opinion ───────────────────────────────
 
 /** Words of what is dear to get wrong: money, who may see what, stored data, two at once. They only ever add a reader. */
