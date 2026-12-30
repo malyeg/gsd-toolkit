@@ -205,7 +205,8 @@ independent reviewer can run, state the gap and leave the review open.
    back for a smaller cure, or the owner is asked; until then its row stays
    `open`, never passed. With only small findings open, stop: every change makes the
    review stale. In a phase planned in groups (`<P>-GROUPS.md`) the owner can also say
-   "mend it before group N": state `before group <N>`, last cell `owner: name: reason`. The
+   "mend it before group N": state `before group <N>`, last cell
+   `owner: name: before group <N> "<its title>": their words`. The
    groups before it are built, group N waits, and code opens the row again at its turn. Offer
    it when only screens of a later group are concerned. After the UI spec is written, check that it preserves the
    validated decisions. Do not approve a new interaction solely because it

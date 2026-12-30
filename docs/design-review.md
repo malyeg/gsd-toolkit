@@ -31,12 +31,16 @@ load `style`, `layout`, `validate`, `review` or `audit`.
    first attempt. Record the evidence, address findings and rerun validation.
    In a phase planned in groups, a finding about screens that a later group
    builds need not hold up the whole phase. When the owner says so, its state is
-   `before group 4` and its last cell `owner: name: reason`. The flow then names
+   `before group 4` and its last cell
+   `owner: name: before group 4 "<title of group 4>": their words`. The flow then names
    `/gsd-execute-phase 5 --wave <n>`, one wave at a time, up to that group, and
    the guard refuses any other build (unless `ui_gates = off`). At the turn of group 4
    the finding is open again: `gsdt-ui agree 5 --review-no` gives it to the
    planner, a retest closes it, and the owner is asked for the yes to the changed
-   screens. A mend that was forgotten never passes, also when everything is built.
+   screens. A mend that was forgotten never passes: neither the build of a later
+   group nor `gsdt-finish`. The same holds for a row that nobody can read. When the
+   groups are cut anew and the title is another one, the user is asked which group it
+   is now. The limit: a group that keeps its title and gets other screens is not noticed.
 2. **After specification**, compare the UI specification with the validated
    interaction. For example, check that a proposed popup has not turned into
    a form below the table. Record the checked decisions and any corrections

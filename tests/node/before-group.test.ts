@@ -5,11 +5,13 @@ import { readFileSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { gsdt, git, tmp, write } from './g1-helpers.ts';
 import { inspectReview } from '../../src/design-review.ts';
+import { uiFinishGate } from '../../src/ui.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
 
 const read = (f: string): string => readFileSync(f, 'utf8');
-const OWNER = 'owner: Mona: mend it before those screens are built';
-const row = (id: string, state: string, impact = 'asked: R1; lost draft', last = OWNER): string => `${id} | medium | /rooms | edit | shot 2 | ${impact} | warn | ${state} | ${last}`;
+/** the owner's word, as the record wants it: the group and its title */
+const word = (state: string): string => { const nr = /\d+/.exec(state)?.[0] ?? '3'; return `owner: Mona: before group ${nr} "part ${nr}": the draft has to stay`; };
+const row = (id: string, state: string, impact = 'asked: R1; lost draft', last = word(state)): string => `${id} | medium | /rooms | edit | shot 2 | ${impact} | warn | ${state} | ${last}`;
 
 /** Phase 5 in groups: group 1 = plans 1 and 2, group 2 = plan 3, group 3 = plan 4; one wave each unless `waves` says otherwise. */
 function planned(waves = [1, 2, 3, 4], gates = 'strict') {
@@ -93,16 +95,22 @@ test('a mend that was forgotten is never passed, also when everything is built',
 test('it needs the owner\'s word, a group that is there, and a finding this phase caused', () => {
   const p = planned();
   for (const [bad, why] of [
-    [row('F1', 'before group 3', undefined, 'later'), /F1 needs owner: name: /],
+    [row('F1', 'before group 3', undefined, 'later'), /F1 waits for group 3: its last cell has to say owner: <who>: before group 3 "part 3": /],
+    [row('F1', 'before group 3', undefined, 'owner: Mona: mend it'), /its last cell has to say/],
+    [row('F1', 'before group 3', undefined, word('2')), /its last cell has to say/],
     [row('F1', 'before group 9'), /F1 .*there is no group 9/],
+    [row('F1', 'fixed', undefined, word('3')), /F1 needs retest evidence/],
+    [row('F1', 'accepted', undefined, word('3')), /F1: that is the owner’s word to mend it/],
     [row('F1', 'before group 1'), /F1 .*its turn is now/],
     [row('F1', 'before group'), /malformed/],
+    [row('F1', 'before group 3').replace('/rooms', '/rooms | /cart'), /malformed/],
     [row('F1', 'before group 3', 'next door: old form; lost draft'), /F1 is next door/],
   ] as [string, RegExp][]) {
     p.found(bad);
     assert.match(p.look().problem, why, bad);
   }
-  p.found(row('F1', 'before group 3'));
+  p.found(row('F1', 'Before group 3'));
+  assert.equal(p.look().problem, '', 'capitals are fine');
   rmSync(p.file('GROUPS'));
   assert.match(p.look().problem, /F1 .*not planned in groups/);
 });
@@ -148,7 +156,7 @@ test('the guard holds the group also where the screen gates only warn: it is the
   assert.notEqual(p.guard('5').status, 0);
   assert.equal(p.guard('5 --wave 1').status, 0);
   p.done(1, 2, 3);
-  assert.match(p.guard('5 --wave 4').out, /F1.*its turn is now or past/);
+  assert.match(p.guard('5 --wave 4').out, /F1.*its turn is now/);
   // another problem of the review does not open the door
   const q = planned(undefined, 'warn');
   q.found(row('F1', 'before group 3'));
@@ -178,4 +186,82 @@ test('when its turn comes the finding goes to the planner, once, and then a rete
   assert.match(p.next(), /retest/i);
   p.found(row('F1', 'fixed', undefined, 'tried again: the draft stays'));
   assert.doesNotMatch(p.next(), /^step=design-validate$/m);
+});
+
+test('a hold that nobody can read stops the build, also where the screen gates only warn', () => {
+  const p = planned(undefined, 'warn'), good = row('F1', 'before group 3'), f = p.file('DESIGN-REVIEW');
+  const stops = (what: string, why: RegExp): void => { const g = p.guard('5 --wave 1'); assert.notEqual(g.status, 0, what); assert.match(g.out, why, what); };
+  p.found(good.replace('/rooms', '/rooms | /cart')); stops('a | in a cell', /F1: nobody can read before which group/);
+  p.found(good.replace('before group 3 |', 'before grp 3 |')); stops('a typing mistake', /F1: nobody can read/);
+  p.found(good);
+  const text = read(f);
+  write(f, text.replace('## Findings', '### Findings')); stops('a damaged heading', /no single ## Findings section/);
+  write(f, `${text}\n## Findings\n`); stops('a doubled heading', /no single ## Findings section/);
+  write(f, `${p.clean.replace('findings: none', `findings: listed\n\n${good}`)}`); stops('outside the list', /F1 waits for a group, but stands outside the list/);
+  assert.match(p.next(), /^step=design-validate$[\s\S]*F1 waits for a group, but stands outside/m);
+  p.found(good);
+  assert.equal(p.guard('5 --wave 1').status, 0);
+  p.found();
+  write(f, p.clean);
+  assert.equal(p.guard('5').status, 0, 'no hold, nothing to stop');
+});
+
+test('groups that are cut anew do not move the hold: the user is asked', () => {
+  const p = planned(undefined, 'warn');
+  p.found(row('F1', 'before group 3'));
+  write(p.file('GROUPS'), read(p.file('GROUPS')).replace('Group 3: part 3', 'Group 3: the money page'));
+  assert.match(p.look().problem, /F1 waits for group 3 "part 3", and group 3 is "the money page" now: ask the user/);
+  assert.notEqual(p.guard('5 --wave 1').status, 0);
+  assert.match(p.next(), /^step=design-validate$/m);
+});
+
+test('DESIGN.md changed by the build: the flow and the guard still say the same', () => {
+  const p = planned();
+  p.found(row('F1', 'before group 3'));
+  p.done(1);
+  write(`${p.repo}/.planning/design/DESIGN.md`, '# Style\n\nA new colour.\n');
+  assert.equal(p.look().late, 'design');
+  assert.match(p.next(), /^run=\/gsd-execute-phase 5 --wave 2$/m);
+  assert.equal(p.guard('5 --wave 2').status, 0, p.guard('5 --wave 2').out);
+  p.done(2, 3);
+  assert.match(p.next(), /^step=design-validate$/m);
+  assert.match(p.next(), /^then=.*--review-no/m);
+  assert.equal(p.ui('agree', '--review-no').status, 0);
+  assert.match(p.next(), /^step=gaps$/m);
+  assert.equal(p.guard('5 --gaps', 'gsd-plan-phase').status, 0, p.guard('5 --gaps', 'gsd-plan-phase').out);
+});
+
+test('the finish refuses a forgotten mend, also where the screen gates only warn', () => {
+  const p = planned(undefined, 'warn');
+  const gate = () => uiFinishGate(p.repo, 'phase-5-shop', p.repo);
+  p.found(row('F1', 'before group 3'));
+  p.done(1, 2, 3, 4);
+  assert.equal(gate().ok, false);
+  assert.match(gate().stderr, /F1 was to be mended before group 3, and group 3 is being built already/);
+  p.found(row('F1', 'fixed', undefined, 'tried again: the draft stays'));
+  assert.equal(gate().ok, true, gate().stderr);
+});
+
+test('each hold has its own two rounds with the planner, and the owner can send it back once more', () => {
+  const p = planned();
+  const four = p.file('04-PLAN');
+  const round = (id: string, ok = true): void => {
+    const r = p.ui('agree', '--review-no');
+    assert.equal(r.status === 0, ok, `${id}: ${r.out}`);
+    write(four, `${read(four)}\nOnce more for ${id}.\n`);
+    git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '-m', id);
+  };
+  const turn = (id: string): void => { p.found(row(id, 'before group 3')); git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '-m', 'found'); };
+  p.done(1, 2, 3);
+  turn('F1'); round('F1'); round('F1');
+  turn('F2'); round('F2'); round('F2');
+  round('F2', false);
+  assert.match(p.next(), /^stop=the planner had F2 2 times.*gsdt-ui agree 5 --no/m);
+  const again = p.ui('agree', '--no', 'Mona: no, the draft has to stay');
+  assert.equal(again.status, 0, again.out);
+  assert.match(read(p.file('UI-NO')), /by: Mona: no, the draft has to stay[\s\S]*F2, medium/);
+  assert.match(p.next(), /^step=gaps$/m);
+  write(four, `${read(four)}\nThe draft stays.\n`);
+  git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '-m', 'planned');
+  round('F2');
 });

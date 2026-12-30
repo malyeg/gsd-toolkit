@@ -16,7 +16,7 @@ import { groupReview } from './group-review.ts';
 import { chomp, confGet, findMain, flowPlanner, git, installCmd, isDir, isFile, openNo, planOpen, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, reviewsProblem, toolkitRepo, validationPast, validationProblem, workflowFlag } from './common.ts';
 import { automaticAudit } from './compact-audit.ts';
 import { unmarkedDone } from './roadmap.ts';
-import { cellsOf, inspectReview, openRow, reviewRequired } from './design-review.ts';
+import { inspectReview, openRow, reviewRequired } from './design-review.ts';
 import { uiAgree, uiAgreeState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate, exampleCoverage } from './domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
@@ -433,9 +433,9 @@ export function guard(opts: GuardOpts): GuardResult {
   const uiBlock = (what: string, fix: string): GuardResult =>
     block(`BLOCKED (ui_gates = strict): /${shown} ${N} needs ${what}.`, `Run: ${fix}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`);
   if (HOLDS && pdir !== '' && reviewRequired(pdir, P)) {
-    const { held, open } = inspectReview(dir, pdir, P, 'validate'), due = open.filter((r) => !openRow(r)).map((r) => cellsOf(r)[0]);
+    const { held, stopped } = inspectReview(dir, pdir, P, 'validate');
     const stop = (why: string, fix: string): GuardResult => block(`BLOCKED (mend before group): /${shown} ${N} — ${why}.`, `Run: ${fix}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`);
-    if (due.length > 0) return stop(`the user wants ${due.join(', ')} mended before that group is built, and its turn is now or past`, `gsdt-flow-next ${N}`);
+    if (stopped !== '') return stop(stopped, `gsdt-flow-next ${N}`);
     // one wave at a time, and only one whose plans all come before that group. gsd-core takes the first --wave
     if (held !== null && !(Number(/(?:^|\s)--wave\s+([^\s-]\S*)/.exec(args)?.[1]) <= held.wave)) {
       return stop(`the user wants ${held.ids.join(', ')} mended before group ${held.group} is built. Until then only the waves before it, one at a time`, `/gsd-execute-phase ${N} --wave ${held.wave}`);
@@ -448,7 +448,7 @@ export function guard(opts: GuardOpts): GuardResult {
       const issue = review.problem;
       // DESIGN.md changed by the build is compared after it: neither the build nor a gap plan waits
       // the turn of a finding that waited for its group: the planner has it (gsdt-ui agree --review-no), so the planner may run
-      const planners = cmd === 'gsd-plan-phase' && review.finding && !review.open.some(openRow) && openNo(pdir, P).length > 0;
+      const planners = cmd === 'gsd-plan-phase' && review.due.length > 0 && !review.open.some(openRow) && openNo(pdir, P).length > 0;
       if (issue && !planners && !(review.late === 'design' && cmd !== 'gsd-ui-phase')) return uiBlock(issue, uiStepCmd('design-validate', N));
     }
     if (cmd === 'gsd-ui-phase') {

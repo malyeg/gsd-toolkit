@@ -20,7 +20,7 @@ import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
-import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, isPlan, lf, SCREENS_NO } from '../common.ts';
+import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, isPlan, lf, SCREENS_NO, screensNo } from '../common.ts';
 import { ownerOnly } from '../questions.ts';
 import { putWhole } from '../foreman-leave.ts';
 import { domainHash, domainHashFile, fileKey, gitIgnored } from '../domain.ts';
@@ -68,7 +68,7 @@ import {
   uiShotsState,
   uiTasks,
   uxRules,
-  DESIGN_NO, DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiNoText,
+  DESIGN_NO, DESIGN_NO_LIMIT, designNoHalf, designNoRounds, noIsAbout, uiNoText,
 } from '../ui.ts';
 import type { LookState, TaskDef } from '../ui.ts';
 import { held, splitLook } from '../look-split.ts';
@@ -574,7 +574,8 @@ function run(argv: string[]): number {
   const refuse = (): number => {
     const changes = uiPlanChangesDigest(PD, P), was = fileKey(AGREED_MD, 'spec'), review = inspectReview(repoDir, PD, P, 'validate');
     // a finding that was to be mended before a group, and now it is that group's turn: the user agreed to the screens as they are, the mend is what is open
-    const due = reviewNo && review.finding && review.open.some((r) => !openRow(r));
+    const dueIds = changes === '' || fileKey(AGREED_MD, 'changes') === changes ? review.due : [], due = dueIds.length > 0;
+    const asItems = (rows: string[]): string[] => rows.map((r) => { const c = cellsOf(r); return flat(`${c[0]}, ${c[1]}, ${c[2]}: ${c[4]}; ${c[5]}. Remedy: ${c[6]}`); });
     if (changes === '' && !due) die('no plan changes the agreed screens: there is nothing to say no to. A yes to the screens themselves: gsdt-ui agree --by');
     if (was === '') die(`no ${rel(AGREED_MD)}: nothing was agreed that could come back`);
     if (fileKey(AGREED_MD, 'changes') === changes && !due) die('the user agreed to this change already. Tell the planner what has to be different');
@@ -582,14 +583,14 @@ function run(argv: string[]): number {
     // taken back or committed later, the plans would not be the ones this no is about
     const loose = git(repoDir, ['status', '--porcelain', '--no-renames', '--', PD]).stdout.split('\n').map((l) => l.slice(3)).filter((f) => isPlan(P, path.basename(f.replace(/"$/, ''))));
     if (loose.length > 0) die(`${loose.join(', ')}: changes that are not committed. Commit or undo them first`);
-    let by = NO, items = [NO];
+    let by = NO, items = due ? [NO, ...asItems(review.open)] : [NO];
     if (reviewNo) {
       by = DESIGN_NO;
       items = [];
-      if (!designNoHalf(PD, P)) {
-        if (!review.finding) die(`the design review has no open finding of medium or worse about these screens${review.problem ? ` (${review.problem})` : ''}`);
-        if (designNoRounds(PD, P) >= DESIGN_NO_LIMIT) die(`${DESIGN_NO_LIMIT} rounds with the planner did not settle it: the user decides now, gsdt-ui agree ${N} --no "<who: their words>", or their word in the finding's last cell`);
-        items = review.open.map((r) => { const c = cellsOf(r); return flat(`${c[0]}, ${c[1]}, ${c[2]}: ${c[4]}; ${c[5]}. Remedy: ${c[6]}`); });
+      if (!designNoHalf(PD, P) || (due && !noIsAbout(screensNo(PD, P).at(-1), dueIds))) {
+        if (!review.finding && !due) die(`the design review has no open finding of medium or worse about these screens${review.problem ? ` (${review.problem})` : ''}`);
+        if (designNoRounds(PD, P, dueIds) >= DESIGN_NO_LIMIT) die(`${DESIGN_NO_LIMIT} rounds with the planner did not settle it: the user decides now, gsdt-ui agree ${N} --no "<who: their words>", or their word in the finding's last cell`);
+        items = asItems(review.open);
       }
     }
     const back = [SPEC_MD, review.file].flatMap((file, i) => {

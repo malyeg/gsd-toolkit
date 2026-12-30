@@ -21,7 +21,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WIN, relUnder } from './spawn.ts';
-import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, plansHash, run, SCREEN_CHANGES, SCREENS_NO, screensNo, type Gate } from './common.ts';
+import { base, commandOnPath, confGet, findMain, git, isDir, isExec, isFile, lf, phaseDir, plansHash, run, SCREEN_CHANGES, SCREENS_NO, screensNo, type ScreensNo, type Gate } from './common.ts';
 import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
@@ -318,10 +318,13 @@ export function uiSaidNo(pdir: string, p: string): string {
 export const DESIGN_NO = 'the design review';
 /** how often the design review may send a plan back before the owner decides; the owner's own no starts the count again */
 export const DESIGN_NO_LIMIT = 2;
-export function designNoRounds(pdir: string, p: string): number {
-  const all = screensNo(pdir, p), own = all.map((x) => x.by !== DESIGN_NO).lastIndexOf(true);
-  return all.length - own - 1;
+export function designNoRounds(pdir: string, p: string, ids: string[] = []): number {
+  const all = screensNo(pdir, p), own = all.map((x) => x.by !== DESIGN_NO).lastIndexOf(true), rounds = all.slice(own + 1);
+  // findings that waited for their groups: each has its own rounds, at another time
+  return ids.length === 0 ? rounds.length : Math.max(...ids.map((id) => rounds.filter((x) => noIsAbout(x, [id])).length));
 }
+/** does this no hold each of these findings of the design review? */
+export const noIsAbout = (no: ScreensNo | undefined, ids: string[]): boolean => no !== undefined && ids.every((id) => no.items.some((x) => x.text.startsWith(`${id}, `)));
 /** the design review's no to these very plans stands already: killed between its writes, it is finished, and is no new round */
 export function designNoHalf(pdir: string, p: string): boolean {
   const last = screensNo(pdir, p).at(-1);
@@ -331,7 +334,7 @@ export function designNoHalf(pdir: string, p: string): boolean {
 export function uiNoText(pdir: string, n: string, p: string, by: string, items: string[], due = false): string {
   const file = `${pdir}/${p}-${SCREENS_NO}`, all = screensNo(pdir, p), last = all.at(-1), plans = plansHash(pdir, p);
   const was = isFile(file) ? lf(readText(file) ?? '') : `# Phase ${n}: a change of the agreed screens that goes back to the planner\n\nWritten by gsdt-ui agree. While the plans are still the ones a no is about, the planner has it as a finding and nothing is built.\n`;
-  if (last !== undefined && last.by === by && last.plans === plans) return was;
+  if (last !== undefined && last.by === by && last.plans === plans && (!due || items.every((x) => last.items.some((y) => y.text === x)))) return was;
   const from = 201 + all.reduce((s, x) => s + x.items.length, 0);
   return `${was}\n## No ${all.length + 1}, ${domainToday()}\n\nby: ${by}\nplans: ${plans}\nchanges: ${due ? '' : uiPlanChangesDigest(pdir, p)}\n\n${items.map((x, i) => `- F${from + i}: ${x}`).join('\n')}\n`;
 }
@@ -1260,6 +1263,13 @@ export function uiFinishGate(mainCheckout: string, branch: string, worktree: str
   const ph = phaseDir(worktree, branch);
   if (ph === null) return { ok: true, stderr: '' };
   const { pd, p, n } = ph;
+  // a finding that the owner wants mended before a group: their order, no matter of taste, so also a project that only warns does not merge without it
+  const { stopped } = gates !== 'off' && reviewRequired(pd, p) ? inspectReview(worktree, pd, p, 'validate') : { stopped: '' };
+  if (stopped !== '') {
+    const msg = `phase ${n}: ${stopped}.\n  Run gsdt-flow-next ${n} in the phase worktree.\n`;
+    if (process.env.GSD_SKIP_GUARD !== '1') return { ok: false, stderr: `✗ (mend before group) ${msg}` };
+    return { ok: true, stderr: `⚠ ${msg}  (GSD_SKIP_GUARD=1 — finishing anyway)\n`, skipped: [{ gate: 'ui', why: stopped }] };
+  }
   const agreement = uiAgree(worktree, pd, p, true);
   if (agreement.open) {
     const policy = strictFlow ? 'flow = strict' : gates === 'strict' ? 'ui_gates = strict' : '';

@@ -14,7 +14,8 @@ becomes its release notes.
   Now you can say that it is mended before group N: its row in `<P>-DESIGN-REVIEW.md` gets the state
   `before group <N>` and your words. The groups before it are built, one wave at a time, and the flow and the guard
   hold group N until the planner took the finding up and a retest closed it. A mend that is
-  forgotten stops the phase; it is never passed.
+  forgotten stops the build and `gsdt-finish`, also with `ui_gates = warn`, and so does a row that
+  nobody can read. When the groups are cut anew and group N has another title, you are asked again.
 - **The jobs of `gsdt-foreman` keep to your compact point.** `compact_at` in
   `.gsd.conf` says at how many tokens a session is squeezed (300,000 when you say
   nothing). `gsdt-start` obeyed it, but the jobs of the foreman never heard of it and
