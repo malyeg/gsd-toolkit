@@ -25,6 +25,7 @@ replan $8.87 and 17 minutes, the file 13,578 and then 17,634 words.
 
 ## What stands now
 
+(After 0.48.0 the three readers of a first plan share a start too: for them the next words no longer hold, only for the planner's own questions.)
 **A replan is cheap. A first plan goes the way of 0.45.0**: the same prompts, forms, flags,
 efforts and second look, word for word. A test holds that against what the code of 0.45.0 sent
 (`tests/golden/p21-planner/`). The cheaper first plan lost cases (below) and is out; the

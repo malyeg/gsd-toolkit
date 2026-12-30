@@ -235,17 +235,26 @@ const callName = (c: string): string => {
   return /^(?:(?:export|default|async|abstract|final|public|static)\s+)*(?:class|type|interface|enum|function|def|struct|const|let|var)\s+([A-Za-z_$][\w$]*)/.exec(x)?.[1] ?? /([A-Za-z_$][\w$]*)\s*[(:]/.exec(x)?.[1] ?? '';
 };
 /** every name that such an entry gives, as it stands in code: name( … ), Type.name, ownPress, old_sum, class Trip. A lone plain word ("notes") may be prose, so it is none. */
+/** words of prose that stand where a name could: "the type of cost", "a new const for it" */
+const PROSE = new Set('a an and as at by for from in is it its of on or per that the this to when which with if while switch catch return function'.split(' '));
 const codeNames = (c: string): string[] => {
   const x = noFile(c), looks = (t: string): boolean => /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(t) && /[A-Z_$.\d]/.test(t);
-  const declared = [...x.matchAll(/\b(?:class|type|interface|enum|function|def|struct|const|let|var)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1] as string);
-  return [...new Set([...declared, ...[...x.matchAll(/([A-Za-z_$][\w$]+)\(/g)].map((m) => m[1] as string), ...x.split(/,|;|:|\band\b/).map((t) => t.trim()).filter(looks)])];
+  // "the class page" speaks of one, "class Page" makes it
+  const declared = [...x.matchAll(/(?<!\b(?:an?|the|new|of|for)\s+)\b(?:class|type|interface|enum|function|def|struct|const|let|var)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1] as string);
+  return [...new Set([...declared, ...[...x.matchAll(/([A-Za-z_$][\w$]+)\(/g)].map((m) => m[1] as string), ...x.split(/,|;|:|\band\b/).map((t) => t.trim()).filter(looks)])].filter((n) => !PROSE.has(n));
 };
+const lastPart = (name: string): string => name.split('.').at(-1) as string;
 const wholeWord = (name: string): RegExp => new RegExp(`(?<![\\w$])${name.replace(/[.$]/g, '\\$&')}(?![\\w$])`, 'g');
+/** the name, and of "tripApi.addCost" also addCost alone; of "Trip.total" only a call total( … ), for the word alone is prose */
+const placesOf = (name: string, text: string): number[] => {
+  const last = lastPart(name), alone = last === name ? [] : [...text.matchAll(wholeWord(last))].filter((m) => text[m.index - 1] !== '.' && (/[A-Z_$\d]/.test(last) || text[m.index + last.length] === '('));
+  return [...text.matchAll(wholeWord(name)), ...alone].map((m) => m.index).sort((a, b) => a - b);
+};
 const createsOf = (d: PlanData): string[] => d.plans.flatMap((p) => p.tasks).flatMap((t) => t.creates);
-/** The names that a plan made before and that no plan makes now. By name: an entry that only got other words is not gone. */
+/** The names that a plan made before and that no plan makes now. By name: an entry that only got other words is not gone, and neither is Trip.total while any entry says "total". */
 export function goneNames(before: PlanData, now: PlanData): string[] {
   const left = createsOf(now).join('\n');
-  return [...new Set(createsOf(before).flatMap(codeNames))].filter((n) => !wholeWord(n.split('.').at(-1) as string).test(left));
+  return [...new Set(createsOf(before).flatMap(codeNames))].filter((n) => !wholeWord(lastPart(n)).test(left));
 }
 /** A place where a plan still names such a thing; `more` = how many other places in the same plan. */
 export type GoneHit = { id: string; name: string; plan: string; at: string; words: string; more: number };
@@ -255,7 +264,7 @@ export function goneHits(names: string[], d: PlanData): GoneHit[] {
   for (const name of names) for (const p of d.plans) {
     const places = [...p.tasks.flatMap((t) => [[`task ${t.id}, action`, t.action] as [string, string], ...fields(`task ${t.id}, `, t, ['id', 'action', 'creates'])]), ...fields('', p, ['id', 'tasks', 'wave']),
       ...d.risks.filter((r) => p.tasks.some((t) => t.id === r.task)).map((r): [string, string] => [`risk ${r.id}`, `${r.finding} ${r.where}`])];
-    const hits = places.flatMap(([at, text]) => [...text.matchAll(wholeWord(name))].map((m) => ({ at, words: text.slice(Math.max(0, m.index - 100), m.index + 100).replace(/\s+/g, ' ').trim() })));
+    const hits = places.flatMap(([at, text]) => placesOf(name, text).map((i) => ({ at, words: text.slice(Math.max(0, i - 100), i + 100).replace(/\s+/g, ' ').trim() })));
     const [h] = hits;
     if (h !== undefined) out.push({ id: `G${out.length + 1}`, name, plan: p.id, ...h, more: hits.length - 1 });
   }

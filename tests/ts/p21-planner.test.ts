@@ -1564,7 +1564,9 @@ const LATER = { GIT_COMMITTER_DATE: '2030-01-02T00:00:00Z' };
  * The plan file inside a reader's prompt is left out: how it is laid out has changed since, on purpose.
  */
 const SENT = path.join(PKG, 'tests/golden/p21-planner/sent-0.45.0.json');
-test('a plan that is made whole asks Claude as 0.45.0 sent it, word for word: prompts, forms, files, flags, second look', () => {
+/** What the three readers of a first plan are sent since they share a start (after 0.48.0): this one a run may write again, with UPDATE_GOLDEN=1, and `git diff` shows what changed. */
+const READERS_SENT = path.join(PKG, 'tests/golden/p21-planner/readers-sent.json');
+test('a plan that is made whole: the planner is asked as 0.45.0 sent it, word for word; the readers as it is saved since they share a start', () => {
   const sent = (r: Any, name: string): Any[] => [['planner', r.calls], ...Object.entries(r.readers)].flatMap(([who, cs]) => (cs as Any[]).map((c, i) => ({
     call: `${name}: ${who} ${i + 1}`, argv: c.argv.join('\n'),
     stdin: c.stdin.replace(/===== \S+-PLAN\.md =====\n[\s\S]*?<\/output>\n+/g, '<the plan file>\n'),
@@ -1591,6 +1593,12 @@ test('a plan that is made whole asks Claude as 0.45.0 sent it, word for word: pr
     assert.notEqual(PLAN_PKG, PKG, 'only an older version may write this file');
     write(SENT, `${JSON.stringify(now, null, 1)}\n`);
   }
+  const isReader = (x: Any): boolean => /(rules|promises|tests) \d$/.test(x.call), place = (t: string): string => t.replace(/\S*gsdt-plan-start-\w+/g, '<the run>');
+  // their flags, form, files to read, facts and start; the plan's own layout is held elsewhere
+  const readers = now.filter(isReader).map((x) => ({ call: x.call, argv: place(x.argv), stdin: place(x.stdin) }));
+  if (process.env.UPDATE_GOLDEN === '1') write(READERS_SENT, `${JSON.stringify(readers, null, 1)}\n`);
+  assert.deepEqual(readers, JSON.parse(readFileSync(READERS_SENT, 'utf8')));
+  assert.ok(readers.length > 6 && readers.every((x) => x.argv.includes('"unread"') || x.argv.includes('--resume')));
   const was = JSON.parse(readFileSync(SENT, 'utf8')) as Any[];
   assert.deepEqual(now.map((x) => x.call), was.map((x) => x.call));
   for (const [i, x] of now.entries()) {
@@ -3538,6 +3546,7 @@ test('goneNames: a name that no plan makes any more, not an entry that only got 
   const now = makes('src/trip.ts: isOlder, again() of tripScreen, the Map of presses whose end is not known', 'listTrips(db)', 'src/api.ts: CostInput and addCost of tripApi', 'class Trip');
   assert.deepEqual(goneNames(was, now), ['ownLostPress', 'old_sum', 'g2'], 'no loose words: today, money, notes, words');
   assert.deepEqual(goneNames(was, was), []);
+  assert.deepEqual(goneNames(makes('the type of cost', 'a new const for it', 'the class the page has', 'if(x) it waits', 'a function that (on a day) sums', 'def add_cost', 'function sum(a)'), makes('x')), ['add_cost', 'sum'], 'words of prose are no names');
 });
 
 test('goneHits: where a plan still names it, once for each plan, as a whole word', () => {
@@ -3550,6 +3559,11 @@ test('goneHits: where a plan still names it, once for each plan, as a whole word
   assert.deepEqual(hits.map((h) => [h.id, h.name, h.plan, h.at]), [['G1', 'old_sum', '2', 'task 2.1, action'], ['G2', 'old_sum', '3', 'risk R9']]);
   assert.match(hits[0]!.words, /Then it asks old_sum\(cents\) once\./);
   assert.equal(hits[0]!.more, 2);
+});
+
+test('goneHits: a name with its owner is found without it too, a plain word only where it is called', () => {
+  const at = (action: string): number => goneHits(['tripApi.addCost', 'Trip.total'], good({ plans: [plan({ id: '1', tasks: [task({ id: '1.1', action })] })], risks: [] })).length;
+  assert.deepEqual(['It calls addCost(x).', 'It calls tripApi.addCost.', 'It shows the total.', 'It asks total() once.', 'It reads Trip.total.', 'addCosts'].map(at), [1, 1, 0, 1, 1, 0]);
 });
 
 test('plansTogether: too long for one reader with everything, so one reader gets it without the proofs and tests', () => {
@@ -3582,6 +3596,25 @@ test('gsdt-plan --replan in groups: a name that no plan makes any more is looked
   assert.equal(q.rc, 0, q.err + q.out);
   assert.match(q.calls.at(-1).stdin, /F360[^\n]*plan 03 names g2, which no plan makes any more[^\n]*g3 calls what is not there/);
   assert.match(text(v, '02-03-PLAN.md'), /g3 calls g2_zero/);
+});
+
+test('gsdt-plan --replan in groups: what a bad answer says of such a place does not count', () => {
+  const said = [{ id: 'G1', fault: false, why: 'x' }, { id: 'G2', fault: false, why: 'x' }];
+  const w = seamWorld(), r = w.run(['2', '--replan'], [RENAMED, FITS, { readers: { together: [
+    { session: 'together-1', cost: 0.1, out: { pairs: [], findings: [], gone: said } }, { session: 'together-2', cost: 0.1, out: { ...NOTHING, gone: [] } },
+  ] } }], LATER);
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /did not say whether G1, G2/);
+});
+
+test('gsdt-plan --replan in groups: a name that the mend after that look took away is looked for too', () => {
+  const w = seamWorld(), lost: Any = { out: rev({ answers: [{ finding: 'F260', real: true, how: 'another name', task: '2.1' }], changes: [{ task: '2.1', edits: [], creates: ['g2_zero(cents)'], drop: [{ field: 'creates', name: 'g2(cents)' }] }] }) };
+  const end = { session: 'together-1', cost: 0.2, out: { ...NOTHING, gone: [{ id: 'G101', fault: false, why: 'its own old word' }, { id: 'G102', fault: true, why: 'g3 calls what is not there' }] } };
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [clash({ change: '2' }), end] } }, lost, { out: rev({ answers: [{ finding: 'F351', real: false, how: 'g3 still gets its cents from it', task: '' }] }) }], LATER);
+  assert.match(r.together[1].stdin, /^- G102: g2 is made by no plan any more; plan 03/m);
+  assert.ok(r.together[1].argv.includes('--resume'));
+  assert.equal(r.rc, 3, r.err + r.out);
+  assert.match(r.err, /plan 03 names g2, which no plan makes any more/);
 });
 
 test('gsdt-plan --replan in groups: a reader that leaves such a place out twice did not look', () => {

@@ -1832,6 +1832,7 @@ ${changed === '' ? 'nothing: the answers alone' : changed}
 }
 
 const goneList = (hits: GoneHit[]): string => hits.map((h) => `- ${h.id}: ${h.name} is made by no plan any more; plan ${h.plan} names it at ${h.at}: "${h.words}"${h.more > 0 ? ` (and at ${h.more} other place${h.more > 1 ? 's' : ''} in it)` : ''}`).join('\n');
+const goneAsk = (hits: GoneHit[]): string => `These names a plan made before this replan, and none does now. A program found each place; answer every one in \`gone\`: is that a fault? One that you call a fault needs no finding of its own.\n${goneList(hits)}\n`;
 /** the same reader once more: it left some of these places out */
 export const togetherGonePrompt = (hits: GoneHit[]): string => `You left out ${hits.map((h) => h.id).join(', ')}. Look at each and answer it in \`gone\`; your \`pairs\` and \`findings\` are kept, so leave both empty.\n${goneList(hits)}\n`;
 const TOGETHER_FINDINGS = 'Then `findings`, the worst first, only what you confirmed with the words of both plans. None: an empty list.';
@@ -1841,7 +1842,7 @@ export function togetherPrompt(o: { n: string; title: string; read: string[]; ch
 
 The phase is planned in groups. After a review the groups were changed one after the other, each by a planner that saw only its own part and knew the later plans as they were before. Each plan was checked by itself. Nobody has read them together since. You do, and look for one thing: where two plans say different things about the same thing. After you it is built as it stands, plan after plan, each by a builder who reads only that plan.
 
-Changed in this replan: ${o.changed.join(', ')}.${o.gone.length > 0 ? `\n\nThese names a plan made before this replan, and none does now. A program found each place; answer every one in \`gone\`: is that a fault? One that you call a fault needs no finding of its own.\n${goneList(o.gone)}\n` : ''}
+Changed in this replan: ${o.changed.join(', ')}.${o.gone.length > 0 ? `\n\n${goneAsk(o.gone)}` : ''}
 Binding when two plans differ; open what you need: ${o.read.join(', ')}.
 
 Your job:
@@ -1856,7 +1857,7 @@ ${o.plans}
 `;
 }
 /** The same reader looks at the one mend of what it found; `own` false = its session is gone, and a new one gets this after the plans. */
-export function togetherMendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string, own = true): string {
+export function togetherMendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string, own = true, gone: GoneHit[] = []): string {
   return `${own ? 'The planners answered your findings.' : 'Another reader did this look before you, and the planners answered. You do only what comes now.'} This is the last look: nothing is changed after it. Is each one closed, so that both plans now say the same? Is a "not real" right? Does the new text fit what the other plans say? Write \`pairs\` first, for what is below. What is not closed comes back as a finding. ${TOGETHER_FINDINGS}
 
 ${own ? 'Your' : 'Its'} findings and the answers:
@@ -1864,7 +1865,7 @@ ${mine.length === 0 ? 'none here' : answered(mine)}
 
 What changed:
 ${changed === '' ? 'nothing: the answers alone' : changed}
-`;
+${gone.length > 0 ? `\n${goneAsk(gone)}` : ''}`;
 }
 
 export function answerPrompt(findings: Finding[], small = false): string {

@@ -140,7 +140,8 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
   "the plans fit together" means that it found nothing, not that nothing is there.
 - **A name that no plan makes any more is found by code** (`goneNames`, `goneHits` in `src/plan-groups.ts`): what stood in `creates:` before the
   replan and stands there now in no entry. Each plan that still names it is a place the reader must answer; one that it leaves out is
-  asked once more, then the look does not count. Only names that look like code: a plain word such as "today" would hit everywhere.
+  asked once more, then the look does not count. Only names that look like code: a plain word such as "today" would hit everywhere. Of `tripApi.addCost` a call of
+  `addCost` alone counts too. `Trip.total` is never called gone while any entry still says "total".
 - **One look finds about half to two thirds of what is there.** Measured on groups 5 and 6 of the second whole run: its first
   looks made 15 findings; the same readers with the same text, started fresh, found 7 of them again, and others that it had not.
   That is why there are three kinds of look, a second look after the mends and the look at all plans, and why none is
