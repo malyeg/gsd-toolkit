@@ -1220,6 +1220,27 @@ it('leave it, killed on the way: each place between the answer and the end, and 
   assert.ok(existsSync(`${w.state()}/closed/${id}.json`));
 });
 
+it('one more round of mending is not asked when all it would mend was left; it is when something was picked', async (w) => {
+  const round = { text: 'One more round?', options: [{ label: 'Go on', effect: 'one more', records: 'repair_round' }, { label: 'No', effect: 'it stays' }], recommended: 1 };
+  const more = async (pick: string): Promise<string> => {
+    const one = await w.run('1', '--no-wait');
+    assert.match(one.out, /May it stay\?/, one.out + one.err);
+    await w.run('answer', ID.exec(one.out)?.[1] ?? '', pick);
+    w.ways({ ui: 'nothing!' });
+    const r = await w.run('1', '--no-wait');
+    return r.out + r.err;
+  };
+  shown(w);
+  looks(w, { '/ R1': 'too small' });
+  w.ways({ ui: w.does('ask', asks(leave('R1'), round)) });
+  const left = await more('1');
+  assert.match(left, /one more round of mending is not asked: you left all of it as it is/);
+  assert.doesNotMatch(left, /One more round\?/);
+  looks(w, { '/ R1': 'too small again' });
+  w.ways({ ui: w.does('ask', asks(leave('R1'), round)) });
+  assert.match(await more('2'), /One more round\?/);
+});
+
 it('leave it, beside a question about the whole look: that one is answered first, and both are written', async (w) => {
   shown(w);
   looks(w, { '/ R4': 'the list jumps' });

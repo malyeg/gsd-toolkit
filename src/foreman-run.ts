@@ -39,7 +39,7 @@ import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, finishInto, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
-import { agreeWaits, putOffItems, seriousInReview } from './ui-loop.ts';
+import { agreeWaits, openItems, putOffItems, seriousInReview } from './ui-loop.ts';
 import { handChecksChanged, uatHow } from './uat.ts';
 import { relUnder, selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
@@ -62,7 +62,7 @@ const FORM = {
 /** a choice that is the yes to the requirements, with the level as it stands or with the other one */
 const isReqs = (k: string): boolean => k.startsWith('reqs_approved');
 /** brave: the job also judges each finding; a verdict that is missing just asks */
-const BRAVE_FORM = { ...FORM, properties: { ...FORM.properties, verdicts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['finding', 'verdict', 'reason', 'adds', 'changes', 'sure'], properties: { finding: { type: 'string' }, verdict: { type: 'string', enum: ['real', 'partly', 'wrong'] }, reason: { type: 'string' }, adds: { type: 'boolean' }, changes: { type: 'boolean' }, sure: { type: 'boolean' } } } } } };
+const BRAVE_FORM = { ...FORM, properties: { ...FORM.properties, verdicts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['finding', 'verdict', 'reason', 'adds', 'changes', 'sure', 'owner', 'corrects', 'same'], properties: { finding: { type: 'string' }, verdict: { type: 'string', enum: ['real', 'partly', 'wrong'] }, reason: { type: 'string' }, adds: { type: 'boolean' }, changes: { type: 'boolean' }, sure: { type: 'boolean' }, owner: { type: 'string', enum: ['none', 'product', 'money', 'privacy', 'law', 'data', 'rights', 'security'] }, corrects: { type: 'boolean' }, same: { type: 'string' } } } } } };
 /** what the foreman settled, kept by the job that judged: `open` = how many questions were left for the owner */
 type Settled = { job: string; review: string; about: string; open: number; items: Item[] };
 type Item = Decided & { name: string; job: string };
@@ -71,7 +71,7 @@ const keyOf = (d: Item): string => `${d.job}.${d.id}`;
 const WRONG = 'Something here is wrong';
 /** told with the owner's own words about the screens, when the question does not hold any more */
 const SINCE = '\n  The screens or a report of them changed since they said this: look at both as they are now.';
-const FLAG = { mend: '--foreman', skip: '--foreman-wrong', later: '--foreman-later' } as const;
+const FLAG = { mend: '--foreman', skip: '--foreman-wrong', later: '--foreman-later', keep: '--foreman-later' } as const;
 const minutes = (key: string, main: string, d: number): number => { const n = Number(confGet(main, key)); return (Number.isFinite(n) && n > 0 ? n : d) * 60_000; };
 const words = (v: string): string[] => v.split(',').map((x) => x.trim()).filter((x) => x !== '');
 
@@ -363,6 +363,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0, handBefore: hand, same, tries: recs.length, blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? (own1 !== null && own1.by === undefined) || toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
+      roundsNotNeeded();
       const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (open !== undefined || d.do === 'wait') { // before "ready to finish": a late job may close its step and still ask
         if (!(await owner((open ?? faultSet ?? set) as QuestionSet))) return 3;
@@ -1440,6 +1441,18 @@ async function runPhase(o: RunAsk): Promise<number> {
     return rec;
   }
 
+  /** "One more round of mending?" beside the findings it would mend: when the owner left each of them as it is, there is nothing to ask. */
+  function roundsNotNeeded(): void {
+    for (const s of sets(dir)) {
+      const job = /^(job-\d.*)-yes\d+$/.exec(s.step)?.[1];
+      if (job === undefined || closedWhy(dir, s.id) !== null || s.questions.some((q) => answerOf(dir, q.id) !== null || !q.options.some((o) => o.records === 'repair_round'))) continue;
+      const others = sets(dir).filter((x) => x.id !== s.id && (x.step === job || (x.step.startsWith(`${job}-yes`) && /^\d+$/.test(x.step.slice(job.length + 4))))).flatMap((x) => x.questions);
+      if (others.length === 0 || !others.every((q) => { const a = answerOf(dir, q.id); return a !== null && leaveKey(q.options[a.choice - 1]?.records) !== ''; })) continue;
+      if (openItems(pd, p).length > 0) continue; // something else is open: the question may be about that
+      closeSet(dir, s.id, 'nothing was picked to be mended');
+      say('• one more round of mending is not asked: you left all of it as it is');
+    }
+  }
   function asksProblem(asks: Ask[], step: string): string { return recordsProblem(asks, step) || leaveProblem(asks, pd, p, step); }
   /** The questions of a job. Its end may be read a second time, after a crash: nothing is asked twice. */
   function saveAsks(id: string, kind: string, asks: Ask[], asked: Record<string, string> | null = null): void {
@@ -1574,7 +1587,7 @@ const LEVEL_WORDS: Record<Level, string> = {
   brave: 'Brave: routine findings of the plan review are mended without asking, and each is listed before the merge.',
   careful: 'Careful: you are asked about every finding of the plan review.',
 };
-const BRAVE_WORDS = '\n\nThis phase is brave: the foreman settles routine findings by itself and asks the owner only about the rest. So make one question for each id, never one for several, the recommended option being what you would do, and return in "verdicts" one entry for each id: finding; verdict (real, partly or wrong); reason (one plain line); adds (true when the mend adds something that nobody asked for); changes (true when it changes what was agreed, a screen or words on one, costs money, deletes data, or is about law or privacy beyond keeping what was agreed); sure (false whenever you are not sure of any of these).';
+const BRAVE_WORDS = '\n\nThis phase is brave: the foreman settles routine findings by itself and asks the owner only about the rest. So make one question for each id, never one for several, the recommended option being what you would do, and return in "verdicts" one entry for each id: finding; verdict (real, partly or wrong); reason (one plain line); adds (true when the mend adds something that nobody asked for); changes (true when it changes what was agreed, a screen or words on one, costs money, deletes data, or is about law or privacy beyond keeping what was agreed); sure (false whenever you are not sure whether it is real; not sure about adds or changes: say true there); owner (what makes it the owner\'s to decide, whatever you recommend: product, when people could do or lose something in ordinary use that the plan does not say; money; privacy; law; data, when what is stored could be lost, doubled or wrong; rights, who may do or see what; security, when somebody could get in, get more than they may, or read a secret; none, only when it is a technical point or a case that nobody meets in an ordinary week; not sure: product); corrects (true when all the mend does on a screen is to make a sentence true that would not be; a new sentence is no correction); same (the id of the finding with the very same cause and the same mend, whose question then stands for both; else empty).';
 /** only the questions about the review sort findings into the plan */
 const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined, mends: undefined })) });
 type Event = Record<string, unknown> & { type?: string };

@@ -280,3 +280,19 @@ Count from the first "not yet" at the built screens (own words or "mend it after
 - how many of the jobs only checked again what an earlier one had checked, and how many finds came up only after the first mend.
 
 Few jobs between them: the big part is not worth its risk at the gates. Again a long row of mend, check, mend, check: it is.
+
+## After run 8 (2026-12-30): 14 of 37 questions were needless
+
+The saved verdicts of its plan review show why nine findings were asked: "changes what was agreed" was true for all that touched a
+sentence or a rule, also when the job itself advised to change nothing. So, only while the phase is brave and only for medium and low findings:
+- The job says whose a finding is (`owner`): product, money, privacy, law, data or rights = asked, whatever else it says. `none` = technical.
+  A verdict without it is judged by the rules above, as before.
+- `none`, sure, and the job recommends to leave it: it **stays as agreed** (`keep`), and is listed before the merge.
+- `none`, the mend adds and changes nothing, but the job could not try whether it is real: mended.
+- `none`, and the mend only makes a sentence true (`corrects`): mended. A new sentence is asked.
+- `security`: may be mended without a question. To leave it open, put it off or call it wrong is always asked. A finding whose own words
+  are about security (token, password, injection …) counts as one, also when the job says `none`.
+- Findings with one cause (`same`) are one question, and one answer goes to all of them. The question shows what each of them asks. Only
+  with the same `owner`, never a finding under a less serious one, not in a circle, and not when another way is recommended for one.
+
+At every level: "one more round of mending?" is not asked when the owner left each finding beside it as it is and nothing else is open.

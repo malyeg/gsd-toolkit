@@ -732,6 +732,66 @@ test('a job whose watcher died: a helper nobody had noted holds the lock before 
   }
 });
 
+// run 8: 9 questions of one plan review, 7 of them needless (docs/plan-fewer-questions.md)
+const say8 = (finding: string, o: object): object => ({ finding, verdict: 'real', reason: 'seen in the code', adds: false, changes: false, sure: true, owner: 'none', corrects: false, same: '', ...o });
+const ask8 = (id: string, out: boolean, text = `${id}?`): Ask => ({ text, findings: [id], names: { [id]: `name of ${id}` }, options: [{ label: 'Mend it', effect: 'the plan changes' }, { label: 'Leave it', effect: 'as agreed', leaves_out: [id] }], recommended: out ? 2 : 1 });
+const routes = (v: object, out: boolean, severity = 'medium'): string => sortFindings([ask8('F1', out)], [say8('F1', v)], { F1: severity }).decided[0]?.route ?? 'ask';
+
+test('brave: what stays as agreed, what could not be tried and what only makes a sentence true is settled; the owner keeps the rest', () => {
+  assert.equal(routes({ verdict: 'partly', adds: true, changes: true }, true), 'keep', 'leaving it changes nothing that was agreed');
+  assert.equal(routes({ sure: false }, false), 'mend', 'nobody can be sure whether it is real, and the mend adds nothing');
+  assert.equal(routes({ changes: true, corrects: true }, false), 'mend', 'a sentence that was not true');
+  // still the owner's
+  assert.equal(routes({ changes: true }, false), 'ask', 'a new sentence on a screen');
+  assert.equal(routes({ adds: true, changes: true, owner: 'product' }, false), 'ask');
+  for (const owner of ['product', 'money', 'privacy', 'law', 'data', 'rights', 'who knows']) for (const [v, out] of [[{ verdict: 'partly', adds: true, changes: true }, true], [{ sure: false }, false], [{ changes: true, corrects: true }, false], [{}, false]] as const) assert.equal(routes({ ...v, owner }, out), 'ask', owner);
+  for (const severity of ['high', 'critical', '', UNREAD]) assert.equal(routes({ verdict: 'partly', adds: true, changes: true }, true, severity), 'ask', severity);
+  assert.equal(routes({ verdict: 'partly', changes: true, adds: true, sure: false }, true), 'ask', 'not sure, and it would be left');
+  assert.equal(routes({ verdict: 'wrong', sure: false }, true), 'ask');
+  assert.equal(routes({ sure: false, changes: true }, false), 'ask');
+  assert.equal(routes({ owner: undefined, verdict: 'partly', adds: true, changes: true }, true), 'ask', 'a job that does not say whose it is');
+});
+
+test('brave: a security finding may be mended without asking, but only the owner leaves one open', () => {
+  const s = { owner: 'security' };
+  assert.equal(routes(s, false), 'mend');
+  assert.equal(routes({ ...s, sure: false }, false), 'mend', 'mending what may not be real is the safe side');
+  assert.equal(routes({ ...s, verdict: 'partly', adds: true, changes: true }, true), 'ask');
+  assert.equal(routes({ ...s, verdict: 'partly', adds: true }, false), 'ask', 'not put off either');
+  assert.equal(routes({ ...s, verdict: 'wrong' }, true), 'ask', 'nor called wrong');
+  assert.equal(routes({ ...s, changes: true }, false), 'ask');
+  // the job calls it a technical point, and its own words say otherwise
+  const v = say8('F1', { verdict: 'partly', adds: true, changes: true });
+  for (const [name, n] of [['the login token stays in the log', 1], ['an SQL injection in the search', 1], ['XSS in the title', 1], ['the list has no order', 0]] as const) {
+    assert.equal(sortFindings([{ ...ask8('F1', true), names: { F1: name } }], [v], { F1: 'medium' }).ask.length, n, name);
+  }
+});
+
+test('brave: findings with one cause are one question, and one answer goes to all of them', () => {
+  const asks = [ask8('F1', false), ask8('F13', false), ask8('F17', false), ask8('F124', false, 'Say it on the page?')];
+  const verdicts = [say8('F1', { changes: true, owner: 'data', same: 'F124' }), say8('F13', { changes: true, owner: 'data', same: 'F1' }), say8('F17', { adds: true, changes: true, owner: 'product' }), say8('F124', { changes: true, owner: 'data' })];
+  const s = sortFindings(asks, verdicts, { F1: 'high', F13: 'medium', F17: 'high', F124: 'high' });
+  assert.deepEqual(s.ask.map((q) => q.findings), [['F17'], ['F124', 'F1', 'F13']]);
+  const q = s.ask[1] as Ask;
+  assert.deepEqual(q.options.map((o) => o.leaves_out ?? []), [[], ['F124', 'F1', 'F13']]);
+  assert.match(q.text, /^Say it on the page\?[\s\S]*Your answer goes to these too, they have the same cause:\n- F1 \(name of F1\): F1\? — Mend it: the plan changes\n- F13 \(name of F13\): F13\? — Mend it: the plan changes$/);
+  assert.equal(findingsProblem(s.ask, ['F1', 'F13', 'F17', 'F124']), '');
+  // never under another kind of question, and no serious one under a lesser
+  const two = (child: object, root: object, sev: Record<string, string> = {}): number => sortFindings([ask8('F1', false), ask8('F2', false)], [say8('F1', { changes: true, same: 'F2', ...child }), say8('F2', { changes: true, ...root })], sev).ask.length;
+  assert.equal(two({}, {}), 1);
+  for (const owner of ['money', 'privacy', 'security', undefined]) assert.equal(two({ owner }, {}), 2, String(owner));
+  assert.equal(two({ owner: undefined }, { owner: undefined }), 2, 'nobody said whose they are');
+  assert.equal(two({}, {}, { F1: 'high', F2: 'medium' }), 2);
+  assert.equal(two({}, {}, { F1: 'medium', F2: 'high' }), 1);
+  assert.equal(two({}, {}, { F1: UNREAD, F2: 'high' }), 2);
+  // a circle, a cause that is no finding, and one that is settled: each is asked by itself
+  assert.equal(sortFindings([ask8('F1', false), ask8('F2', false)], [say8('F1', { changes: true, same: 'F2' }), say8('F2', { changes: true, same: 'F1' })], {}).ask.length, 2);
+  assert.equal(sortFindings([ask8('F1', false)], [say8('F1', { changes: true, same: 'F9' })], {}).ask.length, 1);
+  assert.deepEqual(sortFindings([ask8('F1', false), ask8('F2', false)], [say8('F1', { changes: true, same: 'F2' }), say8('F2', {})], { F1: 'low', F2: 'low' }).ask.map((x) => x.findings), [['F1']]);
+  // when the job recommends another way for it, one answer cannot stand for both
+  assert.equal(sortFindings([ask8('F1', true), ask8('F2', false)], [say8('F1', { changes: true, adds: true, sure: false, same: 'F2' }), say8('F2', { changes: true })], {}).ask.length, 2);
+});
+
 test('the numbers: a limit is waited for until its reset, not until the foreman is started again', () => {
   const rec = (o: object): JobRecord => ({ id: '001-review', kind: 'review', step: 'review', started: '2026-12-01T10:00:00.000Z', ms: 60_000, how: 'ended', result: 'moved_on', said: '', moved: true, limitUntil: 0, cost: 1, tokens: 5, helpers: 0, left: [], caught: [], ...o });
   const t = numbers('/nowhere', [rec({ limitUntil: Date.parse('2026-12-01T10:03:00Z') }), rec({ id: '002-review', started: '2026-12-02T10:00:00.000Z' })]);

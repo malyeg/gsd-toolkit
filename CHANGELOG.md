@@ -41,6 +41,11 @@ becomes its release notes.
 - **`gsdt-foreman` has late mends reviewed.** When code changed after the code review, what
   changed is reviewed again before you are asked about the screens or the merge. Until now the
   merge question only said that the review was old.
+- **`gsdt-foreman` asks less in a "brave" phase.** Small technical findings that stay as agreed,
+  could not be tried, or only make a sentence true are settled and listed before the merge.
+  Findings with one cause are one question. "One more round?" is not asked when you left everything as it is.
+  Product, money, privacy, law, stored data, rights, screens, the merge, and leaving a
+  security finding open are still yours.
 
 ## 0.48.0
 
