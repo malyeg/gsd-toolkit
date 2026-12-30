@@ -66,12 +66,12 @@ Usage:
                            known; --provider picks the paragraph; exit 0, a
                            bad argument exits 64
   gsdt-rules builder <plan file>
-                           gsd-core's checkpoints.md, as the prompt of a builder
-                           carries it: the whole text, or one line that says why
-                           it is left out, when the plan says autonomous: true
-                           and has no checkpoint and no tracer task. A plan it
-                           cannot read gets the whole text. Exit 1 when gsd-core
-                           has no such text
+                           what the prompt of a builder says about gsd-core's
+                           checkpoints.md: its path, to be read in full before
+                           the start, or why it is left out, when the plan says
+                           autonomous: true and has no checkpoint and no tracer
+                           task. A plan it cannot read gets the path. Exit 1
+                           when that text is not there or cannot be read
   -h, --help               show this help
 `;
 
@@ -191,21 +191,30 @@ export function noCheckpoint(plan: string): boolean {
   return top !== undefined && (frontmatterValues(top.split('\n')).get('autonomous') ?? '').replace(/\s#.*$/, '').trim() === 'true'
     && /<task[\s>]/.test(t) && !/checkpoint:|\btype\s*=\s*["']?(checkpoint|tracer)|\bgate\s*=/i.test(t);
 }
-/** `gsdt-rules builder <plan file>`: what the session puts into a builder's prompt in the place of checkpoints.md. */
+/** `gsdt-rules builder <plan file>`: what the session puts into a builder's prompt in the place of checkpoints.md. A path and not the
+    text: sessions hand gsd-core's files on by path anyway, and the text would only fill the session. */
 function builderMain(argv: string[]): number {
   if (argv.length !== 1 || (argv[0] as string).startsWith('-')) {
     err('gsdt-rules: builder <plan file> (see --help)\n');
     return 64;
   }
-  const agent = sessionProvider(), dir = coreDir(agent === 'codex' ? 'codex' : 'claude') as string, file = path.join(dir, 'gsd-core', 'references', 'checkpoints.md');
-  if (!isFile(file)) {
-    err(`gsdt-rules builder: ${file} is not there. Put in what gsd-core's own list names.\n`);
+  const agent = sessionProvider(), dir = coreDir(agent === 'codex' ? 'codex' : 'claude') as string, file = path.resolve(dir, 'gsd-core', 'references', 'checkpoints.md');
+  const read = (f: string): string => {
+    try {
+      return readFileSync(f, 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  // the builder reads it by this path: so it has to be there, with words in it
+  if (read(file).trim() === '') {
+    err(`gsdt-rules builder: ${file} is not there or cannot be read. Do what gsd-core's own words say about checkpoints.md.\n`);
     return 1;
   }
-  const plan = argv[0] as string, name = path.basename(plan);
-  out(`## checkpoints.md\n\n${isFile(plan) && noCheckpoint(readFileSync(plan, 'utf8'))
-    ? `Left out on purpose, nothing is missing: ${name} is autonomous and has no checkpoint and no tracer task. When you have to stop for a person after all (a login, a decision), read ${file} first.\n`
-    : readFileSync(file, 'utf8')}`);
+  const plan = argv[0] as string;
+  out(`## checkpoints.md\n\n${noCheckpoint(read(plan))
+    ? `Left out on purpose, nothing is missing: ${path.basename(plan)} is autonomous and has no checkpoint and no tracer task. When you have to stop for a person after all (a login, a decision), read ${file} first.`
+    : `Read ${file} in full before you start. If you cannot, stop and report it.`}\n`);
   return 0;
 }
 

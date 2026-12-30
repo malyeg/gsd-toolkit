@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -2029,7 +2029,7 @@ describe('gsdt-rules builder: a builder gets the long text about checkpoints onl
     assert.ok(!r.stdout.includes('Plans execute autonomously'));
     assert.ok(ask(plan('autonomous: true     # no person needed').replace(/\n/g, '\r\n')).stdout.includes('Left out'), 'a note behind the word, and Windows line ends');
   });
-  it('in every other case the whole text, word for word', () => {
+  it('in every other case the path of the text, to be read in full before the start', () => {
     for (const [what, text] of [
       ['a person is needed', plan('autonomous: false')], ['it does not say', plan('wave: 1')], ['a checkpoint', plan('autonomous: true', '<task type="checkpoint:human-verify" gate="blocking">')],
       ['a tracer', plan('autonomous: true', '<task type="tracer" tdd="true">')], ['other quotes', plan('autonomous: true', "<task tdd='true' type='tracer'>")], ['a gate', plan('autonomous: true', '<task type="auto" gate="blocking-human">')],
@@ -2037,8 +2037,26 @@ describe('gsdt-rules builder: a builder gets the long text about checkpoints onl
     ] as const) {
       const r = ask(text);
       assert.equal(r.status, 0, what + r.stderr);
-      assert.equal(r.stdout, `## checkpoints.md\n\n${FULL}`, what);
+      assert.equal(r.stdout, `## checkpoints.md\n\nRead ${file} in full before you start. If you cannot, stop and report it.\n`, what);
     }
+  });
+  it('the text is empty or cannot be read: the same as when it is not there', { skip: WIN || process.getuid?.() === 0 }, () => {
+    for (const spoil of [() => writeFileSync(file, ''), () => { writeFileSync(file, FULL); chmodSync(file, 0o000); }]) {
+      spoil();
+      const r = [ask(plan('autonomous: false')), ask(plan('autonomous: true'))];
+      chmodSync(file, 0o644);
+      writeFileSync(file, FULL);
+      for (const x of r) assert.deepEqual([x.status, x.stdout, /checkpoints\.md.*cannot be read/.test(x.stderr)], [1, '', true], x.stderr);
+    }
+  });
+  it('a plan that is locked gets the path, and the path is absolute whatever the setting says', { skip: WIN || process.getuid?.() === 0 }, () => {
+    const f = path.join(root, 'locked-PLAN.md');
+    writeFileSync(f, plan('autonomous: true'));
+    chmodSync(f, 0o000);
+    const r = spawnSync(process.execPath, [path.join(PKG, 'src/launch.mjs'), 'rules', 'builder', f], { cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: 'claude', GSD_SESSION_PROVIDER: 'claude' } });
+    chmodSync(f, 0o644);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^## checkpoints\.md\n\nRead \/.*\/claude\/gsd-core\/references\/checkpoints\.md in full before you start\./);
   });
   it('gsd-core has no such text: it says so, and prints nothing to embed', () => {
     renameSync(file, `${file}.x`);
