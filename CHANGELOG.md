@@ -25,6 +25,8 @@ becomes its release notes.
   The plans of earlier groups they read as this run left them, no longer the old files in the repo.
   They get the old words beside the new ones, and those plans whole as files in a folder of the run. A reader that
   could not open one of them did not look: it is asked once more, then the run stops.
+- **The readers of a first plan share their start too.** The agreement, the code that the plan names (at most 220,000 characters)
+  and the plan itself stand there once; before, each of the three opened them by itself. They may still open whatever they want.
 - **After a replan in groups one reader holds all plans beside each other.** `gsdt-plan <N> --replan` changes one group
   after the other, and nobody read them together afterwards: in our second whole run four plans said opposite
   things about one function. Now a fresh reader looks for places where two plans cannot both be right, or where a

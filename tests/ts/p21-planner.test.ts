@@ -1594,6 +1594,13 @@ test('a plan that is made whole asks Claude as 0.45.0 sent it, word for word: pr
   const was = JSON.parse(readFileSync(SENT, 'utf8')) as Any[];
   assert.deepEqual(now.map((x) => x.call), was.map((x) => x.call));
   for (const [i, x] of now.entries()) {
+    const m = /(rules|promises|tests) (\d)$/.exec(x.call);
+    if (m !== null) { // the readers share one start since the shared start of a first plan: the same words, in another place. Their job and its rules stay word for word, and so does the plan
+      const [head, tail] = was[i].stdin.split('<the plan file>') as [string, string | undefined];
+      if (tail !== undefined) for (const t of [head.slice(head.indexOf('Your job'), head.indexOf('\n\n', head.indexOf('None confirmed: an empty list.'))), '<the plan file>', tail.trim()]) assert.ok(x.stdin.includes(t), `${x.call}: says all that it said: ${t.slice(0, 200)}`);
+      else assert.equal(x.stdin.slice(x.stdin.indexOf('The planner answered the findings')), was[i].stdin, `${x.call}: the second look`);
+      continue;
+    }
     assert.equal(x.argv, was[i].argv, `${x.call}: the flags and the form`);
     assert.equal(x.stdin, was[i].stdin, `${x.call}: the prompt`);
   }
@@ -1662,6 +1669,22 @@ test('gsdt-plan --replan: a reader whose session is lost gets a start with the p
   const c = r.readers.promises[1];
   assert.ok(c !== undefined && !c.argv.includes('--resume'));
   assert.match(c.system, /a line of the second mend/, 'the start says what stands there now');
+});
+
+test('gsdt-plan: the readers of a first plan share one start too: the agreement, the code that the plan names and the plan, once', () => {
+  const w = world(), r = w.run(['2'], [{ out: good() }, { readers: { promises: [{ ...found('promises'), wait: 1500 }] } }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const { promises: [p], tests: [t], rules: [u] } = r.readers;
+  assert.ok(p.system !== '' && p.system === t.system && p.system === u.system, 'the same, byte for byte');
+  assert.match(p.system, /EX-1: Ada[\s\S]*def price\(item\)[\s\S]*===== \S*02-01-PLAN\.md =====\n[\s\S]*<\/output>/);
+  for (const c of [p, t, u]) {
+    const own = c.stdin.slice(c.system.length);
+    assert.doesNotMatch(own, /<\/output>/, 'the plan is not there a second time');
+    assert.match(own, /The whole plan stands at the end of the text you began with/);
+  }
+  const form = (c: Any): string => c.argv[c.argv.indexOf('--json-schema') + 1];
+  assert.equal(form(p), form(t), 'with another form they could not share it');
+  assert.ok(t.at >= p.at && t.at - p.at < 1500, 'after the first sign of the other, not after its end');
 });
 
 test('gsdt-plan --replan: the two readers of one model share their start; the second waits for the sign of the first, or for the limit', () => {

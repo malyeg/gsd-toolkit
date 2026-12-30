@@ -839,9 +839,12 @@ async function plan(a: Args): Promise<number> {
         done = await settle(mergePlan(done.data, answered.data, prev !== null), answered.run, done.data);
       };
       const read1 = done;
-      const whole = (k: Reader, { data, files }: typeof done): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: forCritic(files, ledgerRounds(data, inp.meta)) + note, most: findingsMost(groupIds) });
+      const planText = (d: PlanData, files: Map<string, string>): string => forCritic(files, ledgerRounds(d, inp.meta)) + note;
+      /** a first plan: it stands whole in the start that the readers share */
+      const whole = (k: Reader): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: 'The whole plan stands at the end of the text you began with.', most: findingsMost(groupIds) });
       /** a replan of a kept plan: the readers get what changed, and the tasks that use it */
       const touched = prev === null ? null : usesChanged(prev, read1.data);
+      const first = (k: Reader): string => (prev === null ? whole(k) : some(k));
       const some = (k: Reader): string => changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`), most: findingsMost(groupIds) });
       /** … which stands in the start that they share */
       /** the plans of the groups before this one, as this run left them */
@@ -853,21 +856,21 @@ async function plan(a: Args): Promise<number> {
         const findings = inp.findings.map((f) => { const x = d.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${f.text}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n');
         return changeStart({ earlier, findings, changed: changedText(prev as PlanData, d, true), now: its(touched.changed), uses: its(touched.uses) }) + note;
       };
-      const writeStart = (d: PlanData, name: string): string => {
-        const its = usesChanged(prev as PlanData, d), docs = inp.read.filter((f) => f.startsWith('.planning/')), file = path.join(startDir, name);
-        const part: PlanData = { ...d, plans: d.plans.map((p) => ({ ...p, tasks: p.tasks.filter((t) => its.changed.includes(t.id) || its.uses.includes(t.id)) })) };
-        writeFileSync(file, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n\n${shared(d, its)}\n`, { mode: 0o600 });
+      const writeStart = ({ data: d, files }: typeof done, name: string): string => {
+        const its = prev === null ? null : usesChanged(prev, d), docs = inp.read.filter((f) => f.startsWith('.planning/')), file = path.join(startDir, name);
+        const part: PlanData = its === null ? d : { ...d, plans: d.plans.map((p) => ({ ...p, tasks: p.tasks.filter((t) => its.changed.includes(t.id) || its.uses.includes(t.id)) })) };
+        writeFileSync(file, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n\n${its === null ? planText(d, files) : shared(d, its)}\n`, { mode: 0o600 });
         return file;
       };
       const mending = job?.mend === true, idle = prev !== null && (mending || samePlan(prev, read1.data));
       if (idle) { if (!mending) say('  the review changed nothing in the plan: no reader is needed'); }
-      else if (touched !== null) {
+      else {
         startDir = mkdtempSync(path.join(tmpdir(), 'gsdt-plan-start-'));
-        startFile = writeStart(read1.data, 'start.md');
+        startFile = writeStart(read1, 'start.md');
       }
       // in groups: no number that a finding of another group has. The numbers of a no (F201 on) go on by themselves
       let count = Math.max(0, ...[...inp.findings, ...(job === null ? [] : reviewed)].filter((f) => !f.text.startsWith(REFUSED)).map((f) => Number(f.id.slice(1))));
-      const found = idle ? [] : await look(1, READER_ORDER, (k) => (prev === null ? whole(k, read1) : some(k)), count);
+      const found = idle ? [] : await look(1, READER_ORDER, first, count);
       await answer(found);
       // the last plan that the readers know whole; what comes after it nobody has looked at
       let known = mending ? read1.data : prev !== null && changeHidden(prev, read1.data, true) ? prev : read1.data;
@@ -880,8 +883,8 @@ async function plan(a: Args): Promise<number> {
         // a reader whose session Claude did not name reads the whole plan again
         const kinds = prev === null ? READER_ORDER : secondLook(found, answers, read1.data, done.data);
         if (prev !== null) record.second_look = kinds;
-        if (startFile !== '' && kinds.some((k) => sessions[k] === undefined)) startAgain = writeStart(read2.data, 'start-again.md');
-        const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${startAgain === '' ? whole(k, read2) : some(k)}\n${again(k)}` : again(k)), count);
+        if (startDir !== '' && kinds.some((k) => sessions[k] === undefined)) startAgain = writeStart(read2, 'start-again.md');
+        const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${first(k)}\n${again(k)}` : again(k)), count);
         count += more.length;
         // a first plan's second look has the words of 0.45.0, which leave out a new plan's frame and one of two entries with one name
         if (known === read1.data && !changeHidden(read1.data, read2.data, prev !== null)) known = read2.data;
