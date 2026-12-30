@@ -155,9 +155,9 @@ from the brief on, one normal and one big.
 
 The fixes, the most valuable first:
 
-- **9a. One look at all plans together after a replan in groups** (fix): building. Four plans
+- **9a. One look at all plans together after a replan in groups** (fix): merged. Four plans
   said opposite things about one function: the replan changed one plan and wrote two others on
-  the old rule. The papers showed it, but nobody reviews after a replan.
+  the old rule. The papers showed it, but nobody reviewed after a replan. Now a fresh reader does.
 - **9b. "Mend it before group N"** (feature): merged. A finding that touches only later groups
   held up all of them, about $63 for two groups that did not change at all. The new choice
   lets the earlier groups be built, and code holds the named group until the mend is in. Tried
@@ -188,7 +188,7 @@ The fixes, the most valuable first:
   for the foreman's jobs.
 - **9j. A job's time limit does not count the computer's sleep** (fix): merged. A look of 20 minutes
   was killed after a night asleep.
-- **9k. The file of the groups stays true** (fix): building, with 9a. The planner made something
+- **9k. The file of the groups stays true** (fix): merged, with 9a. The planner made something
   a group earlier than the file says, and the file was not put right.
 - **9l. The writer's lock goes back** (fix): merged in part. `gsdt-plan` gives back a lock that it took for
   the session it runs in. Open: a session that only asked for the next step still keeps the
@@ -265,10 +265,10 @@ Not agreed. Each needs a talk first.
   went a little over it (up to 308,578 for 300,000).
 - **`gsdt-plan --groups`: the last check sees the groups file of the same run** (fix): merged.
 - **"Mend it after all" may change an agreed screen without stopping the foreman** (fix): merged.
-- **From the [second whole run](#9-what-the-second-whole-run-showed)**, merged: 9b (mend it before
-  group N), 9c (fewer questions), the first part of 9f (the text on checkpoints), 9g (one count of
+- **From the [second whole run](#9-what-the-second-whole-run-showed)**, merged: 9a (one
+  look at all plans together), 9b (mend it before group N), 9c (fewer questions), the first part of 9f (the text on checkpoints), 9g (one count of
   full test runs), 9h (a review after late mends), 9i (helpers not cut off), 9j (the computer's sleep), a
-  part of 9l (the writer's lock) and 9m (the proof page). None of it has run in a whole phase yet.
+  part of 9l (the writer's lock), 9k (the file of the groups) and 9m (the proof page). None of it has run in a whole phase yet.
 
 Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 is 2a to 2e,
 8 is 1b, 9 is 3a, 10 is 2g, 11 is 1d, 12 is 4a, 13 is 5a, 14 is 5b, 15 is 3b, 16 is 6a,
