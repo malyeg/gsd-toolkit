@@ -85,7 +85,8 @@ as planned: handed to the one job that runs `gsdt-plan`, and to no other.
 - "Leave it" is written after the other yeses. The foreman's own edit of a review of the screens is noted with
   the file's hash before and after it, so another question about the whole file, and an answer to it, go on holding.
 - "Mend it before group N" (`before:<id>:<N>`) is a choice that only code adds (`withGroup`), never a job. It is written like "leave
-  it", into the row of the design review. When another finding of that review goes to the planner, this answer goes along in words.
+  it", into the row of the design review. It is written
+  before a no to another finding of that review, and `carryHolds` (`src/design-review.ts`) keeps it in each other version of the review.
 - An answer in the owner's own words to such a question is no "leave it": a line that is there is taken out, and the words go to
   the next job.
 - A code review that is saved again with the very same finding in it takes the answer along to the new commit, by code. The text

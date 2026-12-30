@@ -14,7 +14,7 @@
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
 import { createHash } from 'node:crypto';
-import { cellsOf, inspectReview, openRow, ownersWord, plansWait, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
+import { carryHolds, cellsOf, inspectReview, openRow, ownersWord, plansWait, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -599,7 +599,8 @@ function run(argv: string[]): number {
       if (chomp(git(repoDir, ['status', '--porcelain', '--', file]).stdout) !== '') die(`${rel(file)} has changes that are not committed: commit it first, the agreed words come back in its place`);
       const old = git(repoDir, ['log', '--format=%H', '--', file]).stdout.split('\n').filter(Boolean).map((sha) => git(repoDir, ['show', `${sha}:${rel(file)}`])).find((r) => r.status === 0 && right(r.stdout));
       if (old === undefined && i === 0) die(`the words of ${rel(file)} that were agreed are not in Git: put them back and commit them, then again`);
-      return old === undefined ? [] : [{ file, text: old.stdout }];
+      // what waits for its group by the owner's word goes along: nobody says it a second time
+      return old === undefined ? [] : [{ file, text: i === 0 ? old.stdout : carryHolds(readFileSync(file, 'utf8'), old.stdout, false) }];
     });
     putWhole(`${PD}/${P}-${SCREENS_NO}`, uiNoText(PD, N, P, by, items, due));
     for (const x of back) putWhole(x.file, x.text);

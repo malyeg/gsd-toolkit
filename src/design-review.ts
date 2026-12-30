@@ -2,9 +2,10 @@
 // A file captures evidence and reviewer attribution. It cannot prove independence.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { git, isFile, isPlan, phaseFileNames } from './common.ts';
+import { git, isFile, isPlan, lf, phaseFileNames } from './common.ts';
 import { domainHash, domainHashFile, gitIgnored } from './domain.ts';
 import { GROUPS_SUFFIX, plannedGroups } from './plan-groups.ts';
+import { isGapPlan } from './planning.ts';
 import { matchingSummaries } from './roadmap.ts';
 import { uiField, uiFm, uiProbeDigest } from './ui.ts';
 
@@ -110,7 +111,7 @@ export type Held = { group: number; ids: string[]; wave: number };
 /**
  * May a finding wait for its group? `why` says for each group why not ('' = it may): the hold is good only while the phase is
  * planned in groups, nothing of that group or a later one is built, and the next wave holds only plans of earlier groups.
- * A plan that no group names (a gap plan) belongs to the last one. `unread`: what is wrong with the row itself; that stops the build too,
+ * A plan that no group names belongs to the last one, but a gap plan to none: it is the mend of what is built, or of a finding. `unread`: what is wrong with the row itself; that stops the build too,
  * so a mend is never forgotten in silence.
  */
 function holds(dir: string, p: string): { wave: number; planned: boolean; why: (group: number) => string; unread: (row: string) => string } {
@@ -121,7 +122,7 @@ function holds(dir: string, p: string): { wave: number; planned: boolean; why: (
   const file = path.join(dir, p + GROUPS_SUFFIX), groups = isFile(file) ? plannedGroups(readFileSync(file, 'utf8')) : [];
   const plans = names.filter((n) => isPlan(p, n)).map((n) => ({
     built: matchingSummaries([n], names).length > 0,
-    group: groups.find((g) => g.plans.includes(n))?.nr ?? Infinity,
+    group: groups.find((g) => g.plans.includes(n))?.nr ?? (isGapPlan(readFileSync(path.join(dir, n), 'utf8')) ? 0 : Infinity),
     wave: Number(/^wave:[ \t]*"?(\d+)"?[ \t]*$/m.exec(readFileSync(path.join(dir, n), 'utf8').split(/^---[ \t]*\r?$/m)[1] ?? '')?.[1] ?? NaN),
   }));
   const waits = plans.filter((x) => !x.built), wave = Math.min(...waits.map((x) => x.wave)); // one plan without a wave: NaN, and nothing may wait
@@ -143,6 +144,38 @@ function holds(dir: string, p: string): { wave: number; planned: boolean; why: (
       return waits.length === 0 || waits.some((x) => x.wave === wave && x.group >= group) ? 'its turn is now' : '';
     },
   };
+}
+
+/** The rows that wait for a group, taken along into another version of the review: `to` with each of them in it. Without this the owner's
+    word is lost when the review goes back to an older one, or a job makes it anew. `newer`: `to` was written after the word, so what it
+    says is fixed is fixed; and a finding under the same number about the same screen is the same one, whatever its words. */
+export function carryHolds(from: string, to: string, newer: boolean): string {
+  const held = lf(from).split('\n').map((l) => l.trim()).filter((l) => holdWords(l, false));
+  if (held.length === 0) return to;
+  const ls = lf(to).split('\n'), at = ls.findIndex((l) => /^## Findings[ \t]*$/.test(l)), next = at < 0 ? -1 : ls.findIndex((l, i) => i > at && /^#{1,6} /.test(l));
+  const head = at < 0 ? [...ls, '', '## Findings'] : ls.slice(0, at + 1), tail = next < 0 ? [] : ls.slice(next), list = at < 0 ? [] : ls.slice(at + 1, next < 0 ? undefined : next);
+  while (list.length > 0 && list.at(-1)!.trim() === '') list.pop();
+  if (list.length === 0) list.push('');
+  let changed = false;
+  for (const row of held) {
+    const c = cellsOf(row), cells = list.map(cellsOf), same = (x: string[], i: number): boolean => plain(x[i] ?? '') === plain(c[i] ?? '');
+    if (list.some((l) => l.trim() === row)) continue;
+    const i = cells.findIndex((x) => x.length === 9 && c.length === 9 && same(x, 2) && (same(x, 5) || (newer && x[0] === c[0])));
+    if (i >= 0) {
+      const x = cells[i]!;
+      if (holdGroup(list[i]!) > 0 || (newer && ['fixed', 'accepted'].includes(x[7]!))) continue;
+      list[i] = [...(newer ? x : [x[0]!, ...c.slice(1)]).slice(0, 7), c[7], c[8]].join(' | ');
+    } else {
+      const taken = cells.map((x) => x[0] ?? ''), letters = /^[A-Z]+-?/.exec(c[0] ?? '')?.[0] ?? '';
+      let nr = 1;
+      while (taken.includes(`${letters}${nr}`) || held.some((h) => cellsOf(h)[0] === `${letters}${nr}`)) nr++;
+      list.push(letters !== '' && taken.includes(c[0]!) ? [`${letters}${nr}`, ...c.slice(1)].join(' | ') : row);
+    }
+    changed = true;
+  }
+  if (!changed) return to;
+  const text = [...head.map((l) => (/^findings:[ \t]*none[ \t]*$/.test(l) ? 'findings: listed' : l)), ...list, '', ...tail].join('\n');
+  return to.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text;
 }
 
 /** `others` = pass over the rows that block, to see whether everything else is in order; `marked` = a design review with marks */

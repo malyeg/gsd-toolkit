@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { gsdt, git, run, tmp, write } from './g1-helpers.ts';
-import { inspectReview } from '../../src/design-review.ts';
+import { carryHolds, inspectReview } from '../../src/design-review.ts';
 import { uiFinishGate } from '../../src/ui.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
 
@@ -285,4 +285,60 @@ test('in a phase with groups a state that nobody knows, or a broken row, stops t
   assert.match(p.guard('5 --wave 1').out, /F1: nobody can read before which group/);
   p.found('F1 | medium | /rooms | edit');
   assert.match(p.guard('5 --wave 1').out, /F1: nobody can read before which group/);
+});
+
+test('a hold survives when the review goes back to the older one: --review-no and --no carry it along', () => {
+  for (const how of [['--review-no'], ['--no', 'Mona: no way back']]) {
+    const p = planned();
+    // the plan of group 2 changes the agreed screens; one finding about that goes back now, the other one waits for group 3
+    write(p.file('03-PLAN'), read(p.file('03-PLAN')).replace('wave: 3', `wave: 3\nui_deviation_from: ${/^spec: (\w+)/m.exec(read(p.file('UI-AGREED')))![1]}`));
+    write(p.file('UI-SPEC'), 'Use a dialog\nSave waits\n');
+    const spec = p.look().template.match(/^spec: .*$/m)![0];
+    write(p.file('DESIGN-REVIEW'), `${p.clean.replace(/^spec: .*$/m, spec).replace('findings: none', 'findings: listed')}${row('F1', 'before group 3')}\n${row('F2', 'open', 'asked: R1; no way back', 'pending')}\n`);
+    git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '-m', 'changed');
+    const said = p.ui('agree', ...how);
+    assert.equal(said.status, 0, said.out);
+    const now = read(p.file('DESIGN-REVIEW'));
+    assert.ok(!now.includes(spec), 'the older review is back');
+    assert.ok(now.includes(row('F1', 'before group 3')), now.slice(-600));
+    assert.match(now, /^findings: listed$/m);
+    assert.deepEqual(p.look().held, { group: 3, ids: ['F1'], wave: 1 });
+    assert.equal(p.look().problem, '');
+  }
+});
+
+test('held rows in another version of the review: the same finding keeps its place, a number that is taken gives way, nothing is written twice', () => {
+  const text = (...rows: string[]): string => `findings: ${rows.length === 0 ? 'none' : 'listed'}\n\n## Findings\n\n${rows.join('\n')}\n\n## Notes\n\nnone\n`;
+  const hold = row('F1', 'before group 3'), open = row('F1', 'open', undefined, 'pending');
+  assert.equal(carryHolds(text(hold), text(), false), text(hold));
+  assert.equal(carryHolds(text(hold), text(hold), false), text(hold));
+  assert.equal(carryHolds(text(open), text(), false), text(), 'only a hold is carried');
+  assert.equal(carryHolds(text(hold), text(open), false), text(hold), 'the same finding, still open there');
+  const other = row('F1', 'fixed', 'asked: R2; the name is cut off', 'tried again: it fits');
+  assert.equal(carryHolds(text(hold), text(other), false), text(other, hold.replace('F1', 'F2')), 'the number is another finding there');
+  // the older review said "fixed" before the owner's word; a newer one says it after it
+  const fixed = row('F1', 'fixed', undefined, 'tried again: the draft stays');
+  assert.equal(carryHolds(text(hold), text(fixed), false), text(hold));
+  assert.equal(carryHolds(text(hold), text(fixed), true), text(fixed));
+  // a new look in other words, under the same number and screen
+  assert.equal(carryHolds(text(hold), text(row('F1', 'open', 'asked: R1; typed words are gone', 'pending')), true), text(row('F1', 'before group 3', 'asked: R1; typed words are gone')));
+  assert.equal(carryHolds(text(hold), text().replace(/\n/g, '\r\n'), true), text(hold).replace(/\n/g, '\r\n'));
+});
+
+test('two holds: a gap plan of the first mend, with wave 1, does not call the second one early', () => {
+  const p = planned();
+  p.found(row('F1', 'fixed', undefined, 'tried again: the draft stays'), row('F2', 'before group 3', 'asked: R1; no way back'));
+  p.done(1, 2);
+  write(p.file('05-PLAN'), '---\nphase: 5\nplan: "05"\nwave: 1\ngap_closure: true\n---\n# mend of F1\n');
+  assert.equal(p.look().problem, '');
+  assert.deepEqual(p.look().held, { group: 3, ids: ['F2'], wave: 1 });
+  p.done(5);
+  assert.equal(p.look().held?.wave, 3);
+  p.done(3);
+  assert.match(p.look().problem, /F2 .*before group 3.*its turn is now/);
+  // a plan that no group names and that is no gap plan may be anything: it still belongs to the last group
+  const q = planned();
+  q.found(row('F2', 'before group 3'));
+  write(q.file('05-PLAN'), '---\nphase: 5\nplan: "05"\nwave: 1\n---\n# what is it\n');
+  assert.match(q.look().problem, /its turn is now/);
 });

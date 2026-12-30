@@ -15,6 +15,7 @@ import { plansHash } from '../../src/common.ts';
 import { aboutHash, saveQuestions, sets } from '../../src/questions.ts';
 import { handInReview } from '../../src/commands/reqs.ts';
 import { uiFixLook } from './ui-fixture.ts';
+import { inspectReview } from '../../src/design-review.ts';
 import { WIN } from '../../src/spawn.ts';
 import { PKG, skip, world, ID, answered, kinds, until, it, early, allIds, shown, pictures, APPROVED, askedBoth, asked, commitsOf, AUDIT, audit, byHand, replanArgs } from './foreman-helpers.ts';
 import type { World } from './foreman-helpers.ts';
@@ -1272,15 +1273,35 @@ it('the turn of the group, and nobody mends it: the run stops there and says why
   assert.equal(existsSync(`${pd}/01-02-SUMMARY.md`), false);
 });
 
-it('one finding is mended before a later group, the other goes to the planner now: both answers reach the planner', async (w) => {
-  const { pd, ids } = await askedFindings(w, inGroups);
+for (const used of [1, 2]) it(`one finding is mended before a later group, the other goes to the planner now: the first one still holds its group (${used} of 2 rounds used)`, async (w) => {
+  const { pd, ids } = await askedFindings(w, (dir) => {
+    inGroups(dir);
+    if (used === 1) writeFileSync(`${dir}/01-UI-NO.md`, readFileSync(`${dir}/01-UI-NO.md`, 'utf8').replace(/\n## No 2[\s\S]*$/, ''));
+  });
+  const review = (): string => readFileSync(`${pd}/01-DESIGN-REVIEW.md`, 'utf8'), HELD = /^D3 \|.*\| before group 2 \| owner: the owner \(\S+\): before group 2 "the rooms": Mend it before group 2 is built$/m;
   await w.run('answer', ids[0] ?? '', '3');
   const half = await w.run('1', '--no-wait'), next = ids[1] ?? [...half.out.matchAll(/answer (\S*design\S*)/g)].map((m) => m[1] as string).find((x) => x !== ids[0]) ?? '';
+  assert.match(review(), HELD, half.out);
   await w.run('answer', next, 'and a way back');
-  await w.run('1', '--no-wait');
-  const no = readFileSync(`${pd}/01-UI-NO.md`, 'utf8');
-  assert.match(no, /and a way back/);
-  assert.match(no, /D3 is to be mended before group 2 is built/);
+  // before the last round a job sends the open one back, else code does
+  w.ways({ design: `${w.does('looks', LOOKS)}!`, replan: w.does('mend', "fs.appendFileSync(f('01-PLAN.md'),'\\nA way back.\\n');git('commit -qam mended')") });
+  const r = await w.run('1', '--no-wait'), no = readFileSync(`${pd}/01-UI-NO.md`, 'utf8');
+  assert.match(no.split(/^## No \d+/m).at(-1) ?? '', used === 1 ? /^- F202: D4, high, .*no way back/m : /and a way back/, r.out + r.err);
+  if (used === 2) assert.match(no, /D3 is to be mended before group 2 is built/);
+  assert.equal(readFileSync(`${pd}/01-UI-SPEC.md`, 'utf8'), '# screens\n', 'the agreed words are back');
+  assert.match(review(), HELD, r.out);
+  assert.deepEqual(inspectReview(w.wt, pd, '01', 'validate').held, { group: 2, ids: ['D3'], wave: 1 });
+});
+
+it('a job that makes the design review anew and leaves a held finding out: code puts it back, nobody is asked', async (w) => {
+  const pd = heldFinding(w), f = `${pd}/01-DESIGN-REVIEW.md`, held = readFileSync(f, 'utf8').split('\n').find((l) => l.startsWith('D3 ')) ?? '';
+  const drop = "const R=f('DESIGN-REVIEW.md');fs.writeFileSync(R,fs.readFileSync(R,'utf8').replace(/^D3 .*\\n/m,'').replace('findings: listed','findings: none'))";
+  w.ways({ execute: w.does('drops', `${drop};put('01-SUMMARY.md','---\\nphase: 01\\nplan: 01\\n---\\ndone\\n');done();say({type:'result',is_error:false,total_cost_usd:0.5,structured_output:out});process.exit(0)`), design: 'blocked!' });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /D3 .*still waits for group 2/, r.out + r.err);
+  assert.ok(readFileSync(f, 'utf8').includes(held), readFileSync(f, 'utf8').slice(-300));
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '.planning'), '');
+  assert.equal(existsSync(`${pd}/01-02-SUMMARY.md`), false);
 });
 
 for (const first of ['keep the dialog as it was', '1']) it(`the design review sent a plan back twice: the owner's answers to its findings go to the planner too, by code (${first === '1' ? 'one is "leave it"' : 'both no'})`, async (w) => {

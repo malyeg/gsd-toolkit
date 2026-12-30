@@ -22,6 +22,9 @@ becomes its release notes.
   At the turn of that group the foreman goes on by itself: the mend goes to the planner, a retest closes the
   finding, then the group is built. With no mend it stops there and says why. Before, it took the
   build for finished as soon as one plan was done.
+- **A finding that waits for a group is not lost when the review goes back.** `gsdt-ui agree --no` and
+  `--review-no` bring back the older design review; they take such a row along. When a job of the foreman makes the
+  review anew and leaves the row out, code puts it back. A gap plan no longer calls the turn of a later group early.
 - **The jobs of `gsdt-foreman` keep to your compact point.** `compact_at` in
   `.gsd.conf` says at how many tokens a session is squeezed (300,000 when you say
   nothing). `gsdt-start` obeyed it, but the jobs of the foreman never heard of it and
