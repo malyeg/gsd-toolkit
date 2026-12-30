@@ -134,6 +134,13 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
   of that run are 303,000 without them. A blind try on the saved plans found those places and seven more. The groups it names
   mend once, a later group that uses what such a mend changed is asked whether it still fits, the same reader looks again, and the rest stays open.
   Each step is kept in the progress file. Plans that are too long for one reader go to several, so that each two plans stand in front of one of them.
+- **One look finds about half to two thirds of what is there.** Measured on groups 5 and 6 of the second whole run: its first
+  looks made 15 findings; the same readers with the same text, started fresh, found 7 of them again, and others that it had not.
+  That is why there are three kinds of look, a second look after the mends and the look at all plans, and why none is
+  dropped to save money. It also means that "it lost a finding" proves nothing about a change in the readers' text: compare
+  several tries of the old text with several of the new one, and let somebody judge the findings who does not know which is which.
+- The three readers of a replan share one start (`changeStart`): the agreement, the code, the findings with their answers, what
+  changed, and each changed task whole. The text is long, so it is written once for the two readers of one model.
 - `creates:` in `<P>-GROUPS.md` follows the plans: what an earlier group makes after all is added there (`madeWhere`). An id that
   the split gave too early is not moved: code cannot see that.
 
