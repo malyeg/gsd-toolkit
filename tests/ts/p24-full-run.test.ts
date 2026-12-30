@@ -2,7 +2,7 @@
 // (docs/plan-full-runs.md). Made-up session records and throwaway repos; the real ~/.claude is never read.
 // Run: node --test tests/ts/p24-full-run.test.ts
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -257,6 +257,49 @@ test('two packages with one short name are two packages', () => {
   assert.deepEqual(fulls('pnpm --filter @mobile/api exec vitest run', d), ['test (@mobile/api)']);
 });
 
+const GROUPS = { fullRun: 'node scripts/check-groups.mjs', test: '' };
+test('a setting in front of the command: its value may hold a quote, a `$( … )` or backticks', () => {
+  const d = work(), one = ['node scripts/check-groups.mjs'], run = 'node scripts/check-groups.mjs';
+  for (const c of [
+    `PW="$(npm root -g)/playwright" ${run}`, `PW=$(npm root -g)/playwright ${run}`, `PW="\`npm root -g\`/playwright" ${run}`, `PW=\`npm root -g\` ${run}`,
+    `PW="$(npm root -g)" PORT="$(node pick-port.mjs)" ${run}`, `PW=/x PORT=$(node pick-port.mjs | tail -1) CI=1 ${run} 2>&1 | tail -5`,
+    `env PW="$(npm root -g)" ${run}`, `env PW=$(npm root -g) timeout 900 ${run}`, `cd . && PW="$(npm root -g)" ${run} &`,
+    `export PW="$(npm root -g)"; ${run}`, `export PW="$(npm root -g)" && ${run}`, `export PW=$(npm root -g || echo /x) && ${run}`, `PW="$(npm root -g)"; ${run}`,
+    `PW="$(cd "$(dirname "$0")/.." && npm root)/playwright" ${run}`, `PW="$(echo ")" '(')" ${run}`, `PW="$(ls # it's )\n)" ${run}`, `N="$((1 + 2))" PW="$(cat <<'E'\nx)\nE\n)" ${run}`,
+    `URL="postgres://localhost/a b" ${run}`, `URL='a b' ${run}`, `URL=$BASE/x ${run}`, `PATH="$PWD/bin:$PATH" ${run}`, `URL="\${BASE:-a b}" ${run}`, `${run} > "$(mktemp)"`, `${run} > run-$(date +%s).log`,
+  ]) assert.deepEqual(fulls(c, d, GROUPS), one, c);
+  for (const c of [
+    `PW="$(npm root -g)" ${run} --only 4`, `PW=$(npm root -g) ${run} $(cat groups)`, `PW="$(npm root -g)" ${run} "$G"`, `${run} "$(cat groups)"`, `GROUP="$(cat g)" ${run}`, `PW="$(npm root -g)" E2E_SPEC="a b" ${run}`,
+    `export TEST_FILES="$(git diff --name-only)"; ${run}`, `NODE_OPTIONS="--test-name-pattern=login page" ${run}`, `RUN_ARGS="$(cat args)" ${run}`, `EXTRA="--grep login" ${run}`, `EXTRA='-v -g login' ${run}`, `cd "$(git rev-parse --show-toplevel)/x" && ${run}`,
+    `PW="$(npm root -g) ${run}`, `PW=$(npm root -g ${run}`, `PW=\`npm root -g ${run}`, `PW=$(case $X in a) ${run};; esac)`, `A=(x ${run})`, `A=\${X:-a ${run}}`, `[ -f x ] && PW="$(npm root -g)" ${run}`, `if [ -f x ]; then PW="$(npm root -g)" ${run}; fi`,
+    `echo PW="$(npm root -g)" ${run}`, `git commit -m "PW=\\$(npm root -g) ${run}"`,
+  ]) assert.deepEqual(fulls(c, d, GROUPS), [], c);
+});
+
+test('a full run inside a `$( … )` or backticks is one', () => {
+  const d = work(), one = ['test (shop)'], s = tmp();
+  write(path.join(s, 'all.sh'), `cd ${d}\nnpm test\n`);
+  for (const c of [
+    'OUT=$(npm test)', 'OUT="$(npm test 2>&1 | tail -5)"; echo "$OUT"', 'OUT=`npm test`', 'echo "`npm test`"', 'export OUT="$(npm test)"', 'TESTS="$(npm test)"', 'echo "$(echo "$(npm test)")"', 'if [ "$(npm test | tail -1)" = ok ]; then echo; fi',
+    `OUT="$(cd ${d} && npm test)"`, 'OUT=$(CI="$(date)" npm test) ls', `S=${s}; OUT=$(bash $S/all.sh)`, `cat > /none/x.sh <<'E'\nnpm test\nE\nOUT="$(bash /none/x.sh)"`, 'for l in $(npm test); do echo $l; done', 'OUT=$(npm test) || echo red',
+    'OUT=$(if true; then echo; fi; time npm test)', 'OUT=`(npm test)`', 'A="${B:-x}" OUT=$(npm test) ls',
+  ]) assert.deepEqual(fulls(c, d), one, c);
+  assert.deepEqual(fulls('OUT="$(npm test)" pnpm test:e2e', d), [...one, 'test:e2e (shop)']);
+  assert.deepEqual(fulls('cd apps/portal && OUT=$(pnpm test:e2e)', d), ['test:e2e (@shop/portal)']);
+  for (const c of [
+    "echo '$(npm test)'", 'echo "\\$(npm test)"', 'git commit -m "\\`npm test\\` is red"', 'ls # $(npm test)', 'OUT=$(npm test tests/a.test.ts)', 'OUT=$(npm test -- --listTests)', '[ -f x ] && OUT=$(npm test)', 'npm run build || OUT="$(npm test)"',
+    'if [ -f x ]; then OUT=$(npm test); fi', 'f() { OUT=$(npm test); }', 'cd "$X"; OUT=$(npm test)', 'export E2E_SPEC=a; OUT=$(npm test)', 'OUT=$([ -f x ] && npm test)', 'OUT="${OUT:-$(npm test)}"', 'OUT=${OUT:-$(npm test)}', 'echo $((3 + 4)) "$(echo npm test)"',
+    'git commit -qm "$(cat <<\'EOF\'\nnpm test\n`npm test`\nEOF\n)"', 'OUT="$(npm test',
+  ]) assert.deepEqual(fulls(c, d), [], c);
+  const seen = (c: string) => pieces(c, d).filter((p) => fullRun(p, d, RULES) !== '').map((p) => [p.times, p.bg]);
+  assert.deepEqual(seen('for i in 1 2 3; do OUT=$(npm test); done'), [[3, false]]);
+  assert.deepEqual(seen('OUT=$(for i in 1 2; do npm test; done)'), [[2, false]]);
+  assert.deepEqual(seen('OUT=$(npm test) &'), [[1, true]]);
+  const other = (c: string): boolean => pieces(c, d).some((p) => p.other && fullRun(p, d, RULES) === '');
+  for (const c of ['OUT="$(npm test 2>&1 | tail -5)"', 'PW="$(npm root -g)/playwright" npm test', 'PW=$(which playwright) npm test']) assert.ok(!other(c), c);
+  for (const c of ['A="$(./upload.sh)" npm test', 'A=$(./upload.sh) npm test', 'A=`./upload.sh` npm test', '[ -f x ] && A=$(./upload.sh); npm test', `${'A=$(./x); '.repeat(40)}npm test; echo $(./upload.sh)`]) assert.ok(other(c), c);
+});
+
 test('ordinary commands, by the shapes of saved sessions: none is a full run', () => {
   const d = work();
   for (const cmd of [
@@ -294,6 +337,7 @@ test('a very long command is read quickly', () => {
     ['x', ''], ['1', ''], [')', 'x'], ['(', ''], ['"', ''], ['"\\', ''], ["'a", ''], ['$', ''], ['$A', '', 'A=/some/long/word/of/this/command; '], ['A=b ', '"'], ['A=', ''], ['A=$A$A;', '$A', 'A=ab;'],
     ['> ', ''], ['<', ''], ['<<', ''], ['<<A ', ''], ['<<A\n', ''], ['<<A\nA\n', ''], ["<<'a", ''], ['A', '"', 'printf %s "test <<'], [' ', 'x'], ['\n', ''], ['time -p 1 ', '!'], ['npm test;', ''],
     ['f() {', ''], ['f() { a; }\n', ''], ['a ', '('], ['case ', ''], ['for a in b;', ''], ['node_modules/', ''], ['sh a.sh;', ''], ['wait;', ''], ['done;', ''], ['fi;', ''], ['# ', ''], ['-', ''], ['pnpm --filter ', ''], ['$(', ''], ['$(date) ', 'A'], ['$(', '"', '"'], ['[ a ] && ', ''], ['a || {', ''], ['export ', ''], ['`', ''],
+    ['$(x)', ''], ['$(x) ', 'A'], ['`x`;', ''], ['$(a "', ''], ["$(a '", ''], ['"$(', ''], ['A="$(x)" ', 'npm test'], ['A=$(./x);', ''], ['A="b" ', '('], ['$((', ''], ['$(# ', ''], ['\\', '`'], ['$(', ')'.repeat(50000)],
   ] as [string, string, string?][]) {
     write(path.join(d, 'a.sh'), 'npm run build\n'.repeat(5000));
     const command = (front ?? '') + part.repeat(100000 / part.length) + end, t = performance.now();
@@ -545,6 +589,23 @@ test('the sh in front of it: Node starts for whatever may be a full run, not for
   };
   assert.ok(!quick(big)), assert.ok(!quick(big, { tool_response: { stdout: big } })), assert.ok(!quick('git status', { error: big }));
   assert.ok(quick(`${big}; npm test`)), assert.ok(quick(`${big}; npm test`, { tool_response: { stdout: big } }));
+});
+
+test('the whole way, as Claude calls it: the `sh`, the guard, the count, for a setting with a `$( … )` in front', () => {
+  const s = session('base = main\nfull_run = node scripts/check-groups.mjs\n'), sh = fullRunCmd(path.resolve('bin/gsdt-worktree-guard')), run = 'node scripts/check-groups.mjs';
+  let n = 0;
+  const hook = (event: string, id: string, command: string, more: Line = {}) =>
+    spawnSync('sh', ['-c', sh], { encoding: 'utf8', input: JSON.stringify({ transcript_path: s.rec, cwd: s.dir, hook_event_name: event, tool_name: 'Bash', tool_use_id: id, tool_input: { command }, ...more }) });
+  const start = (command: string): string => {
+    const id = `h${n++}`, r = hook('PreToolUse', id, command);
+    if (r.status === 0) hook('PostToolUse', id, command, { duration_ms: 9 * 60000, tool_response: { stdout: '' } });
+    return `${r.status} ${r.stdout}${r.stderr}`;
+  };
+  assert.equal(start(`PW="$(npm root -g)/playwright" ${run}`), '0 ');
+  for (const c of [`PW=$(npm root -g) ${run}`, `PW="\`npm root -g\`" ${run}`, `env PW="$(npm root -g)" ${run}`, `OUT="$(${run} 2>&1 | tail -5)"`]) assert.match(start(c), /^2 BLOCKED: the full run node scripts\/check-groups\.mjs already ran on the same code[^:]*: 9 min\./, c);
+  assert.equal(start(`PW="$(npm root -g)/playwright" ${run} --only 4`), '0 ', 'a part of it');
+  assert.equal(start(`FULL_RUN_WHY="a crash" PW="$(npm root -g)/playwright" ${run}`), '0 ');
+  assert.match(start(`FULL_RUN_WHY="again" PW="$(npm root -g)/playwright" ${run}`), /^2 BLOCKED:.* ran 2 times .*Only the owner/, 'asking npm for its folder is no other work');
 });
 
 test('one yes, one run: two that start at the same moment, here and in another worktree', () => {

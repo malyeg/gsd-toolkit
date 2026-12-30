@@ -27,6 +27,10 @@ becomes its release notes.
     may not do, or when the old mark cannot be put back for sure.
   - A job that asks for your yes to the screens too early no longer counts as failed: that question waits for its
     step, its words go along, and the job's other questions are asked at once.
+- **A full test run is counted when a setting in front of it holds a quote or a `$( … )`.** `X="$(npm root -g)/y" npm test`
+  went by unseen: no count, no question to you. The same with backticks, a `$NAME`, two settings, or `env` in front.
+  A full run inside a `$( … )` or backticks counts too: `OUT="$(npm test | tail -5)"`. What cannot be read for sure
+  still runs without a question.
 
 ## 0.48.0
 

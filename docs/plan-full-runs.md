@@ -23,7 +23,11 @@ A rule in words was already there and did not stop it. So code counts now.
 - **It is seen inside a longer line too**: `cd x && pnpm test 2>&1 | tail -50`, `FOO=1 npm test > log.txt`,
   `timeout 1800 pnpm test &`, `(cd x && npm test)`, `$D/all.sh` with `D=/some/folder` before it, and a script that the
   same command writes. The line is cut into its parts; only a quote, a `$` nobody knows or a here-document **in that
-  part** makes it not full.
+  part** makes it not full. A setting in front may hold any of them: `X="$(npm root -g)/y" npm test` is a full run.
+  Not when its name chooses tests (`E2E_SPEC=`), or when its value cannot be read and may hold options (`RUN_ARGS="…"`,
+  `X="--grep login"`).
+- **A command inside `$( … )` or backticks is looked at like any other**: `OUT="$(npm test | tail -5)"` is a full run.
+  The first 20 of a command; not one in `${X:-$( … )}`, which may not run, and none with a `case` in it.
 - **Any doubt = not full.** A focused run is never held. An argument is harmless only as a known option, or as the value
   right after one that takes a value: `cargo test 123` chooses tests. A function that is only written down, and a part
   after `then` or `else`, in a `case`, after `[ … ] &&` or after any `||`, is no run: it may not be taken.
@@ -38,7 +42,7 @@ A rule in words was already there and did not stop it. So code counts now.
   only a reason is asked for, and the refusal says that the time was for the tests together with other work. The owner is
   asked only when one run of the suite alone took 3 minutes or more, on any code: then every counted start on this code
   counts. Once the suite alone was green in under 3 minutes, a run with other work does not count. Light: `cd`, setting a
-  name, `echo`, `tail`, `grep` and the like, `wait`, a `sleep` under 100 seconds, reading git (`git status`).
+  name, `echo`, `tail`, `grep` and the like, `wait`, a `sleep` under 100 seconds, reading git (`git status`), asking for a folder (`npm root -g`, `which`).
 - **The same code** = a hash of the tracked and new files, without `.planning/`, `docs/` and `*.md`. A commit alone
   changes nothing. A change of code starts the count again.
 - **The count** is `gsdt-full-runs.jsonl` in the worktree's own git folder: helpers share it, another worktree has its
@@ -112,7 +116,7 @@ Tried once in a live Claude session (2026-12-27, version 2.1.358, a made-up proj
 - "The same code" is the tracked and new files. A changed submodule or an ignored `.env` changes nothing in it.
 - The most common shape still missed: an own function (`run unit npm test`) or wrapper in front, and a folder or a
   script in quotes (`cd "$DIR" && npm test`). The second needs a reader of quotes; left out on purpose.
-- Also not seen: `bash -c "…"`, `$(…)`, a script that calls a script, half of a suite that is two programs
+- Also not seen: `bash -c "…"`, `<( … )`, a `$( … )` in a here-document, a script that calls a script, half of a suite that is two programs
   (`vitest run && jest`). `full_run` names a script of your own: `full_run = bash scripts/all.sh`. The hook's `sh` filter
   has to let it through: a name with test, check, spec, verify, make or `.sh` in it, or a package manager.
 - An AI that edits a code file to start the count again, or that writes into the record or the count, is not stopped.

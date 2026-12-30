@@ -15,15 +15,25 @@ export const read = (file: string): string => {
 
 /** A setting that may choose tests. */
 const CHOOSES = /(^|_)(GREP|FILTER|SPECS?|ONLY|MATCH|PATTERN|SHARDS?|SUITES?|TAGS?|GROUPS?|TESTS?|PROJECT|ADDOPTS|FILES?)$/i;
+/** A setting that may hold options: when its value cannot be read, they may choose tests. */
+const OPTIONS = /(ARGS?|ARGV|OPTS?|OPTIONS|FLAGS|PARAMS?)$/i;
 /** What may stand before the program. */
 const FRONT = /^((\w+=\S*|export|env|nohup|nice|(\/usr\/bin\/)?time|timeout|caffeinate|npx|bunx|(pnpm|yarn|npm) exec)(\s+(-\S+|\d+[smh]?))*\s+)+/;
+const PLAIN = /^[\w@%+=:,./~\s-]*$/;
+/**
+ * A setting in front of a program does not change which program it is: a value that is no plain word (a quote, a
+ * `$NAME`, a `$( … )`) becomes one. Not one with a bracket of its own: that is a list, or it goes on after a space.
+ * Nor one that may hold options, by its name or its quoted text.
+ */
+const plainFront = (raw: string): string =>
+  raw.replace(FRONT, (front) => (/^export\s/.test(front) ? front : front.replace(/(?<=^|\s)(\w+)=((?:[^\s(){}<>`]|\$\{[^\s(){}]*\})*)(?=\s)/g, (all, name: string) => (OPTIONS.test(name) || all.includes('"-') ? all : `${name}=x`))));
 
 /** Another check, and the programs that only talk about one. */
 const CHECK = /(^|[\s/:-])(test|e2e|spec|check|verify|audit|playwright|vitest|jest)/i;
 const TALK = /^(echo|printf|cat|head|tail|grep|sed|awk|git|ls|wc|tee|cp|mv|rm|mkdir|touch|diff|kill|pkill|curl|export)\b/;
 
 /** Shell words and small programs that are no work of their own, by their first word. */
-const LIGHT = /^(?:(?:cd|pushd|popd|export|unset|set|shopt|echo|printf|tail|head|e?grep|fgrep|rg|cat|tee|sed|awk|sort|uniq|cut|tr|wc|wait|exit|return|true|false|:|\[\[?|test|read|shift|break|continue|for|done|do|then|else|fi|esac|ls|mkdir|touch|date|mktemp|pwd|seq|basename|dirname|git (?:status|log|diff|show|rev-parse|branch))(?=[\s)\]]|$)|sleep\s+\d{1,2}(?=[\s)]|$)|case\s.*\sin$)|^[^.\/]*\]\]$/;
+const LIGHT = /^(?:(?:cd|pushd|popd|export|unset|set|shopt|echo|printf|tail|head|e?grep|fgrep|rg|cat|tee|sed|awk|sort|uniq|cut|tr|wc|wait|exit|return|true|false|:|\[\[?|test|read|shift|break|continue|for|done|do|then|else|fi|esac|ls|mkdir|touch|date|mktemp|pwd|seq|basename|dirname|which|command -v|realpath|readlink|(?:npm|pnpm|yarn) (?:root|prefix|bin)|git (?:status|log|diff|show|rev-parse|branch))(?=[\s)\]]|$)|sleep\s+\d{1,2}(?=[\s)]|$)|case\s.*\sin$)|^[^.\/]*\]\]$/;
 /** Does a `$( … )` or a backtick in it start more than such a small program? `$((` is a sum. */
 const startsWork = (t: string): boolean =>
   t.includes('`') || t.split('$(').slice(1).some((x) => !x.startsWith('(') && (x.trim() === '' || x.split(/[;&|\n]+/).map((y) => y.trim()).some((y) => y !== '' && !y.startsWith(')') && !LIGHT.test(y))));
@@ -32,8 +42,48 @@ function otherWork(raw: string): boolean {
   const own = raw.replace(/\$\(\(?[^()]*(?:\)\)?|$)/g, '"').trim(), rest = own.replace(FRONT, '');
   return startsWork(raw) || (rest !== '' && !LIGHT.test(own) && !LIGHT.test(rest) && !/^\w+=\S*$/.test(rest));
 }
-/** A quoted text becomes a `"`, with a backtick when it starts work. One that never ends hides the rest: that is a piece of its own. */
-const quoted = (t: string): string => (t.length < 2 || !t.endsWith(t[0] as string) ? '"\n"' : t[0] === '"' && startsWork(t.slice(1, -1)) ? '"`' : '"');
+/** The text of a `$( … )`. `maybe`: in a `${NAME:-…}`, so it may not run. */
+type Sub = { body: string; maybe: boolean };
+/** The place of the `$( … )` with this number. */
+const SUB = /\uE000(\d+)\uE001/g;
+/** A quoted text becomes a `"`, with a `-` when it holds options, a backtick when it starts work, and the `$( … )` in it. One that never ends hides the rest: that is a piece of its own. */
+const quoted = (t: string): string => (t.length < 2 || !t.endsWith(t[0] as string) ? '"\n"' : `"${/["'\s]-/.test(t) ? '-' : ''}${t[0] === '"' && startsWork(t.slice(1, -1)) ? '`' : ''}` + (t.match(SUB)?.join('') ?? ''));
+
+/** What matters outside of double quotes, and in them. A quote or a backtick alone never ends. */
+const OUTSIDE = /\\[^]|'[^']*'|(?<=^|\s)#[^\n]*|`(?:\\[^]|[^`\\])*`|\$?\(|[)"'`]/g, INSIDE = /\\[^]|`(?:\\[^]|[^`\\])*`|\$\(|["`]/g;
+/**
+ * Takes out each `$( … )` and each pair of backticks, the outer ones, also in double quotes: their texts go to `subs`.
+ * From one without an end on, or with a `case` in it (its brackets close too early), the text stays as it is.
+ */
+function withoutSubs(text: string, subs: Sub[]): string {
+  const open: string[] = []; // the quotes and brackets we are in
+  let out = '', from = 0, start = -1, outer = 0; // where the `$(` began, and how many were open there
+  const take = (body: string, begin: number, end: number): void => {
+    out += `${text.slice(from, begin)}\uE000${subs.push({ body, maybe: /\$\{[^}]*$/.test(text.slice(Math.max(from, begin - 200), begin)) }) - 1}\uE001`;
+    from = end;
+  };
+  for (let i = 0; ; ) {
+    const re = open.at(-1) === '"' ? INSIDE : OUTSIDE;
+    re.lastIndex = i;
+    const m = re.exec(text), t = m?.[0] ?? '';
+    if (m === null || t === "'" || t === '`') return out + text.slice(from);
+    i = re.lastIndex;
+    if (t[0] === '`' && start < 0) take(t.slice(1, -1).replace(/\\([`\\$])/g, '$1'), m.index, i);
+    else if (t === '"') open.at(-1) === '"' ? open.pop() : open.push('"');
+    else if (t === '$(') {
+      if (start < 0 && text[i] !== '(') (start = m.index), (outer = open.length); // `$((` is a sum
+      open.push('(');
+    } else if (t === '(' && open.length > 0) open.push('(');
+    else if (t === ')' && open.length > 0) {
+      open.pop();
+      if (start < 0 || open.length > outer) continue;
+      const body = text.slice(start + 2, m.index);
+      if (/\bcase\s/.test(body)) return out + text.slice(from);
+      take(body, start, i);
+      start = -1;
+    }
+  }
+}
 
 /** Puts a `""` in the place of each here-document; the files they write go to `drafts`. One without an end cuts the rest off. */
 function withoutHere(command: string, drafts: [string, string][]): string {
@@ -79,29 +129,30 @@ function withoutFunctions(text: string): string {
 /** `times`: how often the command starts it, a loop counted (at least twice when its length is not known). `other`: real work.
  * `inside`: so many of the next pieces are what the script does that this one calls. */
 export type Piece = { dir: string; words: string[]; bg: boolean; check: boolean; other: boolean; times: number; inside?: number };
-/** The scripts of one command: so many characters and calls are looked into, all together; each script is read and cut once. */
-type Scripts = { left: number; calls: number; read: Map<string, Piece[]> };
+/** The scripts of one command: so many characters and calls are looked into, all together; each script is read and cut once. `subs`: so many `$( … )`. */
+type Scripts = { left: number; calls: number; subs: number; read: Map<string, Piece[]> };
+/** What a `$( … )` knows from the command around it: the words of its names, and the files it writes. */
+type Around = { vars: Map<string, string>; drafts: [string, string][] };
 /**
- * The plain pieces of a command: no quote, `$` or backtick in them, brackets only around them, the folder is known, and
- * they stand in no function and no branch that may not be taken. A `$NAME` that this command set to a plain word is that
- * word. Of the others only a check or other work, with no words.
+ * The plain pieces of a command: no quote, `$` or backtick in them (but in a setting in front), brackets only around
+ * them, the folder is known, and they stand in no function and no branch that may not be taken. A `$NAME` that this command set to a plain word is that
+ * word. Of the others only a check or other work, with no words. A `$( … )` is a command of its own, right before its piece.
  */
-export function pieces(command: string, cwd: string, deep = 1, scripts: Scripts = { left: 200000, calls: 20, read: new Map() }): Piece[] {
-  const found: Piece[] = [], drafts: [string, string][] = []; // a file this command writes itself, and its text
+export function pieces(command: string, cwd: string, deep = 1, scripts: Scripts = { left: 200000, calls: 20, subs: 20, read: new Map() }, outside?: Around): Piece[] {
+  const found: Piece[] = [], drafts = [...(outside?.drafts ?? [])], subs: Sub[] = []; // `drafts`: a file this command writes itself, and its text
   const around: (string | null)[] = [], loops: number[] = []; // the folder outside of each open `(`
   const branches: boolean[] = []; // each open `if` and `case`: are we in a part that may not be taken?
-  const vars = new Map([['HOME', homedir()]]);
+  const vars = new Map(outside?.vars ?? [['HOME', homedir()]]);
   const known = (t: string): string => t.replace(/\$(?:\{(\w+)\}|(\w+))/g, (all, a?: string, b?: string) => vars.get((a ?? b) as string) ?? all);
   let dir: string | null = cwd, chosen = false, waited = 0;
   let depth = 0, doubt: number | null = null; // open brackets; how many when a `[ … ] &&` or a `||` began: until that list ends nothing is sure
   // what is quoted or stands in a here-document is never a piece, but a `"` shows its place
   const text = withoutFunctions(
-    withoutHere(command, drafts)
-      .replace(/\\\r?\n/g, ' ')
+    withoutSubs(withoutHere(command.replace(/[\uE000\uE001]/g, '"'), drafts).replace(/\\\r?\n/g, ' '), subs)
       .replace(/'[^']*(?:'|$)|"(?:\\[^]|[^"\\])*(?:"|\\?$)|(^|\s)#[^\n]*/g, (all: string, before?: string) => before ?? quoted(all)),
   ).replace(/(?:&>>?|(?:(?<!\d)\d+)?(?:>>?|<))(?:&[\d-]|\s*[^\s;&|<(]+)/g, ' ');
   for (const [, whole = '', op] of text.matchAll(/([^\n&|;]*)(\n|&&|\|\|?|;|&|$)/g)) {
-    const loop = /^[\s({]*(?:for\s+\w+\s+in\s+([\w./\s-]+)$|for\s|while\s|until\s)/.exec(whole);
+    const outer = loops.length, loop = /^[\s({]*(?:for\s+\w+\s+in\s+([\w./\s-]+)$|for\s|while\s|until\s)/.exec(whole);
     if (loop !== null) loops.push(loop[1]?.trim().split(/\s+/).length ?? 2);
     if (/^\s*done\b/.test(whole)) loops.pop();
     for (const [k] of (/^[\s({!]*((?:(?:if|then|else|elif|fi|case|esac|do)\b[\s({!]*)*)/.exec(whole)?.[1] ?? '').matchAll(/\w+/g)) {
@@ -109,11 +160,19 @@ export function pieces(command: string, cwd: string, deep = 1, scripts: Scripts 
       else if (k === 'fi' || k === 'esac') branches.pop();
       else if (k !== 'do' && branches.length > 0) branches[branches.length - 1] = true;
     }
+    for (const [, n] of whole.matchAll(SUB)) {
+      const { body, maybe } = subs[Number(n)] as Sub, sure = !maybe && !chosen && !branches.includes(true) && doubt === null && dir !== null;
+      if (!startsWork(`$( ${body})`) && !/\b(do|then|else)\s/.test(body)) continue;
+      const inside: Piece[] = scripts.subs-- > 0 ? pieces(body, dir ?? cwd, deep, scripts, { vars, drafts }) : [{ dir: dir ?? cwd, words: [], bg: false, check: false, other: true, times: 1 }];
+      // what a `for` goes through is made once
+      const times = Math.min(99, loops.slice(0, /^[\s({]*for\s/.test(whole) ? outer : undefined).reduce((a, b) => a * b, 1));
+      found.push(...inside.map((p) => (sure ? { ...p, bg: op === '&' || p.bg, times: times * p.times } : { ...p, words: [], bg: false, inside: 0 })));
+    }
     // a very long piece is not looked at
     const raw = whole.length > 2000 ? (/\b(cd|pushd|popd)\b/.test(whole) ? 'cd "' : '"') : known(whole.replace(/^([\s({!]|time\s+(?=[({])|(do|then|else|elif|if|while|until)\s)+|(?<![\s)}])[\s)}]+$/g, ''));
     for (const _ of whole.matchAll(/\(/g)) around.push(dir);
-    const plain = /^[\w@%+=:,./~\s-]*$/.test(raw), names = [...raw.matchAll(/(?:^|\s)(\w+)=(\S*)/g)];
-    const sets = names.some((m) => CHOOSES.test(m[1] as string)), only = plain && /^(export\s+)?(\w+=\S+(\s+|$))+$/.test(raw);
+    const plain = PLAIN.test(plainFront(raw)), names = [...raw.matchAll(/(?:^|\s)(\w+)=(\S*)/g)];
+    const sets = names.some((m) => CHOOSES.test(m[1] as string)), only = PLAIN.test(raw) && /^(export\s+)?(\w+=\S+(\s+|$))+$/.test(raw);
     for (const [, name = '', value = ''] of names) only && value.length < 300 ? vars.set(name, value) : vars.delete(name);
     chosen ||= whole.length > 2000 ? /\bexport\s/.test(whole) : sets && /^export\s/.test(raw);
     const words = raw.replace(FRONT, '').replace(/^\S*node_modules\/\.bin\//, '').split(/\s+/), times = Math.min(99, loops.reduce((a, b) => a * b, 1));
