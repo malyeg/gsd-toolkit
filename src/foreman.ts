@@ -109,7 +109,7 @@ export type Facts = {
   answered: boolean;
   /** the review was folded in by hand before the foreman first ran on this phase */
   handBefore: boolean;
-  /** tries in a row that changed nothing; tries of this step */
+  /** tries in a row that changed nothing; tries of this step, without those that finished a plan */
   same: number; tries: number;
   /** the last try says a tool was refused, and it changed nothing */
   blocked?: boolean;

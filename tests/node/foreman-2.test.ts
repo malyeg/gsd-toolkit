@@ -1332,6 +1332,24 @@ it('an open question of a job is asked before the foreman says it is finished', 
   assert.match(two.out, /no job has used[\s\S]*Who tries the phone\?[\s\S]*Later/);
 });
 
+it('a build in many jobs is not stuck while each one finishes a plan; jobs that finish none are counted', async (w) => {
+  const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t);
+  put('01-REVIEWS.md', '# Review\n\n## Codex Review\n\n- HIGH: no test for zero, and that is long enough to be a review of its own\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'review');
+  put('01-01-PLAN.md', `${w.plan()}\nfolded in\n`);
+  for (let i = 2; i <= 12; i++) put(`01-${String(i).padStart(2, '0')}-PLAN.md`, w.plan().replace(/^plan: .*$/m, `plan: ${String(i).padStart(2, '0')}`));
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'folded, twelve plans');
+  const next = "const nn=String(fs.readdirSync(pd).filter(x=>/SUMMARY/.test(x)).length+1).padStart(2,'0')";
+  // ten jobs with a plan each, then jobs that only write a note
+  w.ways({ execute: `${w.does('wave', `${next};if(Number(nn)<=10)put(nn+'-SUMMARY.md','---\\nphase: 01\\nplan: '+nn+'\\n---\\ndone\\n');else fs.appendFileSync(f('NOTES.md'),'x');done()`)}!` });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 18, 'ten good ones, and eight that finished nothing');
+  assert.match(r.out, /stuck at execute: 8 tries of execute/);
+});
+
 it('a review folded in by hand stays that when a gap round adds a plan', async (w) => {
   const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t);
   put('01-REVIEWS.md', '# Review\n\n## Codex Review\n\n- HIGH: no test for zero, and that is long enough to be a review of its own\n');

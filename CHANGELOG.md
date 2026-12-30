@@ -46,6 +46,8 @@ becomes its release notes.
   Findings with one cause are one question. "One more round?" is not asked when you left everything as it is.
   Product, money, privacy, law, stored data, rights, screens, the merge, and leaving a
   security finding open are still yours.
+- **A big build is no longer called stuck while it goes well.** `gsdt-foreman` asked you after eight build jobs,
+  also when each one had finished a plan. Now only jobs that finish no plan count.
 
 ## 0.48.0
 
