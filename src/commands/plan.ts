@@ -844,7 +844,7 @@ async function plan(a: Args): Promise<number> {
       const whole = (k: Reader): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: 'The whole plan stands at the end of the text you began with.', most: findingsMost(groupIds) });
       /** a replan of a kept plan: the readers get what changed, and the tasks that use it */
       const touched = prev === null ? null : usesChanged(prev, read1.data);
-      const first = (k: Reader): string => (prev === null ? whole(k) : some(k));
+      const opening = (k: Reader): string => (prev === null ? whole(k) : some(k));
       const some = (k: Reader): string => changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`), most: findingsMost(groupIds) });
       /** … which stands in the start that they share */
       /** the plans of the groups before this one, as this run left them */
@@ -870,7 +870,7 @@ async function plan(a: Args): Promise<number> {
       }
       // in groups: no number that a finding of another group has. The numbers of a no (F201 on) go on by themselves
       let count = Math.max(0, ...[...inp.findings, ...(job === null ? [] : reviewed)].filter((f) => !f.text.startsWith(REFUSED)).map((f) => Number(f.id.slice(1))));
-      const found = idle ? [] : await look(1, READER_ORDER, first, count);
+      const found = idle ? [] : await look(1, READER_ORDER, opening, count);
       await answer(found);
       // the last plan that the readers know whole; what comes after it nobody has looked at
       let known = mending ? read1.data : prev !== null && changeHidden(prev, read1.data, true) ? prev : read1.data;
@@ -884,7 +884,7 @@ async function plan(a: Args): Promise<number> {
         const kinds = prev === null ? READER_ORDER : secondLook(found, answers, read1.data, done.data);
         if (prev !== null) record.second_look = kinds;
         if (startDir !== '' && kinds.some((k) => sessions[k] === undefined)) startAgain = writeStart(read2, 'start-again.md');
-        const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${first(k)}\n${again(k)}` : again(k)), count);
+        const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${opening(k)}\n${again(k)}` : again(k)), count);
         count += more.length;
         // a first plan's second look has the words of 0.45.0, which leave out a new plan's frame and one of two entries with one name
         if (known === read1.data && !changeHidden(read1.data, read2.data, prev !== null)) known = read2.data;

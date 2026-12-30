@@ -1662,6 +1662,16 @@ test('gsdt-plan --replan: only what the review changes is asked for, read and wr
   assert.match(r.out, /as before: 01\.2/);
 });
 
+test('gsdt-plan: at a first plan a reader whose session is lost gets a start with the plan as it is by then', () => {
+  const w = world(), lost = { ...found('promises', 'zero is lost'), session: 'unknown' };
+  const r = w.run(['2'], [{ out: good() }, { readers: { promises: [lost] } }, answer(['F1'], ['a line of the first mend'], 0.6)], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const [a, b] = r.readers.promises;
+  assert.ok(!b.argv.includes('--resume'));
+  assert.doesNotMatch(a.system, /a line of the first mend/);
+  assert.match(b.system, /a line of the first mend[\s\S]*<\/output>/, 'the whole plan, as it is now');
+});
+
 test('gsdt-plan --replan: a reader whose session is lost gets a start with the plan as it is by then', () => {
   const lost = { ...found('promises', 'zero is lost'), session: 'unknown' };
   const w = reviewedTwo(), r = w.run(['2', '--replan'], [mend(), { readers: { promises: [lost] } }, answer(['F2'], ['a line of the second mend'], 0.6)], LATER);
