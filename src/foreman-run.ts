@@ -613,10 +613,12 @@ async function runPhase(o: RunAsk): Promise<number> {
   /** the job of that review: which files, since gsd-core would take those of the plans, and a late mend is in none */
   function reviewWords(): string {
     const last = lateReviews().at(-1), there = (last?.files ?? []).filter((x) => isFile(`${top}/${x}`));
-    if (there.length === 0 || isFile(`${pd}/${p}-REVIEW.md`)) return '';
+    if (last === undefined || isFile(`${pd}/${p}-REVIEW.md`)) return '';
+    const out = last.files.filter((x) => !there.includes(x));
     const odd = there.filter((x) => !/^[\w./@+-]+$/.test(x)), plain = there.filter((x) => !odd.includes(x)); // --files is split at its commas and spaces
     return `\n\nThis phase was reviewed before, and its code changed since. Review what changed, each file whole: /gsd-code-review ${n}${plain.length === 0 ? '' : ` --files=${plain.join(',')}`}${odd.length === 0 ? ''
-      : `\nReview these too, in the same review; their names do not fit in --files: ${odd.map((x) => JSON.stringify(x)).join(', ')}`}${last?.open === undefined ? ''
+      : `\nReview these too, in the same review; their names do not fit in --files: ${odd.map((x) => JSON.stringify(x)).join(', ')}`}${out.length === 0 ? ''
+      : `\nTaken out since: ${out.map((x) => JSON.stringify(x)).join(', ')}. Look at what still uses them.`}${last.open === undefined ? ''
       : `\nThe review before found this, and it has no proper answer yet: ${last.open.join(', ')}. Look at each one in the code as it is now, and answer it in ${p}${FINDINGS_SUFFIX} under the heading "${findingsHead('code', last.sha ?? '')}" (gsdt-rules step done says how).`}`;
   }
   /** The security check does not run again: what changed after it, but for tests. (An old code review says so itself, in the proof.) */

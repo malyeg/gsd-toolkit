@@ -20,10 +20,10 @@ export type Writer = {
   holder: Proc | null; thread: string;
   /** what came from it: a job's watcher and helpers, the session gsdt-start opened */
   helpers: Proc[];
-  /** a session's lock that a command took for it (borrowSession): its process. The session's own ask makes it the session's */
-  lent?: string;
+  /** a session's lock that commands took for it (borrowSession): their processes. What the session does itself makes it the session's */
+  lent?: string[];
 };
-export type WriterAsk = { kind: WriterKind; phase: string; holder: Proc | null; thread?: string; lent?: string };
+export type WriterAsk = { kind: WriterKind; phase: string; holder: Proc | null; thread?: string; lent?: string[] };
 /** the environment name that tells a child it belongs to the holder */
 export const WRITER_ENV = 'GSDT_WRITER';
 /** set by a command that asks for its session: its process */
@@ -166,13 +166,13 @@ function change(top: string, token: string, env: NodeJS.ProcessEnv, f: (w: Write
 /** What came from the holder and must end before another may write. Only with the holder's token. */
 export const setHelpers = (top: string, token: string, helpers: Proc[], env: NodeJS.ProcessEnv = process.env): boolean => change(top, token, env, (w) => ({ ...w, helpers }));
 
-/** `holder`: only while it is still this process's (a foreman that was taken on is not). `lent`: only while it is still lent to that one. */
-export function releaseWriter(top: string, token: string, env: NodeJS.ProcessEnv = process.env, holder?: number, lent?: string): void {
+/** `holder`: only while it is still this process's (a foreman that was taken on is not). `lent`: only when it was lent and nobody has it any more. */
+export function releaseWriter(top: string, token: string, env: NodeJS.ProcessEnv = process.env, holder?: number, lent = false): void {
   const file = writerFile(top, env);
   if (readWriter(top, env)?.token !== token) return;
   inTurn(file, () => {
     const w = readWriter(top, env);
-    if (w?.token === token && (holder === undefined || w.holder?.pid === holder) && (lent === undefined || w.lent === lent)) {
+    if (w?.token === token && (holder === undefined || w.holder?.pid === holder) && (!lent || w.lent?.length === 0)) {
       // a foreman that ends while something of its jobs still runs leaves the worktree held for that
       const rows = psTable();
       if (w.kind === 'foreman' && w.helpers.some((h) => mayLive(h, rows))) return;
@@ -213,7 +213,12 @@ export function takeOver(top: string, env: NodeJS.ProcessEnv = process.env): str
 /** Why this command may not write in the worktree: another one holds it. '' = free, or it is ours. */
 export function writerProblem(top: string, env: NodeJS.ProcessEnv = process.env): string {
   const w = readWriter(top, env);
-  if (w === null || ours(w, env, sessionOf(env))) return '';
+  if (w === null) return '';
+  const me = sessionOf(env);
+  if (ours(w, env, me)) {
+    if (me !== null) keepLent(top, w, env);
+    return '';
+  }
   const rows = psTable();
   return writerLives(w, env, rows) ? `${writerWords(w, rows, env)}. Two writers in one worktree overwrite each other. ${advice(w)}` : '';
 }
@@ -233,13 +238,24 @@ export function sessionTakes(top: string, phase: string, writes: boolean, env: N
   const lent = env[LENT_ENV] || undefined;
   try {
     if (w !== null && ours(w, env, me) && writerLives(w, env)) {
-      if (w.lent !== undefined && lent === undefined) change(top, w.token, env, ({ lent: _, ...x }) => x);
+      keepLent(top, w, env);
       return '';
     }
-    const r = takeWriter(top, { ...me, phase, ...(lent === undefined ? {} : { lent }) }, env);
+    const r = takeWriter(top, { ...me, phase, ...(lent === undefined ? {} : { lent: [lent] }) }, env);
     return r.ok ? '' : r.why;
   } catch {
     return ''; // a session whose own sandbox cannot write there: it works as before
+  }
+}
+
+/** The holder's session does something: itself, and the lock is its own; or a command does it for the session, and is one more that has it lent. */
+function keepLent(top: string, w: Writer, env: NodeJS.ProcessEnv): void {
+  const id = env[LENT_ENV] || undefined;
+  if (w.lent === undefined || (id !== undefined && w.lent.includes(id))) return;
+  try {
+    change(top, w.token, env, ({ lent = [], ...x }) => (id === undefined ? x : { ...x, lent: [...lent, id] }));
+  } catch {
+    // its sandbox cannot write there
   }
 }
 
@@ -250,7 +266,11 @@ export function borrowSession(top: string): void {
   process.on('exit', () => {
     try {
       const w = readWriter(top);
-      if (w?.lent === id) releaseWriter(top, w.token, process.env, undefined, id);
+      if (w?.lent?.includes(id) !== true) return;
+      // another gsdt-plan of the session may go on with it; one that died does not
+      const left = (x: Writer): string[] => (x.lent ?? []).filter((p) => p !== id && pidAlive(Number(p)) !== false);
+      change(top, w.token, process.env, (x) => (x.lent === undefined ? x : { ...x, lent: left(x) }));
+      releaseWriter(top, w.token, process.env, undefined, true);
     } catch {
       // its sandbox cannot write there
     }

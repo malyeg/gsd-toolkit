@@ -235,20 +235,32 @@ test('a lock that gsdt-plan borrowed for its session goes back at its end; the s
   const w = world();
   const as = { ...w.env, CLAUDE_PID: String(w.live().pid), CLAUDECODE: '1', GSDT_FLOW_FRESH: '0' };
   // gsdt-plan asks gsdt-flow-next in its own process; `asks` = the session asks for its next step meanwhile, in another one
-  const plan = (asks: boolean): void => {
+  const plan = (asks: boolean, meanwhile = ''): void => {
     const code = `import { borrowSession, sessionTakes } from ${JSON.stringify(pathToFileURL(`${PKG}/src/writer-lock.ts`).href)};
 import { spawnSync } from 'node:child_process';
 const own = { ...process.env };
 borrowSession(${JSON.stringify(w.wt)});
 if (sessionTakes(${JSON.stringify(w.wt)}, '1', false) !== '') process.exit(9);
 if (${asks} && spawnSync(process.execPath, [${JSON.stringify(`${PKG}/src/launch.mjs`)}, 'flow-next', '1'], { cwd: ${JSON.stringify(w.wt)}, env: own }).status !== 0) process.exit(8);
-sessionTakes(${JSON.stringify(w.wt)}, '1', false);`;
+sessionTakes(${JSON.stringify(w.wt)}, '1', false);
+${meanwhile}`;
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: w.wt, env: as, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
   };
   try {
     plan(false);
     assert.equal(readWriter(w.wt, w.env), null, 'free again');
+    // the session types a phase command while gsdt-plan goes on: from now on it writes itself
+    const guard = `spawnSync(process.execPath, [${JSON.stringify(`${PKG}/src/launch.mjs`)}, 'worktree-guard', '--command', 'gsd-execute-phase', '--args', '1', '--repo', ${JSON.stringify(w.wt)}], { cwd: ${JSON.stringify(w.wt)}, env: own });`;
+    plan(false, guard);
+    assert.equal(readWriter(w.wt, w.env)?.holder?.pid, Number(as.CLAUDE_PID), 'a guarded command is the session at work');
+    releaseWriter(w.wt, readWriter(w.wt, w.env)?.token ?? '', w.env);
+    // a second gsdt-plan of the session starts and ends while the first one goes on
+    const second = `import { borrowSession, sessionTakes } from ${JSON.stringify(pathToFileURL(`${PKG}/src/writer-lock.ts`).href)}; borrowSession(${JSON.stringify(w.wt)}); sessionTakes(${JSON.stringify(w.wt)}, '1', false);`;
+    plan(false, `spawnSync(process.execPath, ['--input-type=module', '-e', ${JSON.stringify(second)}], { env: own });
+const { readWriter } = await import(${JSON.stringify(pathToFileURL(`${PKG}/src/writer-lock.ts`).href)});
+if (readWriter(${JSON.stringify(w.wt)}) === null) process.exit(7);`);
+    assert.equal(readWriter(w.wt, w.env), null, 'the last one gives it back');
     plan(true);
     assert.equal(readWriter(w.wt, w.env)?.holder?.pid, Number(as.CLAUDE_PID), 'the session asked: it is the writer');
     plan(false);

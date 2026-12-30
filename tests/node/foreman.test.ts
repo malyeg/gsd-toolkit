@@ -1389,15 +1389,16 @@ it('code that changed after the code review is reviewed again before the merge q
   assert.equal(reviewJobs(w).length, 1, 'and once');
 });
 
-it('a finding of the review that is taken away stays in the merge question until it has its answer', async (w) => {
+for (const gone of [false, true]) it(`a finding of the review that is taken away stays in the merge question until it has its answer${gone ? ' (the late change only takes a file out)' : ''}`, async (w) => {
   ready(w);
   const pd = `${w.wt}/.planning/phases/01-x`;
   writeFileSync(`${pd}/01-REVIEW.md`, '---\nstatus: issues_found\n---\n\n### WR-01: the sum is wrong at zero\n\ntext\n\n### WR-02: a name is cut\n\ntext\n');
   writeFileSync(`${pd}/01-REVIEW-FIX.md`, '---\nstatus: partial\n---\n');
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'a review with two findings');
-  const sha = w.git(w.wt, 'rev-parse', '--short=7', 'HEAD'), fix = w.git(w.wt, 'rev-parse', '--short=7', 'HEAD~1');
-  byHand(w, 'late.js', 'a late mend elsewhere\n');
+  if (gone) w.git(w.wt, 'rm', '-q', 'app.js'), w.git(w.wt, 'commit', '-qm', 'taken out');
+  const sha = w.git(w.wt, 'log', '-1', '--format=%h', '--abbrev=7', '--', REVIEW_FILE), fix = w.git(w.wt, 'rev-parse', '--short=7', 'HEAD~1');
+  if (!gone) byHand(w, 'late.js', 'a late mend elsewhere\n');
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 3, r.out + r.err);
   assert.match(reviewJobs(w)[0] ?? '', new RegExp(`WR-01 \\(the sum is wrong at zero\\), WR-02[^]*01-FINDINGS\\.md[^]*## Code review — ${sha}`));
