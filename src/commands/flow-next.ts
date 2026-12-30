@@ -15,7 +15,7 @@
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, screensNo, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
 import { phaseSizes, phaseStrays, planningSize, planningSizeNotice, sizeLines, sizesNotSaid, straysNotSaid } from '../context.ts';
 import { strayLines } from '../phase-files.ts';
@@ -24,8 +24,8 @@ import { legacyInstructionProblem } from '../instruction-files.ts';
 import { guardArgv } from '../guard.ts';
 import { normalizePath, relUnder } from '../spawn.ts';
 import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerGone, providerReviewFlag, reviewerFor, reviewerKnown, reviewerReadiness, sessionProvider } from '../provider.ts';
-import { builtPlans, inspectReview, plansWait, reviewRequired } from '../design-review.ts';
-import { DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiPlanDeviationProblem, uiSaidNo, uiAgree, uiAgreeState, uiPlanChangeWords, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
+import { builtPlans, cellsOf, inspectReview, openRow, plansWait, reviewRequired, type Held } from '../design-review.ts';
+import { DESIGN_NO, DESIGN_NO_LIMIT, designNoHalf, designNoRounds, uiPlanDeviationProblem, uiSaidNo, uiAgree, uiAgreeState, uiPlanChangeWords, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { designPutOff, designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
@@ -686,10 +686,22 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const agreeLate = UI === 'yes' && uiAgreeLate(REPO, pd, P);
   // DESIGN.md changed by the build waits for the same place, also while the build runs
   const reviewLate = agreeLate || (independent && designReviewLate(REPO, pd, P));
+  let held: Held | null = null; // findings that wait for a later group: the build goes wave by wave up to it
   let sentBack = false; // the plan goes to the planner once more: --all names that too
   const designValidate = (): void => {
     if (!independent) return;
     const review = inspectReview(REPO, pd, P, 'validate');
+    held = review.held;
+    // the turn of a group that waits for a mend: first the planner takes the finding up, in the plans that are not built; then the review looks again
+    const due = review.finding && plansWait(pd, P) && !review.open.some(openRow) ? review.open.map((r) => cellsOf(r)[0] ?? '') : [];
+    if (due.length > 0) {
+      if (openNo(pd, P).length > 0) return; // the planner has it: the step gaps or replan names it
+      const last = screensNo(pd, P).at(-1), planned = last?.by === DESIGN_NO && due.every((id) => last.items.some((x) => x.text.startsWith(`${id}, `)));
+      if (!planned) return void emit('design-validate', '', `commit ${relPd}/${P}-DESIGN-REVIEW.md, then gsdt-ui agree ${N} --review-no, then commit ${relPd}`, '', `${review.problem}. The planner takes it up in the plans that are not built yet: never mend ${P}-UI-SPEC.md first`);
+      const lastTry = designNoRounds(pd, P) >= DESIGN_NO_LIMIT;
+      return void emit('design-validate', `gsdt-screens validate ${N}`, `commit ${relPd}/${P}-DESIGN-REVIEW.md`, lastTry ? `the planner had ${due.join(', ')} ${DESIGN_NO_LIMIT} times: when the retest still finds it, show it to the user and wait. When they want it as it is, their word goes into the finding's last cell (state accepted, owner: name: reason)` : '',
+        `${review.problem}. The planner changed the plans for it: write into ${P}-UI-SPEC.md what they change in the screens, nothing else, and retest that. Mended: its row says fixed, with what the retest found, and the user is asked for the yes to the changed screens. ${lastTry ? '' : `Not mended: gsdt-ui agree ${N} --review-no sends it back once more. `}${partLoadText('gsdt-design', 'validate')}`);
+    }
     // what a plan changes in the agreed screens stands in the UI-SPEC and waits for the yes: a finding about it is the planner's, else the plan builds something else than the UI-SPEC says
     const ofPlan = plansWait(pd, P) && uiAgreeState(REPO, pd, P) === 'changed' && uiAgree(REPO, pd, P).state === 'deviation';
     if (ofPlan && review.finding) {
@@ -855,7 +867,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   }
   // 7 execute
   const missing = plans.length - summaries.length;
-  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}`, '', '', `${exNoPlan()}${exMismatches()}${missing} plan(s) without a SUMMARY; execute-phase runs code review and the verifier itself`);
+  const upTo = held as Held | null;
+  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}${upTo === null ? '' : ` --wave ${upTo.wave}`}`, '', '', `${exNoPlan()}${exMismatches()}${missing} plan(s) without a SUMMARY; ${upTo === null ? 'execute-phase runs code review and the verifier itself' : `group ${upTo.group} waits for ${upTo.ids.join(', ')}, so only this wave is built now; run gsdt-flow-next ${N} again after it`}`);
   // 7b verifier — all plans done but the verifier never wrote its report
   if (PLANS !== '' && missing === 0 && !has('VERIFICATION.md')) {
     emit('verifier', `/gsd-execute-phase ${N}`, '', '', `${exMismatches()}every plan has a SUMMARY but there is no VERIFICATION.md; with all plans complete, execute-phase only runs the verifier`);

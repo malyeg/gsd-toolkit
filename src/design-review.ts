@@ -2,8 +2,9 @@
 // A file captures evidence and reviewer attribution. It cannot prove independence.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { git, isFile, phaseFileNames } from './common.ts';
+import { git, isFile, isPlan, phaseFileNames } from './common.ts';
 import { domainHash, domainHashFile, gitIgnored } from './domain.ts';
+import { GROUPS_SUFFIX, plannedGroups } from './plan-groups.ts';
 import { matchingSummaries } from './roadmap.ts';
 import { uiField, uiFm, uiProbeDigest } from './ui.ts';
 
@@ -21,6 +22,10 @@ export interface Review {
   copyable: boolean;
   /** the evidence is complete; what is left is a finding someone has to decide or fix */
   finding: boolean;
+  /** the rows that block: open at medium or worse, or put off until a group whose turn has come */
+  open: string[];
+  /** the design review only: findings that the owner put off until a later group, while the build is not there yet; also when the review has another problem */
+  held: Held | null;
   /** the design review only: two retests of a mend are on record (`round:` lines); no gate, it only changes what to do next */
   roundsUsed: boolean;
   /** the design review only: what can wait until the build is verified, every other input, answer and finding in order.
@@ -62,6 +67,8 @@ export const openRow = (row: string): boolean => {
   const c = cellsOf(row);
   return (c[7] === 'open' && !minor(c[1] ?? '')) || (c[7] === 'later' && c[1] === 'critical');
 };
+/** the group before whose build a finding has to be mended, by the owner's word; 0 = none */
+const holdGroup = (row: string): number => Number(/^before group (\d+)$/.exec(cellsOf(row)[7] ?? '')?.[1] ?? 0);
 /** a finding put off for later that the owner has to see */
 export const putOffRow = (row: string): boolean => cellsOf(row)[7] === 'later' && !minor(cellsOf(row)[1] ?? '');
 
@@ -80,8 +87,40 @@ function markProblem(id: string, impact: string, state: string): string {
   return state === 'later' ? `${id} is ${m[1] === 'asked' ? 'asked for' : 'a side effect of this phase'}: never later, mend it or ask the owner` : '';
 }
 
+// ── mend it before group <N> ──────────────────────────────────────────────────
+/** The lowest group that waits, the findings it waits for, and the one wave that may be built now. */
+export type Held = { group: number; ids: string[]; wave: number };
+/**
+ * May a finding wait for its group? `why` says for each group why not ('' = it may): the hold is good only while the phase is
+ * planned in groups, nothing of that group or a later one is built, and the next wave holds only plans of earlier groups.
+ * A plan that no group names (a gap plan) belongs to the last one. What cannot be read is a no: a mend is never forgotten in silence.
+ */
+function holds(dir: string, p: string): { wave: number; why: (group: number) => string } {
+  let names: string[] = [];
+  try {
+    names = phaseFileNames(dir);
+  } catch { /* no folder: no groups */ }
+  const file = path.join(dir, p + GROUPS_SUFFIX), groups = isFile(file) ? plannedGroups(readFileSync(file, 'utf8')) : [];
+  const plans = names.filter((n) => isPlan(p, n)).map((n) => ({
+    built: matchingSummaries([n], names).length > 0,
+    group: groups.find((g) => g.plans.includes(n))?.nr ?? Infinity,
+    wave: Number(/^wave:[ \t]*"?(\d+)"?[ \t]*$/m.exec(readFileSync(path.join(dir, n), 'utf8').split(/^---[ \t]*\r?$/m)[1] ?? '')?.[1] ?? NaN),
+  }));
+  const waits = plans.filter((x) => !x.built), wave = Math.min(...waits.map((x) => x.wave)); // one plan without a wave: NaN, and nothing may wait
+  return {
+    wave,
+    why: (group) => {
+      if (groups.length === 0) return 'this phase is not planned in groups';
+      if (!groups.some((g) => g.nr === group)) return `there is no group ${group} with plans`;
+      if (plans.some((x) => x.built && x.group !== Infinity && x.group >= group)) return `group ${group} is being built already`;
+      if (Number.isNaN(wave)) return 'a plan does not say its wave';
+      return waits.length === 0 || waits.some((x) => x.wave === wave && x.group >= group) ? 'its turn is now' : '';
+    },
+  };
+}
+
 /** `others` = pass over the rows that block, to see whether everything else is in order; `marked` = a design review with marks */
-function findingsProblem(rows: string[], declared: string, pre: boolean, others = false, marked = false, used = false): string {
+function findingsProblem(rows: string[], declared: string, pre: boolean, others = false, marked = false, used = false, late: (group: number) => string = () => ''): string {
   if (declared === 'none' && !rows.length) return '';
   if (declared !== 'listed' || !rows.length) return 'set findings: none or findings: listed with one row per issue';
   const ids = new Set<string>();
@@ -90,7 +129,7 @@ function findingsProblem(rows: string[], declared: string, pre: boolean, others 
     const [id = '', severity = '', , , , , , state = '', evidence = ''] = cells;
     if (cells.length !== 9 || !/^[A-Z]+-?\d+$/.test(id) || ids.has(id)
         || !['critical', 'high', 'medium', 'low', 'suggestion'].includes(severity)
-        || !['open', 'fixed', 'accepted', ...(pre && !marked ? [] : ['later'])].includes(state) || cells.slice(2, 7).some(s => !meaningful(s, 1))) {
+        || (!['open', 'fixed', 'accepted', ...(pre && !marked ? [] : ['later'])].includes(state) && !(pre && holdGroup(row) > 0)) || cells.slice(2, 7).some(s => !meaningful(s, 1))) {
       return 'malformed or duplicate finding in row ' + (ids.size + 1);
     }
     ids.add(id);
@@ -98,10 +137,12 @@ function findingsProblem(rows: string[], declared: string, pre: boolean, others 
     if (mark) return mark;
     if (state === 'open' && !others && !['low', 'suggestion'].includes(severity)) return `${id} is open (${severity}). ${used ? USED : 'Fix and retest or record the owner’s explicit exception'}`;
     if (state === 'later' && !outsideText(evidence)) return `${id} needs outside: why this phase did not cause it; to-do: where it is saved`;
-    if (others && openRow(row)) continue;
+    const group = holdGroup(row), due = group > 0 ? late(group) : '';
+    if (due !== '' && !others) return `${id} (${severity}) was to be mended before group ${group}, and ${due}. ${used ? USED : 'Fix and retest'}`;
+    if (others && (openRow(row) || due !== '')) continue;
     if (state === 'later' && severity === 'critical') return `${id} is critical: fix it, or record the owner’s explicit exception`;
     if (state === 'fixed' && !meaningful(evidence)) return `${id} needs retest evidence`;
-    if (state === 'accepted') {
+    if (state === 'accepted' || group > 0) {
       const decision = /^owner: ([^:]+): (.+)$/i.exec(evidence);
       if (!decision || !meaningful(decision[1]!.trim(), 1) || !meaningful(decision[2]!.trim())) {
         return `${id} needs owner: name: decision and reason`;
@@ -243,20 +284,29 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     'Set findings to none or listed. Put one unbulleted row per issue below the heading.',
     'ID | severity | screen | steps | evidence | impact | remedy | state | retest or owner: name: reason',
     'Use critical, high, medium, low or suggestion. State is open, fixed or accepted.',
+    ...(pre && isFile(prefix.slice(0, -1) + GROUPS_SUFFIX) ? ['When the owner says so, a finding about screens that a later group builds has the state `before group <N>`: the groups before it are built, group N waits for the mend'] : []),
     ...(pre ? ['Each impact cell begins with a mark and why: `asked:` (it breaks what was agreed), `side effect:` (this phase makes something worse) or `next door:`',
       '(there before, or a wish nobody asked for), then `;` and the impact. Next door is later; its last cell says outside: why; to-do: where it is saved',
       'After each retest of a mend add a line above findings: `round: <n> | what was mended | what the retest found`. Two at most', 'marks: ' + MARKS] : ['A real finding this phase did not cause, and that is not critical, can be later. Its last cell then says outside: why; to-do: where it is saved']),
     'findings:', '', '## Findings', '',
   ].join('\n');
   const rows: string[] = [];
+  let blocks: string[] = [], held: Held | null = null;
   const result = (problem: string, copyable = true, more: { finding?: boolean; roundsUsed?: boolean; late?: Review['late'] } = {}): Review =>
-    ({ file, problem, rows, template, inputs, record, copyable, finding: false, roundsUsed: false, late: '', ...more });
+    ({ file, problem, rows, template, inputs, record, copyable, finding: false, open: blocks, held, roundsUsed: false, late: '', ...more });
   if (!isFile(file)) return result('missing ' + path.basename(file));
   if (gitIgnored(repo, file)) return result(path.basename(file) + ' is ignored by Git');
   const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const sections = text.split(/^## Findings[ \t]*$/m);
   if (sections.length !== 2) return result('expected exactly one ## Findings section');
   rows.push(...sections[1]!.split('\n').map(l => l.trim()).filter(Boolean));
+  const build = pre && rows.some((x) => holdGroup(x) > 0) ? holds(dir, p) : null, late = (group: number): string => build?.why(group) ?? '';
+  blocks = rows.filter((x) => openRow(x) || (holdGroup(x) > 0 && late(holdGroup(x)) !== ''));
+  const waiting = rows.map(holdGroup).filter((n) => n > 0 && late(n) === '');
+  if (build !== null && waiting.length > 0) {
+    const group = Math.min(...waiting);
+    held = { group, ids: rows.filter((x) => holdGroup(x) === group).map((x) => cellsOf(x)[0] ?? ''), wave: build.wave };
+  }
   const field = (key: string): string => {
     const matches = sections[0]!.split('\n').filter(l => l.startsWith(key + ':'));
     return matches.length === 1 ? matches[0]!.slice(key.length + 1).trim() : '';
@@ -266,8 +316,8 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   const evidence = Object.keys(prompts).find(key => !meaningful(field(key)));
   const said = sections[0]!.split('\n').filter(l => /^[^a-z]*marks[^a-z]*:/i.test(l)); // also one that was indented or changed
   const marked = pre && said.length > 0; // no such line: a review from before the marks
-  const roundsUsed = marked && rows.some(openRow) && sections[0]!.split('\n').filter(l => /^round:/.test(l)).length >= 2;
-  const finding = marked && (said.length > 1 || said[0]!.trimEnd() !== `marks: ${MARKS}`) ? `expected one line \`marks: ${MARKS}\`` : findingsProblem(rows, field('findings'), pre, false, marked, roundsUsed);
+  const roundsUsed = marked && blocks.length > 0 && sections[0]!.split('\n').filter(l => /^round:/.test(l)).length >= 2;
+  const finding = marked && (said.length > 1 || said[0]!.trimEnd() !== `marks: ${MARKS}`) ? `expected one line \`marks: ${MARKS}\`` : findingsProblem(rows, field('findings'), pre, false, marked, roundsUsed, late);
   const settled = pre && !evidence && !finding && spec !== 'pending' && meaningful(field('comparison'));
   if (!pre && !capture) {
     // the check holds no capture: nothing to retest against or copy; a new screen check comes first
@@ -297,7 +347,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     return result('needs comparison of the UI specification with the reviewed design');
   }
   if (!pre && !meaningful(field('exploration'))) return result('needs evidence of unscripted exploration');
-  return result(finding, true, { roundsUsed, finding: rows.some(openRow) && findingsProblem(rows, field('findings'), pre, true, marked) === '' });
+  return result(finding, true, { roundsUsed, finding: blocks.length > 0 && findingsProblem(rows, field('findings'), pre, true, marked, false, late) === '' });
 }
 
 /** Create only on explicit request. A changed input must never erase prior findings. */

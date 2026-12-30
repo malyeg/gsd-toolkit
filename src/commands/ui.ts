@@ -573,9 +573,11 @@ function run(argv: string[]): number {
   /** A no to what a plan changes in the agreed screens: kept for the planner, and the agreed words come back. Asked for twice it does nothing twice. */
   const refuse = (): number => {
     const changes = uiPlanChangesDigest(PD, P), was = fileKey(AGREED_MD, 'spec'), review = inspectReview(repoDir, PD, P, 'validate');
-    if (changes === '') die('no plan changes the agreed screens: there is nothing to say no to. A yes to the screens themselves: gsdt-ui agree --by');
+    // a finding that was to be mended before a group, and now it is that group's turn: the user agreed to the screens as they are, the mend is what is open
+    const due = reviewNo && review.finding && review.open.some((r) => !openRow(r));
+    if (changes === '' && !due) die('no plan changes the agreed screens: there is nothing to say no to. A yes to the screens themselves: gsdt-ui agree --by');
     if (was === '') die(`no ${rel(AGREED_MD)}: nothing was agreed that could come back`);
-    if (fileKey(AGREED_MD, 'changes') === changes) die('the user agreed to this change already. Tell the planner what has to be different');
+    if (fileKey(AGREED_MD, 'changes') === changes && !due) die('the user agreed to this change already. Tell the planner what has to be different');
     if (!plansWait(PD, P)) die('every plan of this phase is built: say it as a problem of the test, a gap plan mends it');
     // taken back or committed later, the plans would not be the ones this no is about
     const loose = git(repoDir, ['status', '--porcelain', '--no-renames', '--', PD]).stdout.split('\n').map((l) => l.slice(3)).filter((f) => isPlan(P, path.basename(f.replace(/"$/, ''))));
@@ -587,7 +589,7 @@ function run(argv: string[]): number {
       if (!designNoHalf(PD, P)) {
         if (!review.finding) die(`the design review has no open finding of medium or worse about these screens${review.problem ? ` (${review.problem})` : ''}`);
         if (designNoRounds(PD, P) >= DESIGN_NO_LIMIT) die(`${DESIGN_NO_LIMIT} rounds with the planner did not settle it: the user decides now, gsdt-ui agree ${N} --no "<who: their words>", or their word in the finding's last cell`);
-        items = review.rows.filter(openRow).map((r) => { const c = cellsOf(r); return flat(`${c[0]}, ${c[1]}, ${c[2]}: ${c[4]}; ${c[5]}. Remedy: ${c[6]}`); });
+        items = review.open.map((r) => { const c = cellsOf(r); return flat(`${c[0]}, ${c[1]}, ${c[2]}: ${c[4]}; ${c[5]}. Remedy: ${c[6]}`); });
       }
     }
     const back = [SPEC_MD, review.file].flatMap((file, i) => {
@@ -598,7 +600,7 @@ function run(argv: string[]): number {
       if (old === undefined && i === 0) die(`the words of ${rel(file)} that were agreed are not in Git: put them back and commit them, then again`);
       return old === undefined ? [] : [{ file, text: old.stdout }];
     });
-    putWhole(`${PD}/${P}-${SCREENS_NO}`, uiNoText(PD, N, P, by, items));
+    putWhole(`${PD}/${P}-${SCREENS_NO}`, uiNoText(PD, N, P, by, items, due));
     for (const x of back) putWhole(x.file, x.text);
     echo(`✔ ${rel(`${PD}/${P}-${SCREENS_NO}`)} keeps the no for the planner${back.length > 0 ? `; ${back.map((x) => rel(x.file)).join(' and ')} ${back.length > 1 ? 'say' : 'says'} again what was agreed` : ''} — commit ${back.length > 0 ? 'them' : 'it'}. Next: gsdt-flow-next ${N}`);
     return 0;

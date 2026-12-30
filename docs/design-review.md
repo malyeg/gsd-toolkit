@@ -29,6 +29,14 @@ load `style`, `layout`, `validate`, `review` or `audit`.
    the review's list, not in the UI specification. Give a fresh reviewer the job, constraints, realistic
    data and prototype. Withhold the rationale and known problems until the
    first attempt. Record the evidence, address findings and rerun validation.
+   In a phase planned in groups, a finding about screens that a later group
+   builds need not hold up the whole phase. When the owner says so, its state is
+   `before group 4` and its last cell `owner: name: reason`. The flow then names
+   `/gsd-execute-phase 5 --wave <n>`, one wave at a time, up to that group, and
+   the guard refuses any other build (unless `ui_gates = off`). At the turn of group 4
+   the finding is open again: `gsdt-ui agree 5 --review-no` gives it to the
+   planner, a retest closes it, and the owner is asked for the yes to the changed
+   screens. A mend that was forgotten never passes, also when everything is built.
 2. **After specification**, compare the UI specification with the validated
    interaction. For example, check that a proposed popup has not turned into
    a form below the table. Record the checked decisions and any corrections

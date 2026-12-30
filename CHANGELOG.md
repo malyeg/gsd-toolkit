@@ -9,6 +9,12 @@ becomes its release notes.
 
 ## Next
 
+- **"Mend it before group N": a finding about later screens no longer holds up the whole phase.** In a phase
+  planned in groups, a medium finding of the design review stopped every group, also those it did not touch.
+  Now you can say that it is mended before group N: its row in `<P>-DESIGN-REVIEW.md` gets the state
+  `before group <N>` and your words. The groups before it are built, one wave at a time, and the flow and the guard
+  hold group N until the planner took the finding up and a retest closed it. A mend that is
+  forgotten stops the phase; it is never passed.
 - **The jobs of `gsdt-foreman` keep to your compact point.** `compact_at` in
   `.gsd.conf` says at how many tokens a session is squeezed (300,000 when you say
   nothing). `gsdt-start` obeyed it, but the jobs of the foreman never heard of it and

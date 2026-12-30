@@ -13,10 +13,10 @@ import { readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { WIN } from './spawn.ts';
 import path from 'node:path';
 import { groupReview } from './group-review.ts';
-import { chomp, confGet, findMain, flowPlanner, git, installCmd, isDir, isFile, planOpen, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, reviewsProblem, toolkitRepo, validationPast, validationProblem, workflowFlag } from './common.ts';
+import { chomp, confGet, findMain, flowPlanner, git, installCmd, isDir, isFile, openNo, planOpen, planReviewPast, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, reviewsProblem, toolkitRepo, validationPast, validationProblem, workflowFlag } from './common.ts';
 import { automaticAudit } from './compact-audit.ts';
 import { unmarkedDone } from './roadmap.ts';
-import { inspectReview, reviewRequired } from './design-review.ts';
+import { cellsOf, inspectReview, openRow, reviewRequired } from './design-review.ts';
 import { uiAgree, uiAgreeState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
 import { domainGate, exampleCoverage } from './domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
@@ -407,7 +407,9 @@ export function guard(opts: GuardOpts): GuardResult {
       'Set workflow.tdd_mode to the JSON boolean true in that worktree, then rerun. (Use GSD_SKIP_GUARD=1 only if the user asked to bypass the guard.)',
     )
     : done(0);
-  if (!FLOW_STRICT && !UI_STRICT) return checkTdd();
+  // what the owner put off until a later group is held in every project with screen gates, not only a strict one: it is their word
+  const HOLDS = cmd === 'gsd-execute-phase' && uiGates(dir, env) !== 'off';
+  if (!FLOW_STRICT && !UI_STRICT && !HOLDS) return checkTdd();
   // The phase dir may be padded (08-, 02.1-) or not (7.1-); artifacts inside it
   // carry the dir's own prefix, so P is taken from the dir that exists.
   const nn = pnorm(N);
@@ -430,12 +432,24 @@ export function guard(opts: GuardOpts): GuardResult {
   };
   const uiBlock = (what: string, fix: string): GuardResult =>
     block(`BLOCKED (ui_gates = strict): /${shown} ${N} needs ${what}.`, `Run: ${fix}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`);
+  if (HOLDS && pdir !== '' && reviewRequired(pdir, P)) {
+    const { held, open } = inspectReview(dir, pdir, P, 'validate'), due = open.filter((r) => !openRow(r)).map((r) => cellsOf(r)[0]);
+    const stop = (why: string, fix: string): GuardResult => block(`BLOCKED (mend before group): /${shown} ${N} — ${why}.`, `Run: ${fix}   (or GSD_SKIP_GUARD=1 if the user asked to skip it)`);
+    if (due.length > 0) return stop(`the user wants ${due.join(', ')} mended before that group is built, and its turn is now or past`, `gsdt-flow-next ${N}`);
+    // one wave at a time, and only one whose plans all come before that group. gsd-core takes the first --wave
+    if (held !== null && !(Number(/(?:^|\s)--wave\s+([^\s-]\S*)/.exec(args)?.[1]) <= held.wave)) {
+      return stop(`the user wants ${held.ids.join(', ')} mended before group ${held.group} is built. Until then only the waves before it, one at a time`, `/gsd-execute-phase ${N} --wave ${held.wave}`);
+    }
+  }
+  if (!FLOW_STRICT && !UI_STRICT) return checkTdd();
   if (UI_STRICT) {
     if (pdir && ['gsd-ui-phase', 'gsd-plan-phase', 'gsd-execute-phase'].includes(cmd) && reviewRequired(pdir, P)) {
       const review = inspectReview(dir, pdir, P, 'validate');
       const issue = review.problem;
       // DESIGN.md changed by the build is compared after it: neither the build nor a gap plan waits
-      if (issue && !(review.late === 'design' && cmd !== 'gsd-ui-phase')) return uiBlock(issue, uiStepCmd('design-validate', N));
+      // the turn of a finding that waited for its group: the planner has it (gsdt-ui agree --review-no), so the planner may run
+      const planners = cmd === 'gsd-plan-phase' && review.finding && !review.open.some(openRow) && openNo(pdir, P).length > 0;
+      if (issue && !planners && !(review.late === 'design' && cmd !== 'gsd-ui-phase')) return uiBlock(issue, uiStepCmd('design-validate', N));
     }
     if (cmd === 'gsd-ui-phase') {
       if (uiDesignState(dir) !== 'ok') return uiBlock('a filled .planning/design/DESIGN.md (the design system, from a style the user chose)', 'gsdt-ui design, then fill it with the user');

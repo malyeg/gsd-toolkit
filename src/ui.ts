@@ -327,13 +327,13 @@ export function designNoHalf(pdir: string, p: string): boolean {
   const last = screensNo(pdir, p).at(-1);
   return last !== undefined && last.by === DESIGN_NO && last.plans === plansHash(pdir, p);
 }
-/** <P>-UI-NO.md with one no more; the same no about the same plans is one */
-export function uiNoText(pdir: string, n: string, p: string, by: string, items: string[]): string {
+/** <P>-UI-NO.md with one no more; the same no about the same plans is one. `due`: a finding whose group has its turn, so no yes to the change settles it */
+export function uiNoText(pdir: string, n: string, p: string, by: string, items: string[], due = false): string {
   const file = `${pdir}/${p}-${SCREENS_NO}`, all = screensNo(pdir, p), last = all.at(-1), plans = plansHash(pdir, p);
   const was = isFile(file) ? lf(readText(file) ?? '') : `# Phase ${n}: a change of the agreed screens that goes back to the planner\n\nWritten by gsdt-ui agree. While the plans are still the ones a no is about, the planner has it as a finding and nothing is built.\n`;
   if (last !== undefined && last.by === by && last.plans === plans) return was;
   const from = 201 + all.reduce((s, x) => s + x.items.length, 0);
-  return `${was}\n## No ${all.length + 1}, ${domainToday()}\n\nby: ${by}\nplans: ${plans}\nchanges: ${uiPlanChangesDigest(pdir, p)}\n\n${items.map((x, i) => `- F${from + i}: ${x}`).join('\n')}\n`;
+  return `${was}\n## No ${all.length + 1}, ${domainToday()}\n\nby: ${by}\nplans: ${plans}\nchanges: ${due ? '' : uiPlanChangesDigest(pdir, p)}\n\n${items.map((x, i) => `- F${from + i}: ${x}`).join('\n')}\n`;
 }
 /** What the plans change in the agreed screens, as one hash; '' = nothing. <P>-UI-AGREED.md keeps it: the yes is for these changes, and nobody writes it into a plan. */
 export function uiPlanChangesDigest(pdir: string, p: string): string {
