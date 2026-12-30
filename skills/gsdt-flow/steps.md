@@ -91,6 +91,8 @@ Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked a
 
 Invoke `gsd-execute-phase <N>` in the phase worktree. With all plans complete, resume verification or the pending roadmap update. If a later fix invalidated the report, regenerate it against the current code. As each SUMMARY is written, run `gsd_run query uat.classify-coverage --summary <file>` and repair schema errors while the verification details are at hand.
 
+When you fill the `<execution_context>` of a builder, `gsdt-rules builder <plan file>` gives the part for `checkpoints.md`: put in what it prints, word for word, and do not read or add that file yourself. For most plans it is one line, for the plan has no checkpoint. This also holds when you give the builder paths to read in place of the texts: then `checkpoints.md` is not among them. Every other file of that list goes in as before, and so does `checkpoints.md` when the command fails.
+
 When the phase has a `<P>-SPEC.md`, put this into the verifier's prompt: "In the report give each requirement of the SPEC a table row of its own that begins with its id (`R1`, `R2` … in the SPEC's order), and each worked example one that begins with `EX-<n>`. Each of these tables has a `Status` column; write `SATISFIED` there only for what a proof showed in this run." Look at the report when it is there: an id with no row, or a row with no status, goes back to the verifier. The proof page and `gsdt-list <N>` read exactly these rows.
 
 When `<P>-UI-SPEC.md` has `## Page:` headings, tell each builder to read it by heading: `## Shared`, every other part that is no page, and the pages its plan changes; before it changes something on another page, that heading first. A spec without them is read as before.

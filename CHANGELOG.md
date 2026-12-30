@@ -18,6 +18,10 @@ becomes its release notes.
   8,000 characters; now it says every change that this group uses, and names the others.
 - **`<P>-GROUPS.md` says what a group really makes.** When a planner makes something earlier than the split said, the
   entry of that earlier group gets it, with the group that had it. The next planner and the reviewers read that file.
+- **A builder reads gsd-core's long text about checkpoints only when its plan has one.** The session put
+  `checkpoints.md` (about 36,000 characters) into the prompt of every builder. `gsdt-rules builder <plan file>` now
+  gives that part: one line that says why it is left out and where it is, when the plan is autonomous and has no
+  checkpoint and no tracer task; else, or when the plan cannot be read, the whole text word for word.
 - **"Mend it before group N": a finding about later screens no longer holds up the whole phase.** In a phase
   planned in groups, a medium finding of the design review stopped every group, also those it did not touch.
   Now you can say that it is mended before group N: its row in `<P>-DESIGN-REVIEW.md` gets the state

@@ -16,6 +16,8 @@ import { domainSeeded } from '../domain.ts';
 import { confGet } from '../common.ts';
 import { gsdVersion } from '../version.ts';
 import { reservedPhases } from '../reserved.ts';
+import { coreDir } from '../core.ts';
+import { frontmatterValues } from '../planning.ts';
 
 // What `gsdt-rules --help` prints: the comment block at the top of the bash
 // script (lines 2.. up to `set -uo`, "# " stripped). Kept verbatim.
@@ -63,6 +65,13 @@ Usage:
                            codex_helper_model), both when the agent is not
                            known; --provider picks the paragraph; exit 0, a
                            bad argument exits 64
+  gsdt-rules builder <plan file>
+                           gsd-core's checkpoints.md, as the prompt of a builder
+                           carries it: the whole text, or one line that says why
+                           it is left out, when the plan says autonomous: true
+                           and has no checkpoint and no tracer task. A plan it
+                           cannot read gets the whole text. Exit 1 when gsd-core
+                           has no such text
   -h, --help               show this help
 `;
 
@@ -173,6 +182,30 @@ function helperMain(argv: string[]): number {
   const m = findMain('.');
   const model = m !== '' && toolkitRepo(m) ? confGet(m, 'codex_helper_model') : '';
   out(helperText(agent, model));
+  return 0;
+}
+
+/** May this plan's builder go without the text about checkpoints? Only when the plan can be read and says so in every place. */
+export function noCheckpoint(plan: string): boolean {
+  const t = plan.replace(/\r\n/g, '\n'), top = /^---\n[\s\S]*?\n---\n/.exec(t)?.[0];
+  return top !== undefined && (frontmatterValues(top.split('\n')).get('autonomous') ?? '').replace(/\s#.*$/, '').trim() === 'true'
+    && /<task[\s>]/.test(t) && !/checkpoint:|\btype\s*=\s*["']?(checkpoint|tracer)|\bgate\s*=/i.test(t);
+}
+/** `gsdt-rules builder <plan file>`: what the session puts into a builder's prompt in the place of checkpoints.md. */
+function builderMain(argv: string[]): number {
+  if (argv.length !== 1 || (argv[0] as string).startsWith('-')) {
+    err('gsdt-rules: builder <plan file> (see --help)\n');
+    return 64;
+  }
+  const agent = sessionProvider(), dir = coreDir(agent === 'codex' ? 'codex' : 'claude') as string, file = path.join(dir, 'gsd-core', 'references', 'checkpoints.md');
+  if (!isFile(file)) {
+    err(`gsdt-rules builder: ${file} is not there. Put in what gsd-core's own list names.\n`);
+    return 1;
+  }
+  const plan = argv[0] as string, name = path.basename(plan);
+  out(`## checkpoints.md\n\n${isFile(plan) && noCheckpoint(readFileSync(plan, 'utf8'))
+    ? `Left out on purpose, nothing is missing: ${name} is autonomous and has no checkpoint and no tracer task. When you have to stop for a person after all (a login, a decision), read ${file} first.\n`
+    : readFileSync(file, 'utf8')}`);
   return 0;
 }
 
@@ -293,6 +326,7 @@ function stepMain(argv: string[]): number {
 
 export function main(argv: string[]): number {
   if (argv[0] === 'helper') return helperMain(argv.slice(1));
+  if (argv[0] === 'builder') return builderMain(argv.slice(1));
   if (argv[0] === 'step') return stepMain(argv.slice(1));
   if (argv[0] === 'skill') {
     const name = argv[1] ?? '';

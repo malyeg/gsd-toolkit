@@ -3,9 +3,11 @@
 // CI-safe: GSD's gsd_run and gh are stubbed; remotes are local bare repos.
 // (gsdt-tracker has its own suite: tests/node/tracker.test.ts.)
 // Port of tests/test-commands.sh. Run: node --test tests/node/commands.test.ts
+import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -2003,5 +2005,51 @@ describe('the domain and ux skills stay small: each part comes from gsdt-rules s
     ok('the loads were found', calls.length >= 9);
     for (const [n, p] of calls) is(`${n} --part ${p}: exit`, gsdt('gsdt-rules', ['skill', n, '--part', p]).status, 0);
     hasnt('flow-next: no whole-file load of these skills', FN, /skillLoadText\('gsdt-(domain|ux)'\)/);
+  });
+});
+
+describe('gsdt-rules builder: a builder gets the long text about checkpoints only when its plan has one', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'gsdt-builder-')), refs = path.join(root, 'claude/gsd-core/references'), file = path.join(refs, 'checkpoints.md');
+  const FULL = '<overview>\nPlans execute autonomously.\n</overview>\n';
+  mkdirSync(refs, { recursive: true });
+  writeFileSync(file, FULL);
+  after(() => rmSync(root, { recursive: true, force: true }));
+  const plan = (top: string, task = '<task type="auto" tdd="true">'): string => `---\nphase: 5\nplan: "02"\n${top}\n---\n\n<tasks>\n${task}\n  <name>Task 1</name>\n</task>\n</tasks>\n`;
+  const ask = (text: string | null, name = '05-02-PLAN.md') => {
+    const f = path.join(root, name);
+    rmSync(f, { force: true });
+    if (text !== null) writeFileSync(f, text);
+    return spawnSync(process.execPath, [path.join(PKG, 'src/launch.mjs'), 'rules', 'builder', f], { cwd: root, encoding: 'utf8', env: { ...process.env, CLAUDE_CONFIG_DIR: path.join(root, 'claude'), GSD_SESSION_PROVIDER: 'claude' } });
+  };
+  it('no checkpoint and no tracer in an autonomous plan: one line says why it is not there, and where it is', () => {
+    const r = ask(plan('autonomous: true'));
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^## checkpoints\.md\n\nLeft out on purpose, nothing is missing: 05-02-PLAN\.md is autonomous and has no checkpoint and no tracer task\./);
+    assert.ok(r.stdout.includes(file), 'the path, for a login or a decision that comes up after all');
+    assert.ok(!r.stdout.includes('Plans execute autonomously'));
+    assert.ok(ask(plan('autonomous: true     # no person needed').replace(/\n/g, '\r\n')).stdout.includes('Left out'), 'a note behind the word, and Windows line ends');
+  });
+  it('in every other case the whole text, word for word', () => {
+    for (const [what, text] of [
+      ['a person is needed', plan('autonomous: false')], ['it does not say', plan('wave: 1')], ['a checkpoint', plan('autonomous: true', '<task type="checkpoint:human-verify" gate="blocking">')],
+      ['a tracer', plan('autonomous: true', '<task type="tracer" tdd="true">')], ['other quotes', plan('autonomous: true', "<task tdd='true' type='tracer'>")], ['a gate', plan('autonomous: true', '<task type="auto" gate="blocking-human">')],
+      ['no task to be seen', plan('autonomous: true', 'soon')], ['no top', 'autonomous: true\n<task type="auto">\n</task>\n'], ['empty', ''], ['no such file', null],
+    ] as const) {
+      const r = ask(text);
+      assert.equal(r.status, 0, what + r.stderr);
+      assert.equal(r.stdout, `## checkpoints.md\n\n${FULL}`, what);
+    }
+  });
+  it('gsd-core has no such text: it says so, and prints nothing to embed', () => {
+    renameSync(file, `${file}.x`);
+    const r = ask(plan('autonomous: true'));
+    renameSync(`${file}.x`, file);
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /checkpoints\.md/);
+    assert.equal(spawnSync(process.execPath, [path.join(PKG, 'src/launch.mjs'), 'rules', 'builder'], { encoding: 'utf8' }).status, 64);
+  });
+  it('the execute step tells the session to use it', () => {
+    assert.match(spawnSync(process.execPath, [path.join(PKG, 'src/launch.mjs'), 'rules', 'step', 'execute'], { encoding: 'utf8' }).stdout, /`gsdt-rules builder <plan file>`/);
   });
 });
