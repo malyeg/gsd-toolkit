@@ -244,6 +244,38 @@ switch for one group, and a second run writes a new file over the first. So:
 - What the last look leaves open in group 2 counts from F2001 on, in group 3 from F3001 on: a no of the owner has F201 and up.
 - The warning for a plan over the word limit comes once, at the end, for all groups, counted in the saved files.
 
+#### How big a group is
+
+The first real split made 7 groups of about 27 promises: the question said "about 25 to 60", for the plans saved until then had 22 to 58.
+Its first plan cost $52 for each 100 promises; two phases of 121 and 128, planned whole, cost $13 and $16. So a trial, on 2026-12-30, in
+the made-up project: groups 1 to 3 (80 promises) planned again as one group, from the same commit.
+
+| | three groups | one group, 6 findings for a reader | one group, 15 findings |
+|---|---|---|---|
+| Cost, minutes | $39.79, 87 | $18.46, 33 | $23.37, 49 |
+| Looks of readers, findings (high) | 22, 41 (14) | 7, 19 (3) | 8, 34 (10) |
+| Words of plan for each promise, rows of proof | 456, 95 | 223, 64 | 251, 81 |
+| First turn (limit 20 min) | 6 to 10 min | 13.2 min | 18.3 min |
+| Blind judge, own search: serious faults, promises lost | 2, 0 | 1, 0 | 2, 0 |
+| Blind judge, 32 known faults: how many are left | 8 | 6 | 7 |
+
+**What we set** (`GROUP_IDS`, `bigGroups` in `src/plan-groups.ts`; `findingsMost`, `firstMinutes` in `src/planner.ts`):
+- **50 to 70 promises in a group, as few groups as that allows, never more than 80.** Code counts. A split with a group over 80 goes back
+  once. After that the plan goes on with the better split and a warning, also when no usable answer comes: size never stops a phase.
+- **30 minutes for the first turn of a group over 50.** `--timeout` goes before it. All other turns keep 20.
+- **10 findings for each reader in a group over 40, else 6.** With 6, the readers of promises and of tests used them all; with 15, only the
+  reader of tests did. A reader that uses all it may is named on the screen, at the end, and in the run record (`at_the_limit`).
+- A `<P>-GROUPS.md` that is there keeps its groups. One with a group over 80 gets the warning.
+
+**Not proven:**
+- One run each. A small difference says nothing.
+- That more findings make a better plan: with 15 the readers found 7 more high ones, and the plan was judged no better.
+- 18 of the 32 known faults were found by the plan review in the plans of the three groups themselves, so that list is hard on them. On the
+  other 14 all three are equal.
+- The plan review, a replan and the build of such a group. The price of a whole big phase with 3 groups is an estimate: $125 to $190 for
+  the planning, where 7 groups took $271.
+- A phase of up to 149 promises, planned in one run, keeps 6 findings: its readers may be cut off in the same way.
+
 ### 3. A long UI-SPEC, read by page heading
 
 One read gives about 100 KB at most, so a bigger spec can only be searched. 105

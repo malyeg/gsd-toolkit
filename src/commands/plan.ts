@@ -15,9 +15,9 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart } from '../planner.ts';
+import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
-import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
+import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, bigGroups, biggest, GROUP_IDS, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
 import type { Group, InGroups, Problem } from '../plan-groups.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -86,7 +86,8 @@ Usage:
                     repo and change nothing in it
   --record <file>   where the run record (JSON) goes; outside the repo's files
                     (default: gsdt-plan/ in the repo's .git folder)
-  --timeout <min>   the most one AI run may take (default 20); then it is killed
+  --timeout <min>   the most one AI run may take (default ${MINUTES.run}; ${MINUTES.slow} for the first
+                    turn of a group over ${GROUP_IDS.slow} ids); then it is killed
   --allow-api-key   run although ANTHROPIC_API_KEY is set (it is then billed)
   --repo <dir>      the worktree (default: the current one)
 
@@ -105,9 +106,9 @@ const fail = (why: string): never => {
   throw new Failed(why);
 };
 
-type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; minutes: number; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[]; said: string[]; groups: '' | 'yes' | 'no' };
+type Args = { n: string; model: string; replan: boolean; dry: boolean; record: string; /** of one AI run */ minutes: number; /** --timeout was given */ timed: boolean; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[]; said: string[]; groups: '' | 'yes' | 'no' };
 function parse(argv: string[]): Args {
-  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: 20, allowKey: false, repo: '', list: false, ui: [], owner: [], said: [], groups: '' };
+  const a: Args = { n: '', model: '', replan: false, dry: false, record: '', minutes: MINUTES.run, timed: false, allowKey: false, repo: '', list: false, ui: [], owner: [], said: [], groups: '' };
   for (let i = 0; i < argv.length; i++) {
     const x = argv[i] as string;
     const val = (): string => {
@@ -134,6 +135,7 @@ function parse(argv: string[]): Args {
     else if (x === '--record') a.record = path.resolve(val());
     else if (x === '--timeout') {
       a.minutes = Number(val());
+      a.timed = true;
       if (!(a.minutes > 0)) usage('--timeout needs a number of minutes');
     } else if (x === '--allow-api-key') a.allowKey = true;
     else if (x === '--repo') a.repo = val();
@@ -593,9 +595,9 @@ async function plan(a: Args): Promise<number> {
   const started = new Date();
   const progressFile = keptFile(top, P).replace(/-plan\.json$/, '-groups.json');
   const recordFile = a.record !== '' ? a.record : path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-${started.toISOString().replace(/[:.]/g, '-')}.json`);
-  const record: Json & { runs: AiRun[]; critic: Json[]; critic_checked: Partial<Record<Reader, unknown[]>> } = {
+  const record: Json & { runs: AiRun[]; critic: Json[]; critic_checked: Partial<Record<Reader, unknown[]>>; /** the readers that named all that they may */ at_the_limit: { group: number; reader: Reader; look: number; named: number }[] } = {
     schema: 2, command: 'gsdt-plan', toolkit: gsdVersion(), phase: P, mode: a.replan ? 'replan' : 'plan', dry_run: a.dry, model_asked: a.model === '' ? 'default' : a.model,
-    head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], critic_checked: {}, answers: [], owner: a.owner, plans: [], commit: '',
+    head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], critic_checked: {}, at_the_limit: [], answers: [], owner: a.owner, plans: [], commit: '',
   };
   /** the group that is planned now, 0 = none */
   let nowGroup = 0;
@@ -631,19 +633,21 @@ async function plan(a: Args): Promise<number> {
   process.on('SIGTERM', onSignal);
   process.on('SIGHUP', onSignal);
 
-  const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin' | 'dirs'>): ReturnType<typeof askClaude> => {
+  const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin' | 'dirs'> & { minutes?: number }): ReturnType<typeof askClaude> => {
     let mine: (() => void) | null = null;
-    return askClaude({ ...o, cwd: top, env: compactEnv(compact.value), timeoutMs: a.minutes * 60_000 }, (k) => {
+    const minutes = o.minutes ?? a.minutes;
+    return askClaude({ ...o, cwd: top, env: compactEnv(compact.value), timeoutMs: minutes * 60_000 }, (k) => {
       if (mine !== null) kills.delete(mine);
       mine = k;
       if (k !== null) kills.add(k);
     }).then((r) => {
       if (nowGroup > 0) r.run.group = nowGroup;
+      r.run.minutes_most = minutes;
       return r;
     });
   };
   const tell = (r: AiRun, who = ''): void => say(`  ${r.result === 'ok' ? '✔' : '✖'} ${who === '' ? '' : `${who}: `}${Math.round(r.seconds)} s, ${r.cost_usd === 'unknown' ? 'cost unknown' : `$${r.cost_usd.toFixed(2)}`}`);
-  const ask = async (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'effort'>): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> => {
+  const ask = async (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'effort'> & { minutes?: number }): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> => {
     say(`▶ ${{ groups: 'Claude splits the phase into groups', planner: 'Claude studies the code and plans', fix: 'the problems go back to the planner', critic: '', answer: 'the planner answers the findings' }[o.role]}…`);
     const r = await start({ ...o, model: a.model });
     record.runs.push(r.run);
@@ -658,6 +662,8 @@ async function plan(a: Args): Promise<number> {
   /** a replan of a kept plan: the file with the start that all readers share */
   /** startAgain: for a reader whose session is lost, the start with the plan as it is at the second look */
   let startFile = '', startAgain = '', startDir = '', over = false;
+  /** the ids of the group in hand, null = no groups: how much a reader may name */
+  let groupIds: number | null = null;
   /** each reader's session, to go on in the second look */
   const sessions: Partial<Record<Reader, { id: string; seen: Seen | null }>> = {};
   /**
@@ -696,7 +702,13 @@ async function plan(a: Args): Promise<number> {
           if (r.run.session !== 'unknown') sessions[kind] = { id: r.run.session, seen: r.seen };
           const l = data[READERS[kind].list];
           record.critic_checked[kind] = [...(record.critic_checked[kind] ?? []), ...(Array.isArray(l) ? l : [])];
-          return (data.findings as Json[]).slice(0, nr === 1 ? MAX.findings : MAX.again);
+          const most = nr === 1 ? findingsMost(groupIds) : MAX.again, named = (data.findings as Json[]).slice(0, most);
+          if (named.length === most) {
+            record.at_the_limit.push({ group: nowGroup, reader: kind, look: nr, named: most });
+            save();
+            say(`  ⚠ the reader of ${kind} named ${most} finding(s), all that it may: there may be more`);
+          }
+          return named;
         }
         if (s !== undefined) s.seen = r.seen;
         if (dead !== '') return [];
@@ -733,13 +745,14 @@ async function plan(a: Args): Promise<number> {
       // a plan that is made whole goes the way of 0.45.0; only a replan of a kept plan sends and reads just what changes
       const prev = inp.prev;
       startFile = '';
+      groupIds = job === null ? null : (job.groups[job.at] as Group).ids.length;
       for (const k of READER_ORDER) delete sessions[k];
       let session = '';
       let seen: Seen | null = null;
       const named = new Set<string>();
       const turn = async (role: AiRun['role'], prompt: string, effort = ''): Promise<{ data: PlanData; run: AiRun }> => {
         const form = prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA;
-        const r = await ask({ role, prompt, schema: inp.meta.uiPages === undefined ? form : withPages(form), resume: session, seen, effort }); // a failed one goes on as 'fix', at the normal effort
+        const r = await ask({ role, prompt, schema: inp.meta.uiPages === undefined ? form : withPages(form), resume: session, seen, effort, ...(role === 'planner' ? { minutes: firstMinutes(groupIds, a.timed ? a.minutes : 0) } : {}) }); // a failed one goes on as 'fix', at the normal effort
         seen = r.seen;
         if (r.run.session !== 'unknown') session = r.run.session;
         const d = arrange(r.data as PlanData).data;
@@ -825,10 +838,10 @@ async function plan(a: Args): Promise<number> {
         done = await settle(mergePlan(done.data, answered.data, prev !== null), answered.run, done.data);
       };
       const read1 = done;
-      const whole = (k: Reader, { data, files }: typeof done): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: forCritic(files, ledgerRounds(data, inp.meta)) + note });
+      const whole = (k: Reader, { data, files }: typeof done): string => readerPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: forCritic(files, ledgerRounds(data, inp.meta)) + note, most: findingsMost(groupIds) });
       /** a replan of a kept plan: the readers get what changed, and the tasks that use it */
       const touched = prev === null ? null : usesChanged(prev, read1.data);
-      const some = (k: Reader): string => changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`) });
+      const some = (k: Reader): string => changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`), most: findingsMost(groupIds) });
       /** … which stands in the start that they share */
       /** the plans of the groups before this one, as this run left them */
       const renderEarlier = (j: Job): Map<string, string> => new Map(j.parts.slice(0, j.at).flatMap((p, i) => (p === null ? [] : [...renderPlans(p, inp.phase.items.filter((x) => j.groups[i]?.ids.includes(x.id)), { ...inp.meta, group: i + 1, ledger: null })])));
@@ -944,6 +957,7 @@ async function plan(a: Args): Promise<number> {
       return { ...done, open, parts };
     };
 
+    const tooBig = (gs: Group[]): void => { for (const x of bigGroups(gs)) say(`  ⚠ ${x.split(':')[0]}: it goes on, but its first turn may run out of time, and its readers see less of each`); };
     /** The groups of this phase, null = one run. Decided from what is on disk, before any AI is paid. */
     const theGroups = async (): Promise<{ groups: Group[]; tail: string } | null> => {
       const name = `${P}${GROUPS_SUFFIX}`, file = `${pl.rel(pd)}/${name}`, text = readText(`${pd}/${name}`);
@@ -958,18 +972,33 @@ async function plan(a: Args): Promise<number> {
         }
         if (!a.dry) stays = `${name} stays`;
         if (wrong.length > 0) fail(`${name} does not fit the phase; put it right and commit it:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
+        if (!a.replan) tooBig(groups);
         return { groups: a.replan ? groups : groups.map((g) => ({ ...g, plans: [] })), tail };
       }
       if (a.replan || a.groups === 'no' || (a.groups === '' && (items.length === 0 || items.length < groupsStart(top)))) return null;
       if (items.length < 2) fail('--groups: this phase has fewer than two ids to share out');
       let prompt = groupsPrompt({ n, title: whole.title, read: whole.read, roadmap: roadmapSection(readText(`${top}/.planning/ROADMAP.md`), n), items, pages, files: fileList(whole.files) });
       let last: { id: string; seen: Seen | null } = { id: '', seen: null };
-      for (let tries = 0; ; tries++) {
-        const r: { run: AiRun; data: unknown; seen: Seen | null } = await ask({ role: 'groups', prompt, schema: GROUPS_SCHEMA, resume: last.id, seen: last.seen });
-        const groups = groupsOf(r.data), problems = checkGroups(groups, items, pages);
-        r.run.problems = problems;
-        save();
-        if (problems.length === 0) {
+      // a group that is too big goes back once, and never stops the phase: `fits` is the best split so far that has no fault
+      let fits: Group[] | null = null, sizeAsked = false;
+      for (let tries = 0; ;) {
+        let r: { run: AiRun; data: unknown; seen: Seen | null } | null = null;
+        try {
+          r = await ask({ role: 'groups', prompt, schema: GROUPS_SCHEMA, resume: last.id, seen: last.seen });
+        } catch (e) {
+          if (!(e instanceof Failed) || fits === null) throw e;
+        }
+        const now = r === null ? [] : groupsOf(r.data), problems = r === null ? [] : checkGroups(now, items, pages), big = bigGroups(now);
+        if (r !== null) {
+          r.run.problems = [...problems, ...big];
+          save();
+          if (problems.length === 0 && (fits === null || biggest(now) < biggest(fits))) fits = now;
+        }
+        const goOn = r !== null && r.run.session !== 'unknown', askSize = big.length > 0 && !sizeAsked && goOn;
+        // no fault, and nothing more to ask; or a way back to a split that has none
+        if (fits !== null && !askSize && (problems.length === 0 || !goOn || tries === TRIES)) {
+          const groups = fits;
+          tooBig(groups);
           if (!a.dry) {
             if (throughLink(top, file)) fail(`a symbolic link is in the way: ${file}`);
             writeFileSync(`${top}/${file}`, renderGroups(P, whole.title, groups));
@@ -984,10 +1013,12 @@ async function plan(a: Args): Promise<number> {
           }
           return { groups, tail: '' };
         }
-        say(`  ${problems.length} problem(s) found by the checks`);
-        const listed = problems.map((x) => `  - ${x}`).join('\n');
-        if (tries === TRIES || r.run.session === 'unknown') fail(`the groups still fail the checks:\n${listed}`);
-        prompt = groupsFixPrompt(problems);
+        const back = [...problems, ...(askSize ? big : [])];
+        say(`  ${back.length} problem(s) found by the checks`);
+        if (r === null || !goOn || (problems.length > 0 && tries === TRIES)) return fail(`the groups still fail the checks:\n${problems.map((x) => `  - ${x}`).join('\n')}`);
+        if (problems.length > 0) tries++;
+        if (askSize) sizeAsked = true;
+        prompt = groupsFixPrompt(back);
         last = { id: r.run.session, seen: r.seen };
       }
     };
@@ -1196,6 +1227,8 @@ async function plan(a: Args): Promise<number> {
     const long = whole.ctx.size === undefined ? [] : longFiles(files, whole.ctx.size.most);
     record.too_long = long;
     for (const x of long) say(`  ⚠ ${x.file} has ${x.words} words, ${whole.ctx.size?.most} is the most that fits in a builder's memory beside the code: it is saved, but its build may be squeezed`);
+
+    for (const x of record.at_the_limit) say(`  ⚠ ${x.group > 0 ? `group ${x.group}, ` : ''}${x.reader}: this reader named ${x.named} finding(s) in look ${x.look}, all that it may: there may be more${a.replan ? '' : '. The plan review looks again'}`);
 
     if (a.dry) {
       const out = `${recordFile.replace(/\.json$/, '')}-plans`;

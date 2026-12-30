@@ -13,7 +13,7 @@ import { chomp, eolOf, git, lf, PLAN_OPEN, SCREEN_CHANGES, toEol, wordCount } fr
 import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
-import { GROUPS_SUFFIX, groupsFrom, homesOf, plannedGroups } from './plan-groups.ts';
+import { GROUP_IDS, GROUPS_SUFFIX, groupsFrom, homesOf, plannedGroups } from './plan-groups.ts';
 import type { InGroups, Problem } from './plan-groups.ts';
 import { normalizePath } from './spawn.ts';
 
@@ -965,8 +965,14 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   /** a phase planned in groups (src/plan-groups.ts): the plan checked here is all of its `parts` put together */
   group?: InGroups;
 };
-/** findings, again: of one reader, in the first and the second look */
-export const MAX = { plans: 9, tasks: 4, files: 12, action: 6000, findings: 6, again: 3 };
+/** findings, again: of one reader, in the first and the second look; wide: in the first look at a big group */
+export const MAX = { plans: 9, tasks: 4, files: 12, action: 6000, findings: 6, wide: 10, again: 3 };
+/** How many findings a reader may name in its first look; `ids` of the group, null = the phase is planned in one run. */
+export const findingsMost = (ids: number | null): number => (ids !== null && ids > GROUP_IDS.deep ? MAX.wide : MAX.findings);
+/** The minutes that one AI run may take, and the planner's first turn for a big group. */
+export const MINUTES = { run: 20, slow: 30 };
+/** The minutes of that first turn; `said` = what --timeout says, 0 = nothing. */
+export const firstMinutes = (ids: number | null, said: number): number => said || (ids !== null && ids > GROUP_IDS.slow ? MINUTES.slow : MINUTES.run);
 const textOf = (f: string): string => (existsSync(f) ? lf(readFileSync(f, 'utf8')) : '');
 /** every id of the phase, from its files as they are now */
 export function phaseItemsOn(top: string, pd: string, P: string, n: string): Item[] {
@@ -1732,14 +1738,14 @@ ${untaken ? '\nNothing of your last answer was taken: send all of it again, put 
 }
 
 /** the first look: the whole plan */
-export function readerPrompt(kind: Reader, o: { n: string; title: string; read: string[]; facts: string[]; plans: string }): string {
+export function readerPrompt(kind: Reader, o: { n: string; title: string; read: string[]; facts: string[]; plans: string; /** findingsMost */ most?: number }): string {
   return `Below is a plan for phase ${o.n} (${o.title}) of this project. Nobody has built it yet. You only read: use Read, Grep and Glob.
 
 Read first, they are binding: ${o.read.join(', ')}.
 ${kind === 'promises' && o.facts.length > 0 ? `\nFacts of this business (must stay true unless the spec changes them):\n${bullets(o.facts)}\n` : ''}
 ${READERS[kind].job}
 
-Others look at the rest of the plan; stay with your job. In \`findings\` put only what you confirmed in the code or the agreement and what matters to a user or to the build, the worst first, at most ${MAX.findings}. No style, no wishes, nothing twice. None confirmed: an empty list.
+Others look at the rest of the plan; stay with your job. In \`findings\` put only what you confirmed in the code or the agreement and what matters to a user or to the build, the worst first, at most ${o.most ?? MAX.findings}. No style, no wishes, nothing twice. None confirmed: an empty list.
 
 ${o.plans}
 `;
@@ -1752,7 +1758,7 @@ export const changeForm = (k: Reader): object => {
 };
 
 /** the first look at a replan: what the review changed, with the rest at hand */
-export function changeReaderPrompt(kind: Reader, o: { n: string; title: string; read: string[]; facts: string[]; plans: string[] }): string {
+export function changeReaderPrompt(kind: Reader, o: { n: string; title: string; read: string[]; facts: string[]; plans: string[]; most?: number }): string {
   return readerPrompt(kind, { ...o, plans: `This plan was read and checked before. Then a review found something and the planner changed the plan. Look at what changed, and at what the change does to the rest: a task that uses something a changed one makes or alters, a rule, a promise or a test that was right before. Open the code and the parts of the agreement that this touches, not everything. In your list, only what you looked at.
 
 The findings of the review with the answers, what changed, each changed task whole as it is now, and the tasks that use them stand at the end of the text you began with.
@@ -1903,6 +1909,8 @@ export type AiRun = {
   reader?: Reader | 'last'; look?: 1 | 2; attempt?: 1 | 2;
   /** a phase planned in groups: which one */
   group?: number;
+  /** the most minutes it could take */
+  minutes_most?: number;
 };
 export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** the compact point (compactEnv) */ env: Record<string, string | undefined>; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void; /** folders outside `cwd` that it is given to read */ dirs?: string[] };
 

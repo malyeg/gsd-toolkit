@@ -18,6 +18,12 @@ export type Group = {
   plans: string[];
 };
 export const GROUP_MAX = { least: 2, most: 8 };
+/**
+ * Ids in one group. The trial of 30 December 2026 (docs/plan-big-phases.md): 80 ids as one group cost half of what they cost as three, and two blind
+ * judges found the plans no worse; its first turns took 13 and 18 minutes, so more than `most` does not fit. Over `slow` that turn gets more time,
+ * over `deep` a reader may name more.
+ */
+export const GROUP_IDS = { deep: 40, slow: 50, most: 80 };
 
 // ── when a phase needs groups: counted by code, before any AI runs ──────────
 
@@ -117,6 +123,11 @@ export function checkGroups(gs: Group[], items: Pick<Item, 'id'>[], pages: strin
   return out;
 }
 
+/** The groups that are too big for one good plan run, in words for who splits them. */
+export const bigGroups = (gs: Group[]): string[] => gs.filter((g) => g.ids.length > GROUP_IDS.most)
+  .map((g) => `group ${g.nr} has ${g.ids.length} ids, ${GROUP_IDS.most} is the most that one plan run does well: make two groups of it, each with what belongs together`);
+export const biggest = (gs: Group[]): number => Math.max(0, ...gs.map((g) => g.ids.length));
+
 // ── the question to Claude ──────────────────────────────────────────────────
 
 const S = { type: 'string' } as const;
@@ -150,7 +161,7 @@ ${o.roadmap}
 How to split:
 1. Along what belongs together in the code and for the user: one screen, one stored thing, one rule with all of its ids. Ids that one test would prove together stay together. An id of a screen or a stored thing goes to the group that changes it.
 2. First what the others stand on. A group uses only earlier ones; \`creates\` names exactly what later groups will call, read or show, since they are planned as if it exists.
-3. About 25 to 60 ids in a group is what one plan run does well.
+3. About 50 to 70 ids in a group, and as few groups as that allows; never more than ${GROUP_IDS.most}. Many small groups cost more, and their plans know less of each other.
 4. Every id below in exactly one group.${o.pages.length > 0 ? ` Every page in the group or groups that change it: ${o.pages.join(', ')}.` : ''}
 
 The ids:

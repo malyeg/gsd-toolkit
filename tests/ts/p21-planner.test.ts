@@ -12,9 +12,9 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { changedFor, planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
+import { changedFor, findingsMost, firstMinutes, planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
-import { joinParts, checkGroups, groupLimits, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
+import { joinParts, bigGroups, checkGroups, groupLimits, groupsPrompt, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
 import { exampleCoverage } from '../../src/domain.ts';
@@ -3574,4 +3574,108 @@ test('madeWhere: the groups file says what an earlier group really makes', () =>
   assert.deepEqual(now[1]!.creates, ['app/trips.py: list_trips(db)', 'change_trip(db, id, name) (made here; the split had it in group 3)']);
   assert.deepEqual([now[0], now[2]], [gs[0], gs[2]]);
   assert.deepEqual(madeWhere(now, [makes(1), makes(2, 'change_trip(db, id, name)'), null]), now, 'a second time it adds nothing');
+});
+
+// ── bigger groups: the trial of 30 December 2026 (docs/plan-big-phases.md) ──
+
+const ALL_IDS = [...FIRST, ...EXAMPLES];
+/** the 100 promises in two groups, the first with `n` of them */
+const twoOf = (n: number): Any[] => [grp(1, ALL_IDS.slice(0, n)), grp(2, ALL_IDS.slice(n))];
+/** the plan of group k that proves these ids */
+const partFor = (k: number, ids: string[]): Any => partOf(k, {}, { proves: [{ ids, by: `test_g${k}`, start: 'a price of 5000 cents', expect: `g${k}() returns 4500` }] });
+const splitTurns = (r: Any): Any[] => r.record.runs.filter((x: Any) => x.role === 'groups');
+
+test('bigger groups: the question asks for 50 to 70 ids and as few groups as that allows; the numbers hold at their edges', () => {
+  const q = groupsPrompt({ n: '2', title: 'Discounts', read: ['a.md'], roadmap: 'r', items: [{ id: 'EX-1', text: 'x' }] as Any, pages: [], files: 'f' });
+  assert.match(q, /About 50 to 70 ids in a group, and as few groups as that allows/);
+  assert.match(q, /never more than 80/);
+  assert.doesNotMatch(q, /25 to 60/);
+  assert.deepEqual(bigGroups([grp(1, ALL_IDS.slice(0, 80)), grp(2, ALL_IDS.slice(80))]), []);
+  assert.equal(bigGroups(twoOf(81)).length, 1);
+  assert.match(bigGroups(twoOf(81))[0]!, /^group 1 has 81 ids, 80 is the most/);
+  assert.deepEqual([null, 0, 40, 41, 80].map(findingsMost), [6, 6, 6, 10, 10], 'null = a phase planned in one run: as before');
+  assert.deepEqual(([[null, 0], [50, 0], [51, 0], [51, 5], [51, 45], [null, 45]] as const).map(([ids, said]) => firstMinutes(ids, said)), [20, 20, 30, 5, 45, 45], 'what --timeout says goes before');
+});
+
+test('bigger groups: a group over 80 ids goes back once, and the new split is taken', () => {
+  const w = wide(), r = w.run(['2', '--groups'], [split4(twoOf(90)), split4(twoOf(50)), partFor(1, ALL_IDS.slice(0, 50)), partFor(2, ALL_IDS.slice(50))]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(splitTurns(r).length, 2);
+  assert.match(r.calls[1].stdin, /group 1 has 90 ids, 80 is the most/);
+  assert.deepEqual(readGroups(groupsText(w)).groups.map((g) => g.ids.length), [50, 50]);
+  assert.doesNotMatch(r.out, /ids, 80 is the most/);
+});
+
+test('bigger groups: still over 80 after that one question, or no usable answer to it: it goes on with the better split and a warning', () => {
+  const broken = split4([grp(1, ALL_IDS.slice(0, 40)), grp(2, ALL_IDS.slice(41))]); // one id is in no group
+  const cases: [string, Any[], number, number][] = [
+    ['the same again', [split4(twoOf(90)), split4(twoOf(90))], 2, 90],
+    ['a little better', [split4(twoOf(95)), split4(twoOf(85))], 2, 85],
+    ['worse', [split4(twoOf(85)), split4(twoOf(95))], 2, 85],
+    ['no answer', [split4(twoOf(90)), { raw: 'cut' }], 2, 90],
+    ['faults that stay', [split4(twoOf(90)), broken, broken, broken], 4, 90],
+  ];
+  for (const [name, turns, asks, n] of cases) {
+    const w = wide(), r = w.run(['2', '--groups'], [...turns, partFor(1, ALL_IDS.slice(0, n)), partFor(2, ALL_IDS.slice(n))]);
+    assert.equal(r.rc, 0, `${name}: ${r.err}${r.out}`);
+    assert.equal(splitTurns(r).length, asks, name);
+    assert.deepEqual(readGroups(groupsText(w)).groups.map((g) => g.ids.length), [n, 100 - n], name);
+    assert.match(r.out, new RegExp(`⚠ group 1 has ${n} ids, 80 is the most`), name);
+  }
+});
+
+test('bigger groups: a fault and a group too big at once are asked together, and the size is not asked again', () => {
+  const odd = split4([grp(1, ALL_IDS.slice(0, 90)), grp(2, ALL_IDS.slice(91))]);
+  const w = wide(), r = w.run(['2', '--groups'], [odd, split4(twoOf(90)), partFor(1, ALL_IDS.slice(0, 90)), partFor(2, ALL_IDS.slice(90))]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(splitTurns(r).length, 2);
+  assert.match(r.calls[1].stdin, /is in no group[\s\S]*group 1 has 90 ids|group 1 has 90 ids[\s\S]*is in no group/);
+  assert.match(r.out, /⚠ group 1 has 90 ids/);
+});
+
+test('bigger groups: a phase that is split already keeps its groups, small or big', () => {
+  for (const gs of [FOUR, twoOf(90)]) {
+    const w = wide();
+    write(path.join(w.pd, '02-GROUPS.md'), renderGroups('02', 'Discounts', gs));
+    sh(w.wt, 'git', ['add', '-A']);
+    sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'the split']);
+    const r = w.run(['2'], gs.map((g) => partFor(g.nr, g.ids)));
+    assert.equal(r.rc, 0, r.err + r.out);
+    assert.equal(splitTurns(r).length, 0);
+    assert.deepEqual(readGroups(groupsText(w)).groups.map((g) => g.ids), gs.map((g) => g.ids));
+    assert.equal(/⚠ group 1 has 90 ids/.test(r.out), gs.length === 2, 'the owner hears of a big one');
+  }
+});
+
+test('bigger groups: a reader of a group over 40 ids may name 10; one that names all it may is told to the owner and kept in the record', () => {
+  const many = (k: number): Any => ({ session: 'tests-1', cost: 0.1, out: { proofs: [{ proof: 'x' }], findings: Array.from({ length: k }, (_x, i) => ({ what: `gap ${i}`, where: 'app/prices.py:1', severity: 'low', fix: 'test it' })) } });
+  const answers = (from: number, k: number): Any[] => Array.from({ length: k }, (_x, i) => ({ finding: `F${from + i}`, real: false, how: 'the code does it already', task: '' }));
+  const run = (n: number, found1: number): Any => {
+    const w = wide(), one = partFor(1, ALL_IDS.slice(0, n));
+    const again = { ...one, out: { ...one.out, answers: answers(1, Math.min(found1, findingsMost(n))) } };
+    return w.run(['2', '--groups'], [split4(twoOf(n)), one, again, partFor(2, ALL_IDS.slice(n)), { readers: { tests: [many(found1)] } }]);
+  };
+  const full = run(60, 12);
+  assert.equal(full.rc, 0, full.err + full.out);
+  for (const k of KINDS) assert.match(full.readers[k][0].stdin, /at most 10\b/);
+  assert.equal(full.record.critic.length, 10, 'ten are kept');
+  assert.match(full.out, /the reader of tests named 10 finding\(s\), all that it may: there may be more/);
+  assert.match(full.out.slice(full.out.indexOf('Group 2 of 2')), /⚠ group 1, tests[^\n]*there may be more/, 'said again at the end');
+  assert.deepEqual(full.record.at_the_limit, [{ group: 1, reader: 'tests', look: 1, named: 10 }]);
+  const room = run(60, 9);
+  assert.equal(room.rc, 0, room.err + room.out);
+  assert.doesNotMatch(room.out, /there may be more/);
+  assert.deepEqual(room.record.at_the_limit, []);
+  // a small group, and a phase planned in one run: 6, as before
+  assert.match(run(40, 1).readers.tests[0].stdin, /at most 6\b/);
+});
+
+test('bigger groups: the first turn of a group over 50 ids gets 30 minutes; all else, and what --timeout says, stays', () => {
+  const w = wide(), r = w.run(['2', '--groups'], [split4(twoOf(51)), partFor(1, ALL_IDS.slice(0, 51)), partFor(2, ALL_IDS.slice(51))]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const most = (x: Any): number[] => x.record.runs.filter((y: Any) => y.role === 'planner').map((y: Any) => y.minutes_most);
+  assert.deepEqual(most(r), [30, 20]);
+  assert.deepEqual([...new Set(r.record.runs.filter((x: Any) => x.role !== 'planner').map((x: Any) => x.minutes_most))], [20]);
+  const v = wide(), q = v.run(['2', '--groups', '--timeout', '7'], [split4(twoOf(51)), partFor(1, ALL_IDS.slice(0, 51)), partFor(2, ALL_IDS.slice(51))]);
+  assert.deepEqual(most(q), [7, 7]);
 });

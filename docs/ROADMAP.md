@@ -197,6 +197,9 @@ The fixes, the most valuable first:
 - **9m. The proof page names what is proved** (fix): merged. It named nothing as proved for a whole
   row of promises: it did not read the rows as a verifier writes them. An example with a
   proof but no result is now said to be just that.
+- **9o. Bigger groups** (fix): built, not merged. 7 groups of about 27 promises cost about twice as much for the
+  same plan. Now 50 to 70 in a group, 80 at most, and a reader says when it named all it may. One trial with two
+  blind judges: [the numbers](plan-big-phases.md#how-big-a-group-is). Open: the plan review, a replan and the build of such a group.
 - **9n. Two more faults from this run** (fix): merged, see "[Finished, waits for a
   release](#finished-waits-for-a-release)".
 

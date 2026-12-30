@@ -9,6 +9,13 @@ becomes its release notes.
 
 ## Next
 
+- **Bigger groups for a big phase.** `gsdt-plan` split a phase of 192 promises into 7 groups of about 27, and each group paid for its own
+  readers. Now it asks for 50 to 70 promises in a group and as few groups as that allows. A group over 80 goes back once; after
+  that the plan goes on with a warning. In one trial 80 promises as one group cost $18 to $23, where three groups had cost $40,
+  and two blind judges found the plans no worse. The first turn of a group over 50 promises gets 30 minutes, not 20.
+  A phase that is split already keeps its groups.
+- **A reader that names all it may says so.** In a group over 40 promises each reader may name 10 findings, else 6 as before. When it
+  uses them all, `gsdt-plan` says "there may be more", there and at the end, and the run record keeps it (`at_the_limit`).
 - **The three readers of a replan share what they read.** `gsdt-plan <N> --replan` gave each reader its own copy of the findings,
   the answers and all that changed. Now that stands once, in the start that they share, with each changed task whole, so that they
   need not open the old plan files for it. Nothing is left out and no look is dropped.
