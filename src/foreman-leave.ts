@@ -5,7 +5,8 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { git, isFile, lf } from './common.ts';
 import { exceptionRows } from './foreman-limits.ts';
-import { ownersWord, settledText } from './design-review.ts';
+import { mayWait, ownersWord, settledText } from './design-review.ts';
+import { GROUPS_SUFFIX, plannedGroups } from './plan-groups.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, findingsSet, ownerSaid, savedBy, shortSha } from './findings.ts';
 import type { Ask, Option } from './questions.ts';
 import { flat } from './planner.ts';
@@ -73,6 +74,28 @@ const committed = (file: string): boolean => savedBy(path.dirname(file), file) !
 /** leave:R4 /visits 375 → R4 /visits 375 */
 export const leaveKey = (records: string | undefined): string => /^leave:([A-Z]+-?\d+(?: \S+ \d+(?:px)?)?)$/.exec(records ?? '')?.[1] ?? '';
 export const leaveOf = (q: Ask): string => q.options.map((o) => leaveKey(o.records)).find((k) => k !== '') ?? '';
+// ── mend it before group <N> ──
+/** before:F1:3 or before:D3:3 → 3; 0 = no such choice. Only code writes this record (withGroup): it is not in JOB_RECORDS */
+export const beforeOf = (records: string | undefined): number => Number(/^before:[A-Z]+-?\d+:(\d+)$/.exec(records ?? '')?.[1] ?? 0);
+/** The first group that builds one of the pages (or plans) this finding of the design review is about; null = the first group, no
+    groups, its turn has come, or code cannot see it for sure: then the choice is not there. */
+export function beforeGroup(pd: string, p: string, key: string): { nr: number; title: string } | null {
+  const file = `${pd}/${p}${GROUPS_SUFFIX}`, groups = isFile(file) ? plannedGroups(raw(file)) : [], rows = rowsOf(lf(raw(`${pd}/${p}-DESIGN-REVIEW.md`))).filter((r) => r.cells[0] === key), c = rows[0]?.cells ?? [];
+  if (rows.length !== 1 || c.length !== 9) return null;
+  const known = [...new Set(groups.flatMap((g) => g.pages))], pages = (c[2] as string).replace(/`/g, '').split(/\s*[,;]\s*|\s+and\s+/).map((x) => x.trim()).filter((x) => x !== '');
+  const plans = c.join(' ').match(/\b\d+(?:\.\d+)?-\d+(?=-PLAN)/g) ?? [], others = known.filter((x) => x.length > 1 && c.slice(3, 7).some((t) => t.includes(x)));
+  if (pages.length === 0 || !pages.every((x) => known.includes(x))) return null;
+  const at = [...[...pages, ...others].map((x) => groups.find((g) => g.pages.includes(x))?.nr ?? 0), ...plans.map((x) => groups.find((g) => g.plans.includes(`${x}-PLAN.md`))?.nr ?? 0)];
+  const nr = Math.min(...at), g = groups.find((x) => x.nr === nr);
+  return nr < 2 || g === undefined || mayWait(pd, p, nr) !== '' ? null : { nr, title: g.title.replace(/[|"]/g, ' ') };
+}
+/** The question about a finding of the design review, with that choice when it is one; it is recommended then. */
+export function withGroup(q: Ask, pd: string, p: string): Ask {
+  const key = leaveOf(q), g = /^[A-Z]+-?\d+$/.test(key) ? beforeGroup(pd, p, key) : null;
+  if (g === null) return q;
+  const option: Option = { label: `Mend it before group ${g.nr} is built`, effect: `the groups before it are built meanwhile. Then the build waits for the mend: group ${g.nr} ("${g.title}") is the first one that builds this page`, records: `before:${key}:${g.nr}` };
+  return { ...q, options: [...q.options, option], recommended: q.options.length + 1 };
+}
 /** What is wrong with the questions that offer to leave a finding; '' = nothing. */
 export const leaveProblem = (ask: Ask[], pd: string, p: string, step: string): string => ask.flatMap((q) => {
   const key = leaveOf(q);
@@ -110,7 +133,7 @@ export function put(file: string, was: string, now: string, note?: Note): boolea
   return true;
 }
 /** The text of the file with the owner's word on this finding, or without it (`owner` ''). */
-function worded(t: string, f: Finding, owner: string): string {
+function worded(t: string, f: Finding, owner: string, state = 'accepted'): string {
   const ls = t.split('\n'), end = (l: string): string => (l.endsWith('\r') ? '\r' : ''), bare = (l: string): string => l.replace(/\r$/, '').replace(/;\s*owner:[^:]*:.*$/i, '');
   if (/-UI-LOOK\.md$/i.test(f.file)) {
     const mine = uiLookAll(t).filter((x) => keyOf(x) === f.key && x.verdict === 'bad');
@@ -121,19 +144,22 @@ function worded(t: string, f: Finding, owner: string): string {
     }
   } else for (const r of rowsOf(lf(t)).filter((x) => x.cells[0] === f.key)) {
     const l = ls[r.at] as string;
-    if (owner !== '' || /^owner:/i.test(r.cells[8] ?? '')) ls[r.at] = `${l.split('|').slice(0, 7).join('|')}| ${owner === '' ? 'open | -' : `accepted | ${owner}`}${end(l)}`;
+    if (owner !== '' || /^owner:/i.test(r.cells[8] ?? '')) ls[r.at] = `${l.split('|').slice(0, 7).join('|')}| ${owner === '' ? 'open | -' : `${state} | ${owner}`}${end(l)}`;
   }
   return ls.join('\n');
 }
 /** Does the owner's word stand on it, as the readers of that file count it? */
-const holds = (t: string, f: Finding): boolean =>
+const holds = (t: string, f: Finding, state = ''): boolean =>
+  state !== '' ? rowsOf(t).some((r) => r.cells[0] === f.key && r.cells[7] === state) :
   /-UI-LOOK\.md$/i.test(f.file) ? badOf(t).some((x) => keyOf(x) === f.key && ownersWord(x.text)) : exceptionRows(t).some((l) => cellsOf(l)[0] === f.key);
 
+/** `group`: not left, but mended before that one is built */
+export type OwnerWord = { id: string; words: string; group?: { nr: number; title: string } };
 /** the file it stands in, and for a code review the commit of the review it stands under */
 export type Written = { file: string; sha: string };
 /** Sets the owner's word on this finding, or takes it out (`word` null); null = it is another finding now, and nothing is written.
     The finding is looked up in the very text that the new one is made from. */
-function set(pd: string, p: string, f: Finding, word: { id: string; words: string } | null, note?: Note): Written | null {
+function set(pd: string, p: string, f: Finding, word: OwnerWord | null, note?: Note): Written | null {
   const file = path.join(pd, f.file), same = (t: string): boolean => { const x = findingOf(f.file, lf(t), f.key); return typeof x !== 'string' && x.text === f.text; };
   for (let i = 0; i < 3; i++) { // somebody writes in it at this moment: look again, a few times
     if (CODE.test(f.key)) {
@@ -144,8 +170,11 @@ function set(pd: string, p: string, f: Finding, word: { id: string; words: strin
       if (findingsAnswers('code', sha, now).some((a) => a.id === f.key && a.verdict === 'declined') !== (word !== null)) return null;
       if (put(to, was, was.includes('\r\n') ? now.replace(/\n/g, '\r\n') : now, note)) return { file: to, sha };
     } else {
-      const was = raw(file), now = worded(was, f, word === null ? '' : `owner: the owner (${word.id}): ${word.words}`);
-      if (!same(was) || holds(lf(now), f) !== (word !== null)) return null;
+      const g = word?.group, was = raw(file), state = g === undefined ? '' : `before group ${g.nr}`;
+      // the group they read about has to be the one that is there now
+      if (g !== undefined && !plannedGroups(raw(`${pd}/${p}${GROUPS_SUFFIX}`)).some((x) => x.nr === g.nr && x.title.replace(/[|"]/g, ' ') === g.title && mayWait(pd, p, g.nr) === '')) return null;
+      const now = worded(was, f, word === null ? '' : `owner: the owner (${word.id}): ${g === undefined ? '' : `${state} "${g.title}": `}${word.words.replace(/\|/g, '/')}`, g === undefined ? undefined : state);
+      if (!same(was) || holds(lf(now), f, state) !== (word !== null)) return null;
       if (put(file, was, now, note)) return { file, sha: '' };
     }
   }
@@ -179,6 +208,6 @@ export const mendChoices = (left: Finding[]): Option[] => left.map((f) => {
   return { label: `Mend ${f.key} after all${left.some((x) => x !== f && x.key === f.key) ? ` (${f.file})` : ''}`, effect: `your "leave it" goes away and a job mends it; this is no yes. ${f.file}: ${what.length > 200 ? `${what.slice(0, 199)}…` : what}`, mends: f };
 });
 /** Writes the owner's word where the readers expect it: in the row, in the line, or under this review in <P>-FINDINGS.md. */
-export const leaveIt = (pd: string, p: string, f: Finding, answer: { id: string; words: string }, note?: Note): Written | null => set(pd, p, f, answer, note);
+export const leaveIt = (pd: string, p: string, f: Finding, answer: OwnerWord, note?: Note): Written | null => set(pd, p, f, answer, note);
 /** The last word was to mend it: the finding is open again. Older blocks of <P>-FINDINGS.md stay as they are. */
 export const takeBack = (pd: string, p: string, f: Finding, note?: Note): Written | null => set(pd, p, f, null, note);

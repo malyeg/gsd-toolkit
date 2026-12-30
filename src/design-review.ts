@@ -146,6 +146,12 @@ function holds(dir: string, p: string): { wave: number; planned: boolean; why: (
 }
 
 /** `others` = pass over the rows that block, to see whether everything else is in order; `marked` = a design review with marks */
+/** May a finding wait for this group now? '' = yes, else why not: the foreman offers only what is taken here. */
+export function mayWait(dir: string, p: string, group: number): string {
+  const h = holds(dir, p);
+  return !h.planned ? 'the phase is not planned in groups' : Number.isNaN(h.wave) ? 'a plan does not say its wave' : h.why(group);
+}
+
 function findingsProblem(rows: string[], declared: string, pre: boolean, others = false, marked = false, used = false, build: ReturnType<typeof holds> | null = null): string {
   if (declared === 'none' && !rows.length) return '';
   if (declared !== 'listed' || !rows.length) return 'set findings: none or findings: listed with one row per issue';

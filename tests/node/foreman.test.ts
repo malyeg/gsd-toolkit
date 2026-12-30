@@ -1104,7 +1104,7 @@ it('a no to a UI-SPEC that somebody changed after the yes goes to the job of tha
 });
 
 /** the design review sent the plan back twice, and its two findings are asked: D3 and D4 */
-async function askedFindings(w: World): Promise<{ pd: string; ids: string[] }> {
+async function askedFindings(w: World, more: (pd: string) => void = () => {}): Promise<{ pd: string; ids: string[] }> {
   const { pd } = await askedScreen(w);
   const ui = (...a: string[]): void => { const u = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); if (a[0] === 'agree') assert.equal(u.status, 0, u.stderr); };
   writeFileSync(`${pd}/01-LAYOUT.md`, 'design-review: required\nuser: staff\nsketch: skip owner agreed\npages: /\ntasks: none owner agreed\n');
@@ -1117,6 +1117,7 @@ async function askedFindings(w: World): Promise<{ pd: string; ids: string[] }> {
   looked(hash(readFileSync(`${pd}/01-UI-SPEC.md`, 'utf8')), 'listed', 'D3 | high | /rooms | edit | shot 2 | asked: R1; lost draft | warn | open | pending\nD4 | high | /rooms | edit | shot 3 | asked: R1; no way back | link | open | pending\n');
   const plans = '0'.repeat(64);
   writeFileSync(`${pd}/01-UI-NO.md`, `# x\n\n## No 1\n\nby: the design review\nplans: ${plans}\nchanges: x\n\n- F201: D1\n\n## No 2\n\nby: the design review\nplans: ${plans}\nchanges: x\n\n- F202: D2\n`);
+  more(pd);
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'design review');
   w.ways({ design: w.does('owner', "q(...['D3','D4'].map(k=>({text:k+': the draft is lost. Leave it?',options:[{label:'Leave it as it is',effect:'built so',records:'leave:'+k},{label:'Back to the planner',effect:'the plan changes'}],recommended:2})))"), replan: w.does('back', "const x=pd+'01-01-PLAN.md';fs.writeFileSync(x,fs.readFileSync(x,'utf8').replace(/ui_deviation_from.*\\n/,''));git('commit -qam back')") });
@@ -1194,6 +1195,92 @@ it('a finding of the design review is asked again when the plan changes another 
   w.git(w.wt, 'commit', '-qm', 'another plan');
   const r = await w.run('1', '--no-wait');
   assert.equal(rounds(pd), 2, r.out + r.err);
+});
+
+/** the phase planned in two groups: the second one builds /rooms */
+function inGroups(dir: string): void {
+  const one = readFileSync(`${dir}/01-01-PLAN.md`, 'utf8'), wave = (t: string, n: number): string => t.replace(/^wave:.*\n/m, '').replace(/^(plan: .*)$/m, `$1\nwave: ${n}`);
+  writeFileSync(`${dir}/01-01-PLAN.md`, wave(one, 1));
+  writeFileSync(`${dir}/01-02-PLAN.md`, wave(one.replace('plan: 01', 'plan: 02'), 2));
+  writeFileSync(`${dir}/01-GROUPS.md`, '# Phase 1: X, planned in groups\n\n## Group 1: the server\n\ndelivers: the server\nuses: none\npages: none\nids: R1\nplans: 01-01-PLAN.md\n\n## Group 2: the rooms\n\ndelivers: the rooms\nuses: group 1\npages: /rooms\nids: R2\nplans: 01-02-PLAN.md\n');
+}
+it('a finding about a page that a later group builds: the third choice is to mend it before that group, and code writes it', async (w) => {
+  const { pd, ids } = await askedFindings(w, inGroups);
+  assert.match((await w.run('questions')).out, /3\. Mend it before group 2 is built \(recommended\)[^\n]*"the rooms"/);
+  assert.match((await w.run('questions')).out, /3\. Mend it before group 2[^\n]*\n\s+this choice writes down: that D\d of the design review is mended before group 2 is built/);
+  assert.equal((await w.run('answer', ids[0] ?? '', '3')).rc, 0);
+  const half = await w.run('1', '--no-wait'), next = ids[1] ?? [...half.out.matchAll(/answer (\S*design\S*)/g)].map((m) => m[1] as string).find((x) => x !== ids[0]) ?? '';
+  assert.equal((await w.run('answer', next, '3')).rc, 0, half.out + half.err);
+  const last = await w.run('1', '--no-wait'), r = { out: half.out + last.out, err: half.err + last.err };
+  assert.match(r.out, /written down: that D3 \(01-DESIGN-REVIEW\.md\) is mended before group 2 is built/, r.out + r.err);
+  assert.match(readFileSync(`${pd}/01-DESIGN-REVIEW.md`, 'utf8'), /^D3 \|.*\| before group 2 \| owner: the owner \(\S+\): before group 2 "the rooms": Mend it before group 2 is built$/m);
+});
+
+/** two groups, planned and reviewed; D3 is about /rooms, and the owner had it put off to group 2 */
+function heldFinding(w: World): string {
+  const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, t: string): void => writeFileSync(`${pd}/01-${f}`, t), get = (f: string): string => readFileSync(`${pd}/01-${f}`, 'utf8');
+  const gsdt = (...a: string[]): string => { const u = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); return u.stdout + u.stderr; };
+  const save = (what: string): void => { w.git(w.wt, 'add', '.planning'); w.git(w.wt, 'commit', '-qm', what); };
+  put('SCREENS.md', 'screens: yes\nby: test\n');
+  put('UI-SPEC.md', '# screens\n');
+  put('LAYOUT.md', 'design-review: required\nuser: staff\nsketch: skip owner agreed\npages: /, /rooms\ntasks: none owner agreed\n');
+  inGroups(pd);
+  gsdt('ui', 'validate', '1');
+  const spec = createHash('sha256').update('# screens\n').digest('hex');
+  put('DESIGN-REVIEW.md', get('DESIGN-REVIEW.md').replace(/^(reviewer|patterns|scale|recovery|visual|context|access): *$/gm, '$1: Tried it with 200 rows, and the focus stayed.').replace(/^spec: .*$/m, `spec: ${spec}`).replace('comparison: pending', 'comparison: the dialog of the design is kept').replace(/^findings: *$/m, 'findings: none'));
+  assert.match(gsdt('ui', 'agree', '1', '--by', 'the owner: yes'), /./);
+  save('planned');
+  const asked = [...gsdt('flow-next', '1').matchAll(/under "(## [^"]+)", first line "([^"]+)"/g)];
+  assert.notEqual(asked.length, 0, gsdt('flow-next', '1'));
+  put('REVIEWS.md', `---\nphase: 1\nreviewers: [codex]\n---\n\n${asked.map((m) => `${m[1]}\n\n${m[2]}\n\n- **LOW**: a word\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`).join('\n')}`);
+  save('reviewed');
+  // the last commit of the plans comes after the review, with the same words in them: folded in
+  w.git(w.wt, 'rm', '-q', '--cached', '.planning/phases/01-x/01-01-PLAN.md');
+  w.git(w.wt, 'commit', '-qm', 'folding');
+  save('folded in');
+  put('DESIGN-REVIEW.md', `${get('DESIGN-REVIEW.md').replace('findings: none', 'findings: listed')}D3 | medium | /rooms | edit | shot 2 | asked: R1; lost draft | warn | before group 2 | owner: the owner (1-job-x): before group 2 "the rooms": the draft has to stay\n`);
+  save('held');
+  return pd;
+}
+/** a build that does what it is told: the plans of the wave in its prompt; and a design job that follows the flow */
+const byWave = (w: World): string => `${w.does('wave', "const n=/--wave (\\d+)/.exec(ask)?.[1]??'all';fs.appendFileSync(here+'/waves',n+' ');for(const x of ['01','02'])if((n==='all'||Number(n)===Number(x))&&!has(x+'-SUMMARY.md'))put(x+'-SUMMARY.md','---\\nphase: 01\\nplan: '+x+'\\n---\\ndone\\n');done();say({type:'result',is_error:false,total_cost_usd:0.5,structured_output:out});process.exit(0)")}!`;
+const LOOKS = `const L=${JSON.stringify(PKG)}+'/src/launch.mjs',R=f('DESIGN-REVIEW.md'),t=fs.readFileSync(R,'utf8');if(/^then=.*--review-no/m.test(execSync(JSON.stringify(process.execPath)+' '+JSON.stringify(L)+' flow-next 1',{encoding:'utf8'}))){git('add .planning');execSync(JSON.stringify(process.execPath)+' '+JSON.stringify(L)+' ui agree 1 --review-no',{stdio:'ignore'});done()}`;
+
+it('the turn of the group: the groups before it are built, the mend goes to the planner, a retest closes it, then the group is built, and nobody is asked', async (w) => {
+  const pd = heldFinding(w);
+  w.ways({ execute: byWave(w),
+    design: `${w.does('looks', `${LOOKS}else if(/The draft stays/.test(fs.readFileSync(f('02-PLAN.md'),'utf8'))){fs.writeFileSync(R,t.replace(/before group 2 \\| owner.*$/m,'fixed | tried again: the draft stays'));done()}`)}!`,
+    gaps: w.does('mend', "fs.appendFileSync(f('02-PLAN.md'),'\\nThe draft stays.\\n');done()") });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.deepEqual(kinds(w), ['execute', 'design', 'gaps', 'design', 'execute'], r.out);
+  assert.equal(readFileSync(`${w.root}/bin/waves`, 'utf8'), '1 all ', 'first only the wave before group 2, by the words of its job');
+  assert.match(r.out, /; 0 question\(s\);/);
+  assert.match(w.calls().find((c) => c.kind === 'gaps')?.ask ?? '', /in the middle of the build/);
+  assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), /^- F201: D3, medium, .*lost draft/m);
+  assert.match(readFileSync(`${pd}/01-DESIGN-REVIEW.md`, 'utf8'), /^D3 .*\| fixed \|/m);
+  assert.equal(existsSync(`${pd}/01-02-SUMMARY.md`), true);
+});
+
+it('the turn of the group, and nobody mends it: the run stops there and says why, the group is not built', async (w) => {
+  const pd = heldFinding(w);
+  w.ways({ execute: byWave(w), design: `${w.does('looks', LOOKS)}!`, gaps: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /stuck at gaps: 3 tries changed nothing/);
+  assert.deepEqual(kinds(w), ['execute', 'design', 'gaps', 'gaps', 'gaps']);
+  assert.equal(existsSync(`${pd}/01-02-SUMMARY.md`), false);
+});
+
+it('one finding is mended before a later group, the other goes to the planner now: both answers reach the planner', async (w) => {
+  const { pd, ids } = await askedFindings(w, inGroups);
+  await w.run('answer', ids[0] ?? '', '3');
+  const half = await w.run('1', '--no-wait'), next = ids[1] ?? [...half.out.matchAll(/answer (\S*design\S*)/g)].map((m) => m[1] as string).find((x) => x !== ids[0]) ?? '';
+  await w.run('answer', next, 'and a way back');
+  await w.run('1', '--no-wait');
+  const no = readFileSync(`${pd}/01-UI-NO.md`, 'utf8');
+  assert.match(no, /and a way back/);
+  assert.match(no, /D3 is to be mended before group 2 is built/);
 });
 
 for (const first of ['keep the dialog as it was', '1']) it(`the design review sent a plan back twice: the owner's answers to its findings go to the planner too, by code (${first === '1' ? 'one is "leave it"' : 'both no'})`, async (w) => {

@@ -12,8 +12,10 @@ import { aboutHash, answerQuestion, answersOf, closeSet, openSet, ownEdit, saveQ
 import type { Ask } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp, stampBack } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
-import { sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf, yesesOf } from '../../src/foreman.ts';
-import { leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
+import { mayWait } from '../../src/design-review.ts';
+import { renderGroups, type Group } from '../../src/plan-groups.ts';
+import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf, yesesOf } from '../../src/foreman.ts';
+import { beforeGroup, withGroup, leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src/foreman-open.ts';
 import { PLAN_OPEN } from '../../src/common.ts';
@@ -2098,4 +2100,43 @@ test('checks by hand: what was listed for a person is compared with what the wal
 
 test('the printed findings: an id read twice keeps its first name, and its severity is not trusted', () => {
   assert.deepEqual(listedFindings('F1 (HIGH): import lacks validation\nF2: a passage that says\nF1 (LOW): simplify the caption\nF3 (LOW): a name'), { names: { F1: 'import lacks validation', F2: 'a passage that says', F3: 'a name' }, severity: { F1: '', F2: '', F3: 'LOW' } });
+});
+
+// ── "mend it before group <N>" (docs/design-review.md): offered by code, written by code ─
+test('before a group: code offers it only when the page of the finding is first built by a later group, and writes what the reader takes', () => {
+  const pd = mkdtempSync(path.join(tmpdir(), 'before-')), put = (n: string, t: string): void => writeFileSync(path.join(pd, `05-${n}.md`), t);
+  const group = (nr: number, pages: string[]): Group => ({ nr, title: `part ${nr}`, delivers: 'a page', uses: [], creates: [], pages, ids: [`R${nr}`], plans: [`05-0${nr}-PLAN.md`] });
+  const groups = (...g: Group[]): void => put('GROUPS', renderGroups('05', 'Shop', g));
+  const row = (id: string, page: string, state = 'open | -', impact = 'lost draft'): string => `${id} | medium | ${page} | edit | shot 2 | ${impact} | warn | ${state}`;
+  const found = (...rows: string[]): void => put('DESIGN-REVIEW', `# Review\n\n## Findings\n\n${rows.join('\n')}\n`);
+  try {
+    for (const i of [1, 2, 3]) put(`0${i}-PLAN`, `---\nphase: 5\nplan: "0${i}"\nwave: ${i}\n---\n`);
+    groups(group(1, ['/']), group(2, ['/cart']), group(3, ['/rooms', '/cart']));
+    found(row('F1', '/rooms'), row('F2', '/'), row('F3', '/cart'), row('F4', '/rooms, /cart'), row('F5', '/rooms and /'), row('F6', 'all pages'), row('F7', '/help'), row('F8', '/rooms', 'open | -', 'wrong since 05-01-PLAN.md'), row('F9', '/rooms, everywhere'));
+    const at = (id: string): number => beforeGroup(pd, '05', id)?.nr ?? 0;
+    assert.deepEqual(['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10'].map(at), [3, 0, 2, 2, 0, 0, 0, 0, 0, 0]);
+    const q = (id: string): Ask => ({ text: 'What about it?', options: [{ label: 'Leave it as it is', effect: 'it stays', records: `leave:${id}` }, { label: 'Back to the planner', effect: 'mended now' }], recommended: 2 });
+    const three = withGroup(q('F1'), pd, '05');
+    assert.deepEqual([three.options.length, three.recommended, three.options[2]?.records], [3, 3, 'before:F1:3']);
+    assert.match(three.options[2]?.label ?? '', /Mend it before group 3 is built/);
+    assert.match(three.options[2]?.effect ?? '', /"part 3"/);
+    assert.deepEqual(withGroup(q('F2'), pd, '05'), q('F2'));
+    // a job never writes that record itself
+    assert.doesNotMatch('before:F1:3', new RegExp(JOB_RECORDS));
+    // written, read back, taken back
+    const f = { file: '05-DESIGN-REVIEW.md', key: 'F1', text: (findFinding(pd, '05', 'F1', 'design-validate') as { text: string }).text }, now = (): string => readFileSync(path.join(pd, '05-DESIGN-REVIEW.md'), 'utf8');
+    assert.ok(leaveIt(pd, '05', f, { id: '1-job-x', words: 'the draft has to stay', group: { nr: 3, title: 'part 3' } }));
+    assert.match(now(), /^F1 \|.*\| before group 3 \| owner: the owner \(1-job-x\): before group 3 "part 3": the draft has to stay$/m);
+    assert.equal(mayWait(pd, '05', 3), '');
+    assert.ok(takeBack(pd, '05', f));
+    assert.match(now(), /^F1 \|.*\| open \| -$/m);
+    // its turn, or the groups were cut anew: not offered, not written
+    put('01-SUMMARY', '# done\n'), put('02-SUMMARY', '# done\n');
+    assert.equal(at('F1'), 0, 'its turn is now');
+    assert.equal(leaveIt(pd, '05', f, { id: 'x', words: 'later', group: { nr: 3, title: 'another title' } }), null);
+    rmSync(path.join(pd, '05-GROUPS.md'));
+    assert.equal(at('F1'), 0, 'no groups');
+  } finally {
+    rmSync(pd, { recursive: true, force: true });
+  }
 });

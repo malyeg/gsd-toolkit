@@ -16,6 +16,12 @@ becomes its release notes.
   hold group N until the planner took the finding up and a retest closed it. A mend that is
   forgotten stops the build and `gsdt-finish`, also with `ui_gates = warn`, and so does a row that
   nobody can read. When the groups are cut anew and group N has another title, you are asked again.
+- **`gsdt-foreman` offers "Mend it before group N is built" as a third choice** at a finding of the design
+  review, and recommends it. The choice is there only when code sees in `<P>-GROUPS.md` that every page and
+  plan the finding names is first built by group 2 or later. Your answer is written into the row by code.
+  At the turn of that group the foreman goes on by itself: the mend goes to the planner, a retest closes the
+  finding, then the group is built. With no mend it stops there and says why. Before, it took the
+  build for finished as soon as one plan was done.
 - **The jobs of `gsdt-foreman` keep to your compact point.** `compact_at` in
   `.gsd.conf` says at how many tokens a session is squeezed (300,000 when you say
   nothing). `gsdt-start` obeyed it, but the jobs of the foreman never heard of it and

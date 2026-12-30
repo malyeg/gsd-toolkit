@@ -5,7 +5,7 @@
 /** a try that left step, note and phase files as they were, and all tries of one step */
 import { uatResults } from './uat.ts';
 import { ownLabels } from './findings.ts';
-import { leaveKey } from './foreman-leave.ts';
+import { beforeOf, leaveKey } from './foreman-leave.ts';
 import type { Answer, Ask, Question } from './questions.ts';
 
 export const LIMITS = { same: 3, tries: 8 };
@@ -59,7 +59,7 @@ export function sheetScreens(sheet: string): { has: 'yes' | 'no'; from: string }
 /** what comes before the review (2b); in what order is gsdt-flow-next's */
 export const EARLY = ['study', 'draft', 'gap-review', 'approve', 'discuss', 'keep', 'stack-context', 'ui-decision', 'design-system', 'layout', 'ui-phase', 'plan'];
 
-/** these come before the plan, and again after the build */
+/** these come before the plan or between two groups of the build, and again after it */
 const TWICE = ['design-validate', 'ui-agree'];
 export const isLate = (step: string, built = true): boolean => LATE.includes(step) && (built || !TWICE.includes(step));
 
@@ -88,6 +88,9 @@ export function recordOf(records: string | undefined): Rec | null {
   // the files it is about: overAsks (src/foreman-run.ts), with the finding itself
   const key = leaveKey(records), code = /^(CR|BL|WR|IN)-/.test(key);
   if (key !== '') return { steps: code ? ['code-review', 'gaps', 'verifier', 'execute', 'verify-work'] : ['ui-look', 'ux-audit', 'design-validate', 'ui-approve', 'ui-agree' /* these two: the job that mends what the owner said there */], cmd: null, args: () => [], files: [], over: [], says: `that ${key} of the ${code ? 'code review' : 'look at the screens'} stays as it is` };
+  // only code makes this choice (withGroup), and recordLeaves writes it
+  const group = beforeOf(records);
+  if (group > 0) return { steps: ['design-validate'], cmd: null, args: () => [], files: [], over: [], says: `that ${records?.split(':')[1]} of the design review is mended before group ${group} is built` };
   return records === undefined ? null : (RECORDS[records] ?? null);
 }
 /** what a job may ask for: never the yes to the screens, that question is the foreman's own */
@@ -121,7 +124,7 @@ export type Facts = {
   faults?: 'new' | 'asked' | 'answered';
   /** step replan because of a no to what the plan changes in the agreed screens: the words are there, nobody is asked */
   refused?: boolean;
-  /** something of the phase is built (a SUMMARY is there) */
+  /** the build is over: every plan has its SUMMARY, but for one that closes a gap. false between two groups of a phase */
   built?: boolean;
   /** the sheet of the requirements holds the owner's answers, committed: only the yes is open */
   sheetReady?: boolean;
@@ -133,7 +136,7 @@ export function decide(f: Facts): Next {
   // it never holds a phase, and its video belongs outside the worktree, where a job cannot write
   if (f.step === 'film' && f.until !== 'execute') return { do: 'finish', why: 'ready to finish. The video of the phase is not made (step film)' };
   const late = isLate(f.step, f.built);
-  if (late && f.until === 'execute') return { do: 'stop', why: `the next step is ${f.step}, and foreman_until = execute stops after the build` };
+  if (late && f.until === 'execute' && f.built !== false) return { do: 'stop', why: `the next step is ${f.step}, and foreman_until = execute stops after the build` };
   const early = EARLY.includes(f.step) || (!late && TWICE.includes(f.step));
   // a job may not touch STACK-CHOICE.md at all (ownerFiles), so none can fill it in
   if (f.step === 'stack') return { do: 'stop', why: 'the next step is stack: the tech stack is chosen with you, by hand (the gsdt-stack skill)' };

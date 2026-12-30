@@ -41,6 +41,9 @@ load `style`, `layout`, `validate`, `review` or `audit`.
    group nor `gsdt-finish`. The same holds for a row that nobody can read. When the
    groups are cut anew and the title is another one, the user is asked which group it
    is now. The limit: a group that keeps its title and gets other screens is not noticed.
+   `gsdt-foreman` offers this as a third choice, recommended, and writes the row itself. It is offered
+   only when each page in the finding's row is a page of a group in `05-GROUPS.md`, and the first group that
+   builds one of them (or a plan the row names) is a later one. With words such as "all pages" there is no such choice.
 2. **After specification**, compare the UI specification with the validated
    interaction. For example, check that a proposed popup has not turned into
    a form below the table. Record the checked decisions and any corrections

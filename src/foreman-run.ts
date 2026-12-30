@@ -15,6 +15,7 @@ import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts'
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import { builtPlans, plansWait } from './design-review.ts';
+import { isGapPlan } from './planning.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested, yesesOf } from './foreman.ts';
@@ -23,7 +24,7 @@ import { CLASSES, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, 
 import type { Decided, Level } from './foreman-level.ts';
 import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
 import { groupReview, roundsRead } from './group-review.ts';
-import { findFinding, findingIn, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
+import { beforeOf, withGroup, findFinding, findingIn, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
 import { aboutThese, leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
@@ -269,6 +270,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
       const step = /^step=(\S+)/m.exec(f.stdout)?.[1] ?? '';
       const program = /^run=\s*["']?(gsdt-[a-z-]+)([^\n]*)/m.exec(f.stdout);
+      const wave = /^run=.*--wave (\d+)$/m.exec(f.stdout)?.[1] ?? '';
       const planner = (step === 'replan' || step === 'plan') && program?.[1] === 'gsdt-plan' ? (program[2] as string).trim().split(/\s+/) : null;
       if (['replan', 'execute'].includes(step) && program !== null && planner === null) halt(`the step ${step} is the program ${program[1]}, which the foreman does not run yet. Run it by hand, then start again`);
       // gsdt-plan writes its files and then commits them: killed in between, a part of a plan stands there and looks like one
@@ -552,7 +554,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const no = recs.at(-1)?.refused ?? '';
       if (no !== '') ids += `\n\nThe questions of the last try were not taken, and the owner did not see them: ${no}`;
       const points = kind !== 'replan' ? [] : (now?.decided ?? []).map((d) => `- ${d.id}: ${didWords(d)} (the finding: ${notOwner(d.name)})`);
-      await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids, ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity } : undefined);
+      await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids + (kind === 'execute' && wave !== '' ? `\n\nOnly wave ${wave} is built now: /gsd-execute-phase ${n} --wave ${wave}. The plans after it wait for a mend: end when the plans of this wave have their SUMMARY.` : ''), ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity } : undefined);
     }
   }
 
@@ -788,7 +790,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       ? 'What only a person can check (another program, a device, a screen reader) is no question: do not ask whether it is checked now or later, it is later. Keep each as its own `### ` check under `## Tests` of the UAT file, open: `result: skipped`, `reason: Deferred follow-up: by hand, later: <what a person has to do, and why you cannot>` (GSD lets a skipped check pass by only with those first words; never write there that the owner said it), `deferred_until: external`; and save each as a to-do, marked "not this phase". Never write it down as passed: the owner reads each one before the merge. This is only for what you cannot try: what you can try, try, and what needs the owner\'s judgment is a question as ever. When gsdt-flow-next still holds the phase at verify-work for one of these, then ask: one question for all of them.'
       : 'What only a person can check (another program, a device, a screen reader) is one question for all of it: they check now, or it is written down as open, by hand, later; never write it down as passed.';
     const yeses = yesesOf(kind);
-    return `\n\nThis step comes after the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done. A long one answers "still runs" with the command to wait on; a walk leaves its report in .gsdt-walk/.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: ${yeses.length === 0 ? 'result "question", in plain words; no option of this step writes such a yes down.' : `result "question", and put "records" on the option that is this yes: ${yeses.join(' or ')}; this step can write down no other. After the answer it is written down for you.`} ${byHand}${STAMPS.includes(kind) ? '' : `\n\nWhen a mend changes what ${p}-UI-SPEC.md says, change it there and commit it, with a picture of the screen before and after when a browser can run (in .planning/sketches/agree-${p}/); the commit message names the change and what it makes worse. Leave the lines inputs, source, spec and comparison of ${p}-DESIGN-REVIEW.md alone, also when a tool says that design-validate is open${kind === 'ui-agree' ? '' : ', and do not ask for the yes to the changed screens'}: ${kind === 'ui-agree' ? 'the step design-validate does that' : 'the steps design-validate and ui-agree do that, before the owner sees the screens'}. The line spec: of ${p}-UX-AUDIT.md is not meant.`}`;
+    return `\n\nThis step comes ${built() ? 'after' : 'in the middle of'} the build.${browser ? ` These need a browser or the reviewer and cannot start in your sandbox either; ask for them, with a timeout of 600000: \`gsdt-foreman tool gsdt-ui check ${n}\`, \`gsdt-foreman tool gsdt-ui walk <file.md>\`, \`gsdt-foreman tool gsdt-accept run ${n}\`, and \`gsdt-foreman tool browser <script.mjs> [arguments]\` for a Playwright script of yours in this worktree (PLAYWRIGHT_MODULE is set in it; delete the script afterwards). Variables they need go before the name: \`gsdt-foreman tool NAME=value gsdt-ui check ${n}\`. Start the app yourself first, in the background, at the address ${p}-LAYOUT.md names, and end it when you are done. A long one answers "still runs" with the command to wait on; a walk leaves its report in .gsdt-walk/.` : ' No browser can run for you: what needs one is result "blocked".'} Where a skill wants the owner's yes or their word for one more round, do not run the command: ${yeses.length === 0 ? 'result "question", in plain words; no option of this step writes such a yes down.' : `result "question", and put "records" on the option that is this yes: ${yeses.join(' or ')}; this step can write down no other. After the answer it is written down for you.`} ${byHand}${STAMPS.includes(kind) ? '' : `\n\nWhen a mend changes what ${p}-UI-SPEC.md says, change it there and commit it, with a picture of the screen before and after when a browser can run (in .planning/sketches/agree-${p}/); the commit message names the change and what it makes worse. Leave the lines inputs, source, spec and comparison of ${p}-DESIGN-REVIEW.md alone, also when a tool says that design-validate is open${kind === 'ui-agree' ? '' : ', and do not ask for the yes to the changed screens'}: ${kind === 'ui-agree' ? 'the step design-validate does that' : 'the steps design-validate and ui-agree do that, before the owner sees the screens'}. The line spec: of ${p}-UX-AUDIT.md is not meant.`}`;
   }
 
   /** The yes to the screens belongs to ui-agree. One that another job asked for is put off, with its words kept for that step (<job>/early.json),
@@ -846,7 +848,12 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
 
   /** a plan of the phase is built */
-  function built(): boolean { return builtPlans(pd, p).done > 0; }
+  /** The build is over: what still waits closes a gap. Between two groups of a phase it is not (a finding that waits for the next one). */
+  function built(): boolean {
+    if (builtPlans(pd, p).done === 0) return false;
+    const names = readdirSync(pd), done = names.map((f) => f.toLowerCase());
+    return !names.some((f) => planFile(p, f) && !done.includes(f.toLowerCase().replace(/-plan\.md$/, '-summary.md')) && !isGapPlan(readFileSync(`${pd}/${f}`, 'utf8')));
+  }
   function clean(f: string): boolean { return chomp(git(top, ['status', '--porcelain', '--', f]).stdout) === ''; }
   /** Only the yes is open: the owner's answers are in the sheet, or the approved requirements changed; all of it committed. */
   function sheetReady(): boolean {
@@ -1060,8 +1067,9 @@ async function runPhase(o: RunAsk): Promise<number> {
     const found = noes.filter((x) => !waits || !ofDesign(x.s));
     if (found.length === 0) return;
     // the review they stand in goes back to the older one: what the owner lets be goes along in the same words, else it is lost
+    const later = design.flatMap((x) => (beforeOf(x.o?.records) === 0 ? [] : [{ ...x, words: `${x.o?.records?.split(':')[1]} is to be mended before group ${beforeOf(x.o?.records)} is built, and not in the groups before it ${asked(x)}` }]));
     const left = design.flatMap((x) => (leaveKey(x.o?.records) === '' ? [] : [{ ...x, words: `the owner lets this one be, keep it so: ${leaveKey(x.o?.records)}, ${x.o?.label} ${asked(x)}` }]));
-    const no: No = { ids: found.map((x) => x.id), sets: [...new Set([...found, ...left].map((x) => x.s.id))], words: [...found, ...left].map((x) => x.words).join('; '), plans: plansHash(pd, p), at: found.map((x) => x.a?.at ?? '').sort().at(-1) ?? '' };
+    const no: No = { ids: found.map((x) => x.id), sets: [...new Set([...found, ...left, ...later].map((x) => x.s.id))], words: [...found, ...left, ...later].map((x) => x.words).join('; '), plans: plansHash(pd, p), at: found.map((x) => x.a?.at ?? '').sort().at(-1) ?? '' };
     publish(`${dir}/nos/${no.ids[0]}.json`, no);
     carryOut(no);
   }
@@ -1087,7 +1095,7 @@ async function runPhase(o: RunAsk): Promise<number> {
 
   /** Each answer about a finding that was or is left as it is, in the order they were said: to a question about that one, or picked at the
       screens (`pick`; only the foreman's own questions have such a choice). */
-  type Word = { s: QuestionSet; a: Answer; words: string; left: boolean; pick: boolean; over: string; f: Finding; says: string };
+  type Word = { s: QuestionSet; a: Answer; words: string; left: boolean; /** mended before this group */ group?: { nr: number; title: string }; pick: boolean; over: string; f: Finding; says: string };
   function wordsSaid(): Word[] {
     return sets(dir).flatMap((s) => s.questions.flatMap((q): Word[] => {
       const a = answerOf(dir, q.id), over = s.over?.[0] ?? '', at = over.indexOf('#');
@@ -1095,6 +1103,8 @@ async function runPhase(o: RunAsk): Promise<number> {
       const words = a.words.replace(/\s+/g, ' '), left = leaveKey(q.options[a.choice - 1]?.records) !== '', f = s.step === 'ui-approve' || s.step.startsWith('job-more-') ? q.options[a.choice - 1]?.mends : undefined;
       if (f !== undefined) return [{ s, a, words, left: false, pick: true, over: `${f.file}#${f.key}`, f, says: `that ${f.key} (${f.file}) is mended after all` }];
       if (leaveOf(q) === '' || q.shows === undefined || at < 0) return [];
+      const o = q.options[a.choice - 1], nr = beforeOf(o?.records);
+      if (nr > 0) return [{ s, a, words, left: true, group: { nr, title: /\("(.+?)"\)/.exec(o?.effect ?? '')?.[1] ?? '' }, pick: false, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows }, says: `that ${leaveOf(q)} (${over.slice(0, at)}) is mended before group ${nr} is built` }];
       return [{ s, a, words, left, pick: false, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows }, says: `that ${leaveOf(q)} (${over.slice(0, at)}) ${left ? 'stays as it is' : 'is mended after all'}` }];
     })).sort((x, y) => x.a.at.localeCompare(y.a.at));
   }
@@ -1112,7 +1122,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     const over = (x: Word, why: string): unknown => publish(`${dir}/stands/${x.a.id}@over.json`, { why, at: new Date().toISOString() });
     const write = (x: Word): boolean => {
       noLinks();
-      const note = (file: string, half: string): void => ownEdit(dir, file, half), done = x.left ? leaveIt(pd, p, x.f, { id: x.a.id, words: x.words }, note) : takeBack(pd, p, x.f, note);
+      const note = (file: string, half: string): void => ownEdit(dir, file, half), done = x.left ? leaveIt(pd, p, x.f, { id: x.a.id, words: x.words, ...(x.group === undefined ? {} : { group: x.group }) }, note) : takeBack(pd, p, x.f, note);
       if (done === null) {
         say(`• not written down: ${x.says}: the finding is another one now, or gone. You are asked again when a job still needs it`);
         return false;
@@ -1459,6 +1469,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   function asksProblem(asks: Ask[], step: string): string { return recordsProblem(asks, step) || leaveProblem(asks, pd, p, step); }
   /** The questions of a job. Its end may be read a second time, after a crash: nothing is asked twice. */
   function saveAsks(id: string, kind: string, asks: Ask[], asked: Record<string, string> | null = null): void {
+    if (kind === 'design-validate') asks = asks.map((q) => withGroup(q, pd, p));
     // a finding that was left and is named in a question about something else: words for the owner, once, and no more than words
     const own = asks.map(leaveOf).filter((k) => k !== ''), told = new Set<string>();
     const noted = (q: Ask): Ask => {
@@ -1488,7 +1499,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   /** a finding about the screens to be built is also about what the plans change in them */
   function overFinding(f: Finding): string[] { return [`${f.file}#${f.key}`, ...(f.file === `${p}-DESIGN-REVIEW.md` ? [`${p}-plan-changes`] : [])]; }
   /** the finding itself beside the job's words about it, and its whole key in the choice */
-  function withFinding(f: Finding, q: Ask): Ask { return { ...q, shows: f.text, options: q.options.map((x) => (x.records === undefined ? x : { ...x, records: `leave:${f.key}` })) }; }
+  function withFinding(f: Finding, q: Ask): Ask { return { ...q, shows: f.text, options: q.options.map((x) => (leaveKey(x.records) === '' ? x : { ...x, records: `leave:${f.key}` })) }; }
   // a yes that is written down is asked by itself: it is about its own files, the other questions are not
   function groups(id: string, asks: Ask[]): [string, Ask[]][] {
     const yes = asks.filter((q) => q.options.some((x) => x.records !== undefined)), rest = asks.filter((q) => !yes.includes(q));
