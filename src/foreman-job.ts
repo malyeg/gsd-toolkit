@@ -5,7 +5,7 @@
 import { mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Tracker, endProcs, mayLive, orphansIn, procAlive, procOf, psTable, startProgram } from './ai-run.ts';
+import { Awake, Tracker, endProcs, mayLive, orphansIn, procAlive, procOf, psTable, startProgram } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { ANSWERS_ENV, ASKS_ENV, Checks, HOLD } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
@@ -19,7 +19,7 @@ export type JobAsk = {
   limitMs: number; /** nothing said for this long */ idleMs: number; /** for what still lives after it */ graceMs: number;
   /** it runs here, not in `top` */ cwd?: string; /** the finish: with the owner's own environment, but for what opens a gate or marks a job; never written down */ own?: true;
   /** the browser checks it may ask for */ check?: CheckAsk;
-  /** tests only: how long the program is held back after it is written down */ holdMs?: number;
+  /** tests only: how long the program is held back after it is written down */ holdMs?: number; /** and a gap this long is a sleep */ sleepGapMs?: number;
 };
 /** lost = the watcher died too: nobody saw how it ended; moved = the plans changed before it started */
 export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start' | 'moved'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
@@ -42,7 +42,7 @@ export async function watchJob(dir: string): Promise<number> {
   // in between leaves nothing that runs
   const checks = ask.check === undefined ? null : new Checks(ask.check, `${dir}/checks`, ask.env);
   const env = ask.own === true ? { ...ownerEnv(process.env), ...ask.env } : ask.check === undefined ? ask.env : { ...ask.env, [ASKS_ENV]: ask.check.asks, [ANSWERS_ENV]: `${dir}/checks` };
-  const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${dir}/go`, ask.cmd, ...ask.args], cwd: ask.cwd ?? ask.top, env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out` });
+  const run = startProgram({ cmd: '/bin/sh', args: ['-c', HOLD, `${dir}/go`, ask.cmd, ...ask.args], cwd: ask.cwd ?? ask.top, env, input: ask.input, timeoutMs: ask.limitMs, outFile: `${dir}/out`, ...(ask.sleepGapMs === undefined ? {} : { sleepGapMs: ask.sleepGapMs }) });
   if (run.pid === 0) return over({ how: 'no-start', code: null, ms: 0, helpers: 0, why: (await run.done).startError });
   const track = new Tracker(run.pid);
   const t0 = Date.now();
@@ -74,12 +74,14 @@ export async function watchJob(dir: string): Promise<number> {
     return over({ how: 'moved', code: null, ms: 0, helpers: 0, why: 'the plans, or what an answer is about, changed before it started' });
   }
   writeFileSync(`${dir}/go`, '');
+  const awake = new Awake(ask.sleepGapMs);
   const timer = setInterval(() => {
+    awake.look();
     checks?.look();
     if (checks?.busy === true) quiet = Date.now();
     note();
     checks?.noted(); // its process is in seen.json and in the lock now: it may start
-    if (Date.now() - Math.max(quiet, statSync(`${dir}/out`).mtimeMs) > ask.idleMs) {
+    if (awake.since(Math.max(quiet, statSync(`${dir}/out`).mtimeMs), awake.last) > ask.idleMs) {
       silent = true;
       run.stop();
     }

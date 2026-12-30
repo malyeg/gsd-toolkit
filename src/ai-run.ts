@@ -5,13 +5,39 @@ import { closeSync, openSync, readFileSync, readdirSync, readlinkSync } from 'no
 import { setTimeout as sleep } from 'node:timers/promises';
 import { WIN, spawnSyncX, spawnX } from './spawn.ts';
 
+/** Longer than this between two looks of a clock that ticks far more often: the computer slept. */
+const SLEEP_GAP_MS = 30_000;
+/** Time spent awake. A Mac's timers go on while it sleeps, so a plain one ends a job that never had its time. */
+export class Awake {
+  ms = 0;
+  gapMs: number;
+  last: number;
+  slept: { from: number; to: number }[] = [];
+  constructor(gapMs = SLEEP_GAP_MS, now = Date.now()) {
+    this.gapMs = gapMs;
+    this.last = now;
+  }
+  look(now = Date.now()): number {
+    if (now - this.last > this.gapMs) this.slept.push({ from: this.last, to: now });
+    else this.ms += Math.max(0, now - this.last); // less than 0: the clock was set back
+    this.last = now;
+    return this.ms;
+  }
+  /** awake time since that moment; look() first */
+  since(at: number, now = Date.now()): number {
+    return now - at - this.slept.reduce((sum, s) => sum + Math.max(0, s.to - Math.max(s.from, at)), 0);
+  }
+}
+
 export type ProgramAsk = {
-  cmd: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; input: string; timeoutMs: number;
+  cmd: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; input: string; /** awake time: what the computer slept is not counted */ timeoutMs: number;
   /** after the polite signal, this long until the hard one (default 3 s) */
   hardMs?: number;
   onOut?: (s: string) => void; onErr?: (s: string) => void;
   /** both outputs go to this file (appended): the program can then outlive the one that started it */
   outFile?: string;
+  /** tests only: a gap this long is a sleep */
+  sleepGapMs?: number;
 };
 /** how it ended; startError = it never ran (`ENOENT: …`), '' otherwise */
 export type ProgramEnd = { code: number | null; timedOut: boolean; stopped: boolean; startError: string; ms: number };
@@ -32,11 +58,19 @@ export function startProgram(o: ProgramAsk): Program {
     }
   };
   let hard: NodeJS.Timeout | undefined;
-  const timer = setTimeout(() => {
+  const awake = new Awake(o.sleepGapMs, t0);
+  let timer: NodeJS.Timeout;
+  const wait = (): void => {
+    const left = o.timeoutMs - awake.look();
+    if (left > 0) {
+      timer = setTimeout(wait, Math.min(left, awake.gapMs / 3));
+      return;
+    }
     timedOut = true;
     signal('SIGTERM');
     hard = setTimeout(() => signal('SIGKILL'), o.hardMs ?? 3000);
-  }, o.timeoutMs);
+  };
+  wait();
   const done = new Promise<ProgramEnd>((resolve) => {
     const end = (code: number | null, startError = ''): void => {
       if (finished) return;

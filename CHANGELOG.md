@@ -31,6 +31,9 @@ becomes its release notes.
   went by unseen: no count, no question to you. The same with backticks, a `$NAME`, two settings, or `env` in front.
   A full run inside a `$( … )` or backticks counts too: `OUT="$(npm test | tail -5)"`. What cannot be read for sure
   still runs without a question.
+- **Sleep no longer eats a job's time.** The time limits of `gsdt-foreman` and `gsdt-plan`
+  went on while the Mac slept, so a job of a few minutes could be stopped as too slow.
+  Now they count only the time awake.
 
 ## 0.48.0
 

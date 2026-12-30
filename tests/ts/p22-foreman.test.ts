@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
+import { Awake, Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, closeSet, openSet, ownEdit, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
 import type { Ask } from '../../src/questions.ts';
 import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp, stampBack } from '../../src/foreman-limits.ts';
@@ -108,6 +108,48 @@ test('startProgram: past the limit it is ended, also when it ignores the polite 
   const end = await p.done;
   assert.equal(end.timedOut, true);
   assert.ok(Date.now() - t0 < 5000);
+});
+
+test('Awake: a gap far too long for its tick is the computer asleep, and no limit counts it', () => {
+  const a = new Awake(30_000, 1000);
+  a.look(11_000);
+  a.look(21_500);
+  assert.equal(a.ms, 20_500);
+  a.look(21_500 + 288 * 60_000); // 288 minutes with the lid closed
+  assert.equal(a.ms, 20_500);
+  a.look(21_500 + 288 * 60_000 + 4000);
+  assert.equal(a.ms, 24_500);
+  assert.equal(a.since(20_500, 21_500 + 288 * 60_000 + 4000), 5000, 'one second before the sleep and four after it');
+  assert.equal(a.since(21_500 + 288 * 60_000 + 1000, 21_500 + 288 * 60_000 + 4000), 3000, 'nothing of it lies in that sleep');
+  a.look(0); // the clock was set back
+  assert.equal(a.ms, 24_500);
+});
+
+/** what a sleeping Mac does to them: all stand still, and the clock goes on */
+const freeze = async (pids: number[], ms: number): Promise<void> => {
+  for (const p of pids) process.kill(p, 'SIGSTOP');
+  await sleep(ms);
+  for (const p of pids) process.kill(p, 'SIGCONT');
+};
+
+test('startProgram: the limit does not count the time the computer slept', { skip: !POSIX }, async () => {
+  const dir = tmp();
+  try {
+    const work = 'let n=0;const t=setInterval(()=>{if(++n===12)process.exit(0)},50)';
+    const js = `import {startProgram} from ${JSON.stringify(path.resolve(import.meta.dirname, '../../src/ai-run.ts'))};
+      const p=startProgram({cmd:process.execPath,args:['-e',${JSON.stringify(work)}],cwd:${JSON.stringify(dir)},env:process.env,input:'',timeoutMs:2500,sleepGapMs:900});
+      console.log(p.pid);console.log(JSON.stringify(await p.done));`;
+    const c = spawn(process.execPath, ['--input-type=module', '-e', js], { stdio: ['ignore', 'pipe', 'inherit'] });
+    let said = '';
+    const closed = new Promise((r) => c.on('close', r));
+    await new Promise<void>((r) => c.stdout.on('data', (d) => { said += String(d); r(); }));
+    await freeze([c.pid as number, Number(said.split('\n')[0])], 3500);
+    await closed;
+    const end = JSON.parse(said.split('\n')[1] ?? '{}') as { code: number | null; timedOut: boolean };
+    assert.deepEqual([end.code, end.timedOut], [0, false]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('Tracker: a helper that left the group and lost its parent is still known, and endProcs ends it', { skip: !POSIX }, async () => {
@@ -423,6 +465,18 @@ test('a job that hangs is stopped at its limit, one that says nothing at the sil
     for (const x of [a, b]) assert.equal(readFileSync(`${x.root}/wt/work`, 'utf8'), 'half');
   } finally {
     a.end();
+    b.end();
+  }
+});
+
+test('a job is not stopped for the time the computer slept: neither at its limit nor for its silence', { skip: !POSIX }, async () => {
+  const b = bench('let n=0;setInterval(()=>{if(++n===16)process.exit(0)},50)', { limitMs: 2500, idleMs: 2500, sleepGapMs: 900 });
+  try {
+    const watcher = await startJob(b.dir, b.ask);
+    await freeze([watcher.pid, (readJson<{ pid: number }[]>(`${b.dir}/seen.json`) ?? [])[0]?.pid ?? 0], 3500);
+    const end = await waitJob(b.dir);
+    assert.deepEqual([end.how, end.code], ['ended', 0]);
+  } finally {
     b.end();
   }
 });

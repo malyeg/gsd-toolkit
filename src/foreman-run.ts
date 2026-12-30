@@ -6,7 +6,7 @@ import { parse as parseLimit } from './codex-wait.ts';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { acceptRoomWall } from './accept.ts';
-import { mayLive, procOf } from './ai-run.ts';
+import { Awake, mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
@@ -1270,11 +1270,12 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
   /** A remote that does not answer is asked again for a while: without it nobody can tell what a job did there. */
   async function remote(): Promise<Record<string, string>> {
-    for (const end = Date.now() + 10 * 60_000; ; await sleep(3000)) {
+    const awake = new Awake();
+    for (let asked = false; ; asked = true, await sleep(3000)) {
       const r = remoteRefs(top);
       if (r !== null) return r;
-      if (Date.now() > end) return halt('the remote does not answer, so nobody can tell whether a job changed it');
-      if (end - Date.now() > 10 * 60_000 - 3000) say('• the remote does not answer: asking again for 10 minutes');
+      if (awake.look() > 10 * 60_000) return halt('the remote does not answer, so nobody can tell whether a job changed it');
+      if (!asked) say('• the remote does not answer: asking again for 10 minutes');
     }
   }
 
