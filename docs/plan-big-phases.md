@@ -261,10 +261,12 @@ the made-up project: groups 1 to 3 (80 promises) planned again as one group, fro
 
 **What we set** (`GROUP_IDS`, `bigGroups` in `src/plan-groups.ts`; `findingsMost`, `firstMinutes` in `src/planner.ts`):
 - **50 to 70 promises in a group, as few groups as that allows, never more than 80.** Code counts. A split with a group over 80 goes back
-  once. After that the plan goes on with the better split and a warning, also when no usable answer comes: size never stops a phase.
+  once. After that the plan goes on with the better split and a warning, also when the answer cannot be used: size never stops a phase.
+  Only when nobody answers (out of time, a usage limit) it stops there, saves no split, and the next run asks again.
 - **30 minutes for the first turn of a group over 50.** `--timeout` goes before it. All other turns keep 20.
 - **10 findings for each reader in a group over 40, else 6.** With 6, the readers of promises and of tests used them all; with 15, only the
   reader of tests did. A reader that uses all it may is named on the screen, at the end, and in the run record (`at_the_limit`).
+  The second look keeps its limit of 3, and a reader that uses all 3 is named too.
 - A `<P>-GROUPS.md` that is there keeps its groups. One with a group over 80 gets the warning.
 
 **Not proven:**

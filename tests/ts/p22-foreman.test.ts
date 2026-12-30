@@ -483,6 +483,19 @@ test('a job is not stopped for the time the computer slept: neither at its limit
   }
 });
 
+test('the computer sleeps while a job is being started: that is no silence of the job either', { skip: !POSIX }, async () => {
+  // holdMs: the program is written down and does not run yet; the sleep falls into just that moment
+  const b = bench('let n=0;setInterval(()=>{if(++n===4)process.exit(0)},50)', { limitMs: 2500, idleMs: 2500, sleepGapMs: 900, holdMs: 600 });
+  try {
+    const watcher = await startJob(b.dir, b.ask);
+    await freeze([watcher.pid, (readJson<{ pid: number }[]>(`${b.dir}/seen.json`) ?? [])[0]?.pid ?? 0], 3500);
+    const end = await waitJob(b.dir);
+    assert.deepEqual([end.how, end.code], ['ended', 0]);
+  } finally {
+    b.end();
+  }
+});
+
 test('a helper that outlives its job is ended before the job counts as over', { skip: !POSIX }, async () => {
   const b = bench(`${HELPER}setTimeout(()=>{},900)`);
   try {

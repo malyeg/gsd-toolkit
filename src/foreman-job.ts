@@ -46,6 +46,7 @@ export async function watchJob(dir: string): Promise<number> {
   if (run.pid === 0) return over({ how: 'no-start', code: null, ms: 0, helpers: 0, why: (await run.done).startError });
   const track = new Tracker(run.pid);
   const t0 = Date.now();
+  const awake = new Awake(ask.sleepGapMs, t0); // from the same moment as `quiet`: a sleep before the first look is no silence
   let quiet = t0; // a job that waits for its check says nothing
   let noted = '', silent = false, held = true;
   const note = (): void => {
@@ -74,7 +75,6 @@ export async function watchJob(dir: string): Promise<number> {
     return over({ how: 'moved', code: null, ms: 0, helpers: 0, why: 'the plans, or what an answer is about, changed before it started' });
   }
   writeFileSync(`${dir}/go`, '');
-  const awake = new Awake(ask.sleepGapMs);
   const timer = setInterval(() => {
     awake.look();
     checks?.look();

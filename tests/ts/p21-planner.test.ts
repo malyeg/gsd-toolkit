@@ -3679,3 +3679,42 @@ test('bigger groups: the first turn of a group over 50 ids gets 30 minutes; all 
   const v = wide(), q = v.run(['2', '--groups', '--timeout', '7'], [split4(twoOf(51)), partFor(1, ALL_IDS.slice(0, 51)), partFor(2, ALL_IDS.slice(51))]);
   assert.deepEqual(most(q), [7, 7]);
 });
+
+test('bigger groups: nobody answered the question about the size (out of time, a usage limit): it stops, saves no split, and the next run asks again', () => {
+  for (const [name, turn, extra] of [
+    ['out of time', { sleep: 60_000 }, ['--timeout', '0.05']],
+    ['a usage limit', { raw: "Claude usage limit reached. Your limit will reset at 7pm.", code: 1 }, []],
+  ] as [string, Any, string[]][]) {
+    const w = wide(), r = w.run(['2', '--groups', ...extra], [split4(twoOf(90)), turn]);
+    assert.equal(r.rc, 1, `${name}: ${r.out}`);
+    assert.match(r.err, /no plan for phase 2/, name);
+    assert.match(r.err, /group 1 has 90 ids[\s\S]*run gsdt-plan 2 --groups again/, name);
+    assert.equal(existsSync(path.join(w.pd, '02-GROUPS.md')), false, name);
+    assert.equal(clean(w), '', name);
+    const q = w.run(['2', '--groups'], [split4(twoOf(50)), partFor(1, ALL_IDS.slice(0, 50)), partFor(2, ALL_IDS.slice(50))]);
+    assert.equal(q.rc, 0, `${name}: ${q.err}${q.out}`);
+    assert.deepEqual(readGroups(groupsText(w)).groups.map((g) => g.ids.length), [50, 50], name);
+  }
+});
+
+test('bigger groups: a run that goes on where another one stopped still names the readers at their limit of the groups that are kept', () => {
+  const w = wide(), one = partFor(1, ALL_IDS.slice(0, 50)), bad = partOf(2, {}, { done: [] });
+  const six = { session: 'tests-1', cost: 0.1, out: { proofs: [{ proof: 'x' }], findings: Array.from({ length: 10 }, (_x, i) => ({ what: `gap ${i}`, where: 'app/prices.py:1', severity: 'low', fix: 'test it' })) } };
+  const again = { ...one, out: { ...one.out, answers: six.out.findings.map((_x, i) => ({ finding: `F${i + 1}`, real: false, how: 'the code does it already', task: '' })) } };
+  const r = w.run(['2', '--groups'], [split4(twoOf(50)), one, again, bad, bad, bad, { readers: { tests: [six] } }]);
+  assert.equal(r.rc, 1);
+  assert.match(r.err, /kept: group 1 of 2/);
+  const q = w.run(['2'], [partFor(2, ALL_IDS.slice(50))]);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.deepEqual(q.record.at_the_limit, [{ group: 1, reader: 'tests', look: 1, named: 10 }]);
+  assert.match(q.out, /⚠ group 1, tests[^\n]*there may be more/);
+});
+
+test('bigger groups: a replan names a group over 80 too', () => {
+  const w = wide(), r = w.run(['2', '--groups'], [split4(twoOf(90)), split4(twoOf(90)), partFor(1, ALL_IDS.slice(0, 90)), partFor(2, ALL_IDS.slice(90))]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  reviewIt(w, { 'group 1': '- **HIGH**: zero is not tested', 'group 2': none, seams: none });
+  const q = w.run(['2', '--replan'], [notMine('F1')], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.match(q.out, /⚠ group 1 has 90 ids, 80 is the most/);
+});

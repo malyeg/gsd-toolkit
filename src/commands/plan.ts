@@ -527,7 +527,8 @@ function togetherProblems(whole: Inputs, gs: Group[], parts: (PlanData | null)[]
   });
 }
 /** The groups that are planned while others are not: beside the kept plan in git's folder, so that nothing in the repo looks like a plan before all of it is one. */
-type Done = { key: string; findings: Finding[]; open: Finding[] };
+type Done = { key: string; findings: Finding[]; open: Finding[]; /** its readers that named all they may: a run that goes on says it too */ full?: Full[] };
+type Full = { group: number; reader: Reader; look: number; named: number };
 /** One finding of that look: `by` = which of its readers said it, `plans` = the plans it is about, as far as it names them. */
 type Clash = { group: number; f: Finding; by: number; plans: number[] };
 /** The look at all plans together after a replan, as far as it is: the plans as it found them, its findings, the answers to them, the next group to ask; `open` null = its last look is not done. */
@@ -595,7 +596,7 @@ async function plan(a: Args): Promise<number> {
   const started = new Date();
   const progressFile = keptFile(top, P).replace(/-plan\.json$/, '-groups.json');
   const recordFile = a.record !== '' ? a.record : path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-${started.toISOString().replace(/[:.]/g, '-')}.json`);
-  const record: Json & { runs: AiRun[]; critic: Json[]; critic_checked: Partial<Record<Reader, unknown[]>>; /** the readers that named all that they may */ at_the_limit: { group: number; reader: Reader; look: number; named: number }[] } = {
+  const record: Json & { runs: AiRun[]; critic: Json[]; critic_checked: Partial<Record<Reader, unknown[]>>; /** the readers that named all that they may */ at_the_limit: Full[] } = {
     schema: 2, command: 'gsdt-plan', toolkit: gsdVersion(), phase: P, mode: a.replan ? 'replan' : 'plan', dry_run: a.dry, model_asked: a.model === '' ? 'default' : a.model,
     head: chomp(git(top, ['rev-parse', 'HEAD']).stdout), started: started.toISOString(), ended: null, seconds: null, outcome: 'running', reason: '', runs: [], totals: null, ordered: [], critic: [], critic_checked: {}, at_the_limit: [], answers: [], owner: a.owner, plans: [], commit: '',
   };
@@ -957,7 +958,7 @@ async function plan(a: Args): Promise<number> {
       return { ...done, open, parts };
     };
 
-    const tooBig = (gs: Group[]): void => { for (const x of bigGroups(gs)) say(`  ⚠ ${x.split(':')[0]}: it goes on, but its first turn may run out of time, and its readers see less of each`); };
+    const tooBig = (gs: Group[]): void => { for (const x of bigGroups(gs)) say(`  ⚠ ${x.split(':')[0]}: it goes on, but a turn for it may run out of time, and its readers see less of each`); };
     /** The groups of this phase, null = one run. Decided from what is on disk, before any AI is paid. */
     const theGroups = async (): Promise<{ groups: Group[]; tail: string } | null> => {
       const name = `${P}${GROUPS_SUFFIX}`, file = `${pl.rel(pd)}/${name}`, text = readText(`${pd}/${name}`);
@@ -972,7 +973,7 @@ async function plan(a: Args): Promise<number> {
         }
         if (!a.dry) stays = `${name} stays`;
         if (wrong.length > 0) fail(`${name} does not fit the phase; put it right and commit it:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
-        if (!a.replan) tooBig(groups);
+        tooBig(groups);
         return { groups: a.replan ? groups : groups.map((g) => ({ ...g, plans: [] })), tail };
       }
       if (a.replan || a.groups === 'no' || (a.groups === '' && (items.length === 0 || items.length < groupsStart(top)))) return null;
@@ -987,6 +988,12 @@ async function plan(a: Args): Promise<number> {
           r = await ask({ role: 'groups', prompt, schema: GROUPS_SCHEMA, resume: last.id, seen: last.seen });
         } catch (e) {
           if (!(e instanceof Failed) || fits === null) throw e;
+          // an answer that nobody can use: on with the split there is. No answer at all (out of time, a limit): the question is still open
+          const ran = record.runs.at(-1);
+          if (ran !== undefined && (ran.result !== 'error' || /\blimit\b/i.test(ran.reason))) {
+            const big = bigGroups(fits);
+            if (big.length > 0) fail(`${big.map((x) => x.split(':')[0]).join('; ')}, and nobody answered the question to split it: ${ran.reason}. Nothing is saved: run gsdt-plan ${n} --groups again`);
+          }
         }
         const now = r === null ? [] : groupsOf(r.data), problems = r === null ? [] : checkGroups(now, items, pages), big = bigGroups(now);
         if (r !== null) {
@@ -1035,8 +1042,9 @@ async function plan(a: Args): Promise<number> {
       const said = (): string => (a.dry ? '' : `${P}${GROUPS_SUFFIX} stays; ${done.length === 0 ? 'no group is planned yet' : `kept: group ${done.map((_d, i) => i + 1).join(', ')} of ${of}`}`);
       // what an earlier run finished; what was changed since, and all after it, is planned again
       const old = a.dry ? null : readProgress(progressFile);
-      const keep = (p: Progress): void => {
+      const keep = (q: Progress): void => {
         if (a.dry) return;
+        const p = { ...q, done: q.done.map((d, i) => ({ ...d, full: record.at_the_limit.filter((x) => x.group === i + 1) })) };
         mkdirSync(path.dirname(progressFile), { recursive: true });
         putWhole(progressFile, `${JSON.stringify({ schema: 1, ...p, sum: progressSum(p) })}\n`);
       };
@@ -1047,6 +1055,7 @@ async function plan(a: Args): Promise<number> {
         if (a.replan && upTo === old.done.length) look = old.look;
         while (!a.replan && done.length > 0 && togetherProblems(whole, groups, parts).length > 0) { done.pop(); parts[done.length] = null; } // the code moved on
       }
+      record.at_the_limit.push(...done.flatMap((d) => d.full ?? []));
       stays = said();
       if (done.length > 0) say(`  ${stays}`);
 
