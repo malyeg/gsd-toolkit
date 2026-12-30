@@ -14,7 +14,7 @@ import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
 import { changedFor, findingsMost, firstMinutes, planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
-import { joinParts, bigGroups, checkGroups, groupLimits, groupsPrompt, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
+import { joinParts, bigGroups, checkGroups, groupLimits, groupsPrompt, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups, goneHits, goneNames } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
 import { exampleCoverage } from '../../src/domain.ts';
@@ -3377,6 +3377,11 @@ const SHAPED: Any = { out: rev({ answers: [{ finding: 'F1', real: true, how: 'it
 const FITS: Any = { out: rev({ answers: [{ finding: 'F350', real: false, how: 'g2 keeps its name', task: '' }] }) };
 const clash = (o: Any = {}): Any => ({ session: 'together-1', cost: 0.1, out: { pairs: [{ name: 'g2', made: 'gives 0 for 0', used: 'g2 refuses 0' }], findings: [{ kind: 'contradiction', one: '2: gives 0 for 0', other: '4: g2 refuses 0', what: 'plan 4 waits for a refusal that never comes', change: '4', fix: 'wait for 0', ...o }] } });
 const mended = (finding: string, k: number, x: string): Any => ({ out: rev({ answers: [{ finding, real: true, how: `${x} is said`, task: `${k}.1` }], changes: [{ task: `${k}.1`, edits: [], done: [x] }] }) });
+/** a reader's room that holds two of these plans in their short form, not four */
+const roomForTwo = (): string => {
+  const long = (n: number): string => (plansTogether(partOf(1).out, () => 1, n) as Any)[0].text;
+  return String(Math.ceil((long(long(1e9).length - 1).length * 2.6 * 7) / 8));
+};
 const seamWorld = (): World => reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not said' });
 const text = (w: World, f: string): string => readFileSync(path.join(w.pd, f), 'utf8');
 
@@ -3464,7 +3469,7 @@ test('gsdt-plan --replan in groups: the mends of that look are kept when a later
 });
 
 test('gsdt-plan --replan in groups: with several readers each looks again only at the findings about plans that it holds', () => {
-  const whole = String(Math.ceil((plansTogether(partOf(1).out, () => 1, 1e9) as Any)[0].text.length * 2.6)), part = { ...LATER, GSDT_PLAN_TOGETHER_CHARS: whole };
+  const whole = roomForTwo(), part = { ...LATER, GSDT_PLAN_TOGETHER_CHARS: whole };
   const heard = (r: Any, from: number): Any[] => r.together.slice(from).map((c: Any) => c.stdin.includes('plan 4 waits for a refusal'));
   const holds = (c: Any): boolean => /^===== plan 02/m.test(c.stdin) && /^===== plan 04/m.test(c.stdin);
   const w = seamWorld(), dry = seamWorld().run(['2', '--replan'], [SHAPED, FITS], part), k = dry.together.length, at = dry.together.findIndex(holds);
@@ -3484,7 +3489,7 @@ test('gsdt-plan --replan in groups: with several readers each looks again only a
 });
 
 test('gsdt-plan --replan in groups: a finding about three plans, which no new reader holds together, is still looked at', () => {
-  const whole = String(Math.ceil((plansTogether(partOf(1).out, () => 1, 1e9) as Any)[0].text.length * 2.6)), part = { ...LATER, GSDT_PLAN_TOGETHER_CHARS: whole };
+  const whole = roomForTwo(), part = { ...LATER, GSDT_PLAN_TOGETHER_CHARS: whole };
   const w = seamWorld(), empty = { session: 'x', cost: 0.1, out: { pairs: [], findings: [] } }, k = 6, looks = Array.from({ length: k }, (_x, i) => (i === 0 ? { ...clash({ one: '1: a', other: '2: b' }), session: 't-0' } : { session: `t-${i}`, cost: 0.1, out: { pairs: clash().out.pairs, findings: [] } }));
   assert.equal(w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [...looks, empty, empty] } }, mended('F460', 4, 'g2 gives 0')], part).rc, 1);
   const q = w.run(['2', '--replan'], [], part);
@@ -3514,7 +3519,7 @@ test('gsdt-plan --replan in groups: when the groups do not fit after those mends
 });
 
 test('gsdt-plan --replan in groups: plans that are too long for one reader go to several, and each two plans are in one of them', () => {
-  const w = seamWorld(), whole = String(Math.ceil(plansTogether(partOf(1).out, () => 1, 1e9)[0]!.text.length * 2.6));
+  const w = seamWorld(), whole = roomForTwo();
   const r = w.run(['2', '--replan'], [SHAPED, FITS], { ...LATER, GSDT_PLAN_TOGETHER_CHARS: whole });
   assert.equal(r.rc, 0, r.err + r.out);
   assert.ok(r.together.length > 1);
@@ -3525,6 +3530,65 @@ test('gsdt-plan --replan in groups: plans that are too long for one reader go to
   assert.equal(q.rc, 1);
   assert.match(q.err, /plan 0\d is too long to stand beside another one/);
   assert.equal(q.together.length, 0, 'nothing is read in part and called read');
+});
+
+test('goneNames: a name that no plan makes any more, not an entry that only got other words', () => {
+  const makes = (...creates: string[]): PlanData => good({ plans: [plan({ id: '1', tasks: [task({ id: '1.1', creates })] })] });
+  const was = makes('src/trip.ts: isOlder, again() of tripScreen, the Map of last presses by person', 'ownLostPress', 'listTrips(...).today', 'src/api.ts: CostInput, tripApi.addCost, address #money-<n>', 'lib/a.dart: class Trip', 'old_sum(cents)', 'notes', 'words: the texts', 'g2(cents)');
+  const now = makes('src/trip.ts: isOlder, again() of tripScreen, the Map of presses whose end is not known', 'listTrips(db)', 'src/api.ts: CostInput and addCost of tripApi', 'class Trip');
+  assert.deepEqual(goneNames(was, now), ['ownLostPress', 'old_sum', 'g2'], 'no loose words: today, money, notes, words');
+  assert.deepEqual(goneNames(was, was), []);
+});
+
+test('goneHits: where a plan still names it, once for each plan, as a whole word', () => {
+  const d = good({ plans: [
+    plan({ id: '1', truths: ['nothing of it'], tasks: [task({ id: '1.1', action: 'It calls fold_sum(cents) and old_sums.' })] }),
+    plan({ id: '2', tasks: [task({ id: '2.1', action: 'First this. Then it asks old_sum(cents) once.', done: ['old_sum is asked'] }), task({ id: '2.2', action: 'old_sum again' })] }),
+    plan({ id: '3', tasks: [task({ id: '3.1' })] }),
+  ], risks: [{ ...good().risks[0]!, id: 'R9', task: '3.1', finding: 'old_sum rounds down' }] });
+  const hits = goneHits(['old_sum'], d);
+  assert.deepEqual(hits.map((h) => [h.id, h.name, h.plan, h.at]), [['G1', 'old_sum', '2', 'task 2.1, action'], ['G2', 'old_sum', '3', 'risk R9']]);
+  assert.match(hits[0]!.words, /Then it asks old_sum\(cents\) once\./);
+  assert.equal(hits[0]!.more, 2);
+});
+
+test('plansTogether: too long for one reader with everything, so one reader gets it without the proofs and tests', () => {
+  const d = good({ plans: ['1', '2', '3'].map((id) => plan({ id, depends_on: [], tasks: [task({ id: `${id}.1`, proves: [{ ids: ['EX-1'], how: 'P'.repeat(900) } as Any], action: `Makes g${id}(cents).` })] })) });
+  const all = (plansTogether(d, () => 1, 1e9) as Any)[0].text as string;
+  assert.match(all, /PPP/);
+  const short = plansTogether(d, () => 1, all.length - 1) as Any;
+  assert.equal(short.length, 1);
+  assert.doesNotMatch(short[0].text, /PPP|^(proves|hard|checks|test_first|done):/m);
+  assert.match(short[0].text, /left out here/);
+  for (const x of [/^action: Makes g2/m, /^creates: /m, /^files: /m, /^truths: /m]) assert.match(short[0].text, x);
+});
+
+// plan 3 names g2, and after the replan plan 2 makes g2_zero in its place
+const RENAMED: Any = { out: rev({ answers: [{ finding: 'F1', real: true, how: 'another name', task: '2.1' }], changes: [{ task: '2.1', edits: [], creates: ['g2_zero(cents)'], drop: [{ field: 'creates', name: 'g2(cents)' }] }] }) };
+const NOTHING = { pairs: clash().out.pairs, findings: [] };
+
+test('gsdt-plan --replan in groups: a name that no plan makes any more is looked for by code, and the reader answers each place', () => {
+  const w = seamWorld(), gone = (o: Any): Any => ({ session: 'together-1', cost: 0.1, out: { ...NOTHING, gone: [{ id: 'G1', fault: false, why: 'its own old word' }, { id: 'G2', fault: false, why: 'plan 2 says the new name', ...o }] } });
+  const r = w.run(['2', '--replan'], [RENAMED, FITS, { readers: { together: [{ session: 'together-1', cost: 0.1, out: { ...NOTHING, gone: [{ id: 'G1', fault: false, why: 'its own old word' }] } }, gone({})] } }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.together[0].stdin, /^- G2: g2 is made by no plan any more; plan 03 names it at task 03\.1, action: "[^\n]*calls g2\(cents\) first/m);
+  assert.equal(r.together.length, 2, 'it left G2 out and is asked once more');
+  assert.ok(r.together[1].argv.includes('--resume'));
+  assert.match(r.together[1].stdin, /You left out G2\.[\s\S]*G2: g2 is made by no plan/);
+  assert.doesNotMatch(r.together[1].stdin, /G1/);
+  assert.doesNotMatch(r.together[1].stdin, /===== plan/, 'in its own session: the plans are there');
+  // a fault goes to the group of that plan, like any other clash
+  const v = seamWorld(), q = v.run(['2', '--replan'], [RENAMED, FITS, { readers: { together: [gone({ fault: true, why: 'g3 calls what is not there' })] } }, mended('F360', 3, 'g3 calls g2_zero')], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.match(q.calls.at(-1).stdin, /F360[^\n]*plan 03 names g2, which no plan makes any more[^\n]*g3 calls what is not there/);
+  assert.match(text(v, '02-03-PLAN.md'), /g3 calls g2_zero/);
+});
+
+test('gsdt-plan --replan in groups: a reader that leaves such a place out twice did not look', () => {
+  const none = { session: 'together-1', cost: 0.1, out: NOTHING };
+  const w = seamWorld(), r = w.run(['2', '--replan'], [RENAMED, FITS, { readers: { together: [none, none, none, none] } }], LATER);
+  assert.equal(r.rc, 1, r.out);
+  assert.match(r.err, /not known whether they fit[^\n]*G1/);
 });
 
 test('planNamed: the plan that a finding says to change, only where it is surely one', () => {

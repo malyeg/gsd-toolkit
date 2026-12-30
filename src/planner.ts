@@ -14,7 +14,7 @@ import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
 import { GROUP_IDS, GROUPS_SUFFIX, groupsFrom, homesOf, plannedGroups } from './plan-groups.ts';
-import type { InGroups, Problem } from './plan-groups.ts';
+import type { GoneHit, InGroups, Problem } from './plan-groups.ts';
 import { normalizePath } from './spawn.ts';
 
 // ── the plan as data ────────────────────────────────────────────────────────
@@ -205,8 +205,9 @@ export const TOGETHER_SCHEMA = obj({
     what: say('what goes wrong when both are built as they stand, step by step with real values'),
     change: say('the number of the one plan to change: the one that is wrong by the agreement; else the later one'), fix: say('the smallest change to that plan'),
   })),
+  gone: { ...list(obj({ id: say('its number: G1'), fault: { type: 'boolean', description: 'true: a builder who follows that plan would look for it, call it or count on it' }, why: say('in the words of the plan: what uses it, or why nothing does') })), description: 'one answer for each place G1, G2 … that you were given; none given: []' },
 });
-/** Past this many characters of plan a reader gets no proofs, hard cases and checks: what they repeat stands in the action and the done lines. At about 2.6 characters a token this leaves room for the reading of code below a compact point of 300,000 (a try with 303,000 characters took 256,000 tokens in all). */
+/** Past this many characters of plan a reader gets no proofs, tests, hard cases, checks and done lines: what they repeat stands in the action. That short text may be an eighth longer (at a compact point of 200,000 two real looks held 260,000 characters). At about 2.6 characters a token this leaves room for the reading of code below a compact point of 300,000 (a try with 303,000 characters took 256,000 tokens in all). */
 export const TOGETHER_WHOLE = 350_000;
 /** The one plan that words like "4", "plan 04 (task 4.2)" or "02-04-PLAN.md" name; 0 = none, or not surely one. */
 export function planNamed(said: string): number {
@@ -225,15 +226,16 @@ export function planNamed(said: string): number {
 export function plansTogether(d: PlanData, groupOf: (plan: string) => number, whole = TOGETHER_WHOLE): { text: string; plans: string[] }[] | string {
   const j = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
   const lines = (o: object, skip: string[]): string[] => Object.entries(o).filter(([k, v]) => !skip.includes(k) && j(v) !== '' && j(v) !== '[]').map(([k, v]) => `${k}: ${j(v)}`);
-  const each = (skip: string[]): { id: string; text: string }[] => d.plans.map((p) => ({ id: p.id, text: [`===== plan ${p.id} (group ${groupOf(p.id)}): ${p.title} =====`, ...lines(p, ['id', 'title', 'tasks', 'wave']),
+  const each = (skip: string[]): { id: string; text: string }[] => d.plans.map((p) => ({ id: p.id, text: [`===== plan ${p.id} (group ${groupOf(p.id)}): ${p.title} =====`, ...lines(p, ['id', 'title', 'tasks', 'wave', ...skip]),
     ...p.tasks.flatMap((t) => [`-- task ${t.id}: ${t.name}`, ...lines(t, ['id', 'name', ...skip])]),
     ...d.risks.filter((r) => p.tasks.some((t) => t.id === r.task)).map((r) => `risk ${r.id}, task ${r.task}: ${r.finding} [${r.where}]`)].join('\n') }));
   const one = (ps: { id: string; text: string }[], note: string): { text: string; plans: string[] } => ({ text: `${note}${ps.map((p) => p.text).join('\n\n')}`, plans: ps.map((p) => p.id) });
   const all = one(each([]), '');
   if (all.text.length <= whole) return [all];
-  const left = '(The proofs, the hard cases and the check commands are left out here.)\n\n', short = each(['proves', 'hard', 'checks']), less = one(short, left);
-  if (less.text.length <= whole) return [less];
-  const part = `(These are not all plans of the phase: other readers hold the others beside these. Say nothing of a plan that is not here.)\n${left}`, most = Math.floor((whole - part.length) / 2) - 2;
+  const room = Math.floor((whole * 8) / 7);
+  const left = '(The proofs, the tests, the hard cases, the check commands and the done lines are left out here.)\n\n', short = each(['proves', 'hard', 'checks', 'test_first', 'done', 'by_hand', 'pages']), less = one(short, left);
+  if (less.text.length <= room) return [less];
+  const part = `(These are not all plans of the phase: other readers hold the others beside these. Say nothing of a plan that is not here.)\n${left}`, most = Math.floor((room - part.length) / 2) - 2;
   const heaps: { id: string; text: string }[][] = [];
   for (const p of short) {
     if (p.text.length > most) return p.id;
@@ -1829,14 +1831,17 @@ ${changed === '' ? 'nothing: the answers alone' : changed}
 `;
 }
 
+const goneList = (hits: GoneHit[]): string => hits.map((h) => `- ${h.id}: ${h.name} is made by no plan any more; plan ${h.plan} names it at ${h.at}: "${h.words}"${h.more > 0 ? ` (and at ${h.more} other place${h.more > 1 ? 's' : ''} in it)` : ''}`).join('\n');
+/** the same reader once more: it left some of these places out */
+export const togetherGonePrompt = (hits: GoneHit[]): string => `You left out ${hits.map((h) => h.id).join(', ')}. Look at each and answer it in \`gone\`; your \`pairs\` and \`findings\` are kept, so leave both empty.\n${goneList(hits)}\n`;
 const TOGETHER_FINDINGS = 'Then `findings`, the worst first, only what you confirmed with the words of both plans. None: an empty list.';
-/** The look at all plans together: only where two of them meet. `changed` = the plans of this replan; `gone` = what was made before it and is not any more. */
-export function togetherPrompt(o: { n: string; title: string; read: string[]; changed: string[]; gone: string[]; plans: string }): string {
+/** The look at all plans together: only where two of them meet. `changed` = the plans of this replan; `gone` = where a plan names what was made before it and is made by none now. */
+export function togetherPrompt(o: { n: string; title: string; read: string[]; changed: string[]; gone: GoneHit[]; plans: string }): string {
   return `Below are all plans for phase ${o.n} (${o.title}) of this project. Nobody has built them yet. You only read: use Read, Grep and Glob.
 
 The phase is planned in groups. After a review the groups were changed one after the other, each by a planner that saw only its own part and knew the later plans as they were before. Each plan was checked by itself. Nobody has read them together since. You do, and look for one thing: where two plans say different things about the same thing. After you it is built as it stands, plan after plan, each by a builder who reads only that plan.
 
-Changed in this replan: ${o.changed.join(', ')}.${o.gone.length > 0 ? `\nMade by a plan before this replan, and by none now: ${o.gone.join('; ')}. Does a plan still use one?` : ''}
+Changed in this replan: ${o.changed.join(', ')}.${o.gone.length > 0 ? `\n\nThese names a plan made before this replan, and none does now. A program found each place; answer every one in \`gone\`: is that a fault? One that you call a fault needs no finding of its own.\n${goneList(o.gone)}\n` : ''}
 Binding when two plans differ; open what you need: ${o.read.join(', ')}.
 
 Your job:

@@ -30,9 +30,9 @@ becomes its release notes.
 - **After a replan in groups one reader holds all plans beside each other.** `gsdt-plan <N> --replan` changes one group
   after the other, and nobody read them together afterwards: in our second whole run four plans said opposite
   things about one function. Now a fresh reader looks for places where two plans cannot both be right, or where a
-  plan uses what no plan makes any more. The group that is wrong is asked once, the same reader looks at that mend,
+  plan uses what no plan makes any more: those names code looks for itself, and the reader answers each place. The group that is wrong is asked once, the same reader looks at that mend,
   and what is still left keeps the plan "not ready to build". It costs one or two reads for each replan that changed
-  something; plans that are too long for one reader go to several. The question to a later group ("does it still fit?") was cut off after
+  something; long plans are given without their proofs and tests, and only what is still too long goes to several. It finds about half of such places. The question to a later group ("does it still fit?") was cut off after
   8,000 characters; now it says every change that this group uses, and names the others.
 - **`<P>-GROUPS.md` says what a group really makes.** When a planner makes something earlier than the split said, the
   entry of that earlier group gets it, with the group that had it. The next planner and the reviewers read that file.

@@ -234,6 +234,33 @@ const callName = (c: string): string => {
   const x = noFile(c);
   return /^(?:(?:export|default|async|abstract|final|public|static)\s+)*(?:class|type|interface|enum|function|def|struct|const|let|var)\s+([A-Za-z_$][\w$]*)/.exec(x)?.[1] ?? /([A-Za-z_$][\w$]*)\s*[(:]/.exec(x)?.[1] ?? '';
 };
+/** every name that such an entry gives, as it stands in code: name( … ), Type.name, ownPress, old_sum, class Trip. A lone plain word ("notes") may be prose, so it is none. */
+const codeNames = (c: string): string[] => {
+  const x = noFile(c), looks = (t: string): boolean => /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(t) && /[A-Z_$.\d]/.test(t);
+  const declared = [...x.matchAll(/\b(?:class|type|interface|enum|function|def|struct|const|let|var)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1] as string);
+  return [...new Set([...declared, ...[...x.matchAll(/([A-Za-z_$][\w$]+)\(/g)].map((m) => m[1] as string), ...x.split(/,|;|:|\band\b/).map((t) => t.trim()).filter(looks)])];
+};
+const wholeWord = (name: string): RegExp => new RegExp(`(?<![\\w$])${name.replace(/[.$]/g, '\\$&')}(?![\\w$])`, 'g');
+const createsOf = (d: PlanData): string[] => d.plans.flatMap((p) => p.tasks).flatMap((t) => t.creates);
+/** The names that a plan made before and that no plan makes now. By name: an entry that only got other words is not gone. */
+export function goneNames(before: PlanData, now: PlanData): string[] {
+  const left = createsOf(now).join('\n');
+  return [...new Set(createsOf(before).flatMap(codeNames))].filter((n) => !wholeWord(n.split('.').at(-1) as string).test(left));
+}
+/** A place where a plan still names such a thing; `more` = how many other places in the same plan. */
+export type GoneHit = { id: string; name: string; plan: string; at: string; words: string; more: number };
+export function goneHits(names: string[], d: PlanData): GoneHit[] {
+  const out: GoneHit[] = [];
+  const j = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x)), fields = (at: string, o: object, skip: string[]): [string, string][] => Object.entries(o).filter(([k]) => !skip.includes(k)).map(([k, v]) => [`${at}${k}`, j(v)]);
+  for (const name of names) for (const p of d.plans) {
+    const places = [...p.tasks.flatMap((t) => [[`task ${t.id}, action`, t.action] as [string, string], ...fields(`task ${t.id}, `, t, ['id', 'action', 'creates'])]), ...fields('', p, ['id', 'tasks', 'wave']),
+      ...d.risks.filter((r) => p.tasks.some((t) => t.id === r.task)).map((r): [string, string] => [`risk ${r.id}`, `${r.finding} ${r.where}`])];
+    const hits = places.flatMap(([at, text]) => [...text.matchAll(wholeWord(name))].map((m) => ({ at, words: text.slice(Math.max(0, m.index - 100), m.index + 100).replace(/\s+/g, ' ').trim() })));
+    const [h] = hits;
+    if (h !== undefined) out.push({ id: `G${out.length + 1}`, name, plan: p.id, ...h, more: hits.length - 1 });
+  }
+  return out;
+}
 /**
  * The groups with what they really make. A planner sometimes makes earlier what the split gave to a later group: then the
  * earlier entry says so too, or the next planner and the reviewers believe the file. Nothing is taken away: the later group may go on building it.

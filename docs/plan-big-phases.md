@@ -130,10 +130,17 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
   whose shape changed.
 - After such a replan one fresh reader gets all plans in one text and looks only for places where two of them do
   not fit (`together` in `src/commands/plan.ts`). In the second whole run nobody did, and four plans said opposite things
-  about one function. Over 350,000 characters the proofs, hard cases and check commands are left out of that text; the 13 plans
-  of that run are 303,000 without them. A blind try on the saved plans found those places and seven more. The groups it names
+  about one function. Over 350,000 characters (at `compact_at = 200000`: 233,333) the proofs, tests, hard cases, check commands
+  and done lines are left out of that text; the 13 plans of that run are 260,000 without them, and one reader holds that. The groups it names
   mend once, a later group that uses what such a mend changed is asked whether it still fits, the same reader looks again, and the rest stays open.
-  Each step is kept in the progress file. Plans that are too long for one reader go to several, so that each two plans stand in front of one of them.
+  Each step is kept in the progress file. Plans that are too long for one reader even so go to several, so that each two plans stand in front of one of them.
+- **That look finds about half.** Measured on the saved plans of that run, against seven places that were known: one reader with the
+  short text found 3 in each of two tries ($1.82 and $1.90), and three readers with the tests and done lines too, each with a part of
+  the plans, also 3 ($8.10). One blind try with all plans at 303,000 characters and more memory found all seven. So it is one reader, and
+  "the plans fit together" means that it found nothing, not that nothing is there.
+- **A name that no plan makes any more is found by code** (`goneNames`, `goneHits` in `src/plan-groups.ts`): what stood in `creates:` before the
+  replan and stands there now in no entry. Each plan that still names it is a place the reader must answer; one that it leaves out is
+  asked once more, then the look does not count. Only names that look like code: a plain word such as "today" would hit everywhere.
 - **One look finds about half to two thirds of what is there.** Measured on groups 5 and 6 of the second whole run: its first
   looks made 15 findings; the same readers with the same text, started fresh, found 7 of them again, and others that it had not.
   That is why there are three kinds of look, a second look after the mends and the look at all plans, and why none is
