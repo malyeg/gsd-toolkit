@@ -1052,7 +1052,7 @@ test('gsdt-plan: plan, critic, files, ROADMAP, commit; then flow-next says revie
   assert.deepEqual([r.calls[0], ...readers].map((c) => c.argv[c.argv.indexOf('--model') + 1]), ['model-x', 'sonnet', 'model-x', 'model-x']);
   for (const c of [r.calls[0], ...readers]) {
     assert.equal(c.argv[c.argv.indexOf('--tools') + 1], 'Read,Grep,Glob');
-    assert.equal(c.argv[c.argv.indexOf('--output-format') + 1], 'json');
+    assert.equal(c.argv[c.argv.indexOf('--output-format') + 1], c === readers[1] ? 'stream-json' : 'json', 'the reader of promises gives a sign when it begins: the one of tests waits for that');
     JSON.parse(c.argv[c.argv.indexOf('--json-schema') + 1]);
     assert.equal(c.argv.includes('--resume'), false);
   }
