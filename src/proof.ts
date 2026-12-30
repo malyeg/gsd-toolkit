@@ -33,6 +33,8 @@ export type PhaseProof = {
   asked: Asked[]; changed: Changed | null; rows: Row[]; notTested: string[]; findings: FoundFinding[]; problems: string[];
   /** the heading a new block of answers needs, for each review with findings that have none */
   toAnswer: string[];
+  /** findings of a code review that a newer one was written over, with no proper answer; `under`: its commit, short */
+  earlier: (ReviewRead['findings'][number] & { under: string })[];
 };
 
 const read = (f: string): string => {
@@ -66,21 +68,41 @@ export function commitCode(repo: string, commit: string): string {
   }
 }
 
-const TEST_FILE = /(^|\/)(tests?|specs?|__tests__|e2e|cypress)\/|(^|\/)test[_-][^/]*$|[._-](test|tests|spec)\.[^/]+$/i;
+export const TEST_FILE = /(^|\/)(tests?|specs?|__tests__|e2e|cypress)\/|(^|\/)test[_-][^/]*$|[._-](test|tests|spec)\.[^/]+$/i;
 /** null = git cannot tell. The code that changed after `from`: not the base's own commits, not `.planning/`, not the commits in `known`. */
 function changedAfter(checkout: string, from: string, bases: string[], known: string[]): string[] | null {
   const log = (extra: string[]): { status: number; stdout: string } =>
-    git(checkout, ['log', '--name-only', '--no-renames', '--format=%x01%H', ...extra, `${from}..HEAD`, ...bases.map((b) => `^${b}`), ...OUTSIDE]);
+    git(checkout, ['log', '-z', '--name-only', '--no-renames', '--format=%x01%H', ...extra, `${from}..HEAD`, ...bases.map((b) => `^${b}`), ...OUTSIDE]);
   // of a merge only what a person changed in it; a git before 2.35 leaves merges out
   let r = log(['--remerge-diff']);
   if (r.status !== 0) r = log(['--no-merges']);
   if (r.status !== 0) return null;
   const files = r.stdout.split('\x01').flatMap((c) => {
-    const [hash = '', ...rest] = lines(c);
-    return known.some((k) => hash.startsWith(k)) ? [] : rest.filter((l) => !l.startsWith('warning:'));
+    // -z: each name whole, as it is on the disk; without it git writes "gr\\303\\266\\303\\237e.js"
+    const [hash = '', ...rest] = c.split('\0').map((x) => x.replace(/^\n+/, ''));
+    return known.some((k) => hash.trim().startsWith(k)) ? [] : rest.filter((l) => l !== '' && !l.startsWith('warning:'));
   });
   const open = git(checkout, ['status', '--porcelain', '-z', '--untracked-files=no', ...OUTSIDE]).stdout.split('\0').filter((x) => /^.. ./.test(x)).map((x) => x.slice(3));
   return [...new Set([...files, ...open])].sort();
+}
+
+/** the base branch, on origin and here */
+function baseRefs(main: string, checkout: string): string[] {
+  const b = base(main);
+  return [`refs/remotes/origin/${b}`, `refs/heads/${b}`].filter((r) => b !== '' && git(checkout, ['rev-parse', '--verify', '--quiet', `${r}^{commit}`]).status === 0);
+}
+/**
+ * The code that <P>-REVIEW.md did not see, as the row "code review" says it: `product` without the tests, `all` with them. The fixes
+ * of its own findings are no such code: the commits an answer names and, with `fixed`, everything up to <P>-REVIEW-FIX.md.
+ */
+export function codeAfterReview(main: string, checkout: string, pd: string, p: string, fixed: boolean): { product: string[]; all: string[] } {
+  const review = `${pd}/${p}-REVIEW.md`, fix = `${pd}/${p}-REVIEW-FIX.md`, sha = isFile(review) ? savedBy(checkout, review) : '';
+  if (sha === '') return { product: [], all: [] };
+  const inLine = (a: string, b: string): boolean => git(checkout, ['merge-base', '--is-ancestor', a, b]).status === 0;
+  const till = fixed && isFile(fix) ? savedBy(checkout, fix) : '', from = till !== '' && inLine(sha, till) ? till : sha;
+  const ledger = `${pd}/${p}${FINDINGS_SUFFIX}`, answers = findingsAnswers('code', sha, isFile(ledger) ? lf(readFileSync(ledger, 'utf8')) : '');
+  const all = changedAfter(checkout, from, baseRefs(main, checkout), answers.flatMap((a) => answerCommits(a, (c) => inLine(c, 'HEAD')))) ?? [];
+  return { product: all.filter((x) => !TEST_FILE.test(x)), all };
 }
 
 const MANIFESTS = /(^|\/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|Cargo\.toml|go\.mod|Gemfile|composer\.json|pubspec\.yaml|Podfile|Package\.swift|[^/]+\.csproj|build\.gradle(\.kts)?|pom\.xml)$/;
@@ -244,7 +266,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
     }
   })();
   const b = base(main);
-  const bases = [`refs/remotes/origin/${b}`, `refs/heads/${b}`].filter((r) => b !== '' && git(checkout, ['rev-parse', '--verify', '--quiet', `${r}^{commit}`]).status === 0);
+  const bases = baseRefs(main, checkout);
   // where the phase left the base: the later of the two, since the local base or origin's may be behind
   const start = landed ? '' : bases.map((r) => chomp(git(checkout, ['merge-base', r, 'HEAD']).stdout)).filter((x) => x !== '')
     .reduce((x, y) => (x === '' || git(checkout, ['merge-base', '--is-ancestor', x, y]).status === 0 ? y : x), '');
@@ -309,6 +331,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
   const toAnswer: string[] = [];
   /** The reviews before this one, from git: a second review is written over the first, and its findings were part of the
    *  phase too. A finding that a newer one still has is counted there. Words only: it changes no state. */
+  const earlier: PhaseProof['earlier'] = [];
   const before = (kind: ReviewKind, full: string, now: ReviewRead, whole: string): string => {
     const key = (x: { id: string; text: string }): string => `${x.id} ${x.text}`;
     const seen = new Set(now.findings.map(key)), said: string[] = [], unread: string[] = [];
@@ -341,7 +364,10 @@ export function phaseProof(o: ProofInput): PhaseProof {
         // a review with no time that was edited: the answer may stand under another version of it
         const at = old.find((o) => o.findings.some((y) => key(y) === key(x)) && answered(o, x.id)) ?? v;
         const a = at.check.answers.find((y) => y.id === x.id);
-        if (!answered(at, x.id)) none.push(x.id);
+        if (!answered(at, x.id)) {
+          none.push(x.id);
+          if (kind === 'code') earlier.push({ ...x, under: shortSha(checkout, v.sha) });
+        }
         found.push({ kind, ...x, verdict: a?.verdict ?? 'no answer', words: a?.words ?? '' });
       }
       said.push(`${own.length} in ${shortSha(checkout, v.sha)}, ${none.length === 0 ? 'all answered' : `${none.length} with no proper answer: ${some(none)}`}`);
@@ -513,7 +539,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
   const bare = asked.filter((a) => a.state === 'no proof');
   if (bare.length > 0) notTested.push(`asked, and nothing names it as proved: ${bare.map((a) => a.id).join(', ')}`);
 
-  return { n, p, title: roadmapPhaseTitle(read(`${checkout}/.planning/ROADMAP.md`), n) ?? path.basename(pd), landed, code, asked, changed, rows, notTested: [...new Set(notTested)], findings: found, problems, toAnswer };
+  return { n, p, title: roadmapPhaseTitle(read(`${checkout}/.planning/ROADMAP.md`), n) ?? path.basename(pd), landed, code, asked, changed, rows, notTested: [...new Set(notTested)], findings: found, problems, toAnswer, earlier };
 }
 
 const some = (xs: string[], max = 3): string => `${xs.slice(0, max).join(', ')}${xs.length > max ? ` and ${xs.length - max} more` : ''}`;

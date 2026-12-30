@@ -447,7 +447,8 @@ it('the list before the merge: what the foreman settled, and a way back that nev
   assert.doesNotMatch(two.out, /Settled by the foreman|Something here is wrong/);
   assert.match(two.out, /Changed after your answer[^\n]*\n\s+- F3 [^\n]*you said "Mend it"/, 'that a job changed something does not say it is the right thing');
   assert.doesNotMatch(two.out, /- F[12] [^\n]*you said/);
-  assert.match(two.out, /The code review \(01-REVIEW\.md\) did not see what changed in: app\.js\n[\s\S]*The security check \(01-SECURITY\.md\) did not see what changed in: app\.js\n/);
+  assert.match(two.out, /The security check \(01-SECURITY\.md\) did not see what changed in: app\.js\n/);
+  assert.equal(kinds(w).filter((k) => k === 'code').length, 1, 'the code review ran again');
   assert.doesNotMatch(r.out, /did not see what changed/);
   assert.equal(merged(w), 0);
   assert.equal((await w.run('answer', FIN.exec(two.out)?.[1] ?? '', '1')).rc, 0);
@@ -1362,6 +1363,117 @@ async function killedAt(w: World, file: string, all: boolean): Promise<void> {
   spawnSync('kill', ['-9', String(c.pid), ...(all ? [...read('who.json'), ...read('seen.json')].map((p) => String(p.pid)) : [])]);
   await until(() => c.signalCode !== null);
 }
+// ── the code changed after its review: reviewed again before the owner is asked (docs/plan-foreman-part3.md)
+const reviewJobs = (w: World): string[] => w.calls().filter((c) => c.kind === 'code').map((c) => c.ask);
+const lastOf = (w: World, f: string): string => w.git(w.wt, 'log', '-1', '--format=%H', '--', f);
+const after = (w: World, a: string, b: string): boolean => spawnSync('git', ['merge-base', '--is-ancestor', b, a], { cwd: w.wt }).status === 0;
+const REVIEW_FILE = '.planning/phases/01-x/01-REVIEW.md';
+
+it('code that changed after the code review is reviewed again before the merge question; tests alone are not', async (w) => {
+  ready(w);
+  mkdirSync(`${w.wt}/tests`);
+  byHand(w, 'tests/app.test.js', 'a test\n');
+  await askedFinish(w);
+  assert.deepEqual(reviewJobs(w), [], 'only a test changed');
+  byHand(w, 'late.js', 'a late mend\n');
+  byHand(w, 'app.js', 'mended late\n');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /the code changed after the code review \(app\.js, late\.js\): it is reviewed again before you are asked/);
+  assert.equal(reviewJobs(w).length, 1);
+  assert.match(reviewJobs(w)[0] ?? '', /\/gsd-code-review 1 --files=app\.js,late\.js,tests\/app\.test\.js/);
+  assert.ok(after(w, lastOf(w, REVIEW_FILE), lastOf(w, 'app.js')), 'the review saw the last change');
+  assert.match(r.out, /Merge phase-1-x into main/);
+  assert.doesNotMatch(r.out, /code review: old/);
+  await w.run('1', '--no-wait');
+  assert.equal(reviewJobs(w).length, 1, 'and once');
+});
+
+it('a finding of the review that is taken away stays in the merge question until it has its answer', async (w) => {
+  ready(w);
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  writeFileSync(`${pd}/01-REVIEW.md`, '---\nstatus: issues_found\n---\n\n### WR-01: the sum is wrong at zero\n\ntext\n\n### WR-02: a name is cut\n\ntext\n');
+  writeFileSync(`${pd}/01-REVIEW-FIX.md`, '---\nstatus: partial\n---\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'a review with two findings');
+  const sha = w.git(w.wt, 'rev-parse', '--short=7', 'HEAD'), fix = w.git(w.wt, 'rev-parse', '--short=7', 'HEAD~1');
+  byHand(w, 'late.js', 'a late mend elsewhere\n');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(reviewJobs(w)[0] ?? '', new RegExp(`WR-01 \\(the sum is wrong at zero\\), WR-02[^]*01-FINDINGS\\.md[^]*## Code review — ${sha}`));
+  assert.match(r.out, /An earlier code review found this, and it has no proper answer[^\n]*\n\s+- WR-01[^\n]*the sum is wrong at zero[^\n]*\n\s+- WR-02/);
+  assert.match(r.out, /2\. Not yet \(recommended\)/);
+  byHand(w, '.planning/phases/01-x/01-FINDINGS.md', `# Findings\n\n## Code review — ${sha}\n\n- code WR-01: fixed — ${fix}: zero has a test\n- code WR-02: wrong — the name is whole\n`);
+  const two = await w.run('1', '--no-wait');
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.doesNotMatch(two.out, /An earlier code review found/);
+});
+
+for (const gone of [['01-REVIEW.md'], ['01-REVIEW-FIX.md'], ['01-REVIEW-FIX.md', '01-REVIEW.md']]) it(`killed while the old review is taken away (${gone.join(', ')}): the next start does the rest`, async (w) => {
+  ready(w);
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  writeFileSync(`${pd}/01-REVIEW-FIX.md`, 'of the old review\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'fixes');
+  byHand(w, 'late.js', 'a late mend\n');
+  await w.run('1', '--no-wait');
+  // as a kill leaves it: the note is there, and the files are gone from the disk only
+  w.git(w.wt, 'revert', '--no-edit', w.git(w.wt, 'log', '-1', '--format=%H', '--diff-filter=D', '--', '.planning/phases/01-x/01-REVIEW-FIX.md'));
+  byHand(w, 'late.js', 'another late mend\n');
+  for (const f of gone) rmSync(`${pd}/${f}`);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(reviewJobs(w).length, 2);
+  assert.equal(w.git(w.wt, 'status', '--porcelain'), '');
+  assert.ok(!existsSync(`${pd}/01-REVIEW-FIX.md`));
+});
+
+it('late files with odd names are named to the review whole, none is dropped', async (w) => {
+  ready(w);
+  byHand(w, 'late one.js', 'x\n');
+  byHand(w, 'größe.js', 'x\n');
+  byHand(w, 'late.js', 'x\n');
+  await w.run('1', '--no-wait');
+  assert.match(reviewJobs(w)[0] ?? '', /--files=late\.js\b(?!,)[^]*"größe\.js", "late one\.js"/);
+});
+
+it('the merge question says it when the security check is older than the code', async (w) => {
+  ready(w);
+  byHand(w, 'late.js', 'x\n');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /The security check \(01-SECURITY\.md\) did not see what changed in: late\.js\n/);
+  assert.doesNotMatch(r.out, /The code review \([^)]*\) did not see/);
+});
+
+it('a mend after the owner looked at the screens: the code review comes before they are asked again', async (w) => {
+  const pd = shown(w);
+  byHand(w, 'app.js', 'mended late\n');
+  pictures(w, 'cap2');
+  writeFileSync(`${pd}/01-REVIEW-FIX.md`, 'of the first review\n');
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'the first fixes');
+  byHand(w, 'app.js', 'mended once more\n');
+  pictures(w, 'cap3');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(reviewJobs(w).length, 1);
+  assert.ok(after(w, lastOf(w, REVIEW_FILE), lastOf(w, 'app.js')));
+  assert.equal(existsSync(`${pd}/01-REVIEW-FIX.md`), false, 'those fixes were of the older review');
+  assert.match(r.out, /screens/);
+});
+
+it('a review that never catches up with the code: after three the owner is asked, and reads that it is old', async (w) => {
+  ready(w);
+  byHand(w, 'app.js', 'mended late\n');
+  w.does('restless', "put('REVIEW.md','---\\nstatus: clean\\n---\\n');done();fs.appendFileSync('app.js','again\\n');git('commit -qam restless')");
+  w.ways({ code: 'run:restless!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(reviewJobs(w).length, 3);
+  assert.match(r.out, /code review: old: changed after it[^\n]*app\.js/);
+  assert.match(r.out, /2\. Not yet \(recommended\)/);
+});
+
 const HANG = (file: string, when = ':'): string => `if ${when} && [ ! -e "$ROOT/${file}" ]; then : > "$ROOT/${file}"; while [ ! -e "$ROOT/go-on" ]; do sleep 0.1; done; fi`;
 const onMerge = '! git symbolic-ref -q HEAD > /dev/null';
 

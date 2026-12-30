@@ -38,6 +38,9 @@ becomes its release notes.
   10 minutes, without a word that its work was missing. Now only the job's own time limit does.
 - **`gsdt-plan` run from a session no longer keeps the worktree for that session.** It asked for the
   next step, and the review session after it was refused until you used `--take-over`.
+- **`gsdt-foreman` has late mends reviewed.** When code changed after the code review, what
+  changed is reviewed again before you are asked about the screens or the merge. Until now the
+  merge question only said that the review was old.
 
 ## 0.48.0
 

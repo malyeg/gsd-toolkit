@@ -13,7 +13,7 @@ import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, openN
 import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiAgree, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
-import { FINDINGS_SUFFIX, codeFindingTexts, findingsAnswers, savedBy } from './findings.ts';
+import { FINDINGS_SUFFIX, codeFindingTexts, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import { builtPlans, plansWait } from './design-review.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
@@ -30,7 +30,7 @@ import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, baseNow, clashes, tipOf, untidy } from './foreman-finish.ts';
 import type { Result, Try } from './foreman-finish.ts';
-import { badRows, phaseProof, proofShort, proofView } from './proof.ts';
+import { TEST_FILE, codeAfterReview, badRows, phaseProof, proofShort, proofView } from './proof.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
 import type { Said } from './foreman-limits.ts';
@@ -264,6 +264,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       recordYes();
       recordOpen();
       levelNow(); // said as soon as a file makes the phase careful, not only when a finding is asked
+      dropRest();
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
       if (f.rc !== 0) halt(chomp(f.stderr) || 'gsdt-flow-next could not say the next step');
       const step = /^step=(\S+)/m.exec(f.stdout)?.[1] ?? '';
@@ -417,6 +418,10 @@ async function runPhase(o: RunAsk): Promise<number> {
         if (!(await owner(save('plan-open', openAsks(n, faults), undefined, undefined, at, about)))) return 3;
         continue;
       }
+      // The code changed after its review: it is reviewed again before the owner is asked for a yes to it. A question that is open goes on
+      if ((d.do === 'finish' && !sets(dir).some((s) => s.step === 'finish' && closedWhy(dir, s.id) === null && s.commit === at)) || (d.do === 'approve' && step === 'ui-approve' && look === null) || (d.do === 'job' && step === 'ui-agree' && built() && shownTo === null)) {
+        if (reviewAgain(d.do !== 'finish')) continue;
+      }
       if (d.do === 'finish') {
         const r = await finishStep(d.why, begun);
         if (r !== null) return r;
@@ -567,15 +572,58 @@ async function runPhase(o: RunAsk): Promise<number> {
       return s?.job === undefined ? [] : [`  - ${x.id} (${notOwner(x.name)}): you said "${s.words ?? ''}"`];
     });
   }
-  /** After "something here is wrong" a job changed code, and no review runs again here: what each report did not see, by commit order. */
+  function reviewFiles(): string[] { return [`${pd}/${p}-REVIEW-FIX.md`, `${pd}/${p}-REVIEW.md`]; }
+  /** Take the review that did not see the newest code away: gsdt-flow-next asks for a new one, with its fixes, as for the first; git keeps
+      the old one. Killed at any place there is no review, and never an old one that looks like a pass. false = it saw the code, or
+      it came again LIMITS.same times since the owner last spoke: then they are asked, and the proof says that it is old. */
+  function reviewAgain(fixed: boolean): boolean {
+    const review = `${pd}/${p}-REVIEW.md`, ledger = `${pd}/${p}${FINDINGS_SUFFIX}`;
+    const { product, all } = codeAfterReview(main, top, pd, p, fixed), files = reviewFiles().filter(isFile);
+    if (product.length === 0 || !files.every(clean)) return false;
+    const spoke = sets(dir).filter((s) => /^(ui-approve|ui-agree|finish$|back-)/.test(s.step)).flatMap((s) => s.questions.flatMap((q) => answerOf(dir, q.id)?.at ?? [])).sort().at(-1) ?? '';
+    const before = lateReviews().filter((x) => x.at > spoke).length, names = `${product.slice(0, 6).join(', ')}${product.length > 6 ? ` and ${product.length - 6} more` : ''}`;
+    if (before >= LIMITS.same) return false;
+    publish(`${dir}/late-reviews/${Date.now()}.json`, { at: new Date().toISOString(), files: all, ...unansweredIn(review, ledger) });
+    dropReview();
+    say(`• the code changed after the code review (${names}): it is reviewed again before you are asked`);
+    return true;
+  }
+  /** what that review found and nobody answered yet: the next job answers it, and the merge question says what is still left */
+  function unansweredIn(review: string, ledger: string): { sha?: string; open?: string[] } {
+    const whole = savedBy(top, review), { findings } = codeReviewRead(readFileSync(review, 'utf8'));
+    const { problems } = findingsCheck('code', findings, whole, isFile(ledger) ? readFileSync(ledger, 'utf8') : '', (c) => git(top, ['merge-base', '--is-ancestor', c, 'HEAD']).status === 0);
+    const open = findings.filter((x) => problems.some((y) => y.startsWith(`code ${x.id}:`) || y.startsWith(`code ${x.id} `)));
+    return open.length === 0 ? {} : { sha: shortSha(top, whole), open: open.map((x) => `${x.id} (${x.text})`) };
+  }
+  /** The fixes first: with a review that is gone and its old fixes there, gsdt-flow-next would never ask for the fixes of the new one. */
+  function dropReview(): void {
+    for (const f of reviewFiles()) rmSync(f, { force: true });
+    commitOwn(reviewFiles().filter((f) => git(top, ['ls-files', '--error-unmatch', '--', f]).status === 0), `docs(${p}): the code changed after its review, it is reviewed again`);
+  }
+  /** killed in the middle of dropReview: one of the files is gone, and the rest not done */
+  function dropRest(): void {
+    if (lateReviews().length === 0) return;
+    const tracked = (f: string): boolean => git(top, ['ls-files', '--error-unmatch', '--', f]).status === 0;
+    if (reviewFiles().some((f) => !isFile(f) && tracked(f)) || reviewFiles().every((f, i) => isFile(f) === (i === 0))) dropReview();
+  }
+  type LateReview = { at: string; files: string[]; sha?: string; open?: string[] };
+  function lateReviews(): LateReview[] { return (existsSync(`${dir}/late-reviews`) ? readdirSync(`${dir}/late-reviews`).sort() : []).flatMap((x) => readJson<LateReview>(`${dir}/late-reviews/${x}`) ?? []); }
+  /** the job of that review: which files, since gsd-core would take those of the plans, and a late mend is in none */
+  function reviewWords(): string {
+    const last = lateReviews().at(-1), there = (last?.files ?? []).filter((x) => isFile(`${top}/${x}`));
+    if (there.length === 0 || isFile(`${pd}/${p}-REVIEW.md`)) return '';
+    const odd = there.filter((x) => !/^[\w./@+-]+$/.test(x)), plain = there.filter((x) => !odd.includes(x)); // --files is split at its commas and spaces
+    return `\n\nThis phase was reviewed before, and its code changed since. Review what changed, each file whole: /gsd-code-review ${n}${plain.length === 0 ? '' : ` --files=${plain.join(',')}`}${odd.length === 0 ? ''
+      : `\nReview these too, in the same review; their names do not fit in --files: ${odd.map((x) => JSON.stringify(x)).join(', ')}`}${last?.open === undefined ? ''
+      : `\nThe review before found this, and it has no proper answer yet: ${last.open.join(', ')}. Look at each one in the code as it is now, and answer it in ${p}${FINDINGS_SUFFIX} under the heading "${findingsHead('code', last.sha ?? '')}" (gsdt-rules step done says how).`}`;
+  }
+  /** The security check does not run again: what changed after it, but for tests. (An old code review says so itself, in the proof.) */
   function unseenWords(): string {
-    const names = (from: string): string[] => [...new Set(chomp(git(top, ['log', '--format=', '--name-only', `${from}..HEAD`, '--', '.', ':(exclude).planning']).stdout).split('\n').filter((x) => x !== ''))].sort();
-    const heads = (existsSync(`${dir}/back`) ? readdirSync(`${dir}/back`).filter((x) => x.endsWith('.json')) : []).flatMap((f) => readJson<{ head?: string }>(`${dir}/back/${f}`)?.head ?? []);
-    if (!heads.some((h) => names(h).length > 0)) return '';
-    return [['code review', 'REVIEW.md'], ['security check', 'SECURITY.md']].map(([what, file]) => {
-      const saved = isFile(`${pd}/${p}-${file}`) ? savedBy(top, `${pd}/${p}-${file}`) : '', unseen = saved === '' ? [] : names(saved);
-      return unseen.length === 0 ? '' : `\nThe ${what} (${p}-${file}) did not see what changed in: ${unseen.slice(0, 10).join(', ')}${unseen.length > 10 ? ` and ${unseen.length - 10} more` : ''}`;
-    }).join('');
+    const file = `${p}-SECURITY.md`, saved = isFile(`${pd}/${file}`) ? savedBy(top, `${pd}/${file}`) : '';
+    if (saved === '') return '';
+    const log = git(top, ['log', '-z', '--format=', '--name-only', `${saved}..HEAD`, '--', '.', ':(exclude).planning']).stdout;
+    const unseen = [...new Set(log.split('\0').map((x) => x.replace(/^\n+/, '')).filter((x) => x !== '' && !TEST_FILE.test(x)))].sort();
+    return unseen.length === 0 ? '' : `\nThe security check (${file}) did not see what changed in: ${unseen.slice(0, 10).join(', ')}${unseen.length > 10 ? ` and ${unseen.length - 10} more` : ''}`;
   }
   function listLine(x: Item): string {
     const said = (existsSync(`${dir}/unchanged`) ? readdirSync(`${dir}/unchanged`) : []).filter((f) => f.startsWith(`${keyOf(x)}@`)).flatMap((f) => readJson<{ words: string; at?: string }>(`${dir}/unchanged/${f}`) ?? []).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).at(-1);
@@ -647,8 +695,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     try {
       const r = phaseProof({ main, checkout: top, phase: phaseDir(top, branch) as NonNullable<ReturnType<typeof phaseDir>> }), s = proofShort(r), file = `${dir}/proof-${commit.slice(0, 12)}.txt`;
       writeFileSync(file, proofView(r), { mode: 0o600 });
-      good = badRows(r).length === 0 && r.problems.length === 0 && r.rows.every((x) => ['good', 'off', 'later'].includes(x.state));
-      proof = `${s.head}\n${s.warnings.map((x) => `  ⚠ ${x}\n`).join('')}${s.notes.map((x) => `  • ${x}\n`).join('')}The whole proof: ${file}`;
+      good = r.earlier.length === 0 && badRows(r).length === 0 && r.problems.length === 0 && r.rows.every((x) => ['good', 'off', 'later'].includes(x.state));
+      proof = `${s.head}\n${s.warnings.map((x) => `  ⚠ ${x}\n`).join('')}${s.notes.map((x) => `  • ${x}\n`).join('')}The whole proof: ${file}${r.earlier.length === 0 ? '' : `\nAn earlier code review found this, and it has no proper answer in ${p}${FINDINGS_SUFFIX}:\n${r.earlier.map((x) => `  - ${x.id} of the review ${x.under} (${x.severity.toLowerCase()}): ${notOwner(x.text)}`).join('\n')}`}`;
     } catch (e) {
       proof = `⚠ the proofs of this phase could not be read: ${(e as Error).message}`;
     }
@@ -726,7 +774,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       : back ? `The foreman had settled some points of phase ${n} by itself, and the owner, looking at the list before the merge, wants other than what was done: their answers are below. Change the code so that it does what they say (also take out what was added, when they say so), test first, run the tests, and commit. Where ${p}-FINDINGS.md says something else about one of these findings, bring the line up to date without giving anyone's word.`
       : kind === 'mend' ? `The owner looked at the finished screens of phase ${n} and is not content: their words are below. Mend exactly that in the code, test first, run the tests, and commit. Do not check or approve the screens: they are checked again after you.` : `/gsdt-flow ${n}`;
     const late = isLate(kind, built()) || kind === 'mend';
-    return `${what}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, and never write, change or move a line that gives the owner's word ("owner: …", "declined"): code writes it after the answer, before the next job starts, and a job that does is stopped.${PLANS_CHANGE.includes(kind) ? '' : ` Only the planner changes a plan: never write, change or remove a ${p}-NN-PLAN.md, also not to bring it in line with another file; say in "said" what it would need. A job that does is stopped.${ADDS_GAPS.includes(kind) ? ' One exception: for what the test found you may add new plans that say gap_closure: true, as the workflow says.' : ''}`} Never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(kind, check !== '')}${!late && kind !== 'execute' ? '' : `\n\nA finding that may stay as it is: a question by itself, about that one finding, with leave:<its number> on the option that leaves it and no other "records" in it. leave:UX-1 (${p}-UX-AUDIT.md), leave:WR-01 (${p}-REVIEW.md), and a bad line of ${p}-UI-LOOK.md with its page and width, leave:R4 /visits 375. Write the finding into its file first, and commit a code review: the owner reads it as it stands there. The label of that option stays in the file as the owner's words, so it says what it does ("Leave it as it is"). An answer in their own words writes nothing down: do what they say, or ask once more. Asking again about one the owner left before goes the same way: the newest answer takes the older word off. A "was:" line with the owner's word is about older pictures: answer from the new ones.`}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind, check !== '') : ''}${kind === 'ui-agree' ? pictureWords(check !== '') + earlyYes() : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants what the owner said, as the sheet of the requirements does, quote the answer word for word, and only for what it is about. That a finding stays as it is, or is mended after all, is written down already: in ${p}-FINDINGS.md you write only what is fixed or wrong, and leave out the line of any other):\n${told.join('\n')}`}${settled.length === 0 ? '' : `\n\nPoints settled by the foreman, a program, not by the owner. Never write one of them as the owner's word and give none the verdict "declined"; for one not mended now write no line in ${p}-FINDINGS.md:\n${settled.join('\n')}`}\n`;
+    return `${what}${kind === 'code-review' ? reviewWords() : ''}\n\n(gsdt-foreman job: ${kind})\nYou run without a person, in a sandbox, for gsdt-foreman. Do only this one step of phase ${n} and commit its files. Never approve, waive or answer for the owner, and never write, change or move a line that gives the owner's word ("owner: …", "declined"): code writes it after the answer, before the next job starts, and a job that does is stopped.${PLANS_CHANGE.includes(kind) ? '' : ` Only the planner changes a plan: never write, change or remove a ${p}-NN-PLAN.md, also not to bring it in line with another file; say in "said" what it would need. A job that does is stopped.${ADDS_GAPS.includes(kind) ? ' One exception: for what the test found you may add new plans that say gap_closure: true, as the workflow says.' : ''}`} Never push, merge or finish. The Read tool is for this worktree only; the texts of the installed tools (the workflows and skills under ~/.claude) you read with cat in Bash, which your sandbox allows. Run helpers in the foreground and end none of your turns while one runs. Something only the owner can decide: result "question", with the whole question and its options. If a tool is refused, do not look for a way round it: result "blocked" and say what was refused.${check === '' ? '' : `\n\nNo browser can start in your sandbox. \`gsdt-foreman check [arguments]\` runs the browser checks beside you and gives you their output and exit code; it runs exactly this, with your arguments added: ${check}\nUse it wherever the plan or a skill asks for a run of them, also for a check that must fail first. Run it in the foreground with a timeout of 600000. Never start the browser yourself. The check can only write in this worktree, not in your $TMPDIR: name a folder in here for pictures, look at them and delete them again. Each helper you start has to be told this.`}${!late ? '' : lateWords(kind, check !== '')}${!late && kind !== 'execute' ? '' : `\n\nA finding that may stay as it is: a question by itself, about that one finding, with leave:<its number> on the option that leaves it and no other "records" in it. leave:UX-1 (${p}-UX-AUDIT.md), leave:WR-01 (${p}-REVIEW.md), and a bad line of ${p}-UI-LOOK.md with its page and width, leave:R4 /visits 375. Write the finding into its file first, and commit a code review: the owner reads it as it stands there. The label of that option stays in the file as the owner's words, so it says what it does ("Leave it as it is"). An answer in their own words writes nothing down: do what they say, or ask once more. Asking again about one the owner left before goes the same way: the newest answer takes the older word off. A "was:" line with the owner's word is about older pictures: answer from the new ones.`}${EARLY.includes(kind) || (LATE.includes(kind) && !late) ? earlyWords(kind, check !== '') : ''}${kind === 'ui-agree' ? pictureWords(check !== '') + earlyYes() : ''}${told.length === 0 ? '' : `\n\nAnswers of the owner that hold for this phase (where a file wants what the owner said, as the sheet of the requirements does, quote the answer word for word, and only for what it is about. That a finding stays as it is, or is mended after all, is written down already: in ${p}-FINDINGS.md you write only what is fixed or wrong, and leave out the line of any other):\n${told.join('\n')}`}${settled.length === 0 ? '' : `\n\nPoints settled by the foreman, a program, not by the owner. Never write one of them as the owner's word and give none the verdict "declined"; for one not mended now write no line in ${p}-FINDINGS.md:\n${settled.join('\n')}`}\n`;
   }
 
   /** what a late step has to know beside its own text (docs/plan-foreman-part2.md) */

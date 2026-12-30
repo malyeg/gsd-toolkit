@@ -23,6 +23,14 @@ Asked when `gsdt-flow-next` says `done` (or only `film` is left) and nothing els
 - It shows: the short form of the proof with each warning (`proofShort`), the whole view as a file in the foreman's own folder (`proofView`;
   the page `<P>-PROOF.md` is written by the finish, after its tests), what is still open by hand (not tested, put off, no video), which
   branch goes into which base and that it is pushed, and that the project's tests run with the owner's own rights, as in every finish.
+- Before it (and before the yes to the screens): code that changed after `<P>-REVIEW.md` is reviewed again (since run 8: a late mend
+  of six files was merged unseen). The foreman takes the old review and its `REVIEW-FIX` away in a commit, so `gsdt-flow-next` asks for a
+  new one with its fixes; the job gets the files that changed. Any file counts but `.planning/` and the tests, also a README. The fixes of
+  the review itself do not count while the screens are asked about; before the merge a fix counts when no answer in `<P>-FINDINGS.md`
+  names its commit, as on the proof page. After three in a row without a word of the owner they are asked, and the proof says "old".
+- What the review that was taken away found, and nobody answered, goes to the next review job; the merge question lists what is still left,
+  and then recommends "Not yet".
+- The security check does not run again. The merge question names the files that changed after it, tests left out.
 - "Yes, merge it" / "Not yet". Yes is recommended only when every proof is good and every finding has its answer.
 - Own words are **not** a yes: nothing is merged, the foreman repeats them and ends.
 - No question, but a stop with the reason: changes that are not committed; commits on the local base that origin does not have (a finish

@@ -66,6 +66,7 @@ if(full==='discuss'){if(!told||!/Which day/.test(ask))q({...ANY,text:'Which day?
 if(full==='keep'){put('DOMAIN.md','nothing: no lasting fact\\n');done()}
 if(full==='ui-decision')q({text:'Does it have screens?',options:[{label:'Yes',effect:'screens',records:'screens_yes'},{label:'No',effect:'none',records:'screens_no'}],recommended:2});
 if(full==='plan'){put('01-PLAN.md','---\\nphase: 01\\nplan: 01\\n---\\n# plan\\n');done()}
+if(full==='code-review'&&w===''&&!has('REVIEW.md')){put('REVIEW.md','---\\nstatus: clean\\n---\\n');done()}
 if(kind==='replan'){fs.appendFileSync(pd+'01-01-PLAN.md','\\nchanged after the review\\n');git('commit -qam replan')}
 if(kind==='replan'&&w==='deviate'){const h=/^spec: (\\w+)/m.exec(fs.readFileSync(f('UI-AGREED.md'),'utf8'))[1];fs.writeFileSync(pd+'01-01-PLAN.md',fs.readFileSync(pd+'01-01-PLAN.md','utf8').replace(/^---\\n/,'---\\nui_deviation_from: '+h+'\\n'));git('commit -qam deviate')}
 if(full==='ui-agree'){const s=fs.readFileSync(f('UI-SPEC.md'),'utf8');if(!/waits/.test(s)){fs.writeFileSync(f('UI-SPEC.md'),s+'Save waits\\n');if(way('screens')==='plans')fs.appendFileSync(pd+'01-01-PLAN.md','\\nmended by hand\\n');git('commit -qam reconcile')}
