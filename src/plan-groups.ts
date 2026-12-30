@@ -216,14 +216,19 @@ export function openId(id: string, group = 1): string {
   const n = Number(id.slice(1)), from = group === 1 ? 100 : 1000 * group;
   return n > from ? id : `F${from + n}`;
 }
-/** the name that an entry of `creates` of a task makes: list_trips in "list_trips(db)" */
-const callName = (c: string): string => /([A-Za-z_$][\w$]*)\s*[(:]/.exec(c)?.[1] ?? '';
+/** an entry of `creates` without its files and addresses: "app/trips.py: list_trips(db)" is "list_trips(db)" */
+const noFile = (c: string): string => c.replace(/[^\s:(]*\/[^\s:(]*:?|(?<![\w$])[\w-]+\.\w+:/g, ' ').trim();
+/** the name that such an entry makes: list_trips in "list_trips(db)", Trip in "class Trip"; '' = it names none */
+const callName = (c: string): string => {
+  const x = noFile(c);
+  return /^(?:(?:export|default|async|abstract|final|public|static)\s+)*(?:class|type|interface|enum|function|def|struct|const|let|var)\s+([A-Za-z_$][\w$]*)/.exec(x)?.[1] ?? /([A-Za-z_$][\w$]*)\s*[(:]/.exec(x)?.[1] ?? '';
+};
 /**
  * The groups with what they really make. A planner sometimes makes earlier what the split gave to a later group: then the
  * earlier entry says so too, or the next planner and the reviewers believe the file. Nothing is taken away: the later group may go on building it.
  */
 export function madeWhere(groups: Group[], parts: (PlanData | null)[]): Group[] {
-  const says = (g: Group, name: string): boolean => g.creates.some((c) => c.split(/[^\w$]+/).includes(name));
+  const says = (g: Group, name: string): boolean => g.creates.some((c) => noFile(c).split(/[^\w$]+/).includes(name));
   return groups.map((g, i) => {
     const more: string[] = [];
     for (const c of (parts[i]?.plans ?? []).flatMap((p) => p.tasks).flatMap((t) => t.creates)) {

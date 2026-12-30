@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
+import { planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { joinParts, checkGroups, groupLimits, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundsRead } from '../../src/group-review.ts';
@@ -3379,12 +3379,93 @@ test('gsdt-plan --replan in groups: a look that compared nothing or names no pla
   assert.equal(q.together.length, 1);
 });
 
+test('gsdt-plan --replan in groups: a look without a good answer is asked once more in a new session, not on top of the long text it was given', () => {
+  const w = seamWorld(), blank = { session: 'together-1', cost: 0.1, out: { pairs: [{ name: '', made: ' ', used: '' }], findings: [] } };
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [blank] } }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.together.length, 2, 'a pair with no words is nothing compared');
+  assert.ok(!r.together[1].argv.includes('--resume'), 'the first answer was no good one');
+  assert.match(r.together[1].stdin, /===== plan 04/);
+});
+
+test('gsdt-plan --replan in groups: a mend after the look at all plans is told to the later groups that use it', () => {
+  const w = seamWorld();
+  const again = { out: rev({ answers: [{ finding: 'F260', real: true, how: 'it gives 1 for 0', task: '2.1' }], changes: [{ task: '2.1', edits: [{ field: 'action', old: 'gives 0 for 0', new: 'gives 1 for 0' }] }] }) };
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [clash({ change: '2' })] } }, again, mended('F351', 3, 'g3 takes 1 for 0')], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 4);
+  assert.match(r.calls[3].stdin, /You plan group 3 only/);
+  assert.match(r.calls[3].stdin, /F351[^\n]*An earlier group changed something that task 03\.1/);
+  assert.match(r.calls[3].stdin, /gives 1 for 0/);
+  assert.match(r.together[1].stdin, /g3 takes 1 for 0/, 'and the reader sees that change too');
+  assert.match(text(w, '02-03-PLAN.md'), /g3 takes 1 for 0/);
+});
+
+test('gsdt-plan --replan in groups: the mends of that look are kept when a later step fails: the next run pays for none of them again', () => {
+  const w = seamWorld(), empty = { session: 'together-1', cost: 0.1, out: { pairs: [], findings: [] } };
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [clash(), empty, empty] } }, mended('F460', 4, 'g2 gives 0')], LATER);
+  assert.equal(r.rc, 1, r.err + r.out);
+  const q = w.run(['2', '--replan'], [], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.equal(q.calls.length, 0, 'no planner is asked');
+  assert.equal(q.together.length, 1, 'only the look at the mend');
+  assert.ok(!q.together[0].argv.includes('--resume'));
+  assert.match(q.together[0].stdin, /===== plan 04[\s\S]*F460: [^\n]*plan 4 waits for a refusal[^\n]*\n {2}real, task 04\.1: g2 gives 0 is said[\s\S]*What changed:/, 'a new reader has seen no plan yet: it gets them');
+  assert.match(text(w, '02-04-PLAN.md'), /g2 gives 0/);
+});
+
+test('gsdt-plan --replan in groups: when the groups do not fit after those mends, the next run looks again from the plans before them', () => {
+  const w = wide(), last = { ...clash(), remove: 'notes.txt', out: { pairs: clash().out.pairs, findings: [] } };
+  write(path.join(w.wt, 'notes.txt'), 'one\n');
+  const p = w.run(['2', '--groups'], [split4(), partOf(1, { risks: [{ ...partOf(1).out.risks[0], where: 'notes.txt:1' }] }), partOf(2), partOf(3), partOf(4)]);
+  assert.equal(p.rc, 0, p.err + p.out);
+  rmSync(path.join(w.wt, 'notes.txt'));
+  reviewIt(w, { ...allGood, 'group 2': '- **HIGH**: zero is not said' });
+  write(path.join(w.wt, 'notes.txt'), 'one\n'); // not in git: when it goes, it is gone for the checks too
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [clash(), last] } }, mended('F460', 4, 'g2 gives 0')], LATER);
+  assert.equal(r.rc, 1, r.err + r.out);
+  assert.match(r.err, /the groups do not fit together:[\s\S]*no file notes\.txt/);
+  write(path.join(w.wt, 'notes.txt'), 'one\n');
+  const q = w.run(['2', '--replan'], [{ readers: { together: [clash()] } }, mended('F460', 4, 'another mend')], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.deepEqual([q.calls.length, q.together.length], [1, 2], 'the groups are kept, the look and its mend are done again');
+  assert.match(text(w, '02-04-PLAN.md'), /another mend/);
+  assert.doesNotMatch(text(w, '02-04-PLAN.md'), /g2 gives 0/);
+});
+
+test('gsdt-plan --replan in groups: plans that are too long for one reader go to several, and each two plans are in one of them', () => {
+  const w = seamWorld(), whole = String(Math.ceil(plansTogether(partOf(1).out, () => 1, 1e9)[0]!.text.length * 2.6));
+  const r = w.run(['2', '--replan'], [SHAPED, FITS], { ...LATER, GSDT_PLAN_TOGETHER_CHARS: whole });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.ok(r.together.length > 1);
+  const has = r.together.map((c: Any) => [...c.stdin.matchAll(/^===== plan (\d+)/gm)].map((m: Any) => m[1]));
+  for (const x of ['01', '02', '03', '04']) for (const y of ['01', '02', '03', '04']) assert.ok(has.some((h: string[]) => h.includes(x) && h.includes(y)), `${x} beside ${y}`);
+  assert.match(r.together[0].stdin, /not all plans of the phase/);
+  const v = seamWorld(), q = v.run(['2', '--replan'], [SHAPED, FITS], { ...LATER, GSDT_PLAN_TOGETHER_CHARS: '300' });
+  assert.equal(q.rc, 1);
+  assert.match(q.err, /plan 0\d is too long to stand beside another one/);
+  assert.equal(q.together.length, 0, 'nothing is read in part and called read');
+});
+
+test('planNamed: the plan that a finding says to change, only where it is surely one', () => {
+  for (const [said, id] of [['4', 4], ['04', 4], ['plan 04', 4], ['04 (task 4.2)', 4], ['plan 4, task 4.1', 4], ['task 4.1', 4], ['02-04-PLAN.md', 4], ['.planning/phases/02-discounts/02-04-PLAN.md', 4], ['Plan 4 (group 3), risk R316, D-18', 4],
+    ['4 or 5', 0], ['plans 4 and 5', 0], ['plan 4, task 5.1', 0], ['the later one', 0], ['', 0]] as const) assert.equal(planNamed(said), id, said);
+});
+
 test('the question to a later group says all that changed before it, however long it is', () => {
   const w = seamWorld();
   const big = { out: rev({ answers: SHAPED.out.answers, changes: [{ task: '2.1', edits: [{ field: 'action', old: 'never returns less than 0', new: 'gives 0 for 0' }], done: Array.from({ length: 60 }, (_x, i) => `case ${i}: ${'a long word about it '.repeat(9)}`) }] }) };
   const r = w.run(['2', '--replan'], [big, FITS], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.calls[1].stdin, /case 59: /);
+});
+
+test('madeWhere: an entry with its file in front is known by what it makes, not by the ending of the file', () => {
+  const gs = [grp(1, ['A'], { creates: ['lib/a.dart: class A'] }), grp(2, ['B'], { creates: ['lib/trip.dart: class Trip', 'app/moves.py: move_trip(db)', 'src/trips/page.ts'] })];
+  const makes = (...creates: string[]): PlanData => good({ plans: [plan({ id: '1', tasks: [task({ id: '1.1', creates })] })] });
+  const more = (...creates: string[]): string[] => madeWhere(gs, [makes(...creates), null])[0]!.creates.slice(1);
+  assert.deepEqual(more('lib/a.dart: class A', 'lib/b.dart: takes days', 'app/x.py: other(db)', 'GET /trips (a list)', 'src/new.ts (new)', 'trips(db)'), []);
+  assert.deepEqual(more('app/x.py: move_trip(db, id)', 'lib/models.dart: class Trip'), ['app/x.py: move_trip(db, id) (made here; the split had it in group 2)', 'lib/models.dart: class Trip (made here; the split had it in group 2)']);
 });
 
 test('madeWhere: the groups file says what an earlier group really makes', () => {

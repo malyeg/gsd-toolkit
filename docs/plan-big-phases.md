@@ -131,7 +131,9 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
 - After such a replan one fresh reader gets all plans in one text and looks only for places where two of them do
   not fit (`together` in `src/commands/plan.ts`). In the second whole run nobody did, and four plans said opposite things
   about one function. Over 350,000 characters the proofs, hard cases and check commands are left out of that text; the 13 plans
-  of that run are 303,000 without them. A blind try on the saved plans found those places and seven more. The groups it names mend once, the same reader looks again, the rest stays open.
+  of that run are 303,000 without them. A blind try on the saved plans found those places and seven more. The groups it names
+  mend once, a later group that uses what such a mend changed is asked whether it still fits, the same reader looks again, and the rest stays open.
+  Each step is kept in the progress file. Plans that are too long for one reader go to several, so that each two plans stand in front of one of them.
 - `creates:` in `<P>-GROUPS.md` follows the plans: what an earlier group makes after all is added there (`madeWhere`). An id that
   the split gave too early is not moved: code cannot see that.
 

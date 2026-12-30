@@ -15,7 +15,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
+import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts } from '../plan-groups.ts';
 import type { Group, InGroups, Problem } from '../plan-groups.ts';
@@ -526,12 +526,14 @@ function togetherProblems(whole: Inputs, gs: Group[], parts: (PlanData | null)[]
 }
 /** The groups that are planned while others are not: beside the kept plan in git's folder, so that nothing in the repo looks like a plan before all of it is one. */
 type Done = { key: string; findings: Finding[]; open: Finding[] };
-type Progress = { done: Done[]; parts: (PlanData | null)[] };
-const progressSum = (p: Progress): string => hashOf(JSON.stringify([p.done, p.parts]));
+/** The look at all plans together after a replan, as far as it is: the plans as it found them, its findings, the answers to them, the next group to ask; `open` null = its last look is not done. */
+type Look = { first: { done: Done[]; parts: (PlanData | null)[] }; found: { group: number; f: Finding }[]; answers: PlanData['answers']; next: number; open: { group: number; f: Finding }[] | null };
+type Progress = { done: Done[]; parts: (PlanData | null)[]; look?: Look };
+const progressSum = (p: Progress): string => hashOf(JSON.stringify([p.done, p.parts, ...(p.look === undefined ? [] : [p.look])]));
 function readProgress(file: string): Progress | null {
   try {
     const p = JSON.parse(readFileSync(file, 'utf8')) as Progress & { schema?: number; sum?: string };
-    return p.schema === 1 && p.sum === progressSum(p) ? { done: p.done, parts: p.parts } : null;
+    return p.schema === 1 && p.sum === progressSum(p) ? { done: p.done, parts: p.parts, ...(p.look === undefined ? {} : { look: p.look }) } : null;
   } catch {
     return null;
   }
@@ -984,14 +986,20 @@ async function plan(a: Args): Promise<number> {
       const forGroup = (fs: Finding[] | undefined, i: number): Finding[] => (fs ?? []).filter((f) => given?.to.get(f.id)?.includes(i + 1));
       const now = hashOf(JSON.stringify([whole.basis, a.replan ? [was, a.owner, given?.open, ...(a.said.length > 0 ? [a.said] : [])] : 'plan']));
       const key = (i: number): string => hashOf(JSON.stringify([now, groups.slice(0, i + 1)]));
-      let parts: (PlanData | null)[] = kept.map((k) => k.part), done: Done[] = [];
+      let parts: (PlanData | null)[] = kept.map((k) => k.part), done: Done[] = [], look: Look | undefined;
       const said = (): string => (a.dry ? '' : `${P}${GROUPS_SUFFIX} stays; ${done.length === 0 ? 'no group is planned yet' : `kept: group ${done.map((_d, i) => i + 1).join(', ')} of ${of}`}`);
       // what an earlier run finished; what was changed since, and all after it, is planned again
       const old = a.dry ? null : readProgress(progressFile);
+      const keep = (p: Progress): void => {
+        if (a.dry) return;
+        mkdirSync(path.dirname(progressFile), { recursive: true });
+        putWhole(progressFile, `${JSON.stringify({ schema: 1, ...p, sum: progressSum(p) })}\n`);
+      };
       // the number of groups may be another one: a group that is not planned yet was split
       if (old !== null && (!a.replan || old.parts.length === of)) {
         const same = old.done.findIndex((d, i) => d.key !== key(i)), upTo = same < 0 ? old.done.length : same;
         if (a.replan ? upTo === old.done.length : upTo > 0) [parts, done] = [a.replan ? old.parts : groups.map((_g, i) => (i < upTo ? old.parts[i] ?? null : null)), old.done.slice(0, upTo)];
+        if (a.replan && upTo === old.done.length) look = old.look;
         while (!a.replan && done.length > 0 && togetherProblems(whole, groups, parts).length > 0) { done.pop(); parts[done.length] = null; } // the code moved on
       }
       stays = said();
@@ -1002,17 +1010,17 @@ async function plan(a: Args): Promise<number> {
       /** what the checks say of this group's plans now that an earlier one is another */
       const broken = (i: number): string[] => textsOf([...togetherProblems(whole, groups, parts), ...fileProblems(whole, filesOf(parts), gsd, parts.includes(null) ? parts.flatMap((p, k) => (p === null ? [] : idsOf(whole, groups, k))) : null, { nr: 0, groups, parts })].filter((x) => x.group === i + 1));
       /** what an earlier group changed and a task of this one uses: a question of the program, answered like a finding */
-      const shape = (i: number): Finding[] => {
-        const mine = parts[i] ?? null, before = joinParts(kept.slice(0, i).map((k) => k.was)), after = joinParts(parts.slice(0, i));
+      const shape = (i: number, from: (PlanData | null)[], taken: Set<string>): Finding[] => {
+        const mine = parts[i] ?? null, before = joinParts(from.slice(0, i)), after = joinParts(parts.slice(0, i));
         if (mine === null || samePlan(before, after)) return [];
         const uses = usesChanged(joinParts([before, mine]), joinParts([after, mine]), true).uses.filter((id) => mine.plans.some((p) => p.tasks.some((t) => t.id === id))), wrong = broken(i);
-        const id = freeId(`F${100 * (i + 1) + 50}`, new Set(given?.to.keys()));
+        const id = freeId(`F${100 * (i + 1) + 50}`, taken);
         const ask = [...(uses.length > 0 ? [`An earlier group changed something that task ${uses.join(', ')} of this group uses. Does each still fit? Change only what does not; not real when all fits.`] : []), ...(wrong.length > 0 ? [`An earlier group changed, and the checks find in this one now, so it is real: ${wrong.join(' | ')}.`] : [])];
         return ask.length === 0 ? [] : [{ id, severity: '', text: `(from the program) ${ask.join(' ')} What changed there:\n${changedText(before, after, true)}` }];
       };
       for (let i = done.length; i < of; i++) {
         const g = groups[i] as Group;
-        const open = forGroup(given?.open, i), dark = forGroup(given?.dark, i), asks = a.replan ? shape(i) : [];
+        const open = forGroup(given?.open, i), dark = forGroup(given?.dark, i), asks = a.replan ? shape(i, kept.map((k) => k.was), new Set(given?.to.keys())) : [];
         const findings = [...forGroup(given?.review, i), ...dark, ...open, ...asks];
         const head = `Group ${g.nr} of ${of}: ${g.title}`;
         if (parts[i] !== null && findings.length === 0) say(`${head} — nothing to change`);
@@ -1029,70 +1037,100 @@ async function plan(a: Args): Promise<number> {
           done.push({ key: key(i), findings, open: m.open });
         }
         if (done.length === i) done.push({ key: key(i), findings: [], open: [] });
-        if (!a.dry) {
-          mkdirSync(path.dirname(progressFile), { recursive: true });
-          const p: Progress = { done, parts };
-          putWhole(progressFile, `${JSON.stringify({ schema: 1, ...p, sum: progressSum(p) })}\n`);
-        }
+        keep({ done, parts });
         stays = said();
       }
 
-      /** Every group was changed by itself: one reader holds all plans beside each other. What it finds goes to the groups it names, in one turn each, and it looks at that mend; what is then left stays open. */
+      /**
+       * Every group was changed by itself: one reader holds all plans beside each other. What it finds goes to the groups it names, in one turn each, and a later
+       * group that uses what such a mend changed is asked whether it still fits; the reader looks at all of that, and what is then left stays open. Each step is kept.
+       */
       const together = async (): Promise<void> => {
-        const before = joinParts(kept.map((k) => k.was)), now = (): PlanData => joinParts(parts), first = now();
+        const before = joinParts(kept.map((k) => k.was)), now = (): PlanData => joinParts(parts), start1 = look?.first ?? { done: structuredClone(done), parts }, first = joinParts(start1.parts);
         if (samePlan(before, first)) return;
         const oneLine = (t: string): string => t.replace(/\s+/g, ' ').trim();
-        const groupOf = (id: string): number => parts.findIndex((p) => p?.plans.some((x) => Number(x.id) === Number(id))) + 1;
-        /** "4", "04", "plan 04" or a file like 02-04-PLAN.md */
-        const planOf = (x: Json): string => /(\d+)(?=\D*$)/.exec(String(x.change ?? ''))?.[1] ?? '';
-        let session = '', seen: Seen | null = null;
-        const read = async (nr: 1 | 2, prompt: string): Promise<{ group: number; serious: boolean; text: string }[]> => {
-          say(nr === 1 ? '▶ a fresh reader holds all plans beside each other…' : '▶ the same reader looks at the mend…');
+        const groupOf = (id: string | number): number => parts.findIndex((p) => p?.plans.some((x) => Number(x.id) === Number(id))) + 1;
+        const made = (d: PlanData): string[] => d.plans.flatMap((p) => p.tasks).flatMap((t) => t.creates);
+        type Said = { group: number; serious: boolean; text: string };
+        /** the plans as they are now, for readers who have seen none of them: one, or several when they are too long for one */
+        const prompts = (): string[] => {
+          const d = now(), left = new Set(made(d)), whole1 = Number(process.env.GSDT_PLAN_TOGETHER_CHARS) || Math.min(TOGETHER_WHOLE, Math.floor(Number(compact.value || Infinity) * TOGETHER_WHOLE / 300_000));
+          const texts = plansTogether(d, groupOf, whole1);
+          if (typeof texts === 'string') return fail(`nobody can compare the plans with each other: plan ${texts} is too long to stand beside another one in a reader's memory. Split it, then run this again`);
+          if (texts.length > 1) say(`  the plans are too long for one reader: ${texts.length} readers, and each two plans are in front of one of them`);
+          return texts.map((x) => togetherPrompt({ n, title: whole.title, read: whole.read.filter((f) => f.startsWith('.planning/')), changed: d.plans.filter((p) => !before.plans.some((q) => JSON.stringify(q) === JSON.stringify(p))).map((p) => p.id), gone: made(before).filter((c) => !left.has(c)), plans: x.text }));
+        };
+        /** the readers of the first look; only one that gave a good answer is asked further in its session */
+        let sessions: { id: string; seen: Seen | null }[] = [];
+        const read = async (nr: 1 | 2, prompt: string, at: number): Promise<Said[]> => {
+          const s = nr === 1 ? undefined : sessions[at];
           for (const attempt of [1, 2] as const) {
-            const r = await start({ role: 'critic', prompt, schema: TOGETHER_SCHEMA, model: a.model, resume: session, seen });
+            const r = await start({ role: 'critic', prompt, schema: TOGETHER_SCHEMA, model: a.model, resume: s?.id ?? '', seen: s?.seen ?? null });
             const d = r.data as Json | null, xs = d?.findings;
             Object.assign(r.run, { reader: 'together', look: nr, attempt });
-            const bad = d === null ? '' : !Array.isArray(xs) ? 'the answer has no list of findings' : !Array.isArray(d.pairs) || d.pairs.length === 0 ? 'it compared nothing'
-              : xs.some((x: Json) => !(TOGETHER_KINDS as readonly unknown[]).includes(x?.kind) || String(x?.what ?? '').trim() === '' || groupOf(planOf(x)) === 0) ? 'a finding says no kind, no words or no plan to change' : '';
+            const bad = d === null ? '' : !Array.isArray(xs) ? 'the answer has no list of findings' : !Array.isArray(d.pairs) || !d.pairs.some((x: Json | null) => [x?.name, x?.made, x?.used].every((t) => String(t ?? '').trim() !== '')) ? 'it compared nothing'
+              : xs.some((x: Json) => !(TOGETHER_KINDS as readonly unknown[]).includes(x?.kind) || String(x?.what ?? '').trim() === '' || groupOf(planNamed(String(x.change ?? ''))) === 0) ? 'a finding says no kind, no words or not surely the one plan to change' : '';
             if (bad !== '') Object.assign(r.run, { result: 'error', reason: bad });
             record.runs.push(r.run);
             save();
             tell(r.run);
-            if (r.run.session !== 'unknown') [session, seen] = [r.run.session, r.seen];
-            if (r.run.result === 'ok') return (xs as Json[]).map((x) => ({ group: groupOf(planOf(x)), serious: x.kind !== 'small', text: oneLine(`${String(x.what)} One plan says: ${String(x.one)} The other: ${String(x.other)}${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`) }));
+            if (r.run.result === 'ok') {
+              if (nr === 1) sessions[at] = { id: r.run.session === 'unknown' ? '' : r.run.session, seen: r.seen };
+              return (xs as Json[]).map((x) => ({ group: groupOf(planNamed(String(x.change))), serious: x.kind !== 'small', text: oneLine(`${String(x.what)} One plan says: ${String(x.one)} The other: ${String(x.other)}${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`) }));
+            }
+            if (s !== undefined) s.seen = r.seen;
             if (attempt === 2 || r.run.result === 'timeout') fail(`nobody compared the plans with each other, so it is not known whether they fit: ${r.run.reason}`);
           }
           return [];
         };
+        const readAll = async (nr: 1 | 2, ps: string[]): Promise<Said[]> => {
+          const out: Said[] = [];
+          for (const [i, p] of ps.entries()) out.push(...await read(nr, p, i));
+          return out;
+        };
         /** serious ones as findings, with a number that no other finding has */
-        const taken = new Set([...(given?.to.keys() ?? []), ...done.flatMap((d) => [...d.findings, ...d.open]).map((f) => f.id)]);
-        const numbered = (fs: { group: number; serious: boolean; text: string }[]): { group: number; f: Finding }[] => fs.filter((x) => { if (!x.serious) say(`  small, not changed: ${x.text}`); return x.serious; }).map((x) => {
+        const taken = new Set([...(given?.to.keys() ?? []), ...done.flatMap((d) => [...d.findings, ...d.open]).map((f) => f.id), ...(look?.found ?? []).map((x) => x.f.id)]);
+        const numbered = (fs: Said[]): { group: number; f: Finding }[] => fs.filter((x) => { if (!x.serious) say(`  small, not changed: ${x.text}`); return x.serious; }).map((x) => {
           const id = freeId(`F${100 * x.group + 60}`, taken);
           taken.add(id);
           return { group: x.group, f: { id, severity: 'high', text: `(all plans together) ${x.text}` } };
         });
-        const made = (d: PlanData): string[] => d.plans.flatMap((p) => p.tasks).flatMap((t) => t.creates), left = new Set(made(first));
-        const found = numbered(await read(1, togetherPrompt({ n, title: whole.title, read: whole.read.filter((f) => f.startsWith('.planning/')), changed: first.plans.filter((p) => !before.plans.some((q) => JSON.stringify(q) === JSON.stringify(p))).map((p) => p.id), gone: made(before).filter((c) => !left.has(c)), plans: plansTogether(first, groupOf) })));
-        say(`  ${found.length === 0 ? 'the plans fit together' : `${found.length} place(s) where two plans do not fit`}`);
-        let open: { group: number; f: Finding }[] = [];
-        if (found.length > 0) {
-          const answers: PlanData['answers'] = [];
-          for (const [i, g] of groups.entries()) {
-            const its = found.filter((x) => x.group === i + 1).map((x) => x.f), was = parts[i] as PlanData;
+        if (look === undefined) {
+          say('▶ a fresh reader holds all plans beside each other…');
+          const found = numbered(await readAll(1, prompts()));
+          say(`  ${found.length === 0 ? 'the plans fit together' : `${found.length} place(s) where two plans do not fit`}`);
+          look = { first: start1, found, answers: [], next: 0, open: found.length === 0 ? [] : null };
+          keep({ done, parts, look });
+        }
+        const l = look;
+        if (l.open === null) {
+          for (let i = l.next; i < of; i++) {
+            const g = groups[i] as Group, was = parts[i] as PlanData, asks = shape(i, l.first.parts, taken);
+            for (const f of asks) taken.add(f.id);
+            const its = [...l.found.filter((x) => x.group === i + 1).map((x) => x.f), ...asks];
             if (its.length === 0) continue;
-            say(`Group ${g.nr} of ${of}: ${g.title} — ${its.length} finding(s) of that look`);
+            say(`Group ${g.nr} of ${of}: ${g.title} — ${its.length} finding(s) after that look`);
             nowGroup = g.nr;
             const m = await make(collect(pl, a, gsd, { groups, at: i, parts, findings: its, leftOpen: [], apart: its, mend: true }, { ...was, answers: [] }));
-            answers.push(...m.data.answers);
+            l.answers.push(...m.data.answers);
             // what this group answered before stays: the ledger and the count of the review ask for it
             parts = m.parts.map((p, k) => (k === i && p !== null ? { ...p, answers: [...was.answers, ...m.data.answers] } : p));
             (done[i] as Done).findings.push(...its);
             nowGroup = 0;
+            l.next = i + 1;
+            keep({ done, parts, look: l });
           }
-          open = numbered(await read(2, togetherMendPrompt(found.map(({ f }) => ({ finding: f, answer: answers.find((x) => x.finding === f.id) })), bothWays(first, now()))));
-          for (const x of open) (done[x.group - 1] as Done).open.push({ ...x.f, id: openId(x.f.id, x.group) });
+          const mine = l.found.map(({ f }) => ({ finding: f, answer: l.answers.find((x) => x.finding === f.id) })), changed = bothWays(first, now());
+          say('▶ the mend is looked at…');
+          // a reader whose session is gone knows no plan: a new one gets them again
+          const own = sessions.length > 0 && sessions.every((x) => x.id !== '');
+          if (!own) sessions = [];
+          l.open = numbered(await readAll(2, own ? sessions.map(() => togetherMendPrompt(mine, changed)) : prompts().map((p) => `${p}\n${togetherMendPrompt(mine, changed, false)}`)));
+          for (const x of l.open) (done[x.group - 1] as Done).open.push({ ...x.f, id: openId(x.f.id, x.group) });
+          keep({ done, parts, look: l });
         }
-        record.together = { looks: found.length > 0 ? 2 : 1, found: found.map((x) => ({ group: x.group, ...x.f })), open: open.map((x) => ({ group: x.group, ...x.f })) };
+        const flatF = (xs: { group: number; f: Finding }[]): object[] => xs.map((x) => ({ group: x.group, ...x.f }));
+        record.together = { looks: l.found.length > 0 ? 2 : 1, found: flatF(l.found), open: flatF(l.open) };
       };
       if (a.replan) await together();
 
@@ -1110,6 +1148,8 @@ async function plan(a: Args): Promise<number> {
         plans.push([...its.keys()]);
       });
       const wrong = textsOf([...togetherProblems(whole, groups, all), ...fileProblems(whole, files, gsd)]);
+      // the mends after the look are given up then: the next run looks again from the plans before them, and does not fail the same way for ever
+      if (wrong.length > 0 && look !== undefined && look.found.length > 0) keep(look.first);
       if (wrong.length > 0) fail(`the groups do not fit together:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
       return {
         data: { ...data, answers: oneAnswer(all) }, files, parts: all, open: done.flatMap((d) => d.open), rounds: whole.meta.ledger === null ? '' : renderLedgerFile(data, whole.meta, rounds),

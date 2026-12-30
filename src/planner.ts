@@ -207,16 +207,40 @@ export const TOGETHER_SCHEMA = obj({
   })),
 });
 /** Past this many characters of plan a reader gets no proofs, hard cases and checks: what they repeat stands in the action and the done lines. At about 2.6 characters a token this leaves room for the reading of code below a compact point of 300,000 (a try with 303,000 characters took 256,000 tokens in all). */
-const TOGETHER_WHOLE = 350_000;
-/** All plans as one text for that look, each under its number and group. */
-export function plansTogether(d: PlanData, groupOf: (plan: string) => number, whole = TOGETHER_WHOLE): string {
+export const TOGETHER_WHOLE = 350_000;
+/** The one plan that words like "4", "plan 04 (task 4.2)" or "02-04-PLAN.md" name; 0 = none, or not surely one. */
+export function planNamed(said: string): number {
+  const ids = new Set<number>();
+  const take = (re: RegExp): void => { said = said.replace(re, (_all, id: string) => { ids.add(Number(id)); return ' '; }); };
+  take(/[^\s]*?\d+-(\d+)-PLAN(?:\.md)?/g);
+  said = said.replace(/\b(?:group|phase|wave|step|line)s?\s*\d+|[A-Za-z]+-?\d+/gi, (x) => (/^plan/i.test(x) ? x : ' '));
+  take(/(\d+)\.\d+/g);
+  take(/(\d+)/g);
+  return ids.size === 1 ? [...ids][0] as number : 0;
+}
+/**
+ * All plans as text for that look, each under its number and group: one text when a reader can hold it, else several, so that
+ * each two plans stand in one of them. A string = the plan that is too long for that.
+ */
+export function plansTogether(d: PlanData, groupOf: (plan: string) => number, whole = TOGETHER_WHOLE): { text: string; plans: string[] }[] | string {
   const j = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
   const lines = (o: object, skip: string[]): string[] => Object.entries(o).filter(([k, v]) => !skip.includes(k) && j(v) !== '' && j(v) !== '[]').map(([k, v]) => `${k}: ${j(v)}`);
-  const text = (skip: string[]): string => d.plans.map((p) => [`===== plan ${p.id} (group ${groupOf(p.id)}): ${p.title} =====`, ...lines(p, ['id', 'title', 'tasks', 'wave']),
+  const each = (skip: string[]): { id: string; text: string }[] => d.plans.map((p) => ({ id: p.id, text: [`===== plan ${p.id} (group ${groupOf(p.id)}): ${p.title} =====`, ...lines(p, ['id', 'title', 'tasks', 'wave']),
     ...p.tasks.flatMap((t) => [`-- task ${t.id}: ${t.name}`, ...lines(t, ['id', 'name', ...skip])]),
-    ...d.risks.filter((r) => p.tasks.some((t) => t.id === r.task)).map((r) => `risk ${r.id}, task ${r.task}: ${r.finding} [${r.where}]`)].join('\n')).join('\n\n');
-  const all = text([]);
-  return all.length <= whole ? all : `(The proofs, the hard cases and the check commands are left out here.)\n\n${text(['proves', 'hard', 'checks'])}`;
+    ...d.risks.filter((r) => p.tasks.some((t) => t.id === r.task)).map((r) => `risk ${r.id}, task ${r.task}: ${r.finding} [${r.where}]`)].join('\n') }));
+  const one = (ps: { id: string; text: string }[], note: string): { text: string; plans: string[] } => ({ text: `${note}${ps.map((p) => p.text).join('\n\n')}`, plans: ps.map((p) => p.id) });
+  const all = one(each([]), '');
+  if (all.text.length <= whole) return [all];
+  const left = '(The proofs, the hard cases and the check commands are left out here.)\n\n', short = each(['proves', 'hard', 'checks']), less = one(short, left);
+  if (less.text.length <= whole) return [less];
+  const part = `(These are not all plans of the phase: other readers hold the others beside these. Say nothing of a plan that is not here.)\n${left}`, most = Math.floor((whole - part.length) / 2) - 2;
+  const heaps: { id: string; text: string }[][] = [];
+  for (const p of short) {
+    if (p.text.length > most) return p.id;
+    const heap = heaps.at(-1);
+    if (heap !== undefined && heap.reduce((n, x) => n + x.text.length + 2, p.text.length) <= most) heap.push(p); else heaps.push([p]);
+  }
+  return heaps.flatMap((a, i) => heaps.slice(i + 1).map((b) => one([...a, ...b], part)));
 }
 
 /** One form for the two readers of the planner's model at a replan: with another form they could not share their start in the cache (measured). */
@@ -1768,11 +1792,11 @@ The plans as they are now:
 ${o.plans}
 `;
 }
-/** The same reader looks at the one mend of what it found. */
-export function togetherMendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string): string {
-  return `The planners answered your findings. This is the last look: nothing is changed after it. Is each one closed, so that both plans now say the same? Is a "not real" right? Does the new text fit what the other plans say? Write \`pairs\` first, for what is below. What is not closed comes back as a finding. ${TOGETHER_FINDINGS}
+/** The same reader looks at the one mend of what it found; `own` false = its session is gone, and a new one gets this after the plans. */
+export function togetherMendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string, own = true): string {
+  return `${own ? 'The planners answered your findings.' : 'Another reader did this look before you, and the planners answered. You do only what comes now.'} This is the last look: nothing is changed after it. Is each one closed, so that both plans now say the same? Is a "not real" right? Does the new text fit what the other plans say? Write \`pairs\` first, for what is below. What is not closed comes back as a finding. ${TOGETHER_FINDINGS}
 
-Your findings and the answers:
+${own ? 'Your' : 'Its'} findings and the answers:
 ${answered(mine)}
 
 What changed:
