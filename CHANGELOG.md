@@ -9,12 +9,15 @@ becomes its release notes.
 
 ## Next
 
+- **The three readers of a replan share what they read.** `gsdt-plan <N> --replan` gave each reader its own copy of the findings,
+  the answers and all that changed. Now that stands once, in the start that they share, with each changed task whole, so that they
+  need not open the old plan files for it. Nothing is left out and no look is dropped.
 - **After a replan in groups one reader holds all plans beside each other.** `gsdt-plan <N> --replan` changes one group
   after the other, and nobody read them together afterwards: in our second whole run four plans said opposite
   things about one function. Now a fresh reader looks for places where two plans cannot both be right, or where a
   plan uses what no plan makes any more. The group that is wrong is asked once, the same reader looks at that mend,
   and what is still left keeps the plan "not ready to build". It costs one or two reads for each replan that changed
-  something. The question to a later group ("does it still fit?") was cut off after
+  something; plans that are too long for one reader go to several (13 plans at `compact_at = 200000`: three). The question to a later group ("does it still fit?") was cut off after
   8,000 characters; now it says every change that this group uses, and names the others.
 - **`<P>-GROUPS.md` says what a group really makes.** When a planner makes something earlier than the split said, the
   entry of that earlier group gets it, with the group that had it. The next planner and the reviewers read that file.

@@ -998,7 +998,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
     run: (args, answers, e = {}) => {
       prepare(answers);
       const r = spawnSync('node', [path.join(PLAN_PKG, 'src/launch.mjs'), 'plan', ...args, '--record', rec], { cwd: wt, env: env(e), encoding: 'utf8', timeout: 60_000 });
-      const calls = (k: string): Any[] => readdirSync(stub).filter((f) => f.startsWith(`call-${k}-`)).sort().map((f) => JSON.parse(readFileSync(path.join(stub, f), 'utf8')));
+      const calls = (k: string): Any[] => readdirSync(stub).filter((f) => f.startsWith(`call-${k}-`)).sort((a, b) => Number(/(\d+)\.json$/.exec(a)?.[1]) - Number(/(\d+)\.json$/.exec(b)?.[1])).map((f) => JSON.parse(readFileSync(path.join(stub, f), 'utf8')));
       return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, last: calls('last'), together: calls('together'), record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
     },
   };
@@ -3421,6 +3421,26 @@ test('gsdt-plan --replan in groups: the mends of that look are kept when a later
   assert.match(text(w, '02-04-PLAN.md'), /g2 gives 0/);
 });
 
+test('gsdt-plan --replan in groups: with several readers each looks again only at the findings about plans that it holds', () => {
+  const whole = String(Math.ceil((plansTogether(partOf(1).out, () => 1, 1e9) as Any)[0].text.length * 2.6)), part = { ...LATER, GSDT_PLAN_TOGETHER_CHARS: whole };
+  const heard = (r: Any, from: number): Any[] => r.together.slice(from).map((c: Any) => c.stdin.includes('plan 4 waits for a refusal'));
+  const holds = (c: Any): boolean => /^===== plan 02/m.test(c.stdin) && /^===== plan 04/m.test(c.stdin);
+  const w = seamWorld(), dry = seamWorld().run(['2', '--replan'], [SHAPED, FITS], part), k = dry.together.length, at = dry.together.findIndex(holds);
+  assert.ok(k > 1 && at >= 0);
+  const good = { session: 'together-x', cost: 0.1, out: { pairs: clash().out.pairs, findings: [] } };
+  const looks = Array.from({ length: k }, (_x, i) => (i === at ? { ...clash(), session: `together-${i}` } : { ...good, session: `together-${i}` }));
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: looks } }, mended('F460', 4, 'g2 gives 0')], part);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(heard(r, k), looks.map((_x, i) => i === at), 'the reader that found it, no other');
+  assert.ok(r.together.slice(k).every((c: Any) => /g2 gives 0/.test(c.stdin)), 'what changed goes to each');
+  // the sessions are gone: new readers get the plans again, and those that hold both plans get the finding
+  const v = seamWorld(), empty = { session: 'x', cost: 0.1, out: { pairs: [], findings: [] } };
+  assert.equal(v.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [...looks, empty, empty] } }, mended('F460', 4, 'g2 gives 0')], part).rc, 1);
+  const q = v.run(['2', '--replan'], [], part);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.deepEqual(heard(q, 0), q.together.map(holds));
+});
+
 test('gsdt-plan --replan in groups: when the groups do not fit after those mends, the next run looks again from the plans before them', () => {
   const w = wide(), last = { ...clash(), remove: 'notes.txt', out: { pairs: clash().out.pairs, findings: [] } };
   write(path.join(w.wt, 'notes.txt'), 'one\n');
@@ -3477,6 +3497,11 @@ test('changedFor: what earlier groups changed, for a group that uses one of them
   assert.match(a, /Rounds down\./);
   assert.doesNotMatch(a, /two mails/);
   assert.match(a, /Also changed, but no task of this group names what they make: 1\.2, 1\.3\./);
+  // a whole plan went away: what it made counts for the group that uses it
+  const gone = { ...was, plans: [...was.plans, plan({ id: '3', title: 'Mails', depends_on: [], links: [], tasks: [t('3.1', 'send_mail', 'Sends a mail.')] })] };
+  const b = changedFor(gone, was, mine('Calls send_mail(cents) once.'));
+  assert.doesNotMatch(b, /names what they make/);
+  assert.match(b, /Task 3\.1 [^\n]*went away, with what it made: send_mail\(cents\)/);
   assert.match(changedFor(was, now, mine('Calls old_sum(cents) once.')), /^(?![\s\S]*names what they make:[^\n]*1\.3)[\s\S]*1\.3/, 'a task that went away and is used is said');
 });
 

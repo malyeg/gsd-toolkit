@@ -526,8 +526,10 @@ function togetherProblems(whole: Inputs, gs: Group[], parts: (PlanData | null)[]
 }
 /** The groups that are planned while others are not: beside the kept plan in git's folder, so that nothing in the repo looks like a plan before all of it is one. */
 type Done = { key: string; findings: Finding[]; open: Finding[] };
+/** One finding of that look: `by` = which of its readers said it, `plans` = the plans it is about, as far as it names them. */
+type Clash = { group: number; f: Finding; by: number; plans: number[] };
 /** The look at all plans together after a replan, as far as it is: the plans as it found them, its findings, the answers to them, the next group to ask; `open` null = its last look is not done. */
-type Look = { first: { done: Done[]; parts: (PlanData | null)[] }; found: { group: number; f: Finding }[]; answers: PlanData['answers']; next: number; open: { group: number; f: Finding }[] | null };
+type Look = { first: { done: Done[]; parts: (PlanData | null)[] }; found: Clash[]; answers: PlanData['answers']; next: number; open: { group: number; f: Finding }[] | null };
 type Progress = { done: Done[]; parts: (PlanData | null)[]; look?: Look };
 const progressSum = (p: Progress): string => hashOf(JSON.stringify([p.done, p.parts, ...(p.look === undefined ? [] : [p.look])]));
 function readProgress(file: string): Progress | null {
@@ -1056,14 +1058,14 @@ async function plan(a: Args): Promise<number> {
         const oneLine = (t: string): string => t.replace(/\s+/g, ' ').trim();
         const groupOf = (id: string | number): number => parts.findIndex((p) => p?.plans.some((x) => Number(x.id) === Number(id))) + 1;
         const made = (d: PlanData): string[] => d.plans.flatMap((p) => p.tasks).flatMap((t) => t.creates);
-        type Said = { group: number; serious: boolean; text: string };
+        type Said = { group: number; serious: boolean; text: string; by: number; plans: number[] };
         /** the plans as they are now, for readers who have seen none of them: one, or several when they are too long for one */
-        const prompts = (): string[] => {
+        const prompts = (): { text: string; plans: string[] }[] => {
           const d = now(), left = new Set(made(d)), whole1 = Number(process.env.GSDT_PLAN_TOGETHER_CHARS) || Math.min(TOGETHER_WHOLE, Math.floor(Number(compact.value || Infinity) * TOGETHER_WHOLE / 300_000));
           const texts = plansTogether(d, groupOf, whole1);
           if (typeof texts === 'string') return fail(`nobody can compare the plans with each other: plan ${texts} is too long to stand beside another one in a reader's memory. Split it, then run this again`);
           if (texts.length > 1) say(`  the plans are too long for one reader: ${texts.length} readers, and each two plans are in front of one of them`);
-          return texts.map((x) => togetherPrompt({ n, title: whole.title, read: whole.read.filter((f) => f.startsWith('.planning/')), changed: d.plans.filter((p) => !before.plans.some((q) => JSON.stringify(q) === JSON.stringify(p))).map((p) => p.id), gone: made(before).filter((c) => !left.has(c)), plans: x.text }));
+          return texts.map((x) => ({ plans: x.plans, text: togetherPrompt({ n, title: whole.title, read: whole.read.filter((f) => f.startsWith('.planning/')), changed: d.plans.filter((p) => !before.plans.some((q) => JSON.stringify(q) === JSON.stringify(p))).map((p) => p.id), gone: made(before).filter((c) => !left.has(c)), plans: x.text }) }));
         };
         /** the readers of the first look; only one that gave a good answer is asked further in its session */
         let sessions: { id: string; seen: Seen | null }[] = [];
@@ -1081,7 +1083,8 @@ async function plan(a: Args): Promise<number> {
             tell(r.run);
             if (r.run.result === 'ok') {
               if (nr === 1) sessions[at] = { id: r.run.session === 'unknown' ? '' : r.run.session, seen: r.seen };
-              return (xs as Json[]).map((x) => ({ group: groupOf(planNamed(String(x.change))), serious: x.kind !== 'small', text: oneLine(`${String(x.what)} One plan says: ${String(x.one)} The other: ${String(x.other)}${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`) }));
+              const start2 = (x: unknown): number => planNamed(String(x ?? '').split(/[:,;"“«]/)[0] as string);
+              return (xs as Json[]).map((x) => ({ by: at, plans: [start2(x.one), start2(x.other), planNamed(String(x.change))].filter((p) => groupOf(p) > 0), group: groupOf(planNamed(String(x.change))), serious: x.kind !== 'small', text: oneLine(`${String(x.what)} One plan says: ${String(x.one)} The other: ${String(x.other)}${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`) }));
             }
             if (s !== undefined) s.seen = r.seen;
             if (attempt === 2 || r.run.result === 'timeout') fail(`nobody compared the plans with each other, so it is not known whether they fit: ${r.run.reason}`);
@@ -1095,14 +1098,14 @@ async function plan(a: Args): Promise<number> {
         };
         /** serious ones as findings, with a number that no other finding has */
         const taken = new Set([...(given?.to.keys() ?? []), ...done.flatMap((d) => [...d.findings, ...d.open]).map((f) => f.id), ...(look?.found ?? []).map((x) => x.f.id)]);
-        const numbered = (fs: Said[]): { group: number; f: Finding }[] => fs.filter((x) => { if (!x.serious) say(`  small, not changed: ${x.text}`); return x.serious; }).map((x) => {
+        const numbered = (fs: Said[]): Clash[] => fs.filter((x) => { if (!x.serious) say(`  small, not changed: ${x.text}`); return x.serious; }).map((x) => {
           const id = freeId(`F${100 * x.group + 60}`, taken);
           taken.add(id);
-          return { group: x.group, f: { id, severity: 'high', text: `(all plans together) ${x.text}` } };
+          return { group: x.group, by: x.by, plans: x.plans, f: { id, severity: 'high', text: `(all plans together) ${x.text}` } };
         });
         if (look === undefined) {
           say('▶ a fresh reader holds all plans beside each other…');
-          const found = numbered(await readAll(1, prompts()));
+          const found = numbered(await readAll(1, prompts().map((x) => x.text)));
           say(`  ${found.length === 0 ? 'the plans fit together' : `${found.length} place(s) where two plans do not fit`}`);
           look = { first: start1, found, answers: [], next: 0, open: found.length === 0 ? [] : null };
           keep({ done, parts, look });
@@ -1125,12 +1128,13 @@ async function plan(a: Args): Promise<number> {
             l.next = i + 1;
             keep({ done, parts, look: l });
           }
-          const mine = l.found.map(({ f }) => ({ finding: f, answer: l.answers.find((x) => x.finding === f.id) })), changed = bothWays(first, now());
+          // each reader gets its own findings; a new one those about plans that all stand in front of it: of others it would only say "not closed"
+          const mine = (its: (x: Clash) => boolean): Parameters<typeof togetherMendPrompt>[0] => l.found.filter(its).map(({ f }) => ({ finding: f, answer: l.answers.find((x) => x.finding === f.id) })), changed = bothWays(first, now());
           say('▶ the mend is looked at…');
           // a reader whose session is gone knows no plan: a new one gets them again
           const own = sessions.length > 0 && sessions.every((x) => x.id !== '');
           if (!own) sessions = [];
-          l.open = numbered(await readAll(2, own ? sessions.map(() => togetherMendPrompt(mine, changed)) : prompts().map((p) => `${p}\n${togetherMendPrompt(mine, changed, false)}`)));
+          l.open = numbered(await readAll(2, own ? sessions.map((_s, i) => togetherMendPrompt(mine((x) => x.by === i), changed)) : prompts().map((p) => `${p.text}\n${togetherMendPrompt(mine((x) => x.plans.every((k) => p.plans.some((q) => Number(q) === k))), changed, false)}`)));
           for (const x of l.open) (done[x.group - 1] as Done).open.push({ ...x.f, id: openId(x.f.id, x.group) });
           keep({ done, parts, look: l });
         }

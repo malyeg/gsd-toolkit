@@ -760,7 +760,7 @@ export function changedText(before: PlanData, after: PlanData, small = false): s
     if (was === undefined) out.push(`Task ${t.id} is new: ${j(t)}`);
     else diff(`Task ${t.id}`, was, t);
   }
-  for (const t of tasks(before)) if (!tasks(after).some((x) => x.id === t.id)) out.push(`Task ${t.id} (${t.name}) went away`);
+  for (const t of tasks(before)) if (!tasks(after).some((x) => x.id === t.id)) out.push(`Task ${t.id} (${t.name}) went away${small && t.creates.length > 0 ? `, with what it made: ${t.creates.join('; ')}` : ''}`);
   const { plans: _p, answers: _a, ...a } = before, { plans: _q, answers: _b, ...b } = after;
   diff('The plan', a, b);
   return out.join('\n');
@@ -879,7 +879,10 @@ export function changedFor(before: PlanData, after: PlanData, mine: PlanData): s
   const used = ids.filter((id) => {
     const was = tasks(before).find((t) => t.id === id), now = tasks(after).find((t) => t.id === id);
     const only = { ...after, plans: after.plans.map((p) => ({ ...p, tasks: p.tasks.flatMap((t) => (t.id !== id ? [t] : was === undefined ? [] : [was])) })) };
-    if (now === undefined && was !== undefined) only.plans = only.plans.map((p) => (before.plans.find((q) => q.id === p.id)?.tasks.includes(was) === true ? { ...p, tasks: [...p.tasks, was] } : p));
+    if (now === undefined && was !== undefined) { // it went away, perhaps with its whole plan: back it goes
+      const home = before.plans.find((p) => p.tasks.includes(was)) as OnePlan;
+      only.plans = after.plans.some((p) => p.id === home.id) ? only.plans.map((p) => (p.id === home.id ? { ...p, tasks: [...p.tasks, was] } : p)) : [...only.plans, { ...home, tasks: [was] }];
+    }
     return usesChanged(both(only), both(after), true).uses.some((x) => own.has(x));
   });
   const part = (d: PlanData): PlanData => ({
@@ -1830,7 +1833,7 @@ export function togetherMendPrompt(mine: { finding: Finding; answer: Answer | un
   return `${own ? 'The planners answered your findings.' : 'Another reader did this look before you, and the planners answered. You do only what comes now.'} This is the last look: nothing is changed after it. Is each one closed, so that both plans now say the same? Is a "not real" right? Does the new text fit what the other plans say? Write \`pairs\` first, for what is below. What is not closed comes back as a finding. ${TOGETHER_FINDINGS}
 
 ${own ? 'Your' : 'Its'} findings and the answers:
-${answered(mine)}
+${mine.length === 0 ? 'none here' : answered(mine)}
 
 What changed:
 ${changed === '' ? 'nothing: the answers alone' : changed}
