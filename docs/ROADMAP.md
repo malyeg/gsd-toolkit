@@ -166,6 +166,8 @@ The fixes, the most valuable first:
   findings with one cause, no "one more round" when nothing was picked. Belongs to 1b.
 - **9d. Hold the size of a plan** (fix): building. Two replans took one plan from 7,064 to 13,075
   words; over the limit the planner only warns. Belongs to 2b.
+  Code now cuts a plan over the limit in two between two tasks, word for word. **Open: at compact point
+  200,000 no plan is ever cut**, for there is no limit there; to be measured with a real build.
 - **9e. Cheaper readers in a replan** (fix): building. The readers of one replan took $59, and $40 of
   that went into writing the same text to the cache again. 19 of their 50 looks found
   nothing, but each kind of look found something real, so none of them goes.
