@@ -656,7 +656,8 @@ async function plan(a: Args): Promise<number> {
   /** what to say when the planner runs out of time */
   let tooLong = '';
   /** a replan of a kept plan: the file with the start that all readers share */
-  let startFile = '', startDir = '', over = false;
+  /** startAgain: for a reader whose session is lost, the start with the plan as it is at the second look */
+  let startFile = '', startAgain = '', startDir = '', over = false;
   /** each reader's session, to go on in the second look */
   const sessions: Partial<Record<Reader, { id: string; seen: Seen | null }>> = {};
   /**
@@ -681,7 +682,7 @@ async function plan(a: Args): Promise<number> {
       }
       for (const attempt of [1, 2] as const) {
         const s = nr === 2 ? sessions[kind] : undefined;
-        const r = await start({ role: 'critic', prompt: prompt(kind), schema: small ? changeForm(kind) : READERS[kind].schema, model: READERS[kind].model || a.model, resume: s?.id ?? '', seen: s?.seen ?? null, system: startFile, ...(share && kind === 'promises' ? { onBegin: begin } : {}) });
+        const r = await start({ role: 'critic', prompt: prompt(kind), schema: small ? changeForm(kind) : READERS[kind].schema, model: READERS[kind].model || a.model, resume: s?.id ?? '', seen: s?.seen ?? null, system: nr === 2 && s === undefined && startAgain !== '' ? startAgain : startFile, ...(share && kind === 'promises' ? { onBegin: begin } : {}) });
         if (kind === 'promises') begin(); // ended without a sign: nobody waits for it
         const data = r.data as Json | null;
         Object.assign(r.run, { reader: kind, look: nr, attempt });
@@ -829,21 +830,24 @@ async function plan(a: Args): Promise<number> {
       const touched = prev === null ? null : usesChanged(prev, read1.data);
       const some = (k: Reader): string => changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`) });
       /** … which stands in the start that they share */
-      const shared = (): string => {
-        const its = (ids: string[] | undefined): string => read1.data.plans.flatMap((p) => p.tasks).filter((t) => ids?.includes(t.id)).map((t) => JSON.stringify(t)).join('\n');
+      const shared = (d: PlanData, touched: { changed: string[]; uses: string[] }): string => {
+        const its = (ids: string[]): string => d.plans.flatMap((p) => p.tasks).filter((t) => ids.includes(t.id)).map((t) => JSON.stringify(t)).join('\n');
         // the program's question to a later group says all that an earlier one changed: these readers look at this group, and one compares all plans afterwards
         const brief = (t: string): string => (t.startsWith('(from the program)') && t.length > 8000 ? `${t.slice(0, t.lastIndexOf('\n', 8000))}\n  (the rest is left out here: after the last group one reader compares all plans)` : t);
-        const findings = inp.findings.map((f) => { const x = read1.data.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${brief(f.text)}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n');
-        return changeStart({ findings, changed: changedText(prev as PlanData, read1.data, true), now: its(touched?.changed), uses: its(touched?.uses) }) + note;
+        const findings = inp.findings.map((f) => { const x = d.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${brief(f.text)}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n');
+        return changeStart({ findings, changed: changedText(prev as PlanData, d, true), now: its(touched.changed), uses: its(touched.uses) }) + note;
+      };
+      const writeStart = (d: PlanData, name: string): string => {
+        const its = usesChanged(prev as PlanData, d), docs = inp.read.filter((f) => f.startsWith('.planning/')), file = path.join(startDir, name);
+        const part: PlanData = { ...d, plans: d.plans.map((p) => ({ ...p, tasks: p.tasks.filter((t) => its.changed.includes(t.id) || its.uses.includes(t.id)) })) };
+        writeFileSync(file, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n\n${shared(d, its)}\n`, { mode: 0o600 });
+        return file;
       };
       const mending = job?.mend === true, idle = prev !== null && (mending || samePlan(prev, read1.data));
       if (idle) { if (!mending) say('  the review changed nothing in the plan: no reader is needed'); }
       else if (touched !== null) {
-        const docs = inp.read.filter((f) => f.startsWith('.planning/'));
-        const part: PlanData = { ...read1.data, plans: read1.data.plans.map((p) => ({ ...p, tasks: p.tasks.filter((t) => touched.changed.includes(t.id) || touched.uses.includes(t.id)) })) };
         startDir = mkdtempSync(path.join(tmpdir(), 'gsdt-plan-start-'));
-        startFile = path.join(startDir, 'start.md');
-        writeFileSync(startFile, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n\n${shared()}\n`, { mode: 0o600 });
+        startFile = writeStart(read1.data, 'start.md');
       }
       // in groups: no number that a finding of another group has. The numbers of a no (F201 on) go on by themselves
       let count = Math.max(0, ...[...inp.findings, ...(job === null ? [] : reviewed)].filter((f) => !f.text.startsWith(REFUSED)).map((f) => Number(f.id.slice(1))));
@@ -860,7 +864,8 @@ async function plan(a: Args): Promise<number> {
         // a reader whose session Claude did not name reads the whole plan again
         const kinds = prev === null ? READER_ORDER : secondLook(found, answers, read1.data, done.data);
         if (prev !== null) record.second_look = kinds;
-        const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${whole(k, read2)}\n${again(k)}` : again(k)), count);
+        if (startFile !== '' && kinds.some((k) => sessions[k] === undefined)) startAgain = writeStart(read2.data, 'start-again.md');
+        const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${startAgain === '' ? whole(k, read2) : some(k)}\n${again(k)}` : again(k)), count);
         count += more.length;
         // a first plan's second look has the words of 0.45.0, which leave out a new plan's frame and one of two entries with one name
         if (known === read1.data && !changeHidden(read1.data, read2.data, prev !== null)) known = read2.data;
@@ -933,7 +938,7 @@ async function plan(a: Args): Promise<number> {
         say(`  tasks: ${u.changed.length} changed${u.uses.length + u.same.length > 0 ? `, as before: ${[...u.uses, ...u.same].sort().join(', ')}` : ''}`);
       }
       if (startDir !== '') rmSync(startDir, { recursive: true, force: true });
-      startDir = '';
+      startDir = startAgain = '';
       return { ...done, open, parts };
     };
 
@@ -1132,9 +1137,15 @@ async function plan(a: Args): Promise<number> {
           const mine = (its: (x: Clash) => boolean): Parameters<typeof togetherMendPrompt>[0] => l.found.filter(its).map(({ f }) => ({ finding: f, answer: l.answers.find((x) => x.finding === f.id) })), changed = bothWays(first, now());
           say('▶ the mend is looked at…');
           // a reader whose session is gone knows no plan: a new one gets them again
+          const fresh = (): string[] => {
+            const ps = prompts(), has = (p: { plans: string[] }, k: number): boolean => p.plans.some((q) => Number(q) === k), all = (p: { plans: string[] }, x: Clash): boolean => x.plans.every((k) => has(p, k));
+            // a finding about more plans than one reader holds, or about one that is gone: to those that hold the plan it wanted changed, else to the first
+            const gets = (p: { plans: string[] }, x: Clash): boolean => (ps.some((q) => all(q, x)) ? all(p, x) : ps.some((q) => has(q, x.plans.at(-1) ?? 0)) ? has(p, x.plans.at(-1) ?? 0) : p === ps[0]);
+            return ps.map((p) => `${p.text}\n${togetherMendPrompt(mine((x) => gets(p, x)), changed, false)}`);
+          };
           const own = sessions.length > 0 && sessions.every((x) => x.id !== '');
           if (!own) sessions = [];
-          l.open = numbered(await readAll(2, own ? sessions.map((_s, i) => togetherMendPrompt(mine((x) => x.by === i), changed)) : prompts().map((p) => `${p.text}\n${togetherMendPrompt(mine((x) => x.plans.every((k) => p.plans.some((q) => Number(q) === k))), changed, false)}`)));
+          l.open = numbered(await readAll(2, own ? sessions.map((_s, i) => togetherMendPrompt(mine((x) => x.by === i), changed)) : fresh()));
           for (const x of l.open) (done[x.group - 1] as Done).open.push({ ...x.f, id: openId(x.f.id, x.group) });
           keep({ done, parts, look: l });
         }

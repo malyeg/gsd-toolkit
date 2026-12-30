@@ -1655,6 +1655,15 @@ test('gsdt-plan --replan: only what the review changes is asked for, read and wr
   assert.match(r.out, /as before: 01\.2/);
 });
 
+test('gsdt-plan --replan: a reader whose session is lost gets a start with the plan as it is by then', () => {
+  const lost = { ...found('promises', 'zero is lost'), session: 'unknown' };
+  const w = reviewedTwo(), r = w.run(['2', '--replan'], [mend(), { readers: { promises: [lost] } }, answer(['F2'], ['a line of the second mend'], 0.6)], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const c = r.readers.promises[1];
+  assert.ok(c !== undefined && !c.argv.includes('--resume'));
+  assert.match(c.system, /a line of the second mend/, 'the start says what stands there now');
+});
+
 test('gsdt-plan --replan: the two readers of one model share their start; the second waits for the sign of the first, or for the limit', () => {
   const w = reviewedTwo(), r = w.run(['2', '--replan'], [mend(), { readers: { promises: [{ ...found('promises'), wait: 1500 }] } }], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
@@ -3439,6 +3448,17 @@ test('gsdt-plan --replan in groups: with several readers each looks again only a
   const q = v.run(['2', '--replan'], [], part);
   assert.equal(q.rc, 0, q.err + q.out);
   assert.deepEqual(heard(q, 0), q.together.map(holds));
+});
+
+test('gsdt-plan --replan in groups: a finding about three plans, which no new reader holds together, is still looked at', () => {
+  const whole = String(Math.ceil((plansTogether(partOf(1).out, () => 1, 1e9) as Any)[0].text.length * 2.6)), part = { ...LATER, GSDT_PLAN_TOGETHER_CHARS: whole };
+  const w = seamWorld(), empty = { session: 'x', cost: 0.1, out: { pairs: [], findings: [] } }, k = 6, looks = Array.from({ length: k }, (_x, i) => (i === 0 ? { ...clash({ one: '1: a', other: '2: b' }), session: 't-0' } : { session: `t-${i}`, cost: 0.1, out: { pairs: clash().out.pairs, findings: [] } }));
+  assert.equal(w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [...looks, empty, empty] } }, mended('F460', 4, 'g2 gives 0')], part).rc, 1);
+  const q = w.run(['2', '--replan'], [], part);
+  assert.equal(q.rc, 0, q.err + q.out);
+  const its = q.together.filter((c: Any) => c.stdin.includes('plan 4 waits for a refusal'));
+  assert.ok(its.length > 0, 'somebody gets it');
+  for (const c of its) assert.match(c.stdin, /^===== plan 04/m, 'with the plan that was changed for it');
 });
 
 test('gsdt-plan --replan in groups: when the groups do not fit after those mends, the next run looks again from the plans before them', () => {
