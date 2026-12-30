@@ -1967,7 +1967,7 @@ const toCut = (): PlanData => arrange(good({
     plan({ id: '4', title: 'Prices', truths: ['all is there'], tasks: [
       task({ id: '4.1', files: [{ path: 'app/a.py', change: 'create', what: 'a' }], action: 'Makes a. Task 4.3 calls it.', done: ['a is there', 'and works'] }),
       task({ id: '4.2', files: [{ path: 'app/b.py', change: 'create', what: 'b' }], action: 'Goes on after task 4.1, before tasks 4.2, 4.3 and 5.1. It costs 4.3 euros.' }),
-      task({ id: '4.3', files: [{ path: 'app/a.py', change: 'modify', what: 'c' }], action: 'Uses app/b.py (task 04.2), not task 14.3 or tasks 4.2 to 4.3.' }),
+      task({ id: '4.3', files: [{ path: 'app/a.py', change: 'modify', what: 'c' }], action: 'Uses app/b.py (task 04.2), not task 14.3 or tasks 4.2 to 4.3. Add task 4.3 to 2 lists; tasks 4.1–4.3, tasks 4.1 to 4.2 and task 4.1-4.1.' }),
     ], links: [{ from: 'app/b.py', to: 'app/a.py', via: 'b()' }] }),
     plan({ id: '5', depends_on: ['4'], links: [], objective: 'Goes on from plan 4.', tasks: [task({ id: '5.1', files: [{ path: 'app/d.py', change: 'create', what: 'd' }], action: 'Calls what task 4.3 makes.' })] }),
     plan({ id: '6', depends_on: [], links: [], objective: 'Its own.', tasks: [task({ id: '6.1', files: [{ path: 'app/e.py', change: 'create', what: 'e' }], action: 'Alone.' })] }),
@@ -1976,7 +1976,7 @@ const toCut = (): PlanData => arrange(good({
 })).data;
 
 test('cutPlan: a plan in two between two tasks, word for word; what names a moved task gets its new number', () => {
-  const d = toCut(), c = cutPlan([d], '04', 1)!, [n] = c.parts as [PlanData], by = (id: string): Any => n.plans.find((p) => p.id === id);
+  const d = toCut(), c = cutPlan([d], '04', 1) as Exclude<ReturnType<typeof cutPlan>, string>, [n] = c.parts as [PlanData], by = (id: string): Any => n.plans.find((p) => p.id === id);
   assert.deepEqual([c.into, c.tasks], ['07', [['04.2', '07.1'], ['04.3', '07.2']]]);
   assert.deepEqual(n.plans.map((p) => p.id), ['04', '07', '05', '06'], 'the second half stands beside the first');
   assert.deepEqual(n.plans.map((p) => p.wave), [1, 2, 3, 1]);
@@ -1987,9 +1987,9 @@ test('cutPlan: a plan in two between two tasks, word for word; what names a move
   // the texts of the tasks: only the numbers of moved tasks are others
   assert.equal(by('04').tasks[0].action, 'Makes a. Task 07.2 calls it.');
   assert.equal(by('07').tasks[0].action, 'Goes on after task 4.1, before tasks 07.1, 07.2 and 5.1. It costs 4.3 euros.');
-  assert.equal(by('07').tasks[1].action, 'Uses app/b.py (task 07.1), not task 14.3 or tasks 4.2 to 4.3.');
+  assert.equal(by('07').tasks[1].action, 'Uses app/b.py (task 07.1), not task 14.3 or tasks 07.1 to 07.2. Add task 07.2 to 2 lists; tasks 4.1 and 07.1–07.2, tasks 4.1 and 07.1 and task 4.1-4.1.');
   assert.equal(by('05').tasks[0].action, 'Calls what task 07.2 makes.');
-  assert.match(by('05').objective, /^Goes on from plan 4\. Plan 04 was cut in two: its tasks 04\.2 \(now 07\.1\), 04\.3 \(now 07\.2\) stand in plan 07\. "Plan 04" means both\.$/);
+  assert.match(by('05').objective, /^Goes on from plan 4\. Of plan 04, 04\.2 \(now 07\.1\), 04\.3 \(now 07\.2\) stand in plan 07: "plan 04" means that one too\.$/);
   assert.equal(by('06').objective, 'Its own.', 'it does not speak of plan 4');
   // true after the whole plan is true after its second half
   assert.deepEqual([by('04').truths, by('07').truths], [['a is there'], ['all is there']]);
@@ -1997,15 +1997,34 @@ test('cutPlan: a plan in two between two tasks, word for word; what names a move
   assert.deepEqual(n.risks.map((r) => r.task), ['07.2', '04.1']);
   assert.deepEqual(n.answers.map((a) => [a.task, a.how]), [['07.1', 'see task 07.1']]);
   // nothing is lost, and nothing is said twice
-  const all = (x: PlanData): string[] => x.plans.flatMap((p) => p.tasks).map((t) => JSON.stringify({ ...t, id: '' }).replace(/\d+\.\d/g, '#')).sort();
+  const all = (x: PlanData): string[] => x.plans.flatMap((p) => p.tasks).map((t) => JSON.stringify({ ...t, id: '' }).replace(/Add task[^"]*/, '').replace(/\d+\.\d/g, '#')).sort();
   assert.deepEqual(all(n), all(d));
-  assert.equal(cutPlan([d], '05', 1), null, 'one task');
+  assert.equal(cutPlan([d], '05', 1), 'it is one task');
+  // a range that begins in another plan: nobody can say what it means after the cut
+  const odd = structuredClone(d);
+  odd.plans[2]!.objective = 'See tasks 4.2 to 5.1.';
+  assert.match(cutPlan([odd], '04', 1) as string, /tasks 4\.2 to 5\.1/);
+  assert.notEqual(typeof cutPlan([d], '04', 2), 'string');
+});
+
+test('cutPlan: a half that is cut once more: every sentence stays true', () => {
+  const again = (first: number, id: string, keep: number): Any => { const a = cutPlan([toCut()], '04', first) as Any, b = cutPlan(a.parts, id, keep) as Any; return (x: string): Any => b.parts[0].plans.find((p: Any) => p.id === x); };
+  const a = again(2, '04', 1); // 04 | 08 | 07
+  assert.equal(a('05').objective, 'Goes on from plan 4. Of plan 04, 04.3 (now 07.1) stands in plan 07: "plan 04" means that one too. Of plan 04, 04.2 (now 08.1) stands in plan 08: "plan 04" means that one too.');
+  assert.deepEqual([a('08').depends_on, a('07').depends_on, a('05').depends_on], [['04'], ['04', '08'], ['04', '07', '08']]);
+  const b = again(1, '07', 1); // 04 | 07 | 08
+  assert.equal(b('08').title, 'Prices (goes on from plan 07)');
+  assert.match(b('08').objective, /^This plan goes on from plan 07, which is built before it: 08\.1 was its task 07\.2\. (?!This plan goes on)/);
+  assert.deepEqual([b('08').depends_on, b('05').depends_on], [['04', '07'], ['04', '07', '08']]);
 });
 
 test('cutLong: the longer half is as short as it can be; what a check does not like stays whole', () => {
   const d = toCut(), words = (ps: PlanData[]): Map<string, number> => new Map(ps.flatMap((x) => x.plans).map((p) => [p.id, p.tasks.reduce((n, t) => n + ({ a: 50, b: 20, c: 60 }[t.files[0]!.what] ?? 10), 0)]));
   const c = cutLong([d], 100, words, () => []);
   assert.deepEqual(c.cuts.map((x) => [x.plan, x.into, x.words, x.now]), [['04', '07', 130, [70, 60]]]);
+  // the next replan of the group could not keep more plans than a group may have
+  assert.deepEqual(cutLong([d], 100, words, () => [], 3).whole, [{ plan: '04', why: 'its group has 3 plans, and that is the most' }]);
+  assert.equal(cutLong([d], 100, words, () => [], 4).cuts.length, 1);
   const no = cutLong([d], 100, words, () => ['a rule is broken']);
   assert.deepEqual([no.cuts, no.whole], [[], [{ plan: '04', why: 'a rule is broken' }]]);
   assert.equal(no.parts[0], d, 'untouched');
@@ -2031,7 +2050,14 @@ test('gsdt-plan: a plan over the limit is cut in two by code: no more Claude, th
 });
 
 test('gsdt-plan --replan in groups: a cut in the last replan makes no review old and starts no new round', () => {
-  const w = seamWorld(), filler = 'a '.repeat(1950).trim(), more = (t: number): Any => ({ ...partOf(2).out.plans[0].tasks[0], id: `2.${t}`, name: `More of part 2, ${t}`, action: `Go on in app/g2.py. ${filler}`, files: [{ path: 'app/g2.py', change: 'modify', what: 'x' }], test_first: 'none: the first task tests it', creates: [] });
+  // the draft that the first plan wrote, as in a project with the test audit on
+  const drafted = (x: World, status = '⬜ pending'): World => {
+    write(path.join(x.pd, '02-VALIDATION.md'), `---\nstatus: draft\nnyquist_compliant: false\n---\n\n| Task ID | Plan | Wave |\n|---|---|---|\n${[1, 2, 3, 4].map((k) => `| 02-0${k}-01 | 0${k} | ${k} | — | — | N/A | automated | \`x\` | ✅ | ${k === 1 ? status : '⬜ pending'} |`).join('\n')}\n\nMy own note.\n`);
+    sh(x.wt, 'git', ['add', '-A']);
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'draft'], { cwd: x.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:01Z' } });
+    return x;
+  };
+  const w = drafted(seamWorld()), filler = 'a '.repeat(1950).trim(), more = (t: number): Any => ({ ...partOf(2).out.plans[0].tasks[0], id: `2.${t}`, name: `More of part 2, ${t}`, action: `Go on in app/g2.py. ${filler}`, files: [{ path: 'app/g2.py', change: 'modify', what: 'x' }], test_first: 'none: the first task tests it', creates: [] });
   const grown: Any = { out: rev({ answers: [{ finding: 'F1', real: true, how: 'it gives 0 for 0', task: '2.1' }], changes: [{ task: '2.1', edits: [{ field: 'action', old: 'never returns less than 0', new: `gives 0 for 0. ${filler}` }] }], tasks: [more(2), more(3), more(4)] }) };
   const r = w.run(['2', '--replan'], [grown, FITS], { ...LATER, ...AT() });
   assert.equal(r.rc, 0, r.err + r.out);
@@ -2041,6 +2067,16 @@ test('gsdt-plan --replan in groups: a cut in the last replan makes no review old
   assert.match(text(w, '02-05-PLAN.md'), /goes on from plan 02/);
   assert.doesNotMatch(w.flow(), /^step=(review|replan|plan)$/m);
   assert.equal(r.together.length, 1, 'the look is not done again for a cut');
+  // the draft of the checks follows the plans while nobody has worked in it
+  const rows = (x: World): string[] => [...text(x, '02-VALIDATION.md').matchAll(/^\| (02-\d\d-\d\d) \| \d\d \| (\d+) \|/gm)].map((m) => `${m[1]} wave ${m[2]}`);
+  assert.deepEqual(rows(w), ['02-01-01 wave 1', '02-02-01 wave 2', '02-02-02 wave 2', '02-05-01 wave 3', '02-05-02 wave 3', '02-03-01 wave 4', '02-04-01 wave 5']);
+  assert.equal(spawnSync('git', ['status', '--porcelain'], { cwd: w.wt, encoding: 'utf8' }).stdout, '', 'and is committed with them');
+  assert.match(text(w, '02-VALIDATION.md'), /My own note\./);
+  const v = drafted(seamWorld(), '✅ green');
+  const was = rows(v), q = v.run(['2', '--replan'], [grown, FITS], { ...LATER, ...AT() });
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.deepEqual(rows(v), was);
+  assert.match(q.out, /⚠ 02-VALIDATION\.md was worked in[^\n]*old numbers/);
 });
 
 test('gsdt-plan: a plan of one task over the limit is saved whole with a warning', () => {

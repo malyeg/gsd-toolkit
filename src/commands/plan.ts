@@ -393,6 +393,13 @@ function fileProblems(inp: Inputs, files: Map<string, string>, gsd: Gsd, planned
 const textsOf = (xs: Problem[]): string[] => [...new Set(xs.map((x) => x.text))];
 
 /** gsd-core's per-phase test strategy, as a draft: only where the test audit is on and there is none. */
+const TASK_ROW = /^\| [\d.]+-\d+-\d+ \|.*$/gm;
+/** The draft of the checks with the rows of these plans; null = somebody worked in it (a row is no longer pending, or it is no draft), so it stays as it is. */
+function draftAgain(text: string, fresh: string): string | null {
+  const rows = text.match(TASK_ROW) ?? [], now = (fresh.match(TASK_ROW) ?? []).join('\n');
+  if (!/^status: draft$/m.test(text) || rows.length === 0 || !text.includes(rows.join('\n')) || rows.some((r) => !r.endsWith('| ⬜ pending |'))) return null;
+  return text.replace(rows.join('\n'), () => now);
+}
 function validationDraft(inp: Inputs, d: PlanData, threats: ReturnType<typeof threatIds>): string {
   const { P } = inp.meta;
   const test = testCmd(inp.place.top);
@@ -458,6 +465,9 @@ function land(inp: Inputs, { data: d, files, rounds: roundsText, threats, groups
   const PLANNING = ['.planning/ROADMAP.md', '.planning/STATE.md', '.planning/state.json'];
   const validation = `${rel}/${P}-VALIDATION.md`;
   const makeValidation = workflowFlag(top, 'nyquist_validation') !== 'false' && !isFile(`${top}/${validation}`);
+  // after a replan the draft of the first plan names tasks and waves that are others now
+  const draft = makeValidation || !isFile(`${top}/${validation}`) ? '' : readText(`${top}/${validation}`), again = draft === '' ? '' : notInGit(top, validation) !== '' ? null : draftAgain(draft, validationDraft(inp, d, threats));
+  if (again === null) say(`  ⚠ ${P}-VALIDATION.md was worked in, so it stays as it is: its rows may have old numbers and waves of the plans`);
   // the review's findings with their answers, for the proof of the phase (src/proof.ts)
   const ledger = inp.meta.ledger;
   const answers = `${rel}/${P}${FINDINGS_SUFFIX}`;
@@ -490,6 +500,7 @@ function land(inp: Inputs, { data: d, files, rounds: roundsText, threats, groups
     for (const [f, t] of files) writeFileSync(`${pd}/${f}`, t);
     writeFileSync(`${top}/.planning/ROADMAP.md`, roadmap);
     if (makeValidation) writeFileSync(`${top}/${validation}`, validationDraft(inp, d, threats));
+    if (again !== null && again !== '' && again !== draft) writeFileSync(`${top}/${validation}`, again);
     if (lines.length > 0) writeFileSync(`${top}/${answers}`, findingsWith(readText(`${top}/${answers}`), P, 'plan', ledger?.sha ?? '', lines, chomp(git(top, ['rev-parse', '--verify', '--quiet', `${ledger?.sha}^{commit}`]).stdout) || undefined));
     if (groupsText !== '') writeFileSync(`${top}/${groups}`, groupsText);
     const must = (what: string, args: string[]): Json => {
@@ -504,7 +515,7 @@ function land(inp: Inputs, { data: d, files, rounds: roundsText, threats, groups
       if (f.step !== 'review' && !(f.step === 'ui-agree' && (d.screen_changes ?? []).length > 0)) fail(`the plans are written, but gsdt-flow-next ${n} says ${f.step === '' ? f.words : `step=${f.step}`}, not step=review`);
     }
     const dirty = (f: string): boolean => git(top, ['status', '--porcelain', '--', f]).stdout !== '';
-    const add = [...fresh, ...PLANNING, ...(makeValidation ? [validation] : []), ...side].filter((f) => isFile(`${top}/${f}`) && dirty(f));
+    const add = [...fresh, ...PLANNING, ...(makeValidation || (again !== null && again !== draft) ? [validation] : []), ...side].filter((f) => isFile(`${top}/${f}`) && dirty(f));
     const c = must('commit', ['query', 'commit', `docs(${P}): ${a.replan ? 'fold the plan review into the plans' : 'create phase plan'}`, '--files', ...add, ...(gone.length > 0 ? ['--files-removed', ...gone] : [])]);
     if (c.committed === true) return 'committed';
     if (c.skipped === true) return `not committed: ${String(c.reason)}`;
@@ -1245,7 +1256,7 @@ async function plan(a: Args): Promise<number> {
     /** a plan that its builder cannot hold is cut between two tasks, by code; one that no check lets be cut stays whole, and is told below */
     const cutThem = (parts: PlanData[], filesOf: (ps: PlanData[]) => Map<string, string>, wrongOf: (ps: PlanData[]) => string[]): PlanData[] => {
       if (whole.ctx.size === undefined) return parts;
-      const c = cutLong(parts, whole.ctx.size.most, (ps) => new Map([...filesOf(ps)].map(([f, t]) => [f.slice(P.length + 1, -'-PLAN.md'.length), wordCount(t)])), wrongOf);
+      const c = cutLong(parts, whole.ctx.size.most, (ps) => new Map([...filesOf(ps)].map(([f, t]) => [f.slice(P.length + 1, -'-PLAN.md'.length), wordCount(t)])), wrongOf, MAX.plans);
       record.cut = { cuts: c.cuts, whole: c.whole };
       for (const x of c.cuts) say(`  plan ${x.plan} had ${x.words} words: cut before task ${x.tasks[0]?.[0]}, word for word; the rest is plan ${x.into} (${x.now.join(' and ')} words)`);
       for (const x of c.whole) say(`  plan ${x.plan} is too long and stays whole: ${x.why}`);
