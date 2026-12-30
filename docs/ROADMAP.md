@@ -1,9 +1,9 @@
 # Roadmap
 
 What we want to do with the toolkit, in one place. This is the one plan with
-the state of every piece. Last checked: 2026-12-28.
+the state of every piece. Last checked: 2026-12-30.
 
-Eight jobs, each with its [steps](#steps) below. **Status** is one of: idea,
+Nine jobs, each with its [steps](#steps) below. **Status** is one of: idea,
 designing, planned, running (a trial), building, built (not merged), merged (not
 released), released, or what it waits for. **Whoever changes the state of a piece
 changes its status here, in the same branch**: at the step, and in the table when
@@ -20,6 +20,7 @@ This file is public: no names of other projects.
 | | **Now** | | |
 | 1 | [The foreman ready for a real project](#1-the-foreman-ready-for-a-real-project) | high | building |
 | 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | building; first pieces released in 0.48.0 |
+| 9 | [What the second whole run showed](#9-what-the-second-whole-run-showed) | high | building |
 | | **Next** | | |
 | 3 | [Small jobs stay cheap](#3-small-jobs-stay-cheap) | medium | waits for a real run with the scope rule |
 | 4 | [No proof, no merge: the last parts](#4-no-proof-no-merge-the-last-parts) | medium | planned |
@@ -139,6 +140,58 @@ This file is public: no names of other projects.
 
 - **7a. Phone apps in phase videos** (feature): idea. [Phase videos](plan-film.md).
 
+### 9. What the second whole run showed
+
+The made-up project, 0.48.0 and the compact point, 2026-12-29 and 30. Two phases went
+from the brief on, one normal and one big.
+
+- **The normal phase (128 promises) landed**: 7.9 h, at least $167. For each promise that is $1.30,
+  or $1.05 without the part that the test itself forced; the run before took $1.22.
+- **The big phase (192 promises) was planned in 7 groups**; 2 were built, by choice. Planning took
+  at least $313, building those 2 groups $17.76. Nothing had to be repaired where
+  the groups meet. 95% of the money was gone before the first line of code.
+- **Of 35 fixed pass lines 16 passed, 17 failed, 2 were not seen**; some of the fails are small.
+- **37 questions, 14 of them needless.** All 8 builders filled their memory at least once.
+
+The fixes, the most valuable first:
+
+- **9a. One look at all plans together after a replan in groups** (fix): building. Four plans
+  said opposite things about one function: the replan changed one plan and wrote two others on
+  the old rule. The papers showed it, but nobody reviews after a replan.
+- **9b. "Mend it before group N"** (feature): building. A finding that touches only later groups
+  held up all of them, about $63 for two groups that did not change at all. The new choice
+  lets the earlier groups be built, and code holds the named group until the mend is in.
+- **9c. Fewer questions when "brave"** (fix): building. Settle technical findings alone, ask once for
+  findings with one cause, no "one more round" when nothing was picked. Belongs to 1b.
+- **9d. Hold the size of a plan** (fix): building. Two replans took one plan from 7,064 to 13,075
+  words; over the limit the planner only warns. Belongs to 2b.
+- **9e. Cheaper readers in a replan** (fix): building. The readers of one replan took $59, and $40 of
+  that went into writing the same text to the cache again. 19 of their 50 looks found
+  nothing, but each kind of look found something real, so none of them goes.
+- **9f. Less text before the first line of code** (fix): planned. In the big phase a builder read about
+  172,000 to 188,000 characters of gsd-core's rules first; the 36,000 on checkpoints were for a
+  kind of plan it did not have. Belongs to 2f.
+- **9g. The count of full test runs sees more** (fix): building. A setting in front with a quote or a `$( … )` no
+  longer hides a run (merged). Open: the log of a builder in its own worktree goes away
+  with it.
+- **9h. A code review after late mends** (fix): building. Six files changed after the review, and the
+  phase was merged all the same. The same as 4b.
+- **9i. Helpers in the background are no longer cut off after 10 minutes** (fix): building.
+  In the foreman's jobs only words hold that today.
+- **9j. A job's time limit does not count the computer's sleep** (fix): building. A look of 20 minutes
+  was killed after a night asleep.
+- **9k. The file of the groups stays true** (fix): building, with 9a. The planner made something
+  a group earlier than the file says, and the file was not put right.
+- **9l. The writer's lock goes back** (fix): building. A session that only asked for the
+  next step kept the lock, and the review was refused.
+- **9m. The proof page names what is proved** (fix): building. It named nothing as proved for a whole
+  row of promises. First: is it the page or the tests?
+- **9n. Two more faults from this run** (fix): merged, see "[Finished, waits for a
+  release](#finished-waits-for-a-release)".
+
+Not tried in the run: the same pictures keep the owner's yes. Not to be traced: whether a
+finding of a review came from a memory lost in a squeeze.
+
 ## Small leftovers (number 8)
 
 - After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the
@@ -186,7 +239,12 @@ Not agreed. Each needs a talk first.
 
 ## Finished, waits for a release
 
-Nothing now.
+- **The compact point reaches the jobs of the foreman and of `gsdt-plan`** (fix): merged. Tried in the
+  [second whole run](#9-what-the-second-whole-run-showed): it arrives, and three memories still
+  went a little over it (up to 308,578 for 300,000).
+- **`gsdt-plan --groups`: the last check sees the groups file of the same run** (fix): merged.
+- **"Mend it after all" may change an agreed screen without stopping the foreman** (fix): merged.
+- **A setting in front no longer hides a full test run** (fix): merged, the first half of 9g.
 
 Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 is 2a to 2e,
 8 is 1b, 9 is 3a, 10 is 2g, 11 is 1d, 12 is 4a, 13 is 5a, 14 is 5b, 15 is 3b, 16 is 6a,
