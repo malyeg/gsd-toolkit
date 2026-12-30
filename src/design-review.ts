@@ -73,8 +73,16 @@ export const openRow = (row: string): boolean => {
 };
 /** the group before whose build a finding has to be mended, by the owner's word; 0 = none */
 const holdGroup = (row: string): number => Number(/^before group (\d+)$/i.exec(cellsOf(row)[7] ?? '')?.[1] ?? 0);
-/** a line that means to put a finding off until a group, also when it is no proper row */
-const holdWords = (line: string): boolean => /\|[ \t]*bef\w*[ \t]+gr\w*/i.test(line);
+/**
+ * Does a line mean to put a finding off until a group? Of a row that can be read only the state says it (in a phase with groups
+ * also a state that nobody knows: a typing mistake); of any other line with cells, a cell that holds nothing but "before group 3".
+ */
+function holdWords(line: string, planned: boolean): boolean {
+  const c = cellsOf(line), state = c[7] ?? '';
+  if (c.length < 2 || /^round:/.test(line)) return false;
+  if (c.length !== 9 || !/^[A-Z]+-?\d+$/.test(c[0]!)) return c.some((x) => /^bef\w*[ \t]+gr\w*[ \t]*\d*$/i.test(x));
+  return /^bef\w*[ \t]+gr/i.test(state) || (planned && !['open', 'fixed', 'accepted', 'later'].includes(state));
+}
 /** the owner's word for it names the group and its title: when the groups are cut anew, the hold is not moved in silence */
 const HOLD_WORD = /^owner: ([^:]+): before group (\d+) "(.+?)": (.+)$/i;
 const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -318,7 +326,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   if (!isFile(file)) return result('missing ' + path.basename(file));
   if (gitIgnored(repo, file)) return result(path.basename(file) + ' is ignored by Git');
   const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-  const sections = text.split(/^## Findings[ \t]*$/m), meant = pre && text.split('\n').some(holdWords);
+  const sections = text.split(/^## Findings[ \t]*$/m), meant = pre && text.split('\n').some((l) => holdWords(l, false));
   const build = pre && (meant || isFile(path.join(dir, p + GROUPS_SUFFIX))) ? holds(dir, p) : null;
   if (sections.length !== 2) {
     if (meant || build?.planned) stopped = `${path.basename(file)} has no single ## Findings section, so nobody can read which finding waits for which group`;
@@ -328,8 +336,10 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   const late = (group: number): string => build?.why(group) ?? '', turn = rows.filter((x) => holdGroup(x) > 0 && late(holdGroup(x)) !== '');
   blocks = rows.filter((x) => openRow(x) || turn.includes(x));
   due = turn.map((x) => cellsOf(x)[0] ?? '');
-  // also a line outside the list, and in a phase in groups any row that is none: it may be such a finding
-  const lost = build === null ? undefined : text.split('\n').find((l) => holdWords(l) && !rows.includes(l.trim())) ?? rows.find((x) => holdWords(x) && build.unread(x) !== '') ?? (build.planned ? rows.find((x) => cellsOf(x).length !== 9) : undefined);
+  // also a line outside the list, and in a phase in groups a broken row: it may be such a finding. The list ends at the next heading
+  const list = sections[1]!.split(/^#{1,6} /m)[0]!.split('\n').map((l) => l.trim());
+  const lost = build === null ? undefined : text.split('\n').find((l) => holdWords(l, false) && !list.includes(l.trim()))
+    ?? list.find((x) => holdWords(x, build.planned) && build.unread(x) !== '') ?? (build.planned ? list.find((x) => x.includes('|') && cellsOf(x).length !== 9) : undefined);
   if (lost !== undefined) stopped = build!.unread(lost.trim()) || `${cellsOf(lost)[0]} waits for a group, but stands outside the list under ## Findings`;
   else if (turn.length > 0) stopped = turn.map((x) => `${cellsOf(x)[0]} was to be mended before group ${holdGroup(x)}, and ${late(holdGroup(x))}`).join('; ');
   const waiting = rows.map(holdGroup).filter((n) => n > 0 && late(n) === '');

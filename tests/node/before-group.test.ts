@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
-import { gsdt, git, tmp, write } from './g1-helpers.ts';
+import { gsdt, git, run, tmp, write } from './g1-helpers.ts';
 import { inspectReview } from '../../src/design-review.ts';
 import { uiFinishGate } from '../../src/ui.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
@@ -43,7 +43,9 @@ function planned(waves = [1, 2, 3, 4], gates = 'strict') {
   const asked = gsdt('flow-next', ['5', '--repo', repo]).out;
   write(file('REVIEWS'), `---\nphase: 5\nreviewers: [codex]\n---\n\n${[...asked.matchAll(/under "(## [^"]+)", first line "([^"]+)"/g)]
     .map((m) => `${m[1]}\n\n${m[2]}\n\n- **LOW**: a word\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`).join('\n')}`);
-  git(repo, 'add', '-A'); git(repo, 'commit', '-q', '-m', 'reviewed');
+  git(repo, 'add', '-A');
+  // older than the plans for sure, so the review counts as folded in, whatever second it is
+  assert.equal(run('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'reviewed'], { env: { ...process.env, GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' } }).status, 0);
   return {
     repo, dir, file, ui, clean,
     look: () => inspectReview(repo, dir, '05', 'validate'),
@@ -264,4 +266,23 @@ test('each hold has its own two rounds with the planner, and the owner can send 
   write(four, `${read(four)}\nThe draft stays.\n`);
   git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '-m', 'planned');
   round('F2');
+});
+
+test('words that only look like a hold stop nothing, nor does a note under the list', () => {
+  const p = planned(undefined, 'warn'), f = p.file('DESIGN-REVIEW'), free = (what: string): void => { const g = p.guard('5'); assert.equal(g.status, 0, `${what}: ${g.out}`); assert.equal(p.look().stopped, '', what); };
+  const done = row('F1', 'fixed', undefined, 'tried again: the draft stays');
+  p.found(done.replace('| edit |', '| before grouping the rows |')); free('a cell of a mended finding');
+  p.found(done.replace('| warn |', '| Before group 3 |')); free('the words in another cell of a row that can be read');
+  write(f, p.clean.replace('findings: none', 'round: 1 | Before grid loads | nothing lost\nfindings: listed') + `${done}\n`); free('a line of a round');
+  p.found(done, '', 'A note: the list was read twice.', '', '## Notes', '', 'Asked | answered'); free('a note and a later part');
+  rmSync(p.file('GROUPS'));
+  p.found(done.replace('| edit |', '| before grouping the rows |')); free('a phase without groups');
+});
+
+test('in a phase with groups a state that nobody knows, or a broken row, stops the build', () => {
+  const p = planned(undefined, 'warn');
+  p.found(row('F1', 'bfore group 3'));
+  assert.match(p.guard('5 --wave 1').out, /F1: nobody can read before which group/);
+  p.found('F1 | medium | /rooms | edit');
+  assert.match(p.guard('5 --wave 1').out, /F1: nobody can read before which group/);
 });
