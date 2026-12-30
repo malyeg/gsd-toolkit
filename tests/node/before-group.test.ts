@@ -325,6 +325,23 @@ test('held rows in another version of the review: the same finding keeps its pla
   assert.equal(carryHolds(text(hold), text().replace(/\n/g, '\r\n'), true), text(hold).replace(/\n/g, '\r\n'));
 });
 
+test('a hold never lands on a finding that the owner did not see, and never goes for one that only has its number', () => {
+  const text = (...rows: string[]): string => `findings: listed\n\n## Findings\n\n${rows.join('\n')}\n`;
+  const hold = row('D3', 'before group 3'), moved = (id: string): string => hold.replace('D3', id);
+  const other = (severity: string, steps: string, state: string): string => `D3 | ${severity} | /rooms | ${steps} | shot 7 | asked: R2; a stranger sees the names | hide them | ${state} | ${state === 'fixed' ? 'tried again: hidden' : 'pending'}`;
+  // made anew and numbered anew: D3 is another finding about the same screen
+  for (const x of [other('critical', 'open as a stranger', 'open'), other('critical', 'edit', 'open'), other('medium', 'open as a stranger', 'open'), other('medium', 'open as a stranger', 'fixed')]) {
+    assert.equal(carryHolds(text(hold), text(x), true), text(x, moved('D1')), x);
+  }
+  // the older review took the held row along as D5: it is found there, and the unrelated D3 stays as it is
+  const back = text(other('medium', 'edit', 'open'), moved('D5'));
+  assert.equal(carryHolds(text(hold), back, true), back);
+  // fixed since: the older review still says it waits
+  const fixed = row('D3', 'fixed', undefined, 'tried again: the draft stays');
+  assert.equal(carryHolds(text(fixed), text(hold), false), text(fixed));
+  assert.equal(carryHolds(text(row('D3', 'open', undefined, 'pending')), text(hold), false), text(hold), 'open is no mend');
+});
+
 test('two holds: a gap plan of the first mend, with wave 1, does not call the second one early', () => {
   const p = planned();
   p.found(row('F1', 'fixed', undefined, 'tried again: the draft stays'), row('F2', 'before group 3', 'asked: R1; no way back'));

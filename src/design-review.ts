@@ -147,20 +147,27 @@ function holds(dir: string, p: string): { wave: number; planned: boolean; why: (
 }
 
 /** The rows that wait for a group, taken along into another version of the review: `to` with each of them in it. Without this the owner's
-    word is lost when the review goes back to an older one, or a job makes it anew. `newer`: `to` was written after the word, so what it
-    says is fixed is fixed; and a finding under the same number about the same screen is the same one, whatever its words. */
+    word is lost when the review goes back to an older one, or a job makes it anew. The same finding
+    is the one with the same screen and impact. `newer`: `to` was written after the word, so what it says is fixed is fixed, and a finding in
+    other words is the same one when its number, severity, screen and steps are. In doubt the row stands there twice: a hold on a finding
+    that the owner did not see would let it through. */
 export function carryHolds(from: string, to: string, newer: boolean): string {
-  const held = lf(from).split('\n').map((l) => l.trim()).filter((l) => holdWords(l, false));
-  if (held.length === 0) return to;
+  const rows = lf(from).split('\n').map((l) => l.trim()), held = rows.filter((l) => holdWords(l, false));
   const ls = lf(to).split('\n'), at = ls.findIndex((l) => /^## Findings[ \t]*$/.test(l)), next = at < 0 ? -1 : ls.findIndex((l, i) => i > at && /^#{1,6} /.test(l));
   const head = at < 0 ? [...ls, '', '## Findings'] : ls.slice(0, at + 1), tail = next < 0 ? [] : ls.slice(next), list = at < 0 ? [] : ls.slice(at + 1, next < 0 ? undefined : next);
   while (list.length > 0 && list.at(-1)!.trim() === '') list.pop();
   if (list.length === 0) list.push('');
   let changed = false;
+  const sameCells = (x: string[], y: string[], at: number[]): boolean => x.length === 9 && y.length === 9 && at.every((i) => plain(x[i]!) === plain(y[i]!));
+  // mended since: the older review does not know it yet
+  if (!newer) list.forEach((l, i) => {
+    const done = holdGroup(l) > 0 ? rows.map(cellsOf).find((x) => x[7] === 'fixed' && sameCells(x, cellsOf(l), [2, 5])) : undefined;
+    if (done !== undefined) { list[i] = [...cellsOf(l).slice(0, 7), done[7], done[8]].join(' | '); changed = true; }
+  });
   for (const row of held) {
-    const c = cellsOf(row), cells = list.map(cellsOf), same = (x: string[], i: number): boolean => plain(x[i] ?? '') === plain(c[i] ?? '');
+    const c = cellsOf(row), cells = list.map(cellsOf);
     if (list.some((l) => l.trim() === row)) continue;
-    const i = cells.findIndex((x) => x.length === 9 && c.length === 9 && same(x, 2) && (same(x, 5) || (newer && x[0] === c[0])));
+    const sure = cells.findIndex((x) => sameCells(x, c, [2, 5])), i = sure >= 0 || !newer ? sure : cells.findIndex((x) => sameCells(x, c, [0, 1, 2, 3]));
     if (i >= 0) {
       const x = cells[i]!;
       if (holdGroup(list[i]!) > 0 || (newer && ['fixed', 'accepted'].includes(x[7]!))) continue;
