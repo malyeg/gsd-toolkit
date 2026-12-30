@@ -1733,17 +1733,24 @@ ${o.plans}
 export const changeForm = (k: Reader): object => (k === 'rules' ? READERS.rules.schema : DEEP);
 
 /** the first look at a replan: what the review changed, with the rest at hand */
-export function changeReaderPrompt(kind: Reader, o: { n: string; title: string; read: string[]; facts: string[]; plans: string[]; changed: string; uses: string; findings: string }): string {
+export function changeReaderPrompt(kind: Reader, o: { n: string; title: string; read: string[]; facts: string[]; plans: string[] }): string {
   return readerPrompt(kind, { ...o, plans: `This plan was read and checked before. Then a review found something and the planner changed the plan. Look at what changed, and at what the change does to the rest: a task that uses something a changed one makes or alters, a rule, a promise or a test that was right before. Open the code and the parts of the agreement that this touches, not everything. In your list, only what you looked at.
 
-The whole plan as it was before the change: ${o.plans.join(', ')}. Open it when you need the rest.
-
-The findings of the review and the answers:
+The findings of the review with the answers, what changed, each changed task whole as it is now, and the tasks that use them stand at the end of the text you began with.
+The plan files on disk are the plan before the change: ${o.plans.join(', ')}. Open the old file only for words that went away, or for a task that is not in that text.
+` });
+}
+/** The part of that look which is long and the same for every reader: it goes into the start that they share, so it is paid once and then read from the cache. */
+export function changeStart(o: { findings: string; changed: string; now: string; uses: string }): string {
+  return `The findings of the review and the answers:
 ${o.findings}
 
 What changed:
 ${o.changed}
-${o.uses === '' ? '' : `\nNot changed, but they use what a changed task makes or alters:\n${o.uses}\n`}` });
+
+Each changed task as it is now, whole:
+${o.now}
+${o.uses === '' ? '' : `\nNot changed, but they use what a changed task makes or alters:\n${o.uses}\n`}`;
 }
 
 /** the second look, in the reader's own session: what the answers changed, and what became of its findings */

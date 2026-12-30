@@ -1661,6 +1661,13 @@ test('gsdt-plan --replan: the two readers of one model share their start; the se
   const { promises: [p], tests: [t], rules: [u] } = r.readers;
   assert.ok(p.system !== '' && p.system === t.system && p.system === u.system, 'the same, byte for byte');
   assert.match(p.system, /EX-1: Ada[\s\S]*def price\(item\)/);
+  // what is long and the same for all stands there too, once: the findings, what changed, each changed task whole
+  assert.match(p.system, /F1: zero is not tested[\s\S]*What changed:[\s\S]*Each changed task as it is now, whole:\n\{"id":"01\.1"/);
+  for (const c of [p, t, u]) {
+    const own = c.stdin.slice(c.system.length);
+    assert.doesNotMatch(own, /zero is not tested|What changed:/, 'not a second time in its own part');
+    assert.match(own, /Open the old file only for words that went away/);
+  }
   const form = (c: Any): string => c.argv[c.argv.indexOf('--json-schema') + 1];
   assert.equal(form(p), form(t));
   assert.ok(t.at >= p.at && t.at - p.at < 1500, 'after its first sign, not after its end');
