@@ -50,6 +50,9 @@ becomes its release notes.
   also when each one had finished a plan. Now only jobs that finish no plan count.
 - **Full test runs are counted over all worktrees.** A builder in its own worktree had its own count, gone with it.
   Now one session has one count, with all its helpers. The run of another session in another worktree asks for a reason at most.
+- **The proof page no longer says "nothing names it" about promises that were checked.** It now reads
+  `1. By month` as requirement 1 when the title fits, and `EX-1, 2, 3` as three examples. A row that names a test
+  but no result is shown as that, and never as proved. The flow now asks the verifier for one row with a status for each promise.
 
 ## 0.48.0
 

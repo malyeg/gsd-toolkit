@@ -200,10 +200,11 @@ export function notTried(said: string[], uat: { title: string; result: string }[
   });
 }
 
-type Said = { state: 'proved' | 'unsure' | 'failed'; words: string };
-/** The examples a table row is about: the ids its first cell starts with (`EX-1, EX-2`, `EX-3 to EX-5`), never one it only mentions. */
+type Said = { state: 'proved' | 'unsure' | 'failed'; words: string; /** instead of `says "<words>"` */ how?: string };
+/** The examples a table row is about: the ids its first cell starts with (`EX-1, EX-2`, `EX-3 to EX-5`, and `EX-1, 2, 3` when nothing else stands there), never one it only mentions. */
 function exampleIds(cell: string): string[] {
-  const list = /^\W*(EX-\d+(?:(?:\s*(?:,|;|&|\+|\/|and|to|through|–|—|-|\.\.\.?|…)\s*)+EX-\d+)*)/i.exec(cell)?.[1] ?? '';
+  const bare = /^\W*(EX-\d+(?:\s*(?:,|;|&|\+|and|to|through|–|—|-)\s*(?:and\s+)?(?:EX-)?\d+)+)\W*$/i.exec(cell)?.[1]?.replace(/(?<![\w-])\d+/g, 'EX-$&');
+  const list = bare ?? /^\W*(EX-\d+(?:(?:\s*(?:,|;|&|\+|\/|and|to|through|–|—|-|\.\.\.?|…)\s*)+EX-\d+)*)/i.exec(cell)?.[1] ?? '';
   const out: string[] = [];
   for (const m of list.matchAll(/EX-(\d+)(?:\s*(?:to|through|–|—|-|\.\.\.?|…)\s*EX-(\d+))?/gi)) {
     const from = Number(m[1]), to = Number(m[2] ?? m[1]);
@@ -212,22 +213,38 @@ function exampleIds(cell: string): string[] {
   }
   return out;
 }
+/** `2. Which month` in a table of the requirements: R2 only when the words are R2's own title, or how it begins (two words at least). */
+function byNumber(cell: string, reqs: { id: string; text: string }[]): { id: string; sure: boolean } | null {
+  const m = /^\W*(\d+)[.)]\s+(.+)$/.exec(cell.replace(/[*_`]/g, '')), id = `R${Number(m?.[1] ?? 0)}`, req = reqs.find((x) => x.id === id);
+  if (m === null || req === undefined) return null;
+  const plain = (t: string): string[] => t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const row = plain(m[2] as string), title = plain((req.text.split(':')[0] ?? '').replace(/[*_`]/g, ''));
+  return { id, sure: row.length > 0 && row.every((w, i) => w === title[i]) && (row.length === title.length || row.length >= 2) };
+}
 /** What the verifier's tables say about each id. Only a status that is nothing but "satisfied" proves one: with more
  *  words ("SATISFIED in the file; save-again NEEDS HUMAN") those words are shown. Of two rows the worse one counts. */
-function verified(report: string, ids: string[]): Map<string, Said> {
-  const out = new Map<string, Said>();
+function verified(report: string, ids: string[], reqs: { id: string; text: string }[]): Map<string, Said> {
+  const out = new Map<string, Said>(), weak = new Map<string, Said>();
   const worse = { proved: 0, unsure: 1, failed: 2 };
   for (const t of tables(report)) {
     const at = t.head.findIndex((h) => /^\W*(status|result|verdict)\W*$/i.test(h));
+    const proofs = t.head.flatMap((h, i) => (i > 0 && /\b(proofs?|evidence|tests?|walks?)\b/i.test(h) ? [i] : []));
     for (const r of t.rows) {
+      const examples = exampleIds(r[0] ?? '');
       const cell = at > 0 ? r[at] ?? '' : r.slice(1).find((c) => /^\W*(satisfied|verified|pass(ed)?|blocked|fail(ed)?|not satisfied|unsatisfied)\W*$/i.test(c)) ?? '';
       const words = flat(cell.replace(/[*_`]/g, ''));
-      if (!/\w/.test(words)) continue;
+      if (!/\w/.test(words)) {
+        // it names a test and never says that it passed: that proves nothing, and "nothing names it" would not be true
+        if (proofs.some((i) => /\w/.test(r[i] ?? ''))) for (const id of examples) weak.set(id, { state: 'unsure', words: '', how: 'names a proof, but no result' });
+        continue;
+      }
       const state = /^\W*(satisfied|verified|pass(ed)?)\W*$/i.test(words) ? 'proved' : /^\W*(blocked|fail(ed)?|not satisfied|unsatisfied)\b/i.test(words) ? 'failed' : 'unsure';
-      for (const id of [...acceptReqIdsIn(r[0] ?? '', ids), ...exampleIds(r[0] ?? '')]) if (worse[state] >= worse[out.get(id)?.state ?? 'proved']) out.set(id, { state, words });
+      const numbered = /requirement/i.test(t.head[0] ?? '') ? byNumber(r[0] ?? '', reqs) : null;
+      if (numbered !== null && !numbered.sure) weak.set(numbered.id, { state: 'unsure', words: '', how: `names a row "${clip(flat((r[0] ?? '').replace(/[*_`]/g, '')), 60)}", and it is not clear that it is ${numbered.id}` });
+      for (const id of [...acceptReqIdsIn(r[0] ?? '', ids), ...(numbered?.sure ? [numbered.id] : []), ...examples]) if (worse[state] >= worse[out.get(id)?.state ?? 'proved']) out.set(id, { state, words });
     }
   }
-  return out;
+  return new Map([...weak, ...out]); // what another row says plainly counts
 }
 
 /** What a roadmap asks of the phase, without what only tells how far it is. Code is asked for as it stands. */
@@ -515,13 +532,13 @@ export function phaseProof(o: ProofInput): PhaseProof {
   const counts = !askedLater && (vRow === 'good' || vRow === 'failed' || (vRow === 'open' && (digest !== '' || landed)));
   // the report passed and every hand check has a pass: what needed a person had one
   const handDone = vRow === 'good' && stateOf('UAT') === 'good' && left.length === 0 && bad.length === 0;
-  const says = new Map([...(counts ? verified(report, reqs.flatMap(idsOf)) : [])].filter(([, s]) => vRow !== 'failed' || s.state === 'failed')
+  const says = new Map([...(counts ? verified(report, reqs.flatMap(idsOf), reqs) : [])].filter(([, s]) => vRow !== 'failed' || s.state === 'failed')
     .map(([id, s]): [string, Said & { by: string }] => (s.state === 'unsure' && handDone && /\bhuman\b/i.test(s.words) ? [id, { state: 'proved', words: '', by: 'the verification and the UAT' }] : [id, { ...s, by: 'the verification' }])));
   /** the worst answer counts: a proof elsewhere never hides a failure or an open half */
   const answer = (x: { id: string; text: string }, ids: string[], by: string): Asked => {
     const all = ids.flatMap((id) => says.get(id) ?? []);
     const bad = all.find((s) => s.state === 'failed') ?? all.find((s) => s.state === 'unsure');
-    if (bad) return { id: x.id, text: x.text, state: bad.state, by: bad.state === 'failed' ? bad.by : `${bad.by} says "${clip(bad.words, 80)}"` };
+    if (bad) return { id: x.id, text: x.text, state: bad.state, by: bad.state === 'failed' ? bad.by : bad.how !== undefined ? `${bad.by} ${bad.how}` : `${bad.by} says "${clip(bad.words, 80)}"` };
     return { id: x.id, text: x.text, state: by !== '' || all.length > 0 ? 'proved' : 'no proof', by: by || (all[0]?.by ?? '') };
   };
   const asked: Asked[] = reqs.map((r) => {

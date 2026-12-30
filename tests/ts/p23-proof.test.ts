@@ -719,6 +719,40 @@ const uatFile = (result: string): string => `---\nstatus: testing\n---\n\n## Tes
 const PENDING = { UAT: '{"passed":false,"blockers":["01-UAT.md: test 1 (pending)"],"checks":[{"name":"Save again in Excel","result":"pending","passing":false}]}' };
 const statesOf = (p: PhaseProof): string => p.asked.filter((a) => a.id.startsWith('EX-')).map((a) => `${a.id.slice(3)}${a.state[0]}`).join(' ');
 
+test('rows that name a requirement by its number, or examples in a short list; a row with a proof and no result is no proof', (t) => {
+  const spec = `# Spec\n\n## Requirements\n\n1. **By month**: a page with all bills\n2. **Which month a bill is in**: the month it was saved\n3. **One person**: a page with the bills of one\n4. **Both languages**: words and numbers\n\n## Examples\n\n${EXS.map((i) => `- EX-${i}: case ${i} gives ${i}.00 — not: a blank\n`).join('')}`;
+  const said = `---\nstatus: passed\ncovered_files:\n  - src/a.ts\ncovered_digest: "v4:sha256:0123456789abcdef"\n---
+
+| SPEC requirement | Status | Lines |
+|---|---|---|
+| 1. By month | SATISFIED | 2 to 6 |
+| 2. Which month | SATISFIED | 7 |
+| 3. The bill of a person | SATISFIED | 8 |
+
+| Step | Status |
+|---|---|
+| 4. Both languages | SATISFIED |
+
+| Examples | Proof |
+|---|---|
+| EX-1, 2, 3 | unit test |
+| EX-4 | walk |
+
+| Example | Status |
+|---|---|
+| EX-5, 6 and 7 | SATISFIED |
+| EX-8, 9 people come | SATISFIED |
+`;
+  const f = whole(t, { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: spec, [`${pd}/01-VERIFICATION.md`]: said });
+  f.answer();
+  const p = f.json(), text = p.notTested.join('\n');
+  assert.deepEqual(p.asked.filter((a) => /^R/.test(a.id)).map((a) => [a.id, a.state]), [['R1', 'proved'], ['R2', 'proved'], ['R3', 'unsure'], ['R4', 'no proof']]);
+  assert.match(text, /R3: the verification names a row "3\. The bill of a person", and it is not clear that it is R3/);
+  assert.equal(statesOf(p), '1u 2u 3u 4u 5p 6p 7p 8p 9n');
+  assert.match(text, /EX-1, EX-2, EX-3, EX-4: the verification names a proof, but no result/);
+  assert.match(text, /nothing names it as proved: R4, EX-9$/m);
+});
+
 test('human_needed: what is plainly satisfied counts, a row that needs a person says so', (t) => {
   const f = whole(t, { 'tests/a.test.ts': null, [`${pd}/01-SPEC.md`]: LONG_SPEC, [`${pd}/01-VERIFICATION.md`]: report('human_needed'), [`${pd}/01-UAT.md`]: uatFile('[pending]') });
   f.answer();

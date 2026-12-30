@@ -1241,6 +1241,23 @@ it('one more round of mending is not asked when all it would mend was left; it i
   assert.match(await more('2'), /One more round\?/);
 });
 
+it('three questions of one look: two findings left, one of them against the advice: no "one more round" (the shape of run 8)', async (w) => {
+  shown(w);
+  looks(w, { '/ R1': 'no way back to the list', '/ R2': 'no names of the months' });
+  const round = { text: 'A third round of mending, only for what you picked?', options: [{ label: 'Go on', effect: 'one more', records: 'repair_round' }, { label: 'No', effect: 'it stays' }], recommended: 1 };
+  w.ways({ ui: w.does('ask', asks({ ...leave('R1', 'Add a link?'), recommended: 2 }, leave('R2', 'Add the names?'), round)) });
+  let r = await w.run('1', '--no-wait');
+  for (const text of [/Add a link\?/, /Add the names\?/]) {
+    assert.match(r.out, text, r.out + r.err);
+    assert.doesNotMatch(r.out, /A third round/);
+    await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+    w.ways({ ui: 'nothing!' });
+    r = await w.run('1', '--no-wait');
+  }
+  assert.match(r.out, /one more round of mending is not asked: you left all of it as it is/, r.out + r.err);
+  assert.doesNotMatch(r.out, /A third round/);
+});
+
 it('leave it, beside a question about the whole look: that one is answered first, and both are written', async (w) => {
   shown(w);
   looks(w, { '/ R4': 'the list jumps' });
