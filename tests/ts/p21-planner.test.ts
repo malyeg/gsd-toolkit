@@ -3508,6 +3508,18 @@ test('the question to a later group says every change that this group uses, howe
   assert.doesNotMatch(r.calls[1].stdin, /a new last line/, 'its proofs, tests and done lines are not for this group');
 });
 
+test('gsdt-plan --replan in groups: the readers of a later group are shown the earlier plans as this run left them, in files, and nothing is cut', () => {
+  const w = seamWorld(), three = { out: rev({ answers: [{ finding: 'F350', real: true, how: 'g3 takes 0', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['g3 takes 0'] }] }) };
+  const r = w.run(['2', '--replan'], [SHAPED, three], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const c = r.readers.promises.at(-1);
+  assert.match(c.system, /F350: \(from the program\) An earlier group changed something that task 03\.1/);
+  const file = /(\S+02-02-PLAN\.md)[^\n]*as it is now/.exec(c.system)?.[1] ?? '';
+  assert.ok(path.isAbsolute(file) && !file.startsWith(w.wt), `not the old one in the repo: ${file}`);
+  assert.doesNotMatch(c.system, /the rest is left out here/);
+  assert.ok(!existsSync(file), 'gone after the run');
+});
+
 test('changedFor: what earlier groups changed, for a group that uses one of them', () => {
   const t = (id: string, name: string, action: string, o: Any = {}): Any => task({ id, files: [{ path: `app/${name}.py`, change: 'create', what: name }], read_first: [], action, creates: [`${name}(cents)`], proves: [], ...o });
   const d = (...tasks: Any[]): PlanData => good({ plans: [plan({ id: '1', links: [], tasks })], risks: [], threats: [] });

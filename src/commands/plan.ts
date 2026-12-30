@@ -830,10 +830,13 @@ async function plan(a: Args): Promise<number> {
       const touched = prev === null ? null : usesChanged(prev, read1.data);
       const some = (k: Reader): string => changeReaderPrompt(k, { n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, plans: inp.planNames.map((f) => `${pl.rel(pd)}/${f}`) });
       /** … which stands in the start that they share */
+      /** the plans of the groups before this one, as this run left them */
+      const renderEarlier = (j: Job): Map<string, string> => new Map(j.parts.slice(0, j.at).flatMap((p, i) => (p === null ? [] : [...renderPlans(p, inp.phase.items.filter((x) => j.groups[i]?.ids.includes(x.id)), { ...inp.meta, group: i + 1, ledger: null })])));
       const shared = (d: PlanData, touched: { changed: string[]; uses: string[] }): string => {
         const its = (ids: string[]): string => d.plans.flatMap((p) => p.tasks).filter((t) => ids.includes(t.id)).map((t) => JSON.stringify(t)).join('\n');
-        // the program's question to a later group says all that an earlier one changed: these readers look at this group, and one compares all plans afterwards
-        const brief = (t: string): string => (t.startsWith('(from the program)') && t.length > 8000 ? `${t.slice(0, t.lastIndexOf('\n', 8000))}\n  (the rest is left out here: after the last group one reader compares all plans)` : t);
+        // the program's question to a later group holds all that the earlier ones changed: these readers get it as files, the plans as they are now. The ones in the repo are from before this run
+        const earlier = job === null ? [] : [...renderEarlier(job)].map(([f, t]) => { const to = path.join(startDir, f); writeFileSync(to, t, { mode: 0o600 }); return to; });
+        const brief = (t: string): string => (t.startsWith('(from the program)') && earlier.length > 0 ? `${t.split('What changed there, in what it builds:')[0]}Read there what it is now:\n${earlier.map((f) => `  ${f} as it is now, not the file of that name in the repo`).join('\n')}` : t);
         const findings = inp.findings.map((f) => { const x = d.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${brief(f.text)}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n');
         return changeStart({ findings, changed: changedText(prev as PlanData, d, true), now: its(touched.changed), uses: its(touched.uses) }) + note;
       };
