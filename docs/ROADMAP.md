@@ -158,34 +158,39 @@ The fixes, the most valuable first:
 - **9a. One look at all plans together after a replan in groups** (fix): building. Four plans
   said opposite things about one function: the replan changed one plan and wrote two others on
   the old rule. The papers showed it, but nobody reviews after a replan.
-- **9b. "Mend it before group N"** (feature): building. A finding that touches only later groups
+- **9b. "Mend it before group N"** (feature): merged. A finding that touches only later groups
   held up all of them, about $63 for two groups that did not change at all. The new choice
-  lets the earlier groups be built, and code holds the named group until the mend is in.
-- **9c. Fewer questions when "brave"** (fix): building. Settle technical findings alone, ask once for
+  lets the earlier groups be built, and code holds the named group until the mend is in. Tried
+  with stand-ins only, not with a real AI.
+- **9c. Fewer questions when "brave"** (fix): merged. Settle technical findings alone, ask once for
   findings with one cause, no "one more round" when nothing was picked. Belongs to 1b.
 - **9d. Hold the size of a plan** (fix): building. Two replans took one plan from 7,064 to 13,075
   words; over the limit the planner only warns. Belongs to 2b.
 - **9e. Cheaper readers in a replan** (fix): building. The readers of one replan took $59, and $40 of
   that went into writing the same text to the cache again. 19 of their 50 looks found
   nothing, but each kind of look found something real, so none of them goes.
-- **9f. Less text before the first line of code** (fix): planned. In the big phase a builder read about
-  172,000 to 188,000 characters of gsd-core's rules first; the 36,000 on checkpoints were for a
-  kind of plan it did not have. Belongs to 2f.
-- **9g. The count of full test runs sees more** (fix): building. A setting in front with a quote or a `$( … )` no
-  longer hides a run (merged). Open: the log of a builder in its own worktree goes away
-  with it.
-- **9h. A code review after late mends** (fix): building. Six files changed after the review, and the
+- **9f. Less text before the first line of code** (fix): merged for the first part. In the big phase a builder read
+  about 172,000 to 188,000 characters of gsd-core's rules first; the 36,000 on checkpoints are now
+  read only for a plan that has one. One small real build: the builder got the short words and
+  was not stopped. Belongs to 2f. The next part is under [Ideas](#ideas).
+- **9g. The count of full test runs sees more** (fix): merged. A setting in front with a quote or a `$( … )` no
+  longer hides a run, and all worktrees of a repo share one count, so a builder's runs are
+  not lost with its worktree.
+- **9h. A code review after late mends** (fix): merged. Six files changed after the review, and the
   phase was merged all the same. The same as 4b.
-- **9i. Helpers in the background are no longer cut off after 10 minutes** (fix): building.
-  In the foreman's jobs only words hold that today.
-- **9j. A job's time limit does not count the computer's sleep** (fix): building. A look of 20 minutes
+- **9i. Helpers in the background are no longer cut off after 10 minutes** (fix): merged,
+  for the foreman's jobs.
+- **9j. A job's time limit does not count the computer's sleep** (fix): merged. A look of 20 minutes
   was killed after a night asleep.
 - **9k. The file of the groups stays true** (fix): building, with 9a. The planner made something
   a group earlier than the file says, and the file was not put right.
-- **9l. The writer's lock goes back** (fix): building. A session that only asked for the
-  next step kept the lock, and the review was refused.
-- **9m. The proof page names what is proved** (fix): building. It named nothing as proved for a whole
-  row of promises. First: is it the page or the tests?
+- **9l. The writer's lock goes back** (fix): merged in part. `gsdt-plan` gives back a lock that it took for
+  the session it runs in. Open: a session that only asked for the next step still keeps the
+  lock, and another one is refused. The first way to let it go could end in two writers and
+  was taken out; a safe one is still missing.
+- **9m. The proof page names what is proved** (fix): merged. It named nothing as proved for a whole
+  row of promises: it did not read the rows as a verifier writes them. An example with a
+  proof but no result is now said to be just that.
 - **9n. Two more faults from this run** (fix): merged, see "[Finished, waits for a
   release](#finished-waits-for-a-release)".
 
@@ -237,6 +242,16 @@ Not agreed. Each needs a talk first.
   one; the limits on time, tries and repair rounds stay:
   [what is known](plan-foreman-part3.md), A.
 
+- One question with two parts, when two findings need one decision (questions 30 and 31 of the
+  [second whole run](#9-what-the-second-whole-run-showed)).
+- A question of the foreman shows the words that the owner agreed to before. A first try settled
+  such a finding without a word, and was taken out on purpose.
+- Short texts of about 2,000 characters for two more long rules that each builder reads (safe paths
+  in a worktree, 33,700 characters; tests first, 21,400), each with the path of the full file. The path
+  guard commands and the order of the test steps stay word for word; when gsd-core changes its
+  file, the builder gets the full one and it is said. A trial, after the checkpoints part of 9f
+  has run in real phases.
+
 ## Finished, waits for a release
 
 - **The compact point reaches the jobs of the foreman and of `gsdt-plan`** (fix): merged. Tried in the
@@ -244,7 +259,10 @@ Not agreed. Each needs a talk first.
   went a little over it (up to 308,578 for 300,000).
 - **`gsdt-plan --groups`: the last check sees the groups file of the same run** (fix): merged.
 - **"Mend it after all" may change an agreed screen without stopping the foreman** (fix): merged.
-- **A setting in front no longer hides a full test run** (fix): merged, the first half of 9g.
+- **From the [second whole run](#9-what-the-second-whole-run-showed)**, merged: 9b (mend it before
+  group N), 9c (fewer questions), the first part of 9f (the text on checkpoints), 9g (one count of
+  full test runs), 9h (a review after late mends), 9i (helpers not cut off), 9j (the computer's sleep), a
+  part of 9l (the writer's lock) and 9m (the proof page). None of it has run in a whole phase yet.
 
 Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 is 2a to 2e,
 8 is 1b, 9 is 3a, 10 is 2g, 11 is 1d, 12 is 4a, 13 is 5a, 14 is 5b, 15 is 3b, 16 is 6a,
