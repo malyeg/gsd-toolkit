@@ -21,7 +21,7 @@ const way=k=>{const w=ways[k]??'';if(w!==''&&!w.endsWith('!')){delete ways[k];fs
 if(process.argv[2]==='auth'){console.log(JSON.stringify({loggedIn:true,authMethod:ways.auth??'claude.ai'}));process.exit(0)}
 const ask=fs.readFileSync(0,'utf8'),pd='.planning/phases/01-x/',say=o=>console.log(JSON.stringify(o));
 const kind=/gsdt-foreman probe: (\\S+)/.exec(ask)?'probe':/gsdt-foreman job: (\\w+)/.exec(ask)?.[1]??'?';
-fs.appendFileSync(here+'/calls',JSON.stringify({kind,ask,env:Object.keys(process.env),window:process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW})+'\\n');
+fs.appendFileSync(here+'/calls',JSON.stringify({kind,ask,env:Object.keys(process.env),window:process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW,helpers:process.env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS})+'\\n');
 const git=c=>execSync('git -c user.name=t -c user.email=t@example.invalid '+c,{stdio:'ignore'});
 let out={result:'moved_on',said:'done',questions:[]};const w=way(kind);
 const ANY={text:'Which colour?',options:[{label:'Red',effect:'red'},{label:'Blue',effect:'blue'}],recommended:1};

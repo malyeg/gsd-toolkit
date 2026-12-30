@@ -228,7 +228,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     // the project's compact point, as gsdt-start reads it; the one the foreman itself was started with is no word about the project
     const compact = compactResolve(main);
     if (!compact.ok) return halt(compact.message);
-    const env = cleanEnv(process.env, { ...(compact.value === '' ? {} : { [COMPACT_ENV]: compact.value }), [WRITER_ENV]: token, GSDT_FLOW_FRESH: '0', NPM_CONFIG_USERCONFIG: '/dev/null' }) as Record<string, string>;
+    // `claude -p` ends a helper in the background 10 minutes after its last turn, exits 0, and the work is missing: 0 = no such end. The job's own limits hold it
+    const env = cleanEnv(process.env, { ...(compact.value === '' ? {} : { [COMPACT_ENV]: compact.value }), CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0', [WRITER_ENV]: token, GSDT_FLOW_FRESH: '0', NPM_CONFIG_USERCONFIG: '/dev/null' }) as Record<string, string>;
     const named = words(confGet(main, 'foreman_files')), shut = envShut(top, named);
     const secrets = [...secretFiles(main, top, named), ...homeSecrets(env)]; // one list for the job, its browser checks and the reviewer
     checkPayer(env);

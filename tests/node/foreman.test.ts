@@ -227,6 +227,14 @@ for (const [line, at] of [['', '300000'], ['compact_at = 400000', '400000'], ['c
   });
 }
 
+it('claude -p waits for the helpers a job started in the background as long as they need: the limits of the job hold them', async (w) => {
+  await answered(w);
+  assert.equal((await w.run('1', '--no-wait')).rc, 0);
+  const calls = (w.calls() as unknown as { kind: string; helpers?: string }[]).filter((c) => c.kind !== 'codex');
+  assert.ok(calls.some((c) => c.kind === 'execute'));
+  assert.deepEqual([...new Set(calls.map((c) => c.helpers))], ['0']);
+});
+
 it('a compact point that is none stops the foreman before any job, with the words of gsdt-start', async (w) => {
   w.conf('compact_at = 5');
   const r = await w.run('1', '--no-wait');

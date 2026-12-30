@@ -34,6 +34,8 @@ becomes its release notes.
 - **Sleep no longer eats a job's time.** The time limits of `gsdt-foreman` and `gsdt-plan`
   went on while the Mac slept, so a job of a few minutes could be stopped as too slow.
   Now they count only the time awake.
+- **A foreman job waits for its helpers.** Claude ended a helper in the background after
+  10 minutes, without a word that its work was missing. Now only the job's own time limit does.
 
 ## 0.48.0
 
