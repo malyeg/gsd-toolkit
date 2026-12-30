@@ -427,7 +427,7 @@ test('first: as today. second: a reason. third: the owner\'s typed yes, good for
   assert.match(readFileSync(path.join(s.dir, '.git/gsdt-full-runs.jsonl'), 'utf8'), /"why":"the port was taken by a crashed server"/);
 });
 
-test('one yes is good for one run, also with two suites waiting; a run cut short gives it back; another worktree has its own count', () => {
+test('one yes is good for one run, also with two suites waiting; a run cut short gives it back; other code in another worktree has its own count', () => {
   const s = session();
   const thrice = (command: string, cwd = s.dir): HookAnswer => (goes(s.run(command, 9, { cwd })), goes(s.run(`FULL_RUN_WHY=crash ${command}`, 9, { cwd })), s.run(command, 9, { cwd }));
   held(thrice(E2E), /Only the owner/);
@@ -438,12 +438,80 @@ test('one yes is good for one run, also with two suites waiting; a run cut short
   held(s.run('npm test', 9), /Only the owner/);
   const wt = path.join(tmp(), 'wt');
   s.git('worktree', 'add', '-q', wt);
-  goes(s.run(E2E, 9, { cwd: wt }), 'its own count');
+  write(path.join(wt, 'src/page.ts'), 'export const b = 1;\n');
+  goes(s.run(E2E, 9, { cwd: wt }), 'other code');
   // two worktrees wait for the same yes: it opens one
   held(thrice('pnpm test:e2e', wt), /Only the owner/);
   s.type();
   goes(s.run('pnpm test:e2e', 9, { cwd: wt }));
   held(s.run('npm test', 9), /Only the owner/);
+});
+
+test('one count for all worktrees: a builder in its own, the main one after it, and it stays when the worktree is gone', () => {
+  const s = session(), a = path.join(tmp(), 'a'), b = path.join(tmp(), 'b');
+  s.git('worktree', 'add', '-q', '--detach', a), s.git('worktree', 'add', '-q', '--detach', b);
+  // two helpers of one session: each says its own agent and the record of the session (seen live, 2026-12-30)
+  goes(s.call('PreToolUse', 'h1', E2E, { cwd: a, agent_id: 'one' }));
+  goes(s.call('PostToolUse', 'h1', E2E, { cwd: a, agent_id: 'one', duration_ms: 9 * 60000, tool_response: { stdout: '12 passed' } }));
+  s.git('worktree', 'remove', '--force', a);
+  held(s.run(E2E, 9), /already ran on the same code \(tracked and new files\) in the worktree a: 9 min, 12 passed/);
+  goes(s.run(`FULL_RUN_WHY=crash ${E2E}`, 9));
+  held(s.run(E2E, 9, { cwd: b }), /ran 2 times[^]*Only the owner/);
+});
+
+test('the run of another session in another worktree asks for a reason at most, and never holds as still running', () => {
+  const s = session(), a = path.join(tmp(), 'a'), other = { cwd: a, transcript_path: path.join(tmp(), 'other.jsonl'), session_id: 'other' };
+  s.git('worktree', 'add', '-q', '--detach', a);
+  for (const id of ['o1', 'o2']) {
+    goes(s.call('PreToolUse', id, id === 'o1' ? E2E : `FULL_RUN_WHY=crash ${E2E}`, other));
+    goes(s.call('PostToolUse', id, E2E, { ...other, duration_ms: 9 * 60000, tool_response: {} }));
+  }
+  held(s.run(E2E, 9), /already ran[^]*FULL_RUN_WHY=/);
+  goes(s.run(`FULL_RUN_WHY="mine has another database" ${E2E}`, 9));
+  goes(s.run(`FULL_RUN_WHY="and once more" ${E2E}`, 9), 'its own second one: the two of the other session do not count for the owner');
+  held(s.run(`FULL_RUN_WHY="and again" ${E2E}`, 9), /ran 2 times[^]*Only the owner/);
+  const t = session(), c = path.join(tmp(), 'c'), far = { cwd: c, transcript_path: path.join(tmp(), 'far.jsonl'), session_id: 'far' };
+  t.git('worktree', 'add', '-q', '--detach', c);
+  goes(t.call('PreToolUse', 'bg', E2E, far)), goes(t.call('PostToolUse', 'bg', E2E, { ...far, duration_ms: 1000, tool_response: { backgroundTaskId: 'b1' } }));
+  const r = t.run(E2E, 9);
+  held(r, /already ran/);
+  assert.doesNotMatch(r.stderr, /still running/);
+});
+
+test('a new worktree with the name of a removed one does not take over its runs; the last run is the last by time', () => {
+  const s = session(), a = path.join(tmp(), 'a'), as = (name: string): Line => ({ cwd: a, transcript_path: path.join(tmp(), `${name}.jsonl`), session_id: name });
+  const ran = (id: string, min: number, more: Line, command = E2E): void => {
+    goes(s.call('PreToolUse', id, command, more));
+    goes(s.call('PostToolUse', id, E2E, { ...more, duration_ms: min * 60000, tool_response: {} }));
+  };
+  const add = (): string => s.git('worktree', 'add', '-q', '--detach', a);
+  add();
+  const old = as('old'), young = as('young');
+  ran('o1', 9, old), ran('o2', 9, old, `FULL_RUN_WHY=crash ${E2E}`);
+  s.git('worktree', 'remove', '--force', a), add();
+  ran('n1', 9, young, `FULL_RUN_WHY="another folder" ${E2E}`);
+  ran('n2', 9, young, `FULL_RUN_WHY=crash ${E2E}`);
+  // an old log beside the new one: its lines are read after those of the shared one, and are older
+  const log = path.join(s.dir, '.git/gsdt-full-runs.jsonl'), t = session(), [one, two] = [1, 2].map((n) => ({ id: `x${n}`, suites: {} as Line, state: '', at: Date.now() - n * 60000, bg: false, record: t.rec, ms: (9 + n) * 60000, found: '' }));
+  const like = JSON.parse(readFileSync(log, 'utf8').split('\n')[0] as string) as { suites: Line; state: string };
+  t.git('worktree', 'add', '-q', '--detach', path.join(tmp(), 'b'));
+  goes(t.call('PreToolUse', 'probe', E2E));
+  const state = (JSON.parse(readFileSync(path.join(t.dir, '.git/gsdt-full-runs.jsonl'), 'utf8').split('\n')[0] as string) as { state: string }).state;
+  const lineOf = (x: object | undefined): string => `${JSON.stringify({ ...x, suites: like.suites, state })}\n`;
+  writeFileSync(path.join(t.dir, '.git/gsdt-full-runs.jsonl'), lineOf({ ...one, wt: '.' })), writeFileSync(path.join(t.dir, '.git/worktrees/b/gsdt-full-runs.jsonl'), lineOf(two));
+  held(t.run(E2E, 9), /ran twice on the same code \(11 min; 10 min\)/);
+});
+
+test('the logs of before, one in each worktree, are still read; what is older than 14 days is not', () => {
+  const s = session(), a = path.join(tmp(), 'a');
+  s.git('worktree', 'add', '-q', '--detach', a);
+  goes(s.run(E2E, 9));
+  const log = path.join(s.dir, '.git/gsdt-full-runs.jsonl'), old = path.join(s.dir, '.git/worktrees/a/gsdt-full-runs.jsonl');
+  const lines = readFileSync(log, 'utf8').replace(/,"wt":"[^"]*"/g, '');
+  rmSync(log), writeFileSync(old, lines);
+  held(s.run(E2E, 9), /already ran on the same code \(tracked and new files\) in the worktree a: 9 min/);
+  writeFileSync(old, lines.replace(/"at":(\d+)/g, (_x, t: string) => `"at":${Number(t) - 15 * 24 * 3600_000}`));
+  goes(s.run(E2E, 9));
 });
 
 test('a change of code starts the count again; a commit, a plan or a document does not', () => {
@@ -611,6 +679,7 @@ test('the whole way, as Claude calls it: the `sh`, the guard, the count, for a s
 test('one yes, one run: two that start at the same moment, here and in another worktree', () => {
   const s = session(), wt = path.join(tmp(), 'wt');
   s.git('worktree', 'add', '-q', wt);
+  write(path.join(wt, 'src/page.ts'), 'export const b = 1;\n');
   const twice = (cwd: string): void => (goes(s.run(E2E, 9, { cwd })), goes(s.run(`FULL_RUN_WHY=crash ${E2E}`, 9, { cwd })), held(s.run(E2E, 9, { cwd }), /Only the owner/));
   twice(s.dir), twice(wt);
   s.type();

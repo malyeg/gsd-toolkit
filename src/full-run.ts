@@ -64,7 +64,7 @@ export function ownerYes(file: string, after: number, max = TAIL): string[] {
   return found;
 }
 
-// ── the count: one line for each event, in the worktree's own git folder ────
+// ── the count: one line for each event, in the git folder that all worktrees share ────
 
 /** A run shorter than this never counts. */
 const LONG = 3 * 60000;
@@ -74,10 +74,12 @@ const OPEN = 120 * 60000;
 const LIMIT = 6000;
 /** `suites`: the full runs in it and how often it starts each. `key`: of a refusal, the suite that has to wait. */
 type Line = Partial<Run> & { refused?: true; key?: string };
+/** Older lines say nothing any more: they are not read. */
+const KEEP = 14 * 24 * 60 * 60000;
 /** One run, put together from its lines: the start, the task it became, its end. A refusal has no id. */
-type Run = { id: string; suites: Record<string, number>; state: string; at: number; bg: boolean; shell?: boolean; started?: boolean; record: string; mixed?: boolean; why?: string; yes?: string; task?: string; ms?: number; found?: string };
+type Run = { id: string; /** its worktree, by the name of its git folder; '.' = the main checkout */ wt?: string; suites: Record<string, number>; state: string; at: number; bg: boolean; shell?: boolean; started?: boolean; record: string; mixed?: boolean; why?: string; yes?: string; task?: string; ms?: number; found?: string };
 const LOG = 'gsdt-full-runs.jsonl';
-type Place = { top: string; common: string; log: string; rules: FullRules };
+type Place = { top: string; common: string; /** as Run.wt */ wt: string; /** when it was made: a removed one of the same name has older runs */ made: number; log: string; rules: FullRules };
 
 let deadline = 0;
 function ask(cmd: string, args: string[], input?: string): string | null {
@@ -92,7 +94,10 @@ function place(dir: string): Place | null {
   if (!top || !own || !common) return null;
   const main = /^worktree (.*)/.exec(ask('git', ['-C', dir, 'worktree', 'list', '--porcelain']) ?? '')?.[1] ?? top;
   if (!toolkitRepo(main) || confGet(main, 'full_run_limit') === 'off') return null;
-  return { top, common: path.resolve(dir, common), log: path.join(own, LOG), rules: fullRules(main) };
+  const all = path.resolve(dir, common), wt = path.basename(path.dirname(own)) === 'worktrees' ? path.basename(own) : '.';
+  // git writes `commondir` once, when it makes the worktree
+  const made = wt === '.' ? 0 : (lstatSync(path.join(own, 'commondir'), { throwIfNoEntry: false })?.mtimeMs ?? 0);
+  return { top, common: all, wt, made: Math.floor(made), log: path.join(all, LOG), rules: fullRules(main) };
 }
 export const fullRules = (main: string): FullRules => ({ fullRun: confGet(main, 'full_run'), test: testCmd(main) });
 
@@ -119,6 +124,22 @@ function codeState(top: string): string {
 
 const readLog = (file: string): Line[] => linesOf(read(file), '') as Line[];
 const write = (file: string, l: Line): void => appendFileSync(file, `${JSON.stringify(l)}\n`);
+/** The shared log, and those of before, when each worktree kept its own (gone with it): their lines get its name. */
+function allLines(common: string): Line[] {
+  const since = Date.now() - KEEP;
+  const lines = globSync([LOG, `worktrees/*/${LOG}`], { cwd: common }).flatMap((f) => {
+    const wt = path.dirname(f) === '.' ? '.' : path.basename(path.dirname(f));
+    return readLog(path.join(common, f)).map((l) => (l.id !== undefined && l.at === undefined ? l : { wt, ...l }));
+  });
+  const old = new Set(lines.flatMap((l) => (l.id !== undefined && l.at !== undefined && l.at < since ? [l.id] : [])));
+  const kept = lines.filter((l) => (l.id === undefined ? (l.at ?? 0) >= since : !old.has(l.id)));
+  // the first line of a run says when it started: the runs in that order, whichever file they are from
+  const began = new Map(kept.flatMap((l) => (l.id !== undefined && l.at !== undefined ? [[l.id, l.at] as const] : [])));
+  const time = (l: Line): number => (l.id === undefined ? l.at : began.get(l.id)) ?? 0;
+  return kept.sort((a, b) => time(a) - time(b));
+}
+/** the record of the session that a run belongs to: a helper's lies in the folder of the one that started it */
+const sessionOf = (record: string): string => record.replace(/[\\/]subagents[\\/][^\\/]*$/, '.jsonl');
 function runsIn(log: Line[]): Run[] {
   const runs = new Map<string, Run>();
   for (const l of log) if (l.id !== undefined) runs.set(l.id, { ...runs.get(l.id), ...l } as Run);
@@ -173,7 +194,7 @@ function take(yes: string, id: string, common: string): boolean {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
     }
-    const holder = read(file), r = globSync([LOG, `worktrees/*/${LOG}`], { cwd: common }).flatMap((l) => runsIn(readLog(path.join(common, l)))).find((x) => x.id === holder);
+    const holder = read(file), r = runsIn(allLines(common)).find((x) => x.id === holder);
     const ms = r === undefined ? undefined : (r.ms ?? (r.task === undefined ? undefined : ended(r, [r.record])?.ms));
     if (ms === undefined || ms >= LONG) return false;
   }
@@ -214,27 +235,29 @@ function before(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   const f = find(command, cwd);
   if (f === null) return GO;
   const { at, suites, why } = f, names = Object.keys(suites);
-  const main = str(p.transcript_path).replace(/[\\/]subagents[\\/][^\\/]*$/, '.jsonl');
+  const main = sessionOf(str(p.transcript_path));
   const record = str(p.agent_id) === '' ? main : main.replace(/\.jsonl$/, `/subagents/agent-${str(p.agent_id)}.jsonl`);
-  const state = codeState(at.top), log = readLog(at.log);
+  const state = codeState(at.top), log = allLines(at.common);
+  // the same worktree or the same session, with its helpers in theirs. The run of another session is a reason to think, never the owner's
+  const own = (l: Line): boolean => (l.wt === at.wt && (l.at ?? 0) >= at.made) || (main !== '' && sessionOf(l.record ?? '') === main);
   for (const r of runsIn(log)) {
     const e = r.state === state && r.ms === undefined && r.task ? ended(r, [r.record, main, record]) : undefined;
     if (e) write(at.log, e), log.push(e);
   }
   const all = runsIn(log), same = all.filter((r) => r.state === state);
-  const open = why !== '' ? undefined : names.find((k) => same.some((r) => r.suites[k] && inBack(r) && Date.now() - r.at < OPEN));
+  const open = why !== '' ? undefined : names.find((k) => same.some((r) => own(r) && r.suites[k] && inBack(r) && Date.now() - r.at < OPEN));
   if (open !== undefined) {
     return stop(`BLOCKED: the full run ${open} on this code is still running, or its end is not known: wait for it and read its result. If it is gone, start with the reason:  FULL_RUN_WHY="<reason>" <the same command>`);
   }
   // each suite by itself
   const judged = names.map((key) => {
-    const done = same.filter((r) => counts(r, key, all)), now = suites[key] as number;
+    const seen = same.filter((r) => counts(r, key, all)), done = seen.filter(own), now = suites[key] as number;
     // the time of other work never leads to the owner: only when the suite alone is known to be long
-    const sure = all.some((r) => long(r, key)), n = done.length > 0 || all.some((r) => counts(r, key, all)) ? starts(done, key) + now : 1;
-    return { key, now, done, last: done.at(-1), need: n > 2 && sure ? 3 : n > 1 ? 2 : 1 };
+    const sure = all.some((r) => long(r, key)), known = seen.length > 0 || all.some((r) => counts(r, key, all)), n = known ? starts(done, key) + now : 1, far = known ? starts(seen, key) + now : 1;
+    return { key, now, done, last: done.at(-1) ?? seen.at(-1), need: n > 2 && sure ? 3 : far > 1 ? 2 : 1 };
   });
   const start: Line = {
-    id, suites, state, at: Date.now(), bg: f.shell || obj(p.tool_input).run_in_background === true, record,
+    id, wt: at.wt, suites, state, at: Date.now(), bg: f.shell || obj(p.tool_input).run_in_background === true, record,
     ...(f.shell ? { shell: true } : {}), ...(f.mixed ? { mixed: true } : {}), ...(why === '' ? {} : { why }),
   };
   const many = (j: { key: string; now: number }): string => `BLOCKED: this command starts the full run ${j.key} ${j.now} times on the same code.`;
@@ -243,7 +266,7 @@ function before(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   const second = why === '' ? judged.find((j) => j.need === 2) : undefined;
   if (second !== undefined) {
     return stop(
-      second.last === undefined ? many(second) : `BLOCKED: the full run ${second.key} already ran on the same code (tracked and new files): ${told(second.last)}.`,
+      second.last === undefined ? many(second) : `BLOCKED: the full run ${second.key} already ran on the same code (tracked and new files)${second.last.wt === at.wt ? '' : ` in ${second.last.wt === '.' ? 'the main checkout' : `the worktree ${second.last.wt}`}`}: ${told(second.last)}.`,
       'Test only what failed first: that file or that test, several times, under made load if it fails only under load. Then ONE full run to confirm.',
       'If a second full run is really needed, put the reason in the command:  FULL_RUN_WHY="<reason>" <the same command>',
       'Good reasons: the machine, a port or a container crashed; a gate still owes a clean pass after a flaky one. To see a failure again is not a reason.',
@@ -251,10 +274,10 @@ function before(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   }
   if (wait.length > 0) {
     // the yes has to be later than the refusal of every suite that waits: the owner was told about each
-    const asked = wait.map(({ key, last }) => log.find((l) => l.refused && l.key === key && l.state === state && (l.at as number) > (last?.at ?? 0))?.at);
+    const asked = wait.map(({ key, last }) => log.find((l) => l.refused && own(l) && l.key === key && l.state === state && (l.at as number) > (last?.at ?? 0))?.at);
     const yes = ownerYes(main, asked.includes(undefined) ? Infinity : Math.max(...(asked as number[]))).find((y) => take(y, id, at.common));
     if (yes === undefined) {
-      wait.forEach(({ key }, i) => asked[i] ?? write(at.log, { refused: true, key, state, at: Date.now() }));
+      wait.forEach(({ key }, i) => asked[i] ?? write(at.log, { refused: true, wt: at.wt, record: main, key, state, at: Date.now() }));
       const ran = wait.map(({ key, done }) => ({ key, n: starts(done, key), told: done.map(told).join('; ') })), them = wait.length > 1 ? 'them' : 'it';
       return stop(
         `BLOCKED: the full run ${ran.map((r) => `${r.key} ran ${r.n} times`).join(', ')} on the same code (tracked and new files). Only the owner can allow one more; FULL_RUN_WHY does not help, and no other script or spelling either.`,
@@ -272,7 +295,7 @@ function before(p: Obj, id: string, command: string, cwd: string): HookAnswer {
 /** After a command, also a failed one: how long a run in front took, and what it found. */
 function after(p: Obj, id: string, command: string, cwd: string): HookAnswer {
   // a script may be gone by now: then the worktree of the session
-  const at = find(command, cwd)?.at ?? place(cwd), r = at === null ? undefined : runsIn(readLog(at.log)).find((x) => x.id === id);
+  const at = find(command, cwd)?.at ?? place(cwd), r = at === null ? undefined : runsIn(allLines(at.common)).find((x) => x.id === id);
   if (at === null || r === undefined) return GO;
   const said = obj(p.tool_response), error = str(p.error), task = str(said.backgroundTaskId);
   const ms = typeof p.duration_ms === 'number' ? p.duration_ms : Date.now() - r.at;

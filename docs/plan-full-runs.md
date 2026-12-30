@@ -129,3 +129,11 @@ Tried once in a live Claude session (2026-12-27, version 2.1.358, a made-up proj
 The foreman's jobs run with every hook off, so today nothing is counted or refused there. The count has to come another
 way: the foreman sees what a job starts, or a wrapper does. A job has no person at the terminal either: its third run has
 to become a question of the foreman to the owner, with the sentence of the refusal.
+
+## One count for all worktrees (after run 8, 2026-12-30)
+
+- One log in the git folder that all worktrees share; each line names its worktree (`wt`). The logs of before are still read; runs older than 14 days are not.
+- Runs in this worktree (of any session), and those of this session and its helpers in other worktrees, count fully, up to the owner's yes. Another session's run in another worktree asks for a reason at most, and never holds as "still running".
+- Tried live: a helper in its own worktree gives the hook the session id and the record of the main session, beside its own `agent_id` and folder.
+- Not seen: two helpers that start the same run in front at the same moment; a run in front counts when it ends.
+- A new worktree with the name of a removed one starts its own count: older runs of that name count as another worktree's.

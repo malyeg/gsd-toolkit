@@ -48,6 +48,8 @@ becomes its release notes.
   security finding open are still yours.
 - **A big build is no longer called stuck while it goes well.** `gsdt-foreman` asked you after eight build jobs,
   also when each one had finished a plan. Now only jobs that finish no plan count.
+- **Full test runs are counted over all worktrees.** A builder in its own worktree had its own count, gone with it.
+  Now one session has one count, with all its helpers. The run of another session in another worktree asks for a reason at most.
 
 ## 0.48.0
 
