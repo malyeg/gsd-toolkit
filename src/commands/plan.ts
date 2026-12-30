@@ -631,7 +631,7 @@ async function plan(a: Args): Promise<number> {
   process.on('SIGTERM', onSignal);
   process.on('SIGHUP', onSignal);
 
-  const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin'>): ReturnType<typeof askClaude> => {
+  const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin' | 'dirs'>): ReturnType<typeof askClaude> => {
     let mine: (() => void) | null = null;
     return askClaude({ ...o, cwd: top, env: compactEnv(compact.value), timeoutMs: a.minutes * 60_000 }, (k) => {
       if (mine !== null) kills.delete(mine);
@@ -682,7 +682,7 @@ async function plan(a: Args): Promise<number> {
       }
       for (const attempt of [1, 2] as const) {
         const s = nr === 2 ? sessions[kind] : undefined;
-        const r = await start({ role: 'critic', prompt: prompt(kind), schema: small ? changeForm(kind) : READERS[kind].schema, model: READERS[kind].model || a.model, resume: s?.id ?? '', seen: s?.seen ?? null, system: nr === 2 && s === undefined && startAgain !== '' ? startAgain : startFile, ...(share && kind === 'promises' ? { onBegin: begin } : {}) });
+        const r = await start({ role: 'critic', prompt: prompt(kind), schema: small ? changeForm(kind) : READERS[kind].schema, model: READERS[kind].model || a.model, resume: s?.id ?? '', seen: s?.seen ?? null, system: nr === 2 && s === undefined && startAgain !== '' ? startAgain : startFile, dirs: startDir === '' ? [] : [startDir], ...(share && kind === 'promises' ? { onBegin: begin } : {}) });
         if (kind === 'promises') begin(); // ended without a sign: nobody waits for it
         const data = r.data as Json | null;
         Object.assign(r.run, { reader: kind, look: nr, attempt });
@@ -834,11 +834,10 @@ async function plan(a: Args): Promise<number> {
       const renderEarlier = (j: Job): Map<string, string> => new Map(j.parts.slice(0, j.at).flatMap((p, i) => (p === null ? [] : [...renderPlans(p, inp.phase.items.filter((x) => j.groups[i]?.ids.includes(x.id)), { ...inp.meta, group: i + 1, ledger: null })])));
       const shared = (d: PlanData, touched: { changed: string[]; uses: string[] }): string => {
         const its = (ids: string[]): string => d.plans.flatMap((p) => p.tasks).filter((t) => ids.includes(t.id)).map((t) => JSON.stringify(t)).join('\n');
-        // the program's question to a later group holds all that the earlier ones changed: these readers get it as files, the plans as they are now. The ones in the repo are from before this run
+        // the plans of the earlier groups as they are now, whole: the ones in the repo are from before this run
         const earlier = job === null ? [] : [...renderEarlier(job)].map(([f, t]) => { const to = path.join(startDir, f); writeFileSync(to, t, { mode: 0o600 }); return to; });
-        const brief = (t: string): string => (t.startsWith('(from the program)') && earlier.length > 0 ? `${t.split('What changed there, in what it builds:')[0]}Read there what it is now:\n${earlier.map((f) => `  ${f} as it is now, not the file of that name in the repo`).join('\n')}` : t);
-        const findings = inp.findings.map((f) => { const x = d.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${brief(f.text)}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n');
-        return changeStart({ findings, changed: changedText(prev as PlanData, d, true), now: its(touched.changed), uses: its(touched.uses) }) + note;
+        const findings = inp.findings.map((f) => { const x = d.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${f.text}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n');
+        return changeStart({ earlier, findings, changed: changedText(prev as PlanData, d, true), now: its(touched.changed), uses: its(touched.uses) }) + note;
       };
       const writeStart = (d: PlanData, name: string): string => {
         const its = usesChanged(prev as PlanData, d), docs = inp.read.filter((f) => f.startsWith('.planning/')), file = path.join(startDir, name);

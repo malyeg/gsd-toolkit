@@ -13,6 +13,8 @@ becomes its release notes.
   the answers and all that changed. Now that stands once, in the start that they share, with each changed task whole, so that they
   need not open the old plan files for it. Nothing is left out and no look is dropped.
   The plans of earlier groups they read as this run left them, no longer the old files in the repo.
+  They get the old words beside the new ones, and those plans whole as files in a folder of the run. A reader that
+  could not open one of them did not look: it is asked once more, then the run stops.
 - **After a replan in groups one reader holds all plans beside each other.** `gsdt-plan <N> --replan` changes one group
   after the other, and nobody read them together afterwards: in our second whole run four plans said opposite
   things about one function. Now a fresh reader looks for places where two plans cannot both be right, or where a

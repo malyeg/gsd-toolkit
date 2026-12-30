@@ -869,7 +869,7 @@ export function usesChanged(before: PlanData, after: PlanData, shape = false): {
 
 /**
  * What earlier groups changed, for a later group that uses some of it: of each changed task that `mine` uses what it builds (its files, what
- * it creates, its action) and its risks, not its proofs and checks; the others by number. One reader compares all plans in whole afterwards.
+ * it creates, its action) and its risks, the old words beside the new ones, not its proofs and checks; the others in a line each. One reader compares all plans in whole afterwards.
  */
 export function changedFor(before: PlanData, after: PlanData, mine: PlanData): string {
   const tasks = (d: PlanData): PlanTask[] => d.plans.flatMap((p) => p.tasks), own = new Set(tasks(mine).map((t) => t.id));
@@ -893,7 +893,20 @@ export function changedFor(before: PlanData, after: PlanData, mine: PlanData): s
     }),
   });
   const rest = ids.filter((id) => !used.includes(id));
-  return `${changedText(part(before), part(after), true)}${rest.length > 0 ? `\nAlso changed, but no task of this group names what they make: ${rest.join(', ')}.` : ''}`;
+  /** what a task makes and what its files are joined to, in one line */
+  const lines = (d: PlanData, id: string): [string, string] | null => {
+    const p = d.plans.find((x) => x.tasks.some((t) => t.id === id)), t = p?.tasks.find((x) => x.id === id);
+    if (p === undefined || t === undefined) return null;
+    const links = p.links.filter((l) => t.files.some((f) => f.path === l.from)).map((l) => flat(`${l.to} (${l.via})`));
+    return [flat(t.creates.join('; ')) || 'nothing named', links.join('; ') || 'nothing named'];
+  };
+  const line = (id: string): string => {
+    const was = lines(before, id), now = lines(after, id);
+    if (now === null) return `- ${id}: made ${was?.[0]}, now gone`;
+    if (was === null) return `- ${id}: new, makes ${now[0]}; uses ${now[1]}`;
+    return `- ${id}: ${was[0] === now[0] ? `makes ${now[0]} as before` : `made ${was[0]}, now ${now[0]}`}; ${was[1] === now[1] ? `uses ${now[1]} as before` : `used ${was[1]}, now ${now[1]}`}`;
+  };
+  return `${bothWays(part(before), part(after))}${rest.length > 0 ? `\nAlso changed, but no task of this group names what they make. Before and now:\n${rest.map(line).join('\n')}` : ''}`;
 }
 
 // ── who looks again at a replan: code counts, no opinion ───────────────────────────────
@@ -1733,7 +1746,10 @@ ${o.plans}
 }
 
 /** the form of a reader at a replan */
-export const changeForm = (k: Reader): object => (k === 'rules' ? READERS.rules.schema : DEEP);
+export const changeForm = (k: Reader): object => {
+  const { type, properties, ...rest } = (k === 'rules' ? READERS.rules.schema : DEEP) as { type: string; properties: Record<string, object>; required: string[] };
+  return { type, properties: { ...properties, unread: { type: 'array', items: { type: 'string' }, description: 'each file named for you in the text you began with that you tried to open and could not; none: []' } }, ...rest, required: [...rest.required, 'unread'] };
+};
 
 /** the first look at a replan: what the review changed, with the rest at hand */
 export function changeReaderPrompt(kind: Reader, o: { n: string; title: string; read: string[]; facts: string[]; plans: string[] }): string {
@@ -1744,10 +1760,10 @@ The plan files on disk are the plan before the change: ${o.plans.join(', ')}. Op
 ` });
 }
 /** The part of that look which is long and the same for every reader: it goes into the start that they share, so it is paid once and then read from the cache. */
-export function changeStart(o: { findings: string; changed: string; now: string; uses: string }): string {
+export function changeStart(o: { earlier: string[]; findings: string; changed: string; now: string; uses: string }): string {
   return `The findings of the review and the answers:
 ${o.findings}
-
+${o.earlier.length === 0 ? '' : `\nThe plans of the groups before this one, whole, as they are now. Read them here; the files of the same names in the repo are from before the change, good only for the old words:\n${o.earlier.map((f) => `- ${f}`).join('\n')}\n`}
 What changed:
 ${o.changed}
 
@@ -1888,7 +1904,7 @@ export type AiRun = {
   /** a phase planned in groups: which one */
   group?: number;
 };
-export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** the compact point (compactEnv) */ env: Record<string, string | undefined>; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void };
+export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** the compact point (compactEnv) */ env: Record<string, string | undefined>; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void; /** folders outside `cwd` that it is given to read */ dirs?: string[] };
 
 /**
  * One headless Claude run: the prompt on stdin, only the reading tools, the answer as data that fits the
@@ -1898,7 +1914,7 @@ export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: 
 export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void = () => {}): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> {
   const args = ['-p', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--disable-slash-commands', '--permission-prompts', 'none', '--settings', process.env.GSDT_CLAUDE_SETTINGS || '{"disableAllHooks":true}', // the foreman's: hooks off, and the secret files refused
    
-    ...(o.onBegin ? ['--output-format', 'stream-json', '--verbose', '--include-partial-messages'] : ['--output-format', 'json']), ...(o.system ? ['--system-prompt-file', o.system] : []), ...(o.effort ? ['--effort', o.effort] : []), '--json-schema', JSON.stringify(o.schema), ...(o.model !== '' ? ['--model', o.model] : []), ...(o.resume !== '' ? ['--resume', o.resume] : [])];
+    ...(o.onBegin ? ['--output-format', 'stream-json', '--verbose', '--include-partial-messages'] : ['--output-format', 'json']), ...(o.system ? ['--system-prompt-file', o.system] : []), ...(o.effort ? ['--effort', o.effort] : []), ...(o.dirs ?? []).flatMap((x) => ['--add-dir', x]), '--json-schema', JSON.stringify(o.schema), ...(o.model !== '' ? ['--model', o.model] : []), ...(o.resume !== '' ? ['--resume', o.resume] : [])];
   const t0 = Date.now();
   const run: AiRun = { role: o.role, started: new Date(t0).toISOString(), seconds: 0, session: 'unknown', model_asked: o.model === '' ? 'default' : o.model, models: 'unknown', tokens: 'unknown', cost_usd: 'unknown', turns: 'unknown', result: 'error', reason: '', problems: [] };
   let out = '', errText = '', begun = false;
@@ -1936,6 +1952,13 @@ export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void
     const data = r.structured_output ?? null;
     if (r.is_error === true || end.code !== 0 || data === null) {
       run.reason = flat(`claude: ${typeof r.subtype === 'string' ? r.subtype : `exit ${end.code}`}${typeof r.result === 'string' && r.result !== '' ? `: ${r.result}` : data === null ? ': no answer in the asked form' : ''}`).slice(0, 600);
+      return { run, data: null, seen: u.seen };
+    }
+    // what it was given and could not open, it did not look at: said by Claude itself, or by the answer (unread)
+    const given = (x: unknown): boolean => (o.dirs ?? []).some((f) => JSON.stringify(x ?? null).includes(path.basename(f)));
+    const shut = [...(Array.isArray(r.permission_denials) ? r.permission_denials : []).map((x) => (x as Record<string, unknown>).tool_input), ...(Array.isArray((data as Record<string, unknown>).unread) ? (data as { unread: unknown[] }).unread : [])].filter(given);
+    if (shut.length > 0) {
+      run.reason = flat(`it could not open what it was given to read: ${shut.map((x) => JSON.stringify(x)).join(', ')}`).slice(0, 600);
       return { run, data: null, seen: u.seen };
     }
     run.result = 'ok';

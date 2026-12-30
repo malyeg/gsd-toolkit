@@ -921,7 +921,7 @@ if (a.wait) nap(a.wait);
 if (a.remove) fs.rmSync(path.join(process.cwd(), a.remove));
 if (a.sleep) setTimeout(() => {}, a.sleep);
 else if (a.raw !== undefined) { process.stdout.write(a.raw); process.exit(a.code || 0); }
-else process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: a.session || 'plan-1', num_turns: 3, total_cost_usd: a.cost, modelUsage: a.cost === undefined ? undefined : { 'model-a': { inputTokens: n, outputTokens: 10 * n, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: a.cost } }, structured_output: a.out }));
+else process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: a.session || 'plan-1', num_turns: 3, total_cost_usd: a.cost, modelUsage: a.cost === undefined ? undefined : { 'model-a': { inputTokens: n, outputTokens: 10 * n, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: a.cost } }, structured_output: a.out && JSON.parse(JSON.stringify(a.out).replaceAll('HERE', opt('--add-dir'))), permission_denials: a.denied ? [{ tool_name: 'Read', tool_input: { file_path: opt('--add-dir') + '/02-01-PLAN.md' } }] : [] }));
 `;
 const GSD = `#!/usr/bin/env node
 const fs = require('fs'), path = require('path'), cp = require('child_process');
@@ -3514,10 +3514,25 @@ test('gsdt-plan --replan in groups: the readers of a later group are shown the e
   assert.equal(r.rc, 0, r.err + r.out);
   const c = r.readers.promises.at(-1);
   assert.match(c.system, /F350: \(from the program\) An earlier group changed something that task 03\.1/);
-  const file = /(\S+02-02-PLAN\.md)[^\n]*as it is now/.exec(c.system)?.[1] ?? '';
+  const file = /^- (\S+02-02-PLAN\.md)$/m.exec(c.system)?.[1] ?? '';
   assert.ok(path.isAbsolute(file) && !file.startsWith(w.wt), `not the old one in the repo: ${file}`);
   assert.doesNotMatch(c.system, /the rest is left out here/);
+  assert.match(c.system, /What changed there, in what it builds:/, 'what changed is said, not only where it stands now');
+  assert.match(c.system, /^  - It takes whole cents, rounds half up and never returns less than 0\.$/m, 'the old words');
+  assert.match(c.system, /^  \+ It takes whole cents, rounds half up and gives 0 for 0\.$/m, 'the new words');
+  // the user's own settings may let nobody read outside the project
+  for (const x of [r.readers.rules, r.readers.promises, r.readers.tests].map((l: Any) => l.at(-1))) assert.equal(x.argv[x.argv.indexOf('--add-dir') + 1], path.dirname(file));
   assert.ok(!existsSync(file), 'gone after the run');
+});
+
+for (const [how, bad] of [
+  ['says that it could not open', { out: { rules: [{ rule: 'r', plan: 'p', gap: '' }], findings: [], unread: ['HERE/02-02-PLAN.md'] } }],
+  ['was refused', { denied: true, out: { rules: [], findings: [], unread: [] } }],
+] as [string, Any][]) test(`gsdt-plan --replan in groups: a reader that ${how} a file of the run did not look`, () => {
+  const w = seamWorld(), three = { out: rev({ answers: [{ finding: 'F350', real: true, how: 'g3 takes 0', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['g3 takes 0'] }] }) };
+  const r = w.run(['2', '--replan'], [SHAPED, three, { readers: { rules: [bad, bad] } }], LATER);
+  assert.equal(r.rc, 1, r.err + r.out);
+  assert.match(r.err, /the reader "rules" gave no usable answer[^\n]*could not open/);
 });
 
 test('changedFor: what earlier groups changed, for a group that uses one of them', () => {
@@ -3528,12 +3543,19 @@ test('changedFor: what earlier groups changed, for a group that uses one of them
   const a = changedFor(was, now, mine('Calls round_up(cents) once.'));
   assert.match(a, /Rounds down\./);
   assert.doesNotMatch(a, /two mails/);
-  assert.match(a, /Also changed, but no task of this group names what they make: 1\.2, 1\.3\./);
+  assert.match(a, /Also changed, but no task of this group names what they make/);
+  // one line for each: what it made and uses, before and now
+  const more = d(t('1.1', 'round_up', 'Rounds down.'), t('1.2', 'make_mail', 'Makes two mails.', { creates: ['make_mail(cents, to)'] }));
+  more.plans[0]!.links = [{ from: 'app/make_mail.py', to: 'app/post.py', via: 'send(mail)' }];
+  const c = changedFor(was, more, mine('Calls round_up(cents) once.'));
+  assert.match(c, /^- 1\.2: made make_mail\(cents\), now make_mail\(cents, to\); used nothing named, now app\/post\.py \(send\(mail\)\)$/m);
+  assert.match(c, /^- 1\.3: made old_sum\(cents\), now gone$/m);
+  assert.match(a, /^- 1\.2: makes make_mail\(cents\) as before; uses nothing named as before$/m);
   // a whole plan went away: what it made counts for the group that uses it
   const gone = { ...was, plans: [...was.plans, plan({ id: '3', title: 'Mails', depends_on: [], links: [], tasks: [t('3.1', 'send_mail', 'Sends a mail.')] })] };
   const b = changedFor(gone, was, mine('Calls send_mail(cents) once.'));
   assert.doesNotMatch(b, /names what they make/);
-  assert.match(b, /Task 3\.1 [^\n]*went away, with what it made: send_mail\(cents\)/);
+  assert.match(b, /Task 3\.1 went away:\n[^\n]*send_mail\(cents\)/);
   assert.match(changedFor(was, now, mine('Calls old_sum(cents) once.')), /^(?![\s\S]*names what they make:[^\n]*1\.3)[\s\S]*1\.3/, 'a task that went away and is used is said');
 });
 
