@@ -109,6 +109,8 @@ it. It is held while the holder or any of those lives.
   note does. A plain terminal, `--all` and `--reviewer` only read, and so do
   `gsdt-list` and the others that ask the same code. Preparing or recovering a
   review writes, so it always needs the lock.
+  `gsdt-plan` asks it too, for the session it runs in: a lock taken that way goes
+  back when `gsdt-plan` ends, unless the session asked itself meanwhile (since run 8).
 - The guard refuses the phase commands of another session. `gsdt-wt-new` on an
   existing worktree, `gsdt-finish` and `gsdt-wt-finish` refuse while another
   holds it; the session that holds it may finish.

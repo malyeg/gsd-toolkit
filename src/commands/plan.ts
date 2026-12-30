@@ -28,6 +28,7 @@ import { putWhole } from '../foreman-leave.ts';
 import { foldedIn, readRounds } from '../group-review.ts';
 import { DESIGN_NO, uiAgreeState, uiChangingPlans } from '../ui.ts';
 import { gsdVersion } from '../version.ts';
+import { borrowSession } from '../writer-lock.ts';
 
 export const HELP = `
 gsdt-plan — EXPERIMENTAL: plan one phase, in its phase-<N>-* worktree, when
@@ -563,6 +564,7 @@ async function plan(a: Args): Promise<number> {
   if (program === null) return die(cliMissing());
   const gsd = gsdRunner(program, top);
   const want = a.replan ? 'replan' : 'plan';
+  borrowSession(top);
   const f0 = flowStep(top, n, a.ui);
   if (f0.step !== want) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
   const names = readdirSync(pd);

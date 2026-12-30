@@ -20,10 +20,14 @@ export type Writer = {
   holder: Proc | null; thread: string;
   /** what came from it: a job's watcher and helpers, the session gsdt-start opened */
   helpers: Proc[];
+  /** a session's lock that a command took for it (borrowSession): its process. The session's own ask makes it the session's */
+  lent?: string;
 };
-export type WriterAsk = { kind: WriterKind; phase: string; holder: Proc | null; thread?: string };
+export type WriterAsk = { kind: WriterKind; phase: string; holder: Proc | null; thread?: string; lent?: string };
 /** the environment name that tells a child it belongs to the holder */
 export const WRITER_ENV = 'GSDT_WRITER';
+/** set by a command that asks for its session: its process */
+const LENT_ENV = 'GSDT_WRITER_LENT';
 
 function writerFile(top: string, env: NodeJS.ProcessEnv): string {
   let real = top;
@@ -70,7 +74,7 @@ export function writerWords(w: Writer, rows: PsRow[] | null = psTable(), env: No
 export function takeWriter(top: string, ask: WriterAsk, env: NodeJS.ProcessEnv = process.env): { ok: true; token: string } | { ok: false; why: string } {
   const file = writerFile(top, env);
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  const w: Writer = { kind: ask.kind, top, phase: ask.phase, token: randomUUID(), since: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), holder: ask.holder, thread: ask.thread ?? '', helpers: [] };
+  const w: Writer = { kind: ask.kind, top, phase: ask.phase, token: randomUUID(), since: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), holder: ask.holder, thread: ask.thread ?? '', helpers: [], ...(ask.lent === undefined ? {} : { lent: ask.lent }) };
   const tmp = `${file}.${w.token}`;
   writeFileSync(tmp, `${JSON.stringify(w)}\n`, { mode: 0o600 });
   try {
@@ -148,25 +152,27 @@ function clearDead(top: string, file: string, env: NodeJS.ProcessEnv): void {
   });
 }
 
-/** What came from the holder and must end before another may write. Only with the holder's token. */
-export function setHelpers(top: string, token: string, helpers: Proc[], env: NodeJS.ProcessEnv = process.env): boolean {
+function change(top: string, token: string, env: NodeJS.ProcessEnv, f: (w: Writer) => Writer): boolean {
   const file = writerFile(top, env);
   if (readWriter(top, env)?.token !== token) return false;
   return inTurn(file, () => {
     const w = readWriter(top, env);
     if (w === null || w.token !== token) return false;
-    replace(file, { ...w, helpers });
+    replace(file, f(w));
     return true;
   }) ?? false;
 }
 
-/** `holder`: only while it is still this process's (a foreman that was taken on is not). */
-export function releaseWriter(top: string, token: string, env: NodeJS.ProcessEnv = process.env, holder?: number): void {
+/** What came from the holder and must end before another may write. Only with the holder's token. */
+export const setHelpers = (top: string, token: string, helpers: Proc[], env: NodeJS.ProcessEnv = process.env): boolean => change(top, token, env, (w) => ({ ...w, helpers }));
+
+/** `holder`: only while it is still this process's (a foreman that was taken on is not). `lent`: only while it is still lent to that one. */
+export function releaseWriter(top: string, token: string, env: NodeJS.ProcessEnv = process.env, holder?: number, lent?: string): void {
   const file = writerFile(top, env);
   if (readWriter(top, env)?.token !== token) return;
   inTurn(file, () => {
     const w = readWriter(top, env);
-    if (w?.token === token && (holder === undefined || w.holder?.pid === holder)) {
+    if (w?.token === token && (holder === undefined || w.holder?.pid === holder) && (lent === undefined || w.lent === lent)) {
       // a foreman that ends while something of its jobs still runs leaves the worktree held for that
       const rows = psTable();
       if (w.kind === 'foreman' && w.helpers.some((h) => mayLive(h, rows))) return;
@@ -223,13 +229,32 @@ export function sessionTakes(top: string, phase: string, writes: boolean, env: N
   if (problem !== '') return problem;
   const me = sessionOf(env);
   const w = readWriter(top, env);
-  if (me === null || (w !== null && ours(w, env, me) && writerLives(w, env))) return '';
+  if (me === null) return '';
+  const lent = env[LENT_ENV] || undefined;
   try {
-    const r = takeWriter(top, { ...me, phase }, env);
+    if (w !== null && ours(w, env, me) && writerLives(w, env)) {
+      if (w.lent !== undefined && lent === undefined) change(top, w.token, env, ({ lent: _, ...x }) => x);
+      return '';
+    }
+    const r = takeWriter(top, { ...me, phase, ...(lent === undefined ? {} : { lent }) }, env);
     return r.ok ? '' : r.why;
   } catch {
     return ''; // a session whose own sandbox cannot write there: it works as before
   }
+}
+
+/** gsdt-plan asks gsdt-flow-next itself, and that makes its session the writer. When it was none before, and did not ask itself meanwhile, it is none after. */
+export function borrowSession(top: string): void {
+  const id = String(process.pid);
+  process.env[LENT_ENV] = id;
+  process.on('exit', () => {
+    try {
+      const w = readWriter(top);
+      if (w?.lent === id) releaseWriter(top, w.token, process.env, undefined, id);
+    } catch {
+      // its sandbox cannot write there
+    }
+  });
 }
 
 /** gsdt-start, or another command, before it changes an existing worktree: '' and this process holds it until it ends (or its session does), else why not. */

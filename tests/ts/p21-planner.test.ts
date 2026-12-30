@@ -19,6 +19,7 @@ import { groupReview, readRounds, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { guardArgv } from '../../src/guard.ts';
+import { readWriter } from '../../src/writer-lock.ts';
 import { cli as gsdCli, planOpen, reviewsProblem, wordCount } from '../../src/common.ts';
 
 // ── a small project in no particular language ───────────────────────────────
@@ -1015,6 +1016,23 @@ const alive = (w: World, who: string): boolean => {
     return false;
   }
 };
+
+test('gsdt-plan run from a session leaves the worktree free; a session that wrote there before keeps it', { skip: process.platform === 'win32' ? 'POSIX processes' : false }, () => {
+  const w = world(), home = path.dirname(w.wt), me = spawn('sleep', ['60'], { stdio: 'ignore' });
+  const e = { CLAUDE_PID: String(me.pid), XDG_CONFIG_HOME: path.join(home, 'config') };
+  const writer = (): number | undefined => readWriter(w.wt, { ...process.env, ...e })?.holder?.pid;
+  try {
+    const r = w.run(['2'], [{ out: good(), cost: 0.5 }, noFinding], e);
+    assert.equal(r.rc, 0, r.err + r.out);
+    assert.equal(writer(), undefined);
+    spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'flow-next', '2'], { cwd: w.wt, env: { ...process.env, ...e, GSDT_FLOW_FRESH: '0' } });
+    assert.equal(writer(), me.pid);
+    w.run(['2', '--replan'], [], e); // refused, no review yet: it asked for the step all the same
+    assert.equal(writer(), me.pid);
+  } finally {
+    me.kill('SIGKILL');
+  }
+});
 
 test('gsdt-plan: plan, critic, files, ROADMAP, commit; then flow-next says review', () => {
   const w = world();

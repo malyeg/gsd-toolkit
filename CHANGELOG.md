@@ -36,6 +36,8 @@ becomes its release notes.
   Now they count only the time awake.
 - **A foreman job waits for its helpers.** Claude ended a helper in the background after
   10 minutes, without a word that its work was missing. Now only the job's own time limit does.
+- **`gsdt-plan` run from a session no longer keeps the worktree for that session.** It asked for the
+  next step, and the review session after it was refused until you used `--take-over`.
 
 ## 0.48.0
 

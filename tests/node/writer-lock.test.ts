@@ -7,6 +7,7 @@ import type { ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { procOf } from '../../src/ai-run.ts';
 import { readWriter, releaseWriter, setHelpers, takeWriter, writerProblem } from '../../src/writer-lock.ts';
 
@@ -225,6 +226,33 @@ test('the refusal names the session, since when, its process, and what to do; th
     assert.equal(r.rc, 1, r.out);
     for (const re of [/"my chat"/, /since \d{4}-/, new RegExp(`process ${me.pid}`), /Close that session/, /gsdt-start -p 1 --take-over/]) assert.match(r.err, re);
     assert.doesNotMatch(r.err, /\n\s+at /);
+  } finally {
+    w.end();
+  }
+});
+
+test('a lock that gsdt-plan borrowed for its session goes back at its end; the session keeps it once it asked itself', { skip }, () => {
+  const w = world();
+  const as = { ...w.env, CLAUDE_PID: String(w.live().pid), CLAUDECODE: '1', GSDT_FLOW_FRESH: '0' };
+  // gsdt-plan asks gsdt-flow-next in its own process; `asks` = the session asks for its next step meanwhile, in another one
+  const plan = (asks: boolean): void => {
+    const code = `import { borrowSession, sessionTakes } from ${JSON.stringify(pathToFileURL(`${PKG}/src/writer-lock.ts`).href)};
+import { spawnSync } from 'node:child_process';
+const own = { ...process.env };
+borrowSession(${JSON.stringify(w.wt)});
+if (sessionTakes(${JSON.stringify(w.wt)}, '1', false) !== '') process.exit(9);
+if (${asks} && spawnSync(process.execPath, [${JSON.stringify(`${PKG}/src/launch.mjs`)}, 'flow-next', '1'], { cwd: ${JSON.stringify(w.wt)}, env: own }).status !== 0) process.exit(8);
+sessionTakes(${JSON.stringify(w.wt)}, '1', false);`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: w.wt, env: as, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  try {
+    plan(false);
+    assert.equal(readWriter(w.wt, w.env), null, 'free again');
+    plan(true);
+    assert.equal(readWriter(w.wt, w.env)?.holder?.pid, Number(as.CLAUDE_PID), 'the session asked: it is the writer');
+    plan(false);
+    assert.equal(readWriter(w.wt, w.env)?.holder?.pid, Number(as.CLAUDE_PID), 'it was the writer before');
   } finally {
     w.end();
   }
