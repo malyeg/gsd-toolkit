@@ -169,6 +169,12 @@ The fixes, the most valuable first:
 - **9e. Cheaper readers in a replan** (fix): building. The readers of one replan took $59, and $40 of
   that went into writing the same text to the cache again. 19 of their 50 looks found
   nothing, but each kind of look found something real, so none of them goes.
+  Two ideas from the first plan of the same phase ($99.95), not agreed yet:
+  - The planners of the groups share one start text too, together with the readers' one. About 60% of
+    what they open was already opened for an earlier group; at most about $4 (an estimate).
+  - A planner whose memory is squeezed just before it answers the findings: answer in a fresh session
+    with the plan, the findings and the files they name. It hit 5 of 19 answers; at most about $6,
+    and more a matter of quality. Whether those answers were worse was not checked.
 - **9f. Less text before the first line of code** (fix): merged for the first part. In the big phase a builder read
   about 172,000 to 188,000 characters of gsd-core's rules first; the 36,000 on checkpoints are now
   read only for a plan that has one. One small real build: the builder got the short words and
