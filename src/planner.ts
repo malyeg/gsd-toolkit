@@ -1761,7 +1761,7 @@ Your job:
 1. Write \`pairs\` first. Go through what one plan makes and another uses, calls, changes or explains. Copy the words of both: when it acts, when it does nothing, what it asks first, what it gives back, its options and their defaults, who may, what is kept. A sentence in a risk or in a reason counts as much as one in the action: the builder believes it.
 2. Hold the two beside each other. Can one builder follow this plan and another that one, and does it then work? Look above all at "never", "always", "only", "nothing", "as before" and at a plan that explains how another one's code behaves.
 3. A name, option or field that a plan uses: does a plan still make it, before it is used, with this shape?
-What one plan does wrong by itself was looked at: leave it. ${TOGETHER_FINDINGS}
+A clash counts when a builder who follows only its own plan would build something wrong or could not go on. A loose word that the same plan, its proof or a walk puts right is "small": nothing is changed for it. What one plan does wrong by itself was looked at: leave it. ${TOGETHER_FINDINGS}
 
 The plans as they are now:
 
