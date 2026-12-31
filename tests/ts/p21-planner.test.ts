@@ -4456,3 +4456,33 @@ test('gsdt-plan: a reader who calls a left hole serious is not waved away by the
   assert.equal(planOpen(v.pd, '02').length, 1, 'an open fault holds up the build');
   assert.doesNotMatch(LEDGER_FILE(v), /^- L1 /m);
 });
+
+// ── more than one mend at the end of a replan ──
+
+/** a replan whose last looks find these numbers of serious faults, one after the other; every fault gets an answer */
+const lastFinds = (...n: number[]): Any[] => {
+  let id = 3; // F2 and F3 are of the readers
+  const say = (fs: string[], x: string): Any => ({ out: rev({ answers: fs.map((finding) => ({ finding, real: true, how: 'done', task: '1.1' })), changes: [{ task: '1.1', done: [`${x} counts`] }] }) });
+  const looks = n.map((k, i) => { const l = lastSays('fault'); l.out.findings = Array.from({ length: k }, (_, j) => ({ ...l.out.findings[0], what: `look ${i + 1} fault ${j + 1}` })); return l; });
+  return [mend(), { readers: { rules: [found('rules', 'one'), found('rules', 'two')], last: looks } }, say(['F2'], 'a'), say(['F3'], 'b'), ...n.map((k, i) => say(Array.from({ length: k }, () => `F${++id}`), `look ${i + 1}`))];
+};
+/** the last looks of a run, the mends after the first of them, and whether each mend look was told that it is the last */
+const atTheEnd = (r: Any): Any => ({ rc: r.rc, looks: r.last.length, mends: r.calls.length - 3, final: r.last.slice(1).map((c: Any) => /This is the last look: nothing is changed after it/.test(c.stdin)), open: r.record.last_look.open.length });
+
+test('gsdt-plan --replan: while the serious faults get fewer the planner may mend twice more, each mend with its look', () => {
+  const run = (...n: number[]): Any => { const w = reviewedTwo(), r = w.run(['2', '--replan'], lastFinds(...n), LATER); return { ...atTheEnd(r), left: planOpen(w.pd, '02').map((x) => x.text) }; };
+  assert.deepEqual(run(2, 1, 0), { rc: 0, looks: 3, mends: 2, final: [false, false], open: 0, left: [] });
+  const stuck = run(2, 2, 0);
+  assert.deepEqual({ ...stuck, left: stuck.left.length }, { rc: 3, looks: 2, mends: 1, final: [false], open: 2, left: 2 }, 'not fewer: it stops, and both stay open');
+  assert.match(stuck.left[0], /look 2 fault 1/);
+  const most = run(4, 3, 2, 1, 0);
+  assert.deepEqual({ ...most, left: most.left.length }, { rc: 3, looks: 4, mends: 3, final: [false, false, true], open: 1, left: 1 }, 'three mends in all');
+});
+
+test('gsdt-plan: a first plan has the one mend it had, for a review comes after it', () => {
+  const w = world(), done = (f: string[], x: string): Any => ({ out: { ...good({ plans: [], risks: [], threats: [], answers: f.map((finding) => ({ finding, real: true, how: 'done', task: '1.1' })) }), tasks: [task({ done: [`${x} counts`] })], drop_plans: [], drop_tasks: [] } });
+  const two = lastSays('fault', 'one');
+  two.out.findings.push({ ...two.out.findings[0], what: 'two' });
+  const r = w.run(['2'], [{ out: good() }, { readers: { rules: [found('rules', 'one'), found('rules', 'two')], last: [two, lastSays('fault', 'still one')] } }, done(['F1'], 'a'), done(['F2'], 'b'), done(['F3', 'F4'], 'c')]);
+  assert.deepEqual(atTheEnd(r), { rc: 0, looks: 2, mends: 1, final: [true], open: 1 });
+});

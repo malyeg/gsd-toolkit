@@ -16,7 +16,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { flat, LEFT, keepScreensPrompt, leftList, leftNote, newScreens, screensNote, planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt } from '../planner.ts';
+import { flat, LAST_MENDS, LEFT, keepScreensPrompt, leftList, leftNote, newScreens, screensNote, planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, Left, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { answeredRounds, readTwice, GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, bigGroups, biggest, GROUP_IDS, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts, goneHits, goneNames } from '../plan-groups.ts';
 import type { GoneHit, Group, InGroups, Problem } from '../plan-groups.ts';
@@ -570,7 +570,7 @@ function readProgress(file: string): Progress | null {
 // ── the steps ───────────────────────────────────────────────────────────────
 
 const TRIES = 2;
-const notReady = (open: Finding[]): string => `NOT ready to build: the last look found what one mend did not close:\n${open.map((f) => `  - ${f.text}`).join('\n')}`;
+const notReady = (open: Finding[]): string => `NOT ready to build: the last look found what the mends after it did not close:\n${open.map((f) => `  - ${f.text}`).join('\n')}`;
 
 async function plan(a: Args): Promise<number> {
   const pl = phasePlace(C, a.repo, a.n, '<N>');
@@ -971,7 +971,7 @@ async function plan(a: Args): Promise<number> {
         record.plan = done.data;
         let s: { id: string; seen: Seen | null } | null = null;
         /** one look; an answer that is cut, unreadable or compared nothing is asked for once more, then the run fails: never "nothing found" */
-        const lastLook = async (nr: 1 | 2, changed: string, prompt: string): Promise<Finding[]> => {
+        const lastLook = async (nr: number, changed: string, prompt: string): Promise<Finding[]> => {
           say(nr === 1 ? "▶ a fresh reader looks at what the planner's last answer changed…" : '▶ the same reader looks at the mend…');
           for (const attempt of [1, 2] as const) {
             const r = await start({ role: 'critic', prompt, schema: LAST_SCHEMA, model: a.model, resume: s?.id ?? '', seen: s?.seen ?? null });
@@ -1004,15 +1004,19 @@ async function plan(a: Args): Promise<number> {
         };
         const text = bothWays(known, done.data);
         const fresh = (fs: Finding[], t: string): string => lastPrompt({ n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, mine: mine(fs), changed: t, plans: forCritic(done.files, ledgerRounds(done.data, inp.meta)) + note });
-        const bad = await lastLook(1, text, fresh([...new Set([...doubt, ...asked])], text));
-        if (bad.length > 0) {
-          const before = done.data;
-          await answer(bad);
+        // a replan has no review after it: it may mend again, as long as each mend leaves fewer serious faults than there were. The look at all plans together has its own end
+        const most = a.replan && !mending ? LAST_MENDS : 1;
+        let bad = await lastLook(1, text, fresh([...new Set([...doubt, ...asked])], text)), looks = 1;
+        for (let fewer = true; bad.length > 0 && fewer && looks <= most;) {
+          const before = done.data, were = bad;
+          await answer(were);
           record.plan = done.data;
           const mend = bothWays(before, done.data);
-          open = (await lastLook(2, mend, s === null ? fresh(bad, mend) : mendPrompt(mine(bad), mend))).map((f) => ({ ...f, id: openId(f.id, (job?.at ?? 0) + 1) }));
+          bad = await lastLook(++looks, mend, s === null ? fresh(were, mend) : mendPrompt(mine(were), mend, looks > most));
+          fewer = bad.length < were.length;
         }
-        record.last_look = { looks: bad.length > 0 ? 2 : 1, open };
+        open = bad.map((f) => ({ ...f, id: openId(f.id, (job?.at ?? 0) + 1) }));
+        record.last_look = { looks, open };
         if (open.length > 0) {
           done = { ...done, files: renderPlans(done.data, inp.items, { ...inp.meta, open }) };
           const wrong = textsOf(fileProblems(inp, done.files, gsd, job === null ? null : inp.items));

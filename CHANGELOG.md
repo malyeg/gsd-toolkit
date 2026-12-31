@@ -16,6 +16,9 @@ becomes its release notes.
   such a change may be left: it goes on a short list at the top of `<P>-PLAN-LEDGER.md` ("Left as the agreed screens say", L1, L2, …). A serious fault never may.
   You see the list with the review's findings, with the question about the screens, or, when neither comes, in the note of the build step.
   `gsdt-foreman` tells it before the build and in the question before the merge. It needs no answer. To have one added: `gsdt-ui agree <N> --no "<who: add L1>"`.
+- **A replan may mend up to two times more at its end.** When the last look at a replan still found something serious after the one mend, `gsdt-plan --replan` stopped
+  and asked for a whole new replan. Now it goes on by itself while the serious faults get fewer, three mends at most, each with a look by the same reader.
+  When they do not get fewer it stops as before: the plan is not ready to build. A first plan keeps its one mend, for a review comes after it.
 - **A big group is reviewed twice before its replan.** One round of the plan review named about half of what two rounds named in a group of 80
   promises. So a group over 40 promises now gets two first rounds, each by a fresh reviewer that does not see the other one. Both go into one replan, and a
   finding that both name is answered once. The flow names the two headings (`round 1 of 2`, `round 2 of 2`) and says "second round missing" until

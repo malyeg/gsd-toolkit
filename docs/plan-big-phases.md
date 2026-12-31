@@ -398,6 +398,13 @@ owner then said no to most of them, and each no cost a replan. All of these firs
 - **The list** is written by `leftList` and read by `leftAsAgreed` (`src/common.ts`). It is no gate, and an unreadable file is one warning. A line goes away when the plan
   changes that screen after all, and is no longer shown once the owner's words name it. Readers and reviewers are told that these holes are known.
 
+### More than one mend at the end of a replan
+
+In the same two runs the last look of a replan found something serious again and again, and one more replan cost far more than the mend itself: a mend with
+its look costs about $0.50, the first looks of the next replan several dollars. So in a replan the planner may mend again while each look finds fewer serious faults than the one
+before it, three mends at most (`LAST_MENDS`). Each has a look by the same reader, who is told "the last look" only when it is. Not fewer, or the third mend is used: what is left stays
+open and holds up the build, as before. A first plan keeps one mend; the look at all plans together keeps its own end.
+
 ## Size guards
 
 The owner's requirement of 2026-12-26: big files came up often and cost usage

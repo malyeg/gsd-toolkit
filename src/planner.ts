@@ -1870,9 +1870,11 @@ The plan as it is now:
 ${o.plans}
 `;
 }
-/** The same look at the one mend of what that reader found, in its own session. */
-export function mendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string): string {
-  return `The planner answered your findings. This is the last look: nothing is changed after it. Do your job again, only on what is below: is each finding really closed by these words, whole? Is a "not real" right? Did the mend take away something the old words (-) held, or does it make something else go wrong? Write \`compared\` first. A finding that is not closed comes back as "open". ${LAST_FINDINGS}
+/** how often the planner may mend what the last look finds in a replan; a first plan: once, for a review comes after it */
+export const LAST_MENDS = 3;
+/** The same look at a mend of what that reader found, in its own session. `final` = nothing can be mended after it. */
+export function mendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string, final = true): string {
+  return `The planner answered your findings. ${final ? 'This is the last look: nothing is changed after it.' : 'When you find nothing serious, the plan is built as it stands. What is serious may be mended once more, or stays open.'} Do your job again, only on what is below: is each finding really closed by these words, whole? Is a "not real" right? Did the mend take away something the old words (-) held, or does it make something else go wrong? Write \`compared\` first. A finding that is not closed comes back as "open". ${LAST_FINDINGS}
 
 Your findings and the answers:
 ${answered(mine)}
@@ -1968,7 +1970,7 @@ export type AiRun = {
   role: 'groups' | 'planner' | 'fix' | 'critic' | 'answer'; started: string; seconds: number; session: string | 'unknown'; model_asked: string; models: string[] | 'unknown';
   tokens: Tokens | 'unknown'; cost_usd: number | 'unknown'; turns: number | 'unknown'; result: 'ok' | 'error' | 'timeout' | 'stopped'; reason: string; problems: string[];
   /** a reader's run: which one, its first or second look, its first or second try */
-  reader?: Reader | 'last'; look?: 1 | 2; attempt?: 1 | 2;
+  reader?: Reader | 'last'; look?: number; attempt?: 1 | 2;
   /** a phase planned in groups: which one */
   group?: number;
   /** the most minutes it could take */
