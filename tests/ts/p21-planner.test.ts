@@ -16,7 +16,7 @@ import { changedFor, findingsMost, firstMinutes, planNamed, plansTogether, planP
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { cutLong, cutPlan } from '../../src/plan-cut.ts';
 import { joinParts, bigGroups, checkGroups, groupLimits, groupsPrompt, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups, goneHits, goneNames } from '../../src/plan-groups.ts';
-import { groupReview, readRounds, roundsRead } from '../../src/group-review.ts';
+import { groupReview, readRounds, roundMark, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { guardArgv } from '../../src/guard.ts';
@@ -3240,6 +3240,118 @@ test('gsdt-plan --replan in groups: a review that is not in git stops it before 
   assert.match(q.err, /git ignores \S*02-REVIEWS\.md[\s\S]*take the rule out of \.gitignore/);
 });
 
+/** three groups: the first one of 50 promises, over the 40 from which on a group is read twice; the others of 40 and 10 */
+const BIG = [[...FIRST, ...EXAMPLES.slice(0, 41)], EXAMPLES.slice(41, 81), EXAMPLES.slice(81)];
+function bigReviewed(by: Record<string, string>): World {
+  const w = wide(), t = (k: number): Any => ({ proves: [{ ids: BIG[k - 1], by: `test_g${k}`, start: 'a price of 5000 cents', expect: `g${k}() returns 4500` }] });
+  const r = w.run(['2', '--groups'], [split4([1, 2, 3].map((k) => grp(k, BIG[k - 1]!))), partOf(1, {}, t(1)), partOf(2, {}, t(2)), partOf(3, {}, t(3))]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  reviewIt(w, by);
+  return w;
+}
+const ONE = 'group 1, round 1 of 2', TWO = 'group 1, round 2 of 2', rest = { 'group 2': none, 'group 3': none, seams: none };
+const said2 = (w: World): string | null => reviewsProblem(path.join(w.pd, '02-REVIEWS.md'), 'codex');
+
+test('a review by group: a group over 40 promises wants two first rounds; one of 40 wants one', () => {
+  const w = bigReviewed({ ...rest });
+  assert.equal(said2(w), 'group 1: not reviewed yet');
+  const note = /^note=(.*)$/m.exec(w.flow())?.[1] ?? '';
+  assert.match(note, /group 1 \(02-01-PLAN\.md\), read twice, each time by a fresh reviewer that does not see the other round, under "## Codex Review \(group 1, round 1 of 2\)" and "## Codex Review \(group 1, round 2 of 2\)", first line of both "Plans read: [0-9a-f]{12}"; group 2 \(02-02-PLAN\.md\) under "## Codex Review \(group 2\)", first line "/);
+  assert.match(note, /seams \(where the groups meet\) under "## Codex Review \(seams\)"/);
+  reviewIt(w, { [ONE]: '- **HIGH**: zero is not said', ...rest });
+  assert.equal(said2(w), 'group 1: second round missing (round 2 of 2)');
+  const flow = w.flow();
+  assert.match(flow, /^step=review$/m);
+  assert.match(flow, /not complete \(group 1: second round missing \(round 2 of 2\)\)/);
+  const no = w.run(['2', '--replan'], []);
+  assert.equal(no.rc, 1);
+  assert.match(no.err + no.out, /says step=review, not step=replan/);
+  const listed = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'list', '2'], { cwd: w.wt, encoding: 'utf8', env: { ...process.env, HOME: path.dirname(w.wt), USERPROFILE: path.dirname(w.wt) } }).stdout;
+  assert.match(listed, /plan review — missing[^\n]*group 1: second round missing/);
+  for (const d of [w.wt, path.join(path.dirname(w.wt), 'main')]) appendFileSync(path.join(d, '.gsd.conf'), 'flow = strict\n');
+  const g = guardArgv(['--command', 'gsd-execute-phase', '--args', '2', '--repo', w.wt], { env: { ...process.env, GSD_SKIP_GUARD: '' }, cwd: w.wt, reads: true });
+  assert.match(g.stderr, /second round missing/);
+  sh(w.wt, 'git', ['checkout', '-q', '--', '.']);
+  // a round that failed or was cut short is none of the two
+  reviewIt(w, { [ONE]: none, [TWO]: "ERROR: You've hit your usage limit.", ...rest });
+  assert.match(said2(w) ?? '', /^Codex Review \(group 1, round 2 of 2\) — usage limit hit$/);
+  // one answer put in under both headings is one round
+  const long = `- **HIGH**: zero is not said\n\n${'The plan says nothing of it. '.repeat(20)}`;
+  reviewIt(w, { [ONE]: long, [TWO]: long, ...rest });
+  assert.equal(said2(w), 'group 1: second round missing (round 2 of 2 has the same words as the other one)');
+  reviewIt(w, { [ONE]: '- **HIGH**: zero is not said', ...rest, [TWO]: '- **HIGH**: ten is not said' });
+  assert.equal(said2(w), null);
+  assert.match(w.flow(), /^step=replan$/m);
+  // the plans changed between the two: only the first one is old
+  const mark = (): string => roundMark(w.pd, '02', 'group 1'), was = mark();
+  appendFileSync(onlyPlan(w, 1), '\nA line by hand.\n');
+  commit(w, '2030-01-01T00:00:02Z');
+  reviewIt(w, { [ONE]: `${was}\n\n- **HIGH**: zero is not said`, ...rest, seams: `${roundMark(w.pd, '02', 'seams')}\n\nNo findings.`, [TWO]: `${mark()}\n\n- **HIGH**: ten is not said` });
+  assert.match(said2(w) ?? '', /^group 1 \(round 1 of 2\): the plans changed after the review/);
+  // once a plan ran nobody is sent back
+  reviewIt(w, { [ONE]: none, ...rest });
+  write(path.join(w.pd, '02-01-SUMMARY.md'), '# built\n');
+  assert.equal(said2(w), null);
+});
+
+test('a review by group: one round from before the two rounds is enough where an older version planned the phase', () => {
+  const w = bigReviewed({ 'group 1': none, ...rest }), f = path.join(w.pd, '02-GROUPS.md');
+  // planned by this version, the plain heading is a slip: it is the first round, and the second one is asked for
+  assert.equal(said2(w), 'group 1: second round missing (round 2 of 2)');
+  reviewIt(w, { 'group 1': none, ...rest, [TWO]: none });
+  assert.equal(said2(w), null);
+  const old = readFileSync(f, 'utf8').replace(/^.*reads? .*twice.*\n/m, '');
+  assert.notEqual(old, readFileSync(f, 'utf8'));
+  const mark = roundMark(w.pd, '02', 'group 1');
+  writeFileSync(f, old);
+  assert.equal(roundMark(w.pd, '02', 'group 1'), mark, 'the sentence makes no round old');
+  reviewIt(w, { 'group 1': none, ...rest });
+  assert.equal(said2(w), null, 'reviewed before: stays reviewed');
+  assert.match(w.flow(), /^step=replan$/m);
+  // not reviewed yet: it gets the two rounds too, and half of them is not enough
+  reviewIt(w, { ...rest });
+  assert.match(w.flow(), /round 1 of 2.*round 2 of 2/);
+  reviewIt(w, { [ONE]: none, ...rest });
+  assert.equal(said2(w), 'group 1: second round missing (round 2 of 2)');
+});
+
+test('gsdt-plan --replan in groups: both first rounds go into one replan, and after it no pair is asked for', () => {
+  const w = bigReviewed({ [ONE]: '- **HIGH**: zero is not said', 'group 2': '- **HIGH**: the name is long', 'group 3': none, seams: none, [TWO]: '- **HIGH**: nobody says what zero gives' });
+  assert.match(w.run(['2', '--findings'], []).out, /^F1 \(HIGH\): zero is not said\nF2 \(HIGH\): the name is long\nF3 \(HIGH\): nobody says what zero gives$/m);
+  const a = (finding: string, how: string, real = true): Any => ({ finding, real, how, task: real ? '1.1' : '' }), both = (...answers: Any[]): Any => ({ out: rev({ answers, changes: [{ task: '1.1', edits: [], done: ['zero gives zero'] }] }) });
+  const r = w.run(['2', '--replan'], [both(a('F1', 'it says zero'), a('F3', 'the same as F9')), both(a('F1', 'it says zero'), a('F3', 'the same as F1')), notMine('F2')], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.filter((c: Any) => c.stdin.includes('You plan group 1 only')).length, 1, 'one replan');
+  assert.match(toldTo(w, 1, r.calls), /zero is not said[\s\S]*nobody says what zero gives/);
+  assert.match(toldTo(w, 1, r.calls), /read this group twice[\s\S]*the same as F/);
+  assert.doesNotMatch(toldTo(w, 2, r.calls), /read this group twice/);
+  assert.match(r.calls[1].stdin, /finding F3 points to F9, which is no finding/);
+  const said = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8');
+  assert.match(said, /plan F1: fixed[^\n]*it says zero/);
+  assert.match(said, /plan F3: fixed[^\n]*the same as F1/);
+  assert.doesNotMatch(states(w), /old|missing|failed/);
+  assert.match(w.flow(), /^step=execute$/m);
+  // somebody changes a plan by hand after the replan: one round, as before
+  appendFileSync(onlyPlan(w, 1), '\nA line by hand.\n');
+  commit(w, '2030-01-03T00:00:00Z');
+  const flow = w.flow();
+  assert.match(flow, /^step=review$/m);
+  assert.match(flow, /group 1 \(02-01-PLAN\.md\) under "## Codex Review \(group 1\)", first line/);
+  assert.doesNotMatch(flow, /round 1 of 2/);
+  reviewIt(w, { ...rest, 'group 1': `${roundMark(w.pd, '02', 'group 1')}\n\nNo findings.`, seams: `${roundMark(w.pd, '02', 'seams')}\n\nNo findings.` });
+  assert.equal(said2(w), null);
+});
+
+test('planProblems: an answer that is "the same as" another one points to an answer that says something, and says the same', () => {
+  const said = (answers: Any[]): string => problems(good({ answers }), { ask: answers.map((x) => x.finding) }).join('\n');
+  const a = (finding: string, how: string, real = true): Any => ({ finding, real, how, task: real ? '1.1' : '' });
+  assert.doesNotMatch(said([a('F1', 'zero is said'), a('F2', 'The same as F1: zero is said')]), /F2/);
+  assert.doesNotMatch(said([a('F1', 'zero is said'), a('F2', 'the same as f1')]), /F2/);
+  assert.match(said([a('F1', 'zero is said'), a('F2', 'the same as F7')]), /F2 points to F7, which is no finding/);
+  assert.match(said([a('F1', 'the code does it already', false), a('F2', 'the same as F1')]), /F2 points to F1, but one is real and the other is not/);
+  assert.match(said([a('F1', 'the same as F2'), a('F2', 'the same as F1')]), /F2 points to F1, which points on: say there what was done/);
+});
+
 test('the headings of a review by group mean nothing where the phase has no groups', () => {
   const pd = path.join(tmp(), '02-x'), text = `## Codex Review (group 1)\n\n${none}\n\n## Overall Review\n\nA refund can be charged twice.\n`;
   assert.deepEqual([reviewRead(text).state, reviewFindings(text).map((f) => f.text)], ['unread', ['## Codex Review (group 1) No findings. ## Overall Review A refund can be charged twice.']]);
@@ -3251,7 +3363,7 @@ test('the review of a phase in groups, walked by the words of the flow: every ro
   const line = (k: string, out: string): string => new RegExp(`^${k}=(.*)$`, 'm').exec(out)?.[1] ?? '';
   // the step text names the parts of gsd-core's review that are followed, and the two that are not
   const steps = readFileSync(path.join(PKG, 'skills/gsdt-flow/steps.md'), 'utf8').split(/^## /m).find((x) => x.startsWith('`review`'))!;
-  for (const s of ['--fresh-review-run-dir', 'gather_context', 'build_prompt', 'invoke_reviewers', 'write_reviews', 'present_results', 'both `"ok": true` and `"stubbed": false`', 'gsd-review-<slug>.md', '# Cross-AI Plan Review — Phase <N>']) assert.ok(steps.includes(s), s);
+  for (const s of ['--fresh-review-run-dir', 'gather_context', 'build_prompt', 'invoke_reviewers', 'write_reviews', 'present_results', 'both `"ok": true` and `"stubbed": false`', 'gsd-review-<slug>.md', '# Cross-AI Plan Review — Phase <N>', 'round 1 of 2', 'Do not open or look for another review of this phase', 'before you add the first']) assert.ok(steps.includes(s), s);
   const flow = go().stdout as string, note = line('note', flow);
   assert.equal(line('step', flow), 'review');
   assert.doesNotMatch(line('run', flow), /^\/gsd-review/, 'run as it is, it writes over the parts that are there');
@@ -3967,7 +4079,7 @@ test('bigger groups: a run that goes on where another one stopped still names th
 test('bigger groups: a replan names a group over 80 too', () => {
   const w = wide(), r = w.run(['2', '--groups'], [split4(twoOf(90)), split4(twoOf(90)), partFor(1, ALL_IDS.slice(0, 90)), partFor(2, ALL_IDS.slice(90))]);
   assert.equal(r.rc, 0, r.err + r.out);
-  reviewIt(w, { 'group 1': '- **HIGH**: zero is not tested', 'group 2': none, seams: none });
+  reviewIt(w, { 'group 1, round 1 of 2': '- **HIGH**: zero is not tested', 'group 1, round 2 of 2': none, 'group 2': none, seams: none });
   const q = w.run(['2', '--replan'], [notMine('F1')], LATER);
   assert.equal(q.rc, 0, q.err + q.out);
   assert.match(q.out, /⚠ group 1 has 90 ids, 80 is the most/);

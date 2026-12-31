@@ -36,7 +36,7 @@ import { PERSONAS_FILE, personasState } from '../personas.ts';
 import { summaryCoverageProblems, uatChecksAfterReviewFix } from '../uat.ts';
 import { freshFor, freshStop } from '../flow-fresh.ts';
 import { sessionTakes } from '../writer-lock.ts';
-import { roundMark } from '../group-review.ts';
+import { groupReview, roundMark } from '../group-review.ts';
 import { GROUPS_SUFFIX, plannedGroups } from '../plan-groups.ts';
 import { headings, recoverReview, reviewRecoveryState, reviewRunDirectory } from '../review-recovery.ts';
 
@@ -805,7 +805,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     // a saved run holds one round over all plans: nothing to recover for a phase that is reviewed by group
     const saved = has('REVIEWS.md') ? 'none' : reviewRecoveryState(REPO, pd, P, RP), recovery = groups.length > 0 && saved === 'ready' ? 'none' : saved;
     // /gsd-review as it is reads all plans, and writes a new file over the rounds that are done
-    let reviewRun = groups.length > 0 ? `one review round for each group and one for the seams, with the first steps of gsd-review only: the step text of review says how, note= names the rounds` : flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
+    let reviewRun = groups.length > 0 ? `one review round for each group (two for a big one, as note= says) and one for the seams, with the first steps of gsd-review only: the step text of review says how, note= names the rounds` : flag !== null ? `/gsd-review --phase ${N} ${flag}` : `request an independent custom-provider review of ${pd} and save verified findings to ${P}-REVIEWS.md, under a ## <Reviewer> Review heading`;
     let reviewNote = RP === '' ? '' : `independent reviewer: ${RP}; external gsd-review capability required for automatic delegation. If unavailable, hand off the plans to a separate reviewer session and record ${P}-REVIEWS.md; never skip the gate.`;
     // A rerun costs a full review, and a large file may be a real one this check
     // misread: have it looked at first.
@@ -826,7 +826,8 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), ${groups.length > 0 ? 'take out only the failed part' : `delete ${P}-REVIEWS.md if one was written`}, then run this step again.`;
     if (groups.length > 0) {
       const head = (part: string): string => `"## ${headings.get(RP) ?? '<Reviewer>'} Review (${part})"`;
-      reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}). Its rounds, each saved in ${P}-REVIEWS.md under its own heading: ${groups.map((g) => `group ${g.nr} (${g.plans.join(', ')}) under ${head(`group ${g.nr}`)}, first line "${roundMark(pd, P, `group ${g.nr}`)}"`).join('; ')}; seams (where the groups meet) under ${head('seams')}, first line "${roundMark(pd, P, 'seams')}". The first line says which plans the round read: copy it as it stands here, from the run of this command before the round.`;
+      const by = groupReview(pd, P), asked = (nr: number): string[] => by?.rounds.find((r) => r.part === `group ${nr}`)?.asks ?? [`group ${nr}`];
+      reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}). Its rounds, each saved in ${P}-REVIEWS.md under its own heading: ${groups.map((g) => `group ${g.nr} (${g.plans.join(', ')})${asked(g.nr).length > 1 ? ', read twice, each time by a fresh reviewer that does not see the other round,' : ''} under ${asked(g.nr).map(head).join(' and ')}, first line ${asked(g.nr).length > 1 ? 'of both ' : ''}"${roundMark(pd, P, `group ${g.nr}`)}"`).join('; ')}; seams (where the groups meet) under ${head('seams')}, first line "${roundMark(pd, P, 'seams')}". The first line says which plans the round read: copy it as it stands here, from the run of this command before the round.`;
     }
     // gsd-core gives the reviewer the plan files only, and the answers no longer stand in them
     if (has('PLAN-LEDGER.md')) reviewNote = `${reviewNote} Give the reviewer ${relPd}/${P}-PLAN-LEDGER.md too: it says how the findings of earlier reviews were answered, so that one that was turned down does not come back as new.`;

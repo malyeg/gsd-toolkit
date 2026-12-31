@@ -21,7 +21,7 @@ export const GROUP_MAX = { least: 2, most: 8 };
 /**
  * Ids in one group. The trial of 30 December 2026 (docs/plan-big-phases.md): 80 ids as one group cost half of what they cost as three, and two blind
  * judges found the plans no worse; its first turns took 13 and 18 minutes, so more than `most` does not fit. Over `slow` that turn gets more time,
- * over `deep` a reader may name more.
+ * over `deep` a reader may name more, and the plan review has two first rounds (src/group-review.ts): one of them named about half of what two did.
  */
 export const GROUP_IDS = { deep: 40, slow: 50, most: 80 };
 
@@ -48,6 +48,11 @@ export const idsIn = (minutes: number): number => Math.max(0, Math.floor((minute
 const flat = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const commas = (s: string): string[] => s.split(',').map(flat).filter((x) => x !== '' && !/^(none|-|—)$/i.test(x));
 
+/** In the head of the file, so no round's mark holds it. It says that this version planned the phase: a big group with one round is not reviewed yet. */
+const TWICE = `A group over ${GROUP_IDS.deep} ids is read twice in its first review, each time by a fresh reviewer.`;
+/** does the file say so? */
+export const readTwice = (text: string): boolean => (text.split(/^## /m)[0] as string).includes(TWICE);
+
 export function renderGroups(P: string, title: string, groups: Group[], tail = ''): string {
   const one = (g: Group): string => [
     `## Group ${g.nr}: ${flat(g.title)}`, '',
@@ -58,7 +63,7 @@ export function renderGroups(P: string, title: string, groups: Group[], tail = '
     `plans: ${g.plans.join(', ') || 'none yet'}`,
     'creates:', ...(g.creates.length > 0 ? g.creates.map((c) => `- ${flat(c)}`) : ['- nothing for a later group']),
   ].join('\n');
-  return `# Phase ${P}: ${flat(title)}, planned in groups\n\nThe phase is too big for one plan run. gsdt-plan plans one group after the other, in this order; the build starts when all are planned.\nYou may change this file before its plans are made: each id in exactly one group, and a group uses only earlier ones. Leave \`plans:\` to gsdt-plan.\n\n${groups.map(one).join('\n\n')}\n${tail === '' ? '' : `\n${tail.trim()}\n`}`;
+  return `# Phase ${P}: ${flat(title)}, planned in groups\n\nThe phase is too big for one plan run. gsdt-plan plans one group after the other, in this order; the build starts when all are planned.\n${TWICE}\nYou may change this file before its plans are made: each id in exactly one group, and a group uses only earlier ones. Leave \`plans:\` to gsdt-plan.\n\n${groups.map(one).join('\n\n')}\n${tail === '' ? '' : `\n${tail.trim()}\n`}`;
 }
 
 export type GroupsRead = { groups: Group[]; /** what cannot be read, in words */ problems: string[]; /** sections a person added after the groups */ tail: string };

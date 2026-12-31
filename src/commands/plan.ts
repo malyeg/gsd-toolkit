@@ -157,7 +157,7 @@ const REFUSED = '(what this plan changes in the agreed screens was refused)';
  * A review that is folded in already does not come back: then only what is open. In groups each has the ones that answer it (`to`):
  * its own round goes to a group, the seams and what stands outside the rounds to every one, a no of the owner to each that changes a screen.
  */
-function roundFindings(top: string, pd: string, P: string): { review: Finding[]; open: Finding[]; /** in groups: a part of the review, whole */ dark: Finding[]; to: Map<string, number[]> } {
+function roundFindings(top: string, pd: string, P: string): { review: Finding[]; open: Finding[]; /** in groups: a part of the review, whole */ dark: Finding[]; to: Map<string, number[]>; /** the groups that the review read twice */ twice: number[] } {
   const from = planOpen(pd, P);
   const file = `${pd}/${P}-REVIEWS.md`, saw = lastCommit(top, file);
   // folded in: the ledger of a plan names the commit of this very review; a date or a later commit of the plan proves nothing
@@ -170,7 +170,7 @@ function roundFindings(top: string, pd: string, P: string): { review: Finding[];
   const changing = gs.filter((g) => g.plans.some((p) => uiChangingPlans(pd, P).includes(p))).map((g) => g.nr);
   for (const x of left) to.set(x.id, x.file === `${P}-${SCREENS_NO}` ? (changing.length > 0 ? changing : every) : [gs.find((g) => g.plans.includes(x.file))?.nr ?? 1]);
   const review = past ? [] : gs.length > 0 ? parts.flatMap((x) => x.findings) : reviewFindings(readText(file));
-  return { to, dark: parts.flatMap((x) => x.dark), review, open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${x.text}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
+  return { to, twice: every.filter((nr) => parts.filter((x) => x.part === `group ${nr}`).length > 1), dark: parts.flatMap((x) => x.dark), review, open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${x.text}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
 }
 
 /** this number, or the next one that nobody has */
@@ -227,7 +227,7 @@ type Inputs = {
   phase: { items: Item[]; pages: string[] };
 };
 /** One group's run: `parts` = the plans of every group so far, null = not planned */
-type Job = { groups: Group[]; at: number; parts: (PlanData | null)[]; findings: Finding[]; leftOpen: Finding[]; apart: Finding[]; /** only the mend of what the look at all plans together found: that reader looks at it, no other */ mend?: boolean };
+type Job = { groups: Group[]; at: number; /** the review read this group twice */ twice?: boolean; parts: (PlanData | null)[]; findings: Finding[]; leftOpen: Finding[]; apart: Finding[]; /** only the mend of what the look at all plans together found: that reader looks at it, no other */ mend?: boolean };
 
 /** where the last plan is kept as data: a replan changes that, and does not write the whole plan again */
 const keptFile = (top: string, P: string): string => path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-plan.json`);
@@ -266,6 +266,7 @@ function keptPlan(top: string, pd: string, P: string, now: string[], basis: stri
 }
 
 const ALL_ANSWER = '\n\nThe findings about where the groups meet go to every group. Answer each for your own plans. When it is for another group to mend, or your plans cover it already: real false, say why, and change nothing for it.';
+const TWICE_ANSWER = '\n\nReviewers read this group twice, and neither saw what the other found. So one thing may stand there under two numbers. Mend it once, and answer both numbers: say what you did at one, and at the other "the same as F<number of the first>", with the same real and task.';
 function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept: PlanData | null = null): Inputs {
   const { top, pd, p: P, n } = pl;
   const rel = pl.rel(pd);
@@ -320,7 +321,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   const agent = (confProviders(pl.main).split(/[\s,]+/).find((x) => (x === 'claude' || x === 'codex') && coreVersion(x) !== '')) ?? 'claude';
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
   const prompt = plannerPrompt({
-    n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages, ...(job === null ? {} : { group: groupText(job.groups, job.at, job.parts) + (a.replan ? ALL_ANSWER : '') }), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
+    n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages, ...(job === null ? {} : { group: groupText(job.groups, job.at, job.parts) + (a.replan ? ALL_ANSWER : '') + (job.twice === true ? TWICE_ANSWER : '') }), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
     replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner, said: a.said, data: prev } : null,
   });
   const uiPages = specPages(text('UI-SPEC.md'));
@@ -1097,7 +1098,7 @@ async function plan(a: Args): Promise<number> {
           say(`${head} — ${g.ids.length} ids${a.replan ? `, ${findings.length} finding(s)` : ''}`);
           nowGroup = g.nr;
           tooLong = `${a.replan ? '' : `split group ${g.nr} in ${P}${GROUPS_SUFFIX}, or `}--timeout <min> gives it longer`;
-          const m = await make(collect(pl, a, gsd, { groups, at: i, parts, findings, leftOpen: open, apart: [...open, ...dark, ...asks] }, parts[i] ?? null));
+          const m = await make(collect(pl, a, gsd, { groups, at: i, parts, twice: given?.twice.includes(g.nr) === true, findings, leftOpen: open, apart: [...open, ...dark, ...asks] }, parts[i] ?? null));
           parts = m.parts;
           record.groups = [...((record.groups as Json[] | undefined) ?? []), { nr: g.nr, title: g.title, ids: g.ids, plans: [...m.files.keys()], answers: m.data.answers, open: m.open, ...(record.last_look === undefined ? {} : { last_look: record.last_look }), ...(record.tasks === undefined ? {} : { tasks: record.tasks }) }];
           for (const k of ['last_look', 'tasks', 'second_look']) delete record[k];

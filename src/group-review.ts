@@ -5,14 +5,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { GAP_USAGE_LIMIT_RE, git, isPlan, lf, phaseFileNames, REVIEW_SIGNED_OUT, reviewHasLoginPrompt } from './common.ts'; // import cycle: call-time only
-import { GROUPS_SUFFIX, plannedGroups, readGroups } from './plan-groups.ts';
+import { GROUP_IDS, GROUPS_SUFFIX, plannedGroups, readGroups, readTwice } from './plan-groups.ts';
 import type { Group } from './plan-groups.ts';
 import { LEDGER_SUFFIX, reviewRead, severityLines } from './planner.ts'; // import cycle too: call-time only
 import type { Finding, ReviewRead } from './planner.ts';
 import { isGapPlan } from './planning.ts';
 import { matchingSummaries } from './roadmap.ts';
 
-const ROUND = /^## (\S.*? Review \((group \d+|seams)\))[ \t]*(?:\n|$)/i, ROUNDS = /^(?=## \S.*? Review \((?:group \d+|seams)\)[ \t]*$)/im;
+const ROUND = /^## (\S.*? Review \((group \d+|seams)(?:, round ([12]) of 2)?\))[ \t]*(?:\n|$)/i, ROUNDS = /^(?=## \S.*? Review \((?:group \d+|seams)(?:, round [12] of 2)?\)[ \t]*$)/im;
 /** the first line under the heading of a round */
 const MARK = /^\s*Plans read:[ \t]*`?([^\n`]*?)`?[ \t]*(?:\n|$)/i;
 
@@ -22,6 +22,8 @@ const MARK = /^\s*Plans read:[ \t]*`?([^\n`]*?)`?[ \t]*(?:\n|$)/i;
 export type RoundText = {
   /** `group 2`, `seams` or '' */
   part: string; head: string; text: string;
+  /** which of the two first rounds of a big group; 0 = its heading names none */
+  nth: number;
   /** which plans it read, as `gsdt-flow-next` printed it for its first line (`Plans read: …`); '' = it does not say */
   mark: string;
   /** the text with that end: what a failure is looked for in */
@@ -42,14 +44,14 @@ const GRAVE = /(?<![\p{L}\d])(?:BLOCKERS?|Blockers?|CRITICAL|Critical|HIGH|High|
  */
 export function readRounds(text: string): RoundText[] {
   const out = lf(text).replace(/^---\n[\s\S]*?\n---\n/, '').split(ROUNDS).map((s): RoundText => {
-    const [first, head, part] = ROUND.exec(s) ?? ['', '', ''], said = s.slice(first.length), own = part === '' ? null : MARK.exec(said);
+    const [first, head, part, nth] = ROUND.exec(s) ?? ['', '', ''], said = s.slice(first.length), own = part === '' ? null : MARK.exec(said);
     // the mark is our own line, no word of the reviewer
     const words = said.slice(own?.[0].length ?? 0).trimEnd();
-    return { part: (part as string).toLowerCase(), head: head as string, text: words, mark: /^[0-9a-f]{12}$/.exec(own?.[1] ?? '')?.[0] ?? '', whole: words, findings: [], dark: [] };
+    return { part: (part as string).toLowerCase(), head: head as string, nth: Number(nth ?? 0), text: words, mark: /^[0-9a-f]{12}$/.exec(own?.[1] ?? '')?.[0] ?? '', whole: words, findings: [], dark: [] };
   });
   const last = out.at(-1) as RoundText, end = last.part === '' ? -1 : last.text.search(/^## .*\bchecked\b/im);
   if (end >= 0) {
-    out.push({ part: '', head: '', text: last.text.slice(end), mark: '', whole: '', findings: [], dark: [] });
+    out.push({ part: '', head: '', nth: 0, text: last.text.slice(end), mark: '', whole: '', findings: [], dark: [] });
     last.text = last.text.slice(0, end).trimEnd();
   }
   for (const p of out) {
@@ -89,7 +91,7 @@ function failure(r: RoundText): string {
 
 /** `old`: the plans of the round changed after it, and not by the replan that folded the review in */
 export type RoundState = 'good' | 'failed' | 'missing' | 'old';
-export type Round = { part: string; state: RoundState; /** what is wrong, in words */ why: string };
+export type Round = { part: string; state: RoundState; /** what is wrong, in words */ why: string; /** the rounds it is asked for, as their headings name them: one, or the two of a big group */ asks: string[] };
 export type GroupReview = {
   groups: Group[];
   /** a plan of the phase was built: nobody is sent back to the review any more */
@@ -102,9 +104,22 @@ export type GroupReview = {
 
 const read = (f: string): string => { try { return lf(readFileSync(f, 'utf8')); } catch { return ''; } };
 
+/**
+ * A group over GROUP_IDS.deep ids has two first rounds, each by a fresh reviewer. After a replan there is no first round any more: the ledger has a line for
+ * each. A plain heading names no round. gsdt-plan writes into the head of <P>-GROUPS.md that big groups are read twice: where it stands, such a round is the first
+ * of the two; where it does not, an older version planned the phase, and its one round was all that was asked. Why the second one is missing; '' = it is there.
+ */
+function secondMissing(mine: RoundText[], since: boolean): string {
+  if (!since && mine.some((r) => r.nth === 0)) return '';
+  const one = mine.find((r) => r.nth !== 2), two = mine.find((r) => r.nth === 2);
+  if (one === undefined || two === undefined) return `round ${two === undefined ? 2 : 1} of 2`;
+  // two fresh readers never write one long text; a short "No findings." says nothing
+  return one.text.trim() === two.text.trim() && one.text.trim().length > 200 ? 'round 2 of 2 has the same words as the other one' : '';
+}
+
 /** null = the phase was not planned in groups. */
 export function groupReview(pd: string, P: string): GroupReview | null {
-  const { groups, problems } = readGroups(read(`${pd}/${P}${GROUPS_SUFFIX}`));
+  const said = read(`${pd}/${P}${GROUPS_SUFFIX}`), { groups, problems } = readGroups(said);
   if (groups.every((g) => g.plans.length === 0)) return null;
   const names = phaseFileNames(pd), plans = names.filter((f) => isPlan(P, f));
   // only the result of a plan of this phase: a file that is left over from another one says nothing
@@ -113,22 +128,27 @@ export function groupReview(pd: string, P: string): GroupReview | null {
     // a plan that closes a gap is made after the build began: it is of no group, and was never up for this review
     ...plans.filter((f) => groups.filter((g) => g.plans.includes(f)).length !== 1 && !(begun && isGapPlan(read(`${pd}/${f}`)))).map((f) => `${f} is not in the plans: line of exactly one group`)].map((x) => `${P}${GROUPS_SUFFIX}: ${x}`);
   const text = read(`${pd}/${P}-REVIEWS.md`), all = readRounds(text), since = begun ? () => false : changedSince(pd, P);
-  const round = (part: string): Round => {
+  const replanned = /^### Round \d+ — /m.test(read(`${pd}/${P}${LEDGER_SUFFIX}`));
+  const round = (part: string, ids = 0): Round => {
+    const twice = ids > GROUP_IDS.deep && !replanned, asks = twice ? [1, 2].map((k) => `${part}, round ${k} of 2`) : [part];
     const mine = all.filter((r) => r.part === part), bad = mine.find((r) => failure(r) !== '');
-    const [state, why]: [RoundState, string] = mine.length === 0 ? ['missing', ''] : bad !== undefined ? ['failed', `${bad.head} ${failure(bad)}`] : mine.some((r) => since(r)) ? ['old', ''] : ['good', ''];
-    return { part, state, why };
+    const old = bad !== undefined ? [] : mine.filter((r) => since(r)), second = twice && mine.length > 0 ? secondMissing(mine, readTwice(said)) : '';
+    const [state, why]: [RoundState, string] = mine.length === 0 ? ['missing', ''] : bad !== undefined ? ['failed', `${bad.head} ${failure(bad)}`] : old.length > 0 ? ['old', old.length < mine.length && (old[0] as RoundText).nth > 0 ? `${part} (round ${(old[0] as RoundText).nth} of 2)` : part]
+      : second !== '' ? ['missing', `${part}: second round missing (${second})`] : ['good', ''];
+    return { part, state, why, asks };
   };
-  return { groups, begun, odd, rounds: [...groups.map((g) => round(`group ${g.nr}`)), round('seams')] };
+  return { groups, begun, odd, rounds: [...groups.map((g) => round(`group ${g.nr}`, g.ids.length)), round('seams')] };
 }
 
 /** Why this review does not count, in words; null = every round is good. */
 export function roundsProblem(r: GroupReview): string | null {
-  const of = (s: RoundState): Round[] => r.rounds.filter((x) => x.state === s), names = (xs: Round[]): string => xs.map((x) => x.part).join(', ');
+  const of = (s: RoundState): Round[] => r.rounds.filter((x) => x.state === s), none = of('missing').filter((x) => x.why === ''), names = (xs: Round[], k: 'part' | 'why'): string => xs.map((x) => x[k]).join(', ');
   const failed = of('failed').map((x) => x.why), out = failed.filter((x) => x.endsWith(REVIEW_SIGNED_OUT));
   const said = [
     ...failed.filter((x) => !out.includes(x)),
-    ...(of('missing').length > 0 ? [`${names(of('missing'))}: not reviewed yet`] : []),
-    ...(of('old').length > 0 ? [`${names(of('old'))}: the plans changed after the review, and not by gsdt-plan --replan: take that part out and review it again`] : []),
+    ...(none.length > 0 ? [`${names(none, 'part')}: not reviewed yet`] : []),
+    ...of('missing').filter((x) => x.why !== '').map((x) => x.why),
+    ...(of('old').length > 0 ? [`${names(of('old'), 'why')}: the plans changed after the review, and not by gsdt-plan --replan: take that part out and review it again`] : []),
     ...r.odd, ...out, // who is signed out is told last: the flow looks for it at the end
   ];
   return said.length === 0 ? null : said.join('; ');

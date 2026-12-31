@@ -1231,6 +1231,8 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
   // in the text nobody reads it: the build would start without the owner's yes
   if (changes.length === 0 && /ui_deviation/.test(JSON.stringify(d))) bad('ui_deviation_from does not belong in the text: put each change of the agreed screens in screen_changes (the program writes the mark at the top of the plan), or keep to the agreed screens and leave the word out');
   for (const [i, n] of d.new_packages.entries()) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`, home.entry('new_packages', i));
+  /** "the same as F2": two readers found one thing, and it is answered once */
+  const same = (a: Answer | undefined): string => /^the same as (F\d+)\b/i.exec(a?.how ?? '')?.[1]?.toUpperCase() ?? '';
   for (const f of c.ask) {
     const bad = (s: string): void => all0(s, nr);
     const mine = d.answers.filter((x) => x.finding === f);
@@ -1244,6 +1246,11 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
     } else if (wrong !== '') bad(`finding ${f}: ${wrong}`);
     else if (a.real && before !== null && print(before, a.task) === print(d, a.task)) bad(`finding ${f} is real, but task ${a.task} is as it was: change the task (or its risk or threat), or say why the finding is not real`);
+    const at = same(a), other = d.answers.find((x) => x.finding === at);
+    if (at === '') continue;
+    if (other === undefined || at === f) bad(`finding ${f} points to ${at}, which is no finding you answered`);
+    else if (other.real !== a?.real) bad(`finding ${f} points to ${at}, but one is real and the other is not`);
+    else if (same(other) !== '') bad(`finding ${f} points to ${at}, which points on: say there what was done`);
   }
   return out;
 }

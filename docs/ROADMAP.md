@@ -202,6 +202,8 @@ The fixes, the most valuable first:
 - **9o. Bigger groups** (fix): built, not merged. 7 groups of about 27 promises cost about twice as much for the
   same plan. Now 50 to 70 in a group, 80 at most, and a reader says when it named all it may. One trial with two
   blind judges: [the numbers](plan-big-phases.md#how-big-a-group-is). Open: the plan review, a replan and the build of such a group.
+- **9p. Two plan reviews for a big group** (feature): built, not merged. In a group of 80 one round named about half of what
+  two named. A group over 40 now gets two fresh rounds before its replan. Open: whether the second is worth as much in a group of 60.
 - **9n. Two more faults from this run** (fix): merged, see "[Finished, waits for a
   release](#finished-waits-for-a-release)".
 
@@ -210,8 +212,6 @@ finding of a review came from a memory lost in a squeeze.
 
 ## Small leftovers (number 8)
 
-- After a replan by `gsdt-plan` the draft `<P>-VALIDATION.md` still lists the
-  tasks of the first plan; the later test audit has to put it right.
 - Three old gaps in when a screen check counts as old: a `.gsd.conf` that git
   ignores is not looked at; when git cannot compute the hash, an old pass stays;
   a very old check without the layout's hash does not see a changed layout.

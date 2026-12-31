@@ -9,6 +9,10 @@ becomes its release notes.
 
 ## Next
 
+- **A big group is reviewed twice before its replan.** One round of the plan review named about half of what two rounds named in a group of 80
+  promises. So a group over 40 promises now gets two first rounds, each by a fresh reviewer that does not see the other one. Both go into one replan, and a
+  finding that both name is answered once. The flow names the two headings (`round 1 of 2`, `round 2 of 2`) and says "second round missing" until
+  both are good. After the replan it is one round again. A phase planned before this version keeps the one round it has.
 - **A plan that is too long for its builder is cut in two, by code.** `gsdt-plan` only warned ("its build may be squeezed").
   Now it cuts such a plan between two of its tasks, word for word, before it saves: no Claude, no new review. The second
   half says "goes on from plan 04", and what waited for the plan waits for both. A plan of one task, or one whose halves a check does not like, stays whole with the
