@@ -23,6 +23,7 @@ import type { GoneHit, Group, InGroups, Problem } from '../plan-groups.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { compactEnv, compactResolve } from '../provider.ts';
+import { compactions } from '../compactions.ts';
 import { selfArgv, spawnSyncX } from '../spawn.ts';
 import { err } from '../stdio.ts';
 import { putWhole } from '../foreman-leave.ts';
@@ -555,7 +556,8 @@ type Full = { group: number; reader: Reader; look: number; named: number };
 /** One finding of that look: `by` = which of its readers said it, `plans` = the plans it is about, as far as it names them. */
 type Clash = { group: number; f: Finding; by: number; plans: number[] };
 /** The look at all plans together after a replan, as far as it is: the plans as it found them, its findings, the answers to them, the next group to ask; `open` null = its last look is not done. */
-type Look = { first: { done: Done[]; parts: (PlanData | null)[] }; found: Clash[]; answers: PlanData['answers']; next: number; open: { group: number; f: Finding }[] | null };
+type Look = { first: { done: Done[]; parts: (PlanData | null)[] }; found: Clash[]; answers: PlanData['answers']; next: number; open: { group: number; f: Finding }[] | null; /** did a reader hold all plans to the end? '' = yes */ unsure?: Unsure };
+type Unsure = '' | 'not known' | 'not looked at';
 type Progress = { done: Done[]; parts: (PlanData | null)[]; look?: Look };
 const progressSum = (p: Progress): string => hashOf(JSON.stringify([p.done, p.parts, ...(p.look === undefined ? [] : [p.look])]));
 function readProgress(file: string): Progress | null {
@@ -1234,6 +1236,18 @@ async function plan(a: Args): Promise<number> {
         };
         /** the readers of the first look; only one that gave a good answer is asked further in its session */
         let sessions: { id: string; seen: Seen | null; plans: string[] }[] = [];
+        /** how often each session was compacted so far, and whether that happened in the turns since `squeezed` was last set back */
+        const cuts = new Map<string, number>();
+        let squeezed = false, unsure: Unsure = look?.unsure ?? '';
+        const held = (session: string): void => {
+          const was = cuts.get(session) ?? 0, is = compactions(session);
+          if (is === null) {
+            if (unsure === '') { unsure = 'not known'; say('  its log cannot be read: it is not known whether the reader held all plans to the end'); }
+            return;
+          }
+          cuts.set(session, is);
+          if (is > was) squeezed = true;
+        };
         const read = async (nr: 1 | 2, { text, hits, plans }: Text, at: number): Promise<Said[]> => {
           const s = nr === 1 ? undefined : sessions[at];
           // what it says of the names that no plan makes any more, and its findings when only some of those are left to answer
@@ -1256,6 +1270,7 @@ async function plan(a: Args): Promise<number> {
               [prompt, had, on] = [togetherGonePrompt(left), xs as Json[], { id: r.run.session, seen: r.seen }];
             }
             if (r.run.result === 'ok') {
+              held(r.run.session);
               if (nr === 1) sessions[at] = { id: r.run.session === 'unknown' ? '' : r.run.session, seen: r.seen, plans };
               const start2 = (x: unknown): number => planNamed(String(x ?? '').split(/[:,;"“«]/)[0] as string);
               const faults = hits.filter((h) => said.get(h.id)?.fault === true).map((h): Said => ({ by: at, plans: [Number(h.plan)], group: groupOf(h.plan), serious: true, text: oneLine(`plan ${h.plan} names ${h.name}, which no plan makes any more, at ${h.at}: "${h.words}" ${String(said.get(h.id)?.why)}`) }));
@@ -1271,6 +1286,20 @@ async function plan(a: Args): Promise<number> {
           for (const [i, p] of ps.entries()) out.push(...await read(nr, p, i));
           return out;
         };
+        /** Claude replaces a full memory by a short summary (it compacts). A reader after that no longer holds the plans, and its "they fit" says nothing: a fresh one gets the whole text, once. */
+        const readWhole = async (nr: 1 | 2, ps: Text[], again: () => Text[]): Promise<Said[]> => {
+          squeezed = false;
+          const out = await readAll(nr, ps);
+          if (!squeezed) return out;
+          say("  the reader's memory was full and was cut down on the way: a fresh one gets all plans once more…");
+          [squeezed, sessions] = [false, []];
+          const second = await readAll(nr, again());
+          if (squeezed) {
+            unsure = 'not looked at';
+            say('⚠ the plans were not looked at as a whole: the memory of the second reader was cut down too. What it found counts; that the rest fits is not known');
+          }
+          return second;
+        };
         /** serious ones as findings, with a number that no other finding has */
         const taken = new Set([...(given?.to.keys() ?? []), ...done.flatMap((d) => [...d.findings, ...d.open]).map((f) => f.id), ...(look?.found ?? []).map((x) => x.f.id)]);
         const numbered = (fs: Said[]): Clash[] => fs.filter((x) => { if (!x.serious) say(`  small, not changed: ${x.text}`); return x.serious; }).map((x) => {
@@ -1280,9 +1309,9 @@ async function plan(a: Args): Promise<number> {
         });
         if (look === undefined) {
           say('▶ a fresh reader holds all plans beside each other…');
-          const found = numbered(await readAll(1, prompts()));
-          say(`  ${found.length === 0 ? 'the plans fit together' : `${found.length} place(s) where two plans do not fit`}`);
-          look = { first: start1, found, answers: [], next: 0, open: found.length === 0 ? [] : null };
+          const texts = prompts(), found = numbered(await readWhole(1, texts, () => texts));
+          say(`  ${found.length === 0 ? (unsure === '' ? 'the plans fit together' : `no place found where two plans do not fit (as a whole: ${unsure})`) : `${found.length} place(s) where two plans do not fit`}`);
+          look = { first: start1, found, answers: [], next: 0, open: found.length === 0 ? [] : null, unsure };
           keep({ done, parts, look });
         }
         const l = look;
@@ -1317,12 +1346,13 @@ async function plan(a: Args): Promise<number> {
           if (!own) sessions = [];
           // in its own session: the names that these mends took away, with numbers it has not seen
           const newly = goneHits(goneNames(first, now()), now()).map((h, i) => ({ ...h, id: `G${101 + i}` })), holder = (h: GoneHit): number => Math.max(0, sessions.findIndex((x) => x.plans.includes(h.plan)));
-          l.open = numbered(await readAll(2, own ? sessions.map((s, i) => { const hits = newly.filter((h) => holder(h) === i); return { hits, plans: s.plans, text: togetherMendPrompt(mine((x) => x.by === i), changed, true, hits) }; }) : fresh()));
+          l.open = numbered(await readWhole(2, own ? sessions.map((s, i) => { const hits = newly.filter((h) => holder(h) === i); return { hits, plans: s.plans, text: togetherMendPrompt(mine((x) => x.by === i), changed, true, hits) }; }) : fresh(), fresh));
+          l.unsure = unsure;
           for (const x of l.open) (done[x.group - 1] as Done).open.push({ ...x.f, id: openId(x.f.id, x.group) });
           keep({ done, parts, look: l });
         }
         const flatF = (xs: { group: number; f: Finding }[]): object[] => xs.map((x) => ({ group: x.group, ...x.f }));
-        record.together = { looks: l.found.length > 0 ? 2 : 1, found: flatF(l.found), open: flatF(l.open) };
+        record.together = { looks: l.found.length > 0 ? 2 : 1, found: flatF(l.found), open: flatF(l.open), unsure: l.unsure ?? '' };
       };
       if (a.replan) await together();
 

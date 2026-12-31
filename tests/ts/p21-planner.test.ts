@@ -923,6 +923,10 @@ if (who !== 'planner' && process.env.STUB_TOGETHER) {
 }
 if (a.wait) nap(a.wait);
 if (a.remove) fs.rmSync(path.join(process.cwd(), a.remove));
+if (who === 'together' && a.squeezed !== null) { // the session's own log: so many compactions in this turn; null = no log
+  const at = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(process.env.HOME, '.claude'), 'projects', '-place'); fs.mkdirSync(at, { recursive: true });
+  fs.appendFileSync(path.join(at, (a.session || 'plan-1') + '.jsonl'), '{"type":"user"}\\n' + '{"type":"system","subtype":"compact_boundary"}\\n'.repeat(a.squeezed || 0));
+}
 if (a.sleep) setTimeout(() => {}, a.sleep);
 else if (a.raw !== undefined) { process.stdout.write(a.raw); process.exit(a.code || 0); }
 else process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, session_id: a.session || 'plan-1', num_turns: 3, total_cost_usd: a.cost, modelUsage: a.cost === undefined ? undefined : { 'model-a': { inputTokens: n, outputTokens: 10 * n, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: a.cost } }, structured_output: a.out && JSON.parse(JSON.stringify(a.out).replaceAll('HERE', opt('--add-dir'))), permission_denials: a.denied ? [{ tool_name: 'Read', tool_input: { file_path: opt('--add-dir') + '/02-01-PLAN.md' } }] : [] }));
@@ -982,7 +986,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
   g('commit', '-qm', 'init');
   g('worktree', 'add', '-q', '-b', 'phase-2-discounts', wt);
   const env = (e: Record<string, string> = {}): NodeJS.ProcessEnv => ({
-    ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: root, USERPROFILE: root, GSD_CLI: path.join(bin, 'gsd_run'), STUB_DIR: stub, ANTHROPIC_API_KEY: '', GSDT_FLOW_FRESH: '0',
+    ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: root, USERPROFILE: root, CLAUDE_CONFIG_DIR: '', GSD_CLI: path.join(bin, 'gsd_run'), STUB_DIR: stub, ANTHROPIC_API_KEY: '', GSDT_FLOW_FRESH: '0',
     GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', ...e,
   });
   const rec = path.join(root, 'record.json');
@@ -3745,7 +3749,7 @@ test('gsdt-plan in groups: a hole that one group leaves outlives a stop, and the
   assert.match(w.flow(), /^note=.*L1: on a phone the total is out of sight/m, 'where the owner sees the findings');
   assert.equal(w.run(['2', '--replan'], [1, 2, 3, 4].map(() => notMine('F1')), LATER).rc, 0);
   assert.match(ledger(), /^- L1 /m, 'a round later it stands there still');
-  assert.match(w.flow(), /^step=execute$/m);
+  assert.match(w.flow(), /^step=last-look$/m);
   const no = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--no', 'the owner: add L1'], { cwd: w.wt, encoding: 'utf8' });
   assert.equal(no.status, 0, no.stdout + no.stderr);
   save('2030-01-04T00:00:00Z');
@@ -3896,6 +3900,49 @@ const roomForTwo = (): string => {
 };
 const seamWorld = (): World => reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not said' });
 const text = (w: World, f: string): string => readFileSync(path.join(w.pd, f), 'utf8');
+
+// a reader whose memory was squeezed (compacted) on the way no longer holds the plans
+const looked = (session: string, squeezed: number | null, findings: Any[] = []): Any => ({ session, squeezed, cost: 0.1, out: { pairs: [{ name: 'g2', made: 'g2', used: 'g2' }], findings } });
+const logs = (w: World): Record<string, string> => ({ ...LATER, CLAUDE_CONFIG_DIR: path.join(w.stub, 'claude') });
+
+test('a squeezed reader of all plans is asked once more, in a fresh session with the whole text', () => {
+  const w = seamWorld(), r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('one', 1), looked('two', 0)] } }], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.together.length, 2, 'once more');
+  assert.equal(r.together[1].stdin, r.together[0].stdin, 'the whole text again');
+  assert.doesNotMatch(JSON.stringify(r.together[1].args ?? r.together[1].argv), /resume/, 'a fresh session');
+  assert.match(r.out + r.err, /the plans fit together/);
+  assert.equal(r.record.together.unsure, '');
+});
+
+test('a reader of all plans that is squeezed twice: what it found counts, but the plans are not looked at, never "fit"', () => {
+  const w = seamWorld(), r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('one', 1), looked('two', 2)] } }], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.together.length, 2, 'not a third time');
+  assert.doesNotMatch(r.out + r.err, /the plans fit together/);
+  assert.match(r.out + r.err, /not looked at/);
+  assert.equal(r.record.together.unsure, 'not looked at');
+});
+
+test('squeezed while it looks at the mend: a fresh reader gets the whole text, the findings and the answers', () => {
+  const w = seamWorld(), r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [{ ...clash(), session: 'one', squeezed: 0 }, looked('one', 1), looked('two', 0)] } }, mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.together.length, 3);
+  assert.match(JSON.stringify(r.together[1].args ?? r.together[1].argv), /resume/);
+  assert.doesNotMatch(JSON.stringify(r.together[2].args ?? r.together[2].argv), /resume/);
+  for (const k of [1, 2, 3, 4]) assert.match(r.together[2].stdin, new RegExp(`===== plan 0${k} \\(group ${k}\\)`));
+  assert.match(r.together[2].stdin, /F460/);
+  assert.match(r.together[2].stdin, /g2 gives 0/);
+  assert.equal(r.record.together.unsure, '');
+});
+
+test('no log of the reader of all plans: it is said that nobody knows, and nothing stops', () => {
+  const w = seamWorld(), r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('one', null)] } }], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.together.length, 1);
+  assert.match(r.out + r.err, /not known whether the reader held all plans to the end/);
+  assert.equal(r.record.together.unsure, 'not known');
+});
 
 test('gsdt-plan --replan in groups: afterwards one reader compares all plans, and only the group it names is asked again', () => {
   const w = seamWorld();

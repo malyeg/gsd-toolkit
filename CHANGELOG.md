@@ -9,6 +9,7 @@ becomes its release notes.
 
 ## Next
 
+- **A reader that forgot the plans no longer says that they fit.** After a replan in groups one reader holds all plans beside each other. When its memory was full, Claude cut it down to a short summary (it "compacts"), and the reader answered without the plans in front of it. `gsdt-plan` now sees that in the session's log and asks a fresh reader with the whole text, once. If that happens to this one too, it says "not looked at as a whole", keeps what was found, and goes on. When the log cannot be read it says "not known".
 - **A repair of the plan adds nothing new to a screen you said yes to.** When `gsdt-plan` answers its readers or a review, and the answer changes an
   agreed screen though nobody asked for it, the change goes back to the planner once. It takes the change out, or keeps it because something you
   saved would get lost or a screen would say something untrue. One that stays is marked "nobody asked for it" in your question about the screens.

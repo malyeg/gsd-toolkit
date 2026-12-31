@@ -406,6 +406,10 @@ answer that turns a yes into a no. What nobody judged goes to the last look, als
 A point that went to several groups is judged in the last of them, when none mended it: that reader gets the answer of every group
 and the plans before. When each group says "another group", nobody has it, and it stays open. The look at all plans together judges its own findings.
 
+**A reader must still hold the plans when it answers.** Claude replaces a full memory by a short summary. In six real looks that happened once, in the second
+question ("is each one closed?"). Code reads it in the session's log (`src/compactions.ts`) and asks a fresh reader with the whole text, the findings and the
+answers. A second time: "not looked at as a whole". It does not stop there, or a big phase would never get further. No log is "not known", not "never".
+
 ### More than one mend at the end of a replan
 
 In the same two runs the last look of a replan found something serious again and again, and one more replan cost far more than the mend itself: a mend with
