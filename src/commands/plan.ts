@@ -18,7 +18,7 @@ import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
 import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
-import { GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, bigGroups, biggest, GROUP_IDS, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts, goneHits, goneNames } from '../plan-groups.ts';
+import { answeredRounds, readTwice, GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, bigGroups, biggest, GROUP_IDS, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts, goneHits, goneNames } from '../plan-groups.ts';
 import type { GoneHit, Group, InGroups, Problem } from '../plan-groups.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
@@ -266,7 +266,7 @@ function keptPlan(top: string, pd: string, P: string, now: string[], basis: stri
 }
 
 const ALL_ANSWER = '\n\nThe findings about where the groups meet go to every group. Answer each for your own plans. When it is for another group to mend, or your plans cover it already: real false, say why, and change nothing for it.';
-const TWICE_ANSWER = '\n\nReviewers read this group twice, and neither saw what the other found. So one thing may stand there under two numbers. Mend it once, and answer both numbers: say what you did at one, and at the other "the same as F<number of the first>", with the same real and task.';
+const TWICE_ANSWER = '\n\nReviewers read this group twice, and neither saw what the other found. So one thing may stand there under two numbers. Mend it once, and answer both numbers: say what you did at the one with the higher severity, and at the other "the same as F<that number>", with the same real and task.';
 function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept: PlanData | null = null): Inputs {
   const { top, pd, p: P, n } = pl;
   const rel = pl.rel(pd);
@@ -335,7 +335,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   return {
     prev, basis, leftOpen, apart, meta, job, phase: { items: allItems, pages: allPages },
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
-    ctx: { items, tdd, security, agreed, replan: a.replan, ask: findings.map((f) => f.id), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), foreman: owner.filter((o) => o.declined && o.by !== undefined).map((o) => o.finding), pages, exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
+    ctx: { items, tdd, security, agreed, replan: a.replan, ask: findings.map((f) => f.id), severity: Object.fromEntries(findings.map((f) => [f.id, f.severity])), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), foreman: owner.filter((o) => o.declined && o.by !== undefined).map((o) => o.finding), pages, exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
   };
 }
 
@@ -1250,7 +1250,7 @@ async function plan(a: Args): Promise<number> {
       const all = cutThem(joined, (ps) => build(ps).files, wrongOf), data = joinParts(all), { files, rounds, plans } = build(all);
       return {
         data: { ...data, answers: oneAnswer(all) }, files, parts: all, open: done.flatMap((d) => d.open), rounds: whole.meta.ledger === null ? '' : renderLedgerFile(data, whole.meta, rounds),
-        threats: all.flatMap((p, i) => threatIds(p, P, i + 1)), groups: renderGroups(P, whole.title, madeWhere(groups, all).map((g, i) => ({ ...g, plans: plans[i] ?? [] })), tail),
+        threats: all.flatMap((p, i) => threatIds(p, P, i + 1)), groups: renderGroups(P, whole.title, madeWhere(groups, all).map((g, i) => ({ ...g, plans: plans[i] ?? [] })), tail, a.replan ? readTwice(readText(`${pd}/${P}${GROUPS_SUFFIX}`)) ?? 0 : answeredRounds(readText(`${pd}/${P}${LEDGER_SUFFIX}`))),
       };
     };
 

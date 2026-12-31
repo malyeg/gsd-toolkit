@@ -221,8 +221,10 @@ switch for one group, and a second run writes a new file over the first. So:
   the same words for both, and neither reviewer sees the other round. `groupReview` says "second round missing" until both are good; a round that failed, or one text under both
   headings, is not the second one. Both go into one replan, and both keep their numbers: a finding that both name is mended once, and the other answer says "the same as F2" (`planProblems` looks that
   F2 has an answer of its own that says the same).
-  - **After a replan** (`<P>-PLAN-LEDGER.md` has a line `### Round`) one round is enough, as before.
-  - **A phase from before:** `gsdt-plan` writes into the head of `<P>-GROUPS.md` that big groups are read twice. Where that sentence is missing, an older version planned the phase, and a
+  - The flow asks only for the rounds that are missing, failed or old, never again for a good one.
+  - A finding that is dropped may point to another one only when that one weighs as much; else it needs a reason of its own.
+  - **After a replan** one round is enough, as before: `<P>-PLAN-LEDGER.md` has more lines `### Round` than when these plans were first made.
+  - **A phase from before:** `gsdt-plan` writes `<!-- gsdt: read-twice answered=<n> -->` into the head of `<P>-GROUPS.md` (n = the rounds in the ledger when these plans were first made). Where it is missing, an older version planned the phase, and a
     round with the plain heading `(group 1)` is a whole review. Where it stands, a plain heading counts as the first round. The head is in no mark, so no round gets old by it.
   - Not known: whether the second round is worth as much in a group of 50 or 60. Not tried with a real session.
 - **Only a phase whose `<P>-GROUPS.md` names plans has rounds.** Without it every review is read as before, whatever its headings say.

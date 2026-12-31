@@ -48,12 +48,20 @@ export const idsIn = (minutes: number): number => Math.max(0, Math.floor((minute
 const flat = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const commas = (s: string): string[] => s.split(',').map(flat).filter((x) => x !== '' && !/^(none|-|—)$/i.test(x));
 
-/** In the head of the file, so no round's mark holds it. It says that this version planned the phase: a big group with one round is not reviewed yet. */
-const TWICE = `A group over ${GROUP_IDS.deep} ids is read twice in its first review, each time by a fresh reviewer.`;
-/** does the file say so? */
-export const readTwice = (text: string): boolean => (text.split(/^## /m)[0] as string).includes(TWICE);
+/**
+ * In the head of the file, so no round's mark holds it. It says that this version planned the phase, so a big group with one round is not reviewed yet; and how many rounds of
+ * answers the ledger had by then: those are of plans that are gone. Only the comment is read, not the sentence above it.
+ */
+const twice = (answered: number): string => `A group over ${GROUP_IDS.deep} ids is read twice in its first review, each time by a fresh reviewer.\n<!-- gsdt: read-twice answered=${answered} -->`;
+/** The rounds of answers that the ledger had when the plans were first made; null = an older version planned them. */
+export function readTwice(text: string): number | null {
+  const m = /<!--\s*gsdt:\s*read-twice\s+answered=(\d+)\s*-->/.exec(text.split(/^## /m)[0] as string);
+  return m === null ? null : Number(m[1]);
+}
+/** how many rounds of answers this ledger has */
+export const answeredRounds = (ledger: string): number => (ledger.match(/^### Round \d+ — /gm) ?? []).length;
 
-export function renderGroups(P: string, title: string, groups: Group[], tail = ''): string {
+export function renderGroups(P: string, title: string, groups: Group[], tail = '', /** answeredRounds when its plans were first made */ answered = 0): string {
   const one = (g: Group): string => [
     `## Group ${g.nr}: ${flat(g.title)}`, '',
     `delivers: ${flat(g.delivers)}`,
@@ -63,7 +71,7 @@ export function renderGroups(P: string, title: string, groups: Group[], tail = '
     `plans: ${g.plans.join(', ') || 'none yet'}`,
     'creates:', ...(g.creates.length > 0 ? g.creates.map((c) => `- ${flat(c)}`) : ['- nothing for a later group']),
   ].join('\n');
-  return `# Phase ${P}: ${flat(title)}, planned in groups\n\nThe phase is too big for one plan run. gsdt-plan plans one group after the other, in this order; the build starts when all are planned.\n${TWICE}\nYou may change this file before its plans are made: each id in exactly one group, and a group uses only earlier ones. Leave \`plans:\` to gsdt-plan.\n\n${groups.map(one).join('\n\n')}\n${tail === '' ? '' : `\n${tail.trim()}\n`}`;
+  return `# Phase ${P}: ${flat(title)}, planned in groups\n\nThe phase is too big for one plan run. gsdt-plan plans one group after the other, in this order; the build starts when all are planned.\n${twice(answered)}\nYou may change this file before its plans are made: each id in exactly one group, and a group uses only earlier ones. Leave \`plans:\` to gsdt-plan.\n\n${groups.map(one).join('\n\n')}\n${tail === '' ? '' : `\n${tail.trim()}\n`}`;
 }
 
 export type GroupsRead = { groups: Group[]; /** what cannot be read, in words */ problems: string[]; /** sections a person added after the groups */ tail: string };

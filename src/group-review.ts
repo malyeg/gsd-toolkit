@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { GAP_USAGE_LIMIT_RE, git, isPlan, lf, phaseFileNames, REVIEW_SIGNED_OUT, reviewHasLoginPrompt } from './common.ts'; // import cycle: call-time only
-import { GROUP_IDS, GROUPS_SUFFIX, plannedGroups, readGroups, readTwice } from './plan-groups.ts';
+import { answeredRounds, GROUP_IDS, GROUPS_SUFFIX, plannedGroups, readGroups, readTwice } from './plan-groups.ts';
 import type { Group } from './plan-groups.ts';
 import { LEDGER_SUFFIX, reviewRead, severityLines } from './planner.ts'; // import cycle too: call-time only
 import type { Finding, ReviewRead } from './planner.ts';
@@ -91,7 +91,7 @@ function failure(r: RoundText): string {
 
 /** `old`: the plans of the round changed after it, and not by the replan that folded the review in */
 export type RoundState = 'good' | 'failed' | 'missing' | 'old';
-export type Round = { part: string; state: RoundState; /** what is wrong, in words */ why: string; /** the rounds it is asked for, as their headings name them: one, or the two of a big group */ asks: string[] };
+export type Round = { part: string; state: RoundState; /** what is wrong, in words */ why: string; /** the rounds that are still to be made, as their headings name them: none when it is good, or when only a part too many is bad */ asks: string[] };
 export type GroupReview = {
   groups: Group[];
   /** a plan of the phase was built: nobody is sent back to the review any more */
@@ -105,8 +105,8 @@ export type GroupReview = {
 const read = (f: string): string => { try { return lf(readFileSync(f, 'utf8')); } catch { return ''; } };
 
 /**
- * A group over GROUP_IDS.deep ids has two first rounds, each by a fresh reviewer. After a replan there is no first round any more: the ledger has a line for
- * each. A plain heading names no round. gsdt-plan writes into the head of <P>-GROUPS.md that big groups are read twice: where it stands, such a round is the first
+ * A group over GROUP_IDS.deep ids has two first rounds, each by a fresh reviewer. After a replan there is no first round any more: the ledger has more
+ * lines than when these plans were first made. A plain heading names no round. gsdt-plan writes into the head of <P>-GROUPS.md that big groups are read twice: where it stands, such a round is the first
  * of the two; where it does not, an older version planned the phase, and its one round was all that was asked. Why the second one is missing; '' = it is there.
  */
 function secondMissing(mine: RoundText[], since: boolean): string {
@@ -128,14 +128,17 @@ export function groupReview(pd: string, P: string): GroupReview | null {
     // a plan that closes a gap is made after the build began: it is of no group, and was never up for this review
     ...plans.filter((f) => groups.filter((g) => g.plans.includes(f)).length !== 1 && !(begun && isGapPlan(read(`${pd}/${f}`)))).map((f) => `${f} is not in the plans: line of exactly one group`)].map((x) => `${P}${GROUPS_SUFFIX}: ${x}`);
   const text = read(`${pd}/${P}-REVIEWS.md`), all = readRounds(text), since = begun ? () => false : changedSince(pd, P);
-  const replanned = /^### Round \d+ — /m.test(read(`${pd}/${P}${LEDGER_SUFFIX}`));
+  const answered = readTwice(said), replanned = answeredRounds(read(`${pd}/${P}${LEDGER_SUFFIX}`)) > (answered ?? 0);
   const round = (part: string, ids = 0): Round => {
-    const twice = ids > GROUP_IDS.deep && !replanned, asks = twice ? [1, 2].map((k) => `${part}, round ${k} of 2`) : [part];
-    const mine = all.filter((r) => r.part === part), bad = mine.find((r) => failure(r) !== '');
-    const old = bad !== undefined ? [] : mine.filter((r) => since(r)), second = twice && mine.length > 0 ? secondMissing(mine, readTwice(said)) : '';
-    const [state, why]: [RoundState, string] = mine.length === 0 ? ['missing', ''] : bad !== undefined ? ['failed', `${bad.head} ${failure(bad)}`] : old.length > 0 ? ['old', old.length < mine.length && (old[0] as RoundText).nth > 0 ? `${part} (round ${(old[0] as RoundText).nth} of 2)` : part]
+    const twice = ids > GROUP_IDS.deep && !replanned, mine = all.filter((r) => r.part === part), bad = mine.find((r) => failure(r) !== '');
+    const old = bad !== undefined ? [] : mine.filter((r) => since(r)), second = twice && mine.length > 0 ? secondMissing(mine, answered !== null) : '';
+    // the heading that is asked for now may be another one than those that stand there: after a replan it is the plain one
+    const label = old.some((r) => r.nth > 0) ? `${part} (${old.map((r) => (r.nth > 0 ? `round ${r.nth} of 2` : 'the one with no number')).join(' and ')})` : part;
+    const [state, why]: [RoundState, string] = mine.length === 0 ? ['missing', ''] : bad !== undefined ? ['failed', `${bad.head} ${failure(bad)}`] : old.length > 0 ? ['old', label]
       : second !== '' ? ['missing', `${part}: second round missing (${second})`] : ['good', ''];
-    return { part, state, why, asks };
+    const good = mine.filter((r) => failure(r) === '' && !old.includes(r)), there = (k: number): boolean => good.some((r) => r.nth === k || (r.nth === 0 && (k === 1 || answered === null)));
+    const same = second.includes('same words'), left = [1, 2].filter((k) => !there(k) || (k === 2 && same)).map((k) => `${part}, round ${k} of 2`);
+    return { part, state, why, asks: state === 'good' ? [] : twice ? left : [part] };
   };
   return { groups, begun, odd, rounds: [...groups.map((g) => round(`group ${g.nr}`, g.ids.length)), round('seams')] };
 }

@@ -826,8 +826,13 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (RP === 'codex') reviewNote = `${reviewNote} On a Codex usage limit: run gsdt-codex-wait --wait-only as a background job (it waits for the reset Codex gave, without calling Codex), ${groups.length > 0 ? 'take out only the failed part' : `delete ${P}-REVIEWS.md if one was written`}, then run this step again.`;
     if (groups.length > 0) {
       const head = (part: string): string => `"## ${headings.get(RP) ?? '<Reviewer>'} Review (${part})"`;
-      const by = groupReview(pd, P), asked = (nr: number): string[] => by?.rounds.find((r) => r.part === `group ${nr}`)?.asks ?? [`group ${nr}`];
-      reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}). Its rounds, each saved in ${P}-REVIEWS.md under its own heading: ${groups.map((g) => `group ${g.nr} (${g.plans.join(', ')})${asked(g.nr).length > 1 ? ', read twice, each time by a fresh reviewer that does not see the other round,' : ''} under ${asked(g.nr).map(head).join(' and ')}, first line ${asked(g.nr).length > 1 ? 'of both ' : ''}"${roundMark(pd, P, `group ${g.nr}`)}"`).join('; ')}; seams (where the groups meet) under ${head('seams')}, first line "${roundMark(pd, P, 'seams')}". The first line says which plans the round read: copy it as it stands here, from the run of this command before the round.`;
+      // only what is still to be made: a round that is good is never paid again
+      const rounds = groupReview(pd, P)?.rounds ?? [], todo = rounds.filter((r) => r.asks.length > 0).map((r) => {
+        const g = groups.find((x) => r.part === `group ${x.nr}`), two = r.asks.length > 1;
+        const who = two ? ', read twice, each time by a fresh reviewer that does not see the other round,' : / of 2$/.test(r.asks[0] as string) ? ', by a fresh reviewer that does not see the other round,' : '';
+        return `${r.part} (${g === undefined ? 'where the groups meet' : g.plans.join(', ')})${who} under ${r.asks.map(head).join(' and ')}, first line ${two ? 'of both ' : ''}"${roundMark(pd, P, r.part)}"`;
+      });
+      reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}).${todo.length === 0 ? (rounds.some((r) => r.state !== 'good') ? ' No round has to be made: take the named part out.' : '') : ` The rounds to make now, each saved in ${P}-REVIEWS.md under its own heading: ${todo.join('; ')}. The first line says which plans the round read: copy it as it stands here, from the run of this command before the round.`}`;
     }
     // gsd-core gives the reviewer the plan files only, and the answers no longer stand in them
     if (has('PLAN-LEDGER.md')) reviewNote = `${reviewNote} Give the reviewer ${relPd}/${P}-PLAN-LEDGER.md too: it says how the findings of earlier reviews were answered, so that one that was turned down does not come back as new.`;

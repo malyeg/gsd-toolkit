@@ -949,6 +949,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   pages: string[];
   /** the ids of the findings this answer must answer */
   ask: string[];
+  /** what the review called each of them */
+  severity?: Record<string, string>;
   /** the plan the findings were about: a finding that is real must change it */
   before?: PlanData;
   /** the findings the owner said no to */
@@ -1232,6 +1234,7 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
   if (changes.length === 0 && /ui_deviation/.test(JSON.stringify(d))) bad('ui_deviation_from does not belong in the text: put each change of the agreed screens in screen_changes (the program writes the mark at the top of the plan), or keep to the agreed screens and leave the word out');
   for (const [i, n] of d.new_packages.entries()) if (!known(n.task)) bad(`new package ${n.name}: name the task that installs it`, home.entry('new_packages', i));
   /** "the same as F2": two readers found one thing, and it is answered once */
+  const SAME = /^the same as F\d+\W*/i, weight = (f: string, unknown: number): number => { const i = ['low', 'medium', 'high', 'critical', 'blocker'].indexOf((c.severity?.[f] ?? '').toLowerCase()); return i < 0 ? unknown : Math.min(i, 3); };
   const same = (a: Answer | undefined): string => /^the same as (F\d+)\b/i.exec(a?.how ?? '')?.[1]?.toUpperCase() ?? '';
   for (const f of c.ask) {
     const bad = (s: string): void => all0(s, nr);
@@ -1250,6 +1253,7 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
     if (at === '') continue;
     if (other === undefined || at === f) bad(`finding ${f} points to ${at}, which is no finding you answered`);
     else if (other.real !== a?.real) bad(`finding ${f} points to ${at}, but one is real and the other is not`);
+    else if (a?.real === false && c.severity !== undefined && weight(f, 9) > weight(at, -1) && a.how.replace(SAME, '').length < 10) bad(`finding ${f} points to ${at}, which weighs less: say here too why it is not real`);
     else if (same(other) !== '') bad(`finding ${f} points to ${at}, which points on: say there what was done`);
   }
   return out;
