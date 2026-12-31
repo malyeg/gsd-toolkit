@@ -1,7 +1,7 @@
 // The proofs of a phase (docs/plan-proof-before-merge.md, part 2): what a review found, the answers of
 // <P>-FINDINGS.md, and phaseProof, the one answer behind `gsdt-list <N>`, the saved page and the finish's words.
 import assert from 'node:assert/strict';
-import { codeLines, isFile } from '../../src/common.ts';
+import { codeLines, isFile, plansHash } from '../../src/common.ts';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -166,19 +166,30 @@ test('a phase that did every step: every proof good, nothing to warn of', (t) =>
 
 test('the last look at all plans: what it found and nobody mended is never shown as proven', (t) => {
   const g = (nr: number, plan: string) => ({ nr, title: `Part ${nr}`, delivers: 'x', uses: [], creates: [], pages: [], ids: [`A${nr}`], plans: [plan] });
-  const f = whole(t, { [`${pd}/01-GROUPS.md`]: renderGroups('01', 'Catalog', [g(1, '01-01-PLAN.md'), g(2, '01-02-PLAN.md')]) }), file = path.join(f.w, `${pd}/01-LAST-LOOK.md`), hash = 'a'.repeat(64);
+  const f = whole(t, { [`${pd}/01-GROUPS.md`]: renderGroups('01', 'Catalog', [g(1, '01-01-PLAN.md'), g(2, '01-02-PLAN.md')]) }), file = path.join(f.w, `${pd}/01-LAST-LOOK.md`), hash = plansHash(path.join(f.w, pd), '01');
   const row = () => f.json().rows.find((x) => x.name === 'last look');
   assert.equal(row()?.state, 'missing');
   write(file, lastLookText('01', 'part', hash, []));
   assert.deepEqual([row()?.state, /cut off/.test(row()?.why ?? '')], ['missing', true]);
   write(file, lastLookText('01', 'done', hash, []));
   assert.equal(row()?.state, 'good');
+  // what nobody saw, and plans that are others now, are not proven
+  write(file, lastLookText('01', 'done', hash, [], 'not looked at'));
+  assert.deepEqual([row()?.state, /not looked at as a whole/.test(row()?.why ?? '')], ['missing', true]);
+  write(file, lastLookText('01', 'done', hash, [], 'not known'));
+  assert.deepEqual([row()?.state, /not known/.test(row()?.why ?? '')], ['unknown', true]);
+  write(file, lastLookText('01', 'done', hash, []).replace(/^whole: .*\n/m, ''));
+  assert.equal(row()?.state, 'unknown', 'a file that does not say it is no pass');
+  write(file, lastLookText('01', 'done', 'a'.repeat(64), []));
+  assert.deepEqual([row()?.state, /changed since/.test(row()?.why ?? '')], ['old', true]);
   const L = { id: 'L1', plan: '2', task: '', what: 'two plans name another status', test: 'wants 410', hand: '' };
   write(file, lastLookText('01', 'done', hash, [L, { ...L, id: 'L2', what: 'two words for one page', test: '', hand: 'read both pages' }]));
   const p = f.json(), r = p.rows.find((x) => x.name === 'last look');
   assert.equal(r?.state, 'open');
   assert.match(r?.why ?? '', /found and not mended before the build: L1 \(plan 2\) two plans name another status \[a test has to show it: wants 410\]; L2 \(plan 2\)/);
   assert.ok(badRows(p).includes(r as never), 'the finish says it');
+  write(file, lastLookText('01', 'done', 'a'.repeat(64), [L], 'not looked at'));
+  assert.deepEqual([row()?.state, /changed since/.test(row()?.why ?? ''), /not looked at as a whole/.test(row()?.why ?? '')], ['open', true, true], 'all of it is said');
   assert.deepEqual(p.notTested.filter((x) => x.startsWith('last look')), ['last look L2: two words for one page: a person checks it: read both pages']);
   write(file, lastLookText('01', 'done', hash, [{ ...L, test: '', what: 'a failed save closes the form', screen: { lost: 'the text', change: 'the form stays open', owner: 'as it is: "rare"' } }]));
   assert.match(row()?.why ?? '', /L1 \(plan 2\) a failed save closes the form \[a person loses: the text; the owner: as it is: "rare"\]/);

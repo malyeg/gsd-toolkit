@@ -1320,6 +1320,47 @@ else process.exit(1);
   assert.equal(kinds(w)[0], 'execute', two.out + two.err);
 });
 
+it('the last look: "add it", and the program cannot add it here: the entry stays, and the owner is asked what then; nobody tries the same again', async (w) => {
+  const pd = heldFinding(w);
+  lookedAt(w, [{ id: 'L1', plan: '02', task: '', what: 'a failed save closes the form', test: '', hand: '', screen: { lost: 'the text they wrote', change: 'the form stays open', owner: '' } }]);
+  writeFileSync(`${w.root}/bin/gsd_run`, `#!/usr/bin/env node
+const a=process.argv.slice(2),say=o=>console.log(JSON.stringify(o)),{execFileSync:x}=require('node:child_process');
+if(a[0]==='runtime-identity')say({packageName:'@opengsd/gsd-core'});
+else if(a[1]==='commit'){x('git',['add',a[4]]);x('git',['commit','-qm',a[2]]);say({committed:true})}
+else process.exit(1);
+`);
+  chmodSync(`${w.root}/bin/gsd_run`, 0o755);
+  w.ways({ execute: byWave(w) });
+  const before = readFileSync(`${pd}/01-LAST-LOOK.md`, 'utf8'), one = await w.run('1', '--no-wait'), first = allIds(one.out);
+  assert.equal((await w.run('answer', first[0] as string, '1')).rc, 0);
+  const two = await w.run('1', '--no-wait'), second = allIds(two.out).filter((x) => !first.includes(x));
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.equal(readFileSync(`${pd}/01-LAST-LOOK.md`, 'utf8'), before);
+  assert.deepEqual(kinds(w), []);
+  assert.equal(second.length, 1, two.out + two.err);
+  const q = (await w.run('questions')).out;
+  assert.match(q, /could not be added[\s\S]*the text they wrote[\s\S]*1\. Build it as it is/);
+  assert.equal((await w.run('answer', second[0] as string, '1')).rc, 0);
+  const three = await w.run('1', '--no-wait');
+  assert.match(readFileSync(`${pd}/01-LAST-LOOK.md`, 'utf8'), /^owner: as it is: /m, three.out + three.err);
+  assert.equal(kinds(w)[0], 'execute', three.out + three.err);
+});
+
+it('what the last look left, and the owner says stop: the words say that a plan changed by hand gets a new review first, and the next start asks again', async (w) => {
+  heldFinding(w);
+  lookedAt(w, [{ id: 'L1', plan: '02', task: '', what: 'plan 02 waits for a refusal that never comes', test: 'a save of zero is refused', hand: '' }]);
+  w.ways({ execute: byWave(w) });
+  const id = allIds((await w.run('1', '--no-wait')).out)[0] as string;
+  assert.match((await w.run('questions')).out, /2\. Stop here[^\n]*(\n[^\n]*)?new review/);
+  assert.equal((await w.run('answer', id, '2')).rc, 0);
+  const r = await w.run('1', '--no-wait');
+  assert.deepEqual(kinds(w), []);
+  assert.match(r.out + r.err, /new review/);
+  assert.doesNotMatch(r.out + r.err, /take the entry out/);
+  const again = await w.run('1', '--no-wait');
+  assert.equal(allIds(again.out).filter((x) => x !== id).length, 1, 'they may choose the build now');
+});
+
 for (const brave of [true, false]) it(`what the last look left as a must-have: ${brave ? 'brave builds it' : 'careful asks once, "build it with the test" first'}`, async (w) => {
   const pd = heldFinding(w);
   if (brave) writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'level: brave — all five lines of the sheet say no\nknown: -\n');

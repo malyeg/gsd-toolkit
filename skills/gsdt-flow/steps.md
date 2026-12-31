@@ -98,7 +98,7 @@ Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked a
 
 Only a phase planned in groups, once, right before the build. Run the `run=` command and wait for it (20 to 40 minutes): two fresh readers hold all plans beside each other, and what they find is mended there. It is an extra check that misses things: never say that the plans fit because of it. Say what it printed as small or as not looked at.
 
-With no `run=` it is over and asks about agreed screens: ask the user everything in `note=` in one question (what a person loses, the smallest change), recommend adding it, and **stop**. Then `gsdt-plan <N> --last-look` with `--add "L1: <their words>"` or `--as-is "L1: <their words>"` for each. After an `--add` the user still sees the new words of the screens (`ui-agree`).
+With no `run=` it is over and asks about agreed screens: ask the user everything in `note=` in one question (what a person loses, the smallest change), recommend adding it, and **stop**. Then `gsdt-plan <N> --last-look` with `--add "L1: <their words>"` or `--as-is "L1: <their words>"` for each. After an `--add` the user still sees the new words of the screens (`ui-agree`). When it says "is not added", tell the user why and ask again: as it is, or stop.
 
 ## `verifier` / `execute`
 

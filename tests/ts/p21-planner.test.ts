@@ -3762,16 +3762,23 @@ test('gsdt-plan in groups: a hole that one group leaves outlives a stop, and the
 });
 
 /** four groups with agreed screens, reviewed and folded in: the last look is next */
-const screensWorld = (): { w: World; top: Any; row: (finding: string, o?: Any) => Any } => {
+const screensWorld = (changed = false): { w: World; top: Any; row: (finding: string, o?: Any) => Any } => {
   const w = wide(EXAMPLES, agreedScreens()), groups = [1, 2, 3, 4].map((k) => grp(k, [...cut(k), ...(k === 1 ? [...UI_IDS, 'UI#4', 'T1'] : [])], { pages: k === 1 ? ['/prices'] : [] }));
   const one = partOf(1, {}, { proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] }), { ids: cut(1).slice(FIRST.length), by: 'test_g1', start: 'a price of 5000 cents', expect: 'g1() returns 4500' }], hard: [screen(), stored()] });
   const r = w.run(['2', '--groups'], [split4(groups), one, partOf(2), partOf(3), partOf(4)]);
   assert.equal(r.rc, 0, r.err + r.out);
   reviewIt(w, { 'group 1': none, 'group 2': none, 'group 3': none, 'group 4': none, seams: '- **HIGH**: plan 02-04 calls g3 with a price' });
-  const q = w.run(['2', '--replan'], [1, 2, 3, 4].map(() => notMine('F1')), logs(w));
-  assert.equal(q.rc, 0, q.err + q.out);
-  assert.match(w.flow(), /^step=last-look$/m);
   const top = { task: '3.1', was: 'The total stands below', now: 'The total stands on top' };
+  const q = w.run(['2', '--replan', ...(changed ? ['--owner', 'F1: yes, the total on top'] : [])], [1, 2, 3, 4].map((k) => (changed && k === 3 ? { out: rev({ screen_changes: [{ ...top, for: 'F1' }], answers: [{ finding: 'F1', real: true, how: 'on top', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['it stands on top'] }] }) } : notMine('F1'))), logs(w));
+  assert.equal(q.rc, 0, q.err + q.out);
+  if (changed) {
+    const spec = path.join(w.pd, '02-UI-SPEC.md');
+    write(spec, `${readFileSync(spec, 'utf8')}\nThe total stands on top.\n`);
+    const yes = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--by', 'the owner: yes'], { cwd: w.wt, encoding: 'utf8' });
+    assert.equal(yes.status, 0, yes.stdout + yes.stderr);
+    commit(w, '2030-01-05T00:00:00Z');
+  }
+  assert.match(w.flow(), /^step=last-look$/m);
   return { w, top, row: (finding, o = {}) => ({ out: rev({ screen_changes: [{ ...top, ...o }], answers: [{ finding, real: true, how: 'it stands on top', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['it stands on top'] }] }) }) };
 };
 
@@ -4085,6 +4092,179 @@ test('gsdt-plan --last-look: plans that are not kept as data here are never plan
 // a reader whose memory was squeezed (compacted) on the way no longer holds the plans
 const looked = (session: string, squeezed: number | null, findings: Any[] = []): Any => ({ session, squeezed, cost: 0.1, out: { pairs: [{ name: 'g2', made: 'g2', used: 'g2' }], findings } });
 const logs = (w: World): Record<string, string> => ({ ...LATER, CLAUDE_CONFIG_DIR: path.join(w.stub, 'claude') });
+
+// what nobody saw is never "nothing is left"
+const lookText = (w: World): string => text(w, '02-LAST-LOOK.md');
+const notWhole = (w: World, how: string): void => {
+  assert.match(lookText(w), new RegExp(`^whole: ${how}$`, 'm'));
+  assert.doesNotMatch(lookText(w), /Nothing serious is left/);
+  assert.match(w.flow(), /^step=execute$/m, 'an extra check holds nothing up');
+};
+const shown = { rules: [{ rule: 'every price is whole cents', said_in: '1.1', tasks: [{ task: '2.1', words: '', why: '', fault: false }] }] };
+const broke = { rules: [{ rule: 'every price is whole cents', said_in: '1.1', tasks: [{ task: '4.1', words: '', why: 'it takes half a cent', fault: true, weight: 'serious' }] }] };
+for (const [name, readers, how] of [
+  ['one reader gives no good answer twice', { together: [{ ...looked('bad', 0), out: { pairs: [], findings: [] } }, { ...looked('bad', 0), out: { pairs: [], findings: [] } }, looked('good', 0)] }, 'not looked at'],
+  ['a reader is squeezed twice', { together: [looked('one', 1), looked('two', 1), looked('good', 0)] }, 'not looked at'],
+  ['a rule stays without an answer', { together: two(), forgot: [{ session: 'f-1', cost: 0.1, out: shown }, { session: 'f-1', cost: 0.1, out: shown }] }, 'not looked at'],
+  ['the log of a reader cannot be read', { together: [looked('one', null), looked('good', 0)] }, 'not known'],
+] as [string, Any, string][]) test(`gsdt-plan --last-look: ${name}: the file holds "${how}", and never that nothing is left`, () => {
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [{ readers }], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  notWhole(w, how);
+});
+
+test('gsdt-plan --last-look: the first answer of a squeezed reader counts beside the one of the fresh reader', () => {
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [{ readers: { together: [looked('one', 1, [seam()]), looked('one-b', 0), looked('two', 0), looked('look-3', 0)] } }, mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(r.record.together.found.map((x: Any) => x.id), ['F460']);
+  assert.match(text(w, '02-04-PLAN.md'), /g2 gives 0/);
+  assert.match(lookText(w), /^whole: yes$/m, 'the fresh one held all of it');
+});
+
+test('gsdt-plan --last-look: squeezed twice: what each of the two answers found counts', () => {
+  const w = lastWorld(), other = seam({ one: '1: whole cents', other: '3: half cents', change: '3', what: 'plan 3 takes half cents' });
+  const r = w.run(['2', '--last-look'], [{ readers: { together: [looked('one', 1, [seam()]), looked('one-b', 1, [other]), looked('two', 0), looked('look-3', 0)] } }, mended('F360', 3, 'whole cents'), mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(r.record.together.found.map((x: Any) => x.id).sort(), ['F360', 'F460']);
+  notWhole(w, 'not looked at');
+});
+
+test('gsdt-plan --last-look: squeezed, and the fresh one gives no good answer: what the first found stays', () => {
+  const w = lastWorld(), bad = { ...looked('bad', 0), out: { pairs: [], findings: [] } };
+  const r = w.run(['2', '--last-look'], [{ readers: { together: [looked('one', 1, [seam()]), bad, bad, looked('two', 0), looked('look-3', 0)] } }, mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(r.record.together.found.map((x: Any) => x.id), ['F460']);
+  notWhole(w, 'not looked at');
+});
+
+test('gsdt-plan --last-look: squeezed while it reads the rules: the broken rule of the first answer counts', () => {
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [{ readers: { together: [...two(), looked('look-3', 0)], forgot: [{ session: 'f-1', squeezed: 1, cost: 0.1, out: broke }, { session: 'f-2', squeezed: 0, cost: 0.1, out: { rules: [] } }] } }, mended('F460', 4, 'whole cents')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(JSON.stringify(r.record.together.found), /half a cent/);
+});
+
+test('the look after a replan: what a squeezed reader found is not lost when the fresh one finds nothing', () => {
+  const w = seamWorld(), r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('one', 1, [seam()]), looked('two', 0), looked('two', 0)] } }, mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual(r.record.together.found.map((x: Any) => x.id), ['F460']);
+  assert.match(text(w, '02-04-PLAN.md'), /g2 gives 0/);
+});
+
+const ASKED: Left = { id: 'L1', plan: '03', task: '', what: 'on a phone the total is out of sight', test: '', hand: '', screen: { lost: 'they do not see what they pay', change: 'the total stands on top', owner: '' } };
+const DUTY: Left = { id: 'L2', plan: '04', task: '', what: 'plan 4 waits for a refusal', test: 'g2 of zero gives 0', hand: '' };
+const keptDir = (w: World): string => path.join(path.resolve(w.wt, sh(w.wt, 'git', ['rev-parse', '--git-common-dir']).toString().trim()), 'gsdt-plan');
+for (const how of ['gone', 'others']) test(`gsdt-plan --last-look --add, and the kept plans are ${how}: nothing of the look is lost, it says what it could not do, and the question stays`, () => {
+  const w = lastWorld(), f = path.join(w.pd, '02-LAST-LOOK.md');
+  write(f, lastLookText('02', 'done', plansHash(w.pd, '02'), [ASKED, DUTY, { ...ASKED, id: 'L3', what: 'the name is cut' }], ''));
+  commit(w, '2030-01-04T00:00:00Z');
+  if (how === 'gone') rmSync(keptDir(w), { recursive: true });
+  else for (const x of readdirSync(keptDir(w)).filter((y) => /plan\.json$/.test(y))) write(path.join(keptDir(w), x), '{}\n');
+  const before = lookText(w), r = w.run(['2', '--last-look', '--add', 'L1: yes, on top'], [], logs(w));
+  assert.equal(lookText(w), before, 'every entry stays');
+  assert.notEqual(r.rc, 0);
+  assert.match(r.err, /L1[\s\S]*not added[\s\S]*--as-is/);
+  assert.equal(r.together.length + r.calls.length, 0);
+  assert.match(w.flow(), /^step=last-look$/m);
+  // the owner's word to another one in the same breath is kept
+  const q = w.run(['2', '--last-look', '--add', 'L1: yes, on top', '--as-is', 'L3: rare'], [], logs(w));
+  assert.notEqual(q.rc, 0);
+  assert.match(lookText(w), /^owner: as it is: "rare"$/m);
+  assert.match(lookText(w), /^owner: not asked yet$/m);
+  assert.match(lookText(w), /^## L2 — plan 04$/m);
+  assert.equal(clean(w), '');
+  assert.match(w.flow(), /^step=last-look$/m);
+  // and "as it is" settles it, without the kept plans
+  assert.equal(w.run(['2', '--last-look', '--as-is', 'L1: then so'], [], logs(w)).rc, 0);
+  assert.match(w.flow(), /^step=execute$/m);
+});
+
+test('gsdt-plan --last-look: an entry that cannot be read, and no kept plans: the file is not written over, it says which one', () => {
+  const w = lastWorld(), f = path.join(w.pd, '02-LAST-LOOK.md');
+  write(f, lastLookText('02', 'done', plansHash(w.pd, '02'), [DUTY, { ...ASKED, screen: { ...ASKED.screen!, owner: 'as it is: "rare"' } }]).replace(/^test: .*$/m, ''));
+  commit(w, '2030-01-04T00:00:00Z');
+  rmSync(keptDir(w), { recursive: true });
+  const before = lookText(w), r = w.run(['2', '--last-look'], [], logs(w));
+  assert.notEqual(r.rc, 0);
+  assert.equal(lookText(w), before);
+  assert.match(r.err, /L2 cannot be read/);
+});
+for (const word of ['--as-is', '--add']) test(`gsdt-plan --last-look ${word}: what the look did not see stays written down`, () => {
+  const { w, row } = screensWorld(), f = path.join(w.pd, '02-LAST-LOOK.md');
+  write(f, lastLookText('02', 'done', plansHash(w.pd, '02'), [ASKED], 'not looked at'));
+  commit(w, '2030-01-04T00:00:00Z');
+  const r = w.run(['2', '--last-look', word, 'L1: on top'], word === '--add' ? [row('F360', { for: 'F360' })] : [], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(lookText(w), /^whole: not looked at$/m);
+  assert.doesNotMatch(lookText(w), /Nothing serious is left/);
+});
+
+/** a phase in groups whose plans are these, reviewed and folded in: the last look is next */
+const lookWorld = (ps: Any[]): World => {
+  const w = wide(), r = w.run(['2', '--groups'], [split4(), ...ps], AT());
+  assert.equal(r.rc, 0, r.err + r.out + (r.calls.at(-1)?.stdin.slice(0, 1500) ?? ''));
+  reviewIt(w, { 'group 1': none, 'group 2': none, 'group 3': none, 'group 4': none, seams: '- **HIGH**: plan 02-04 calls g3 with a price' });
+  const q = w.run(['2', '--replan'], [1, 2, 3, 4].map(() => notMine('F1')), { ...logs(w), ...AT() });
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.match(w.flow(), /^step=last-look$/m);
+  return w;
+};
+const waveIn = (w: World, k: number): number => Number(/^wave: (\d+)$/m.exec(text(w, `02-0${k}-PLAN.md`))?.[1]);
+test('gsdt-plan --last-look: "built last" goes by the waves, not by the numbers: plan 4 waits for plan 5', () => {
+  const four = partOf(4), p = four.out.plans[0], t = p.tasks[0];
+  p.depends_on = ['5'];
+  four.out.plans.push({ ...p, id: '5', title: 'Before part 4', depends_on: ['3'], links: [], tasks: [{ ...t, id: '5.1', name: 'Make h5', files: [{ path: 'app/h5.py', change: 'create', what: 'h5()' }, { path: 'tests/test_h5.py', change: 'create', what: 'the examples' }], read_first: ['app/g3.py'], test_first: 'test_h5 fails: h5() does not exist yet', action: 'Add h5(cents) to app/h5.py. It takes whole cents, rounds half up and never returns less than 0.', creates: ['h5(cents)'], proves: [], hard: [], checks: JSON.parse(JSON.stringify(t.checks).replaceAll('test_g4', 'test_h5')) }] });
+  const w = lookWorld([partOf(1), partOf(2), partOf(3), four]);
+  assert.ok(waveIn(w, 5) < waveIn(w, 4), 'the numbers and the build order differ');
+  const o = { one: '4: gives 0', other: '5: refuses 0', change: '5' };
+  const r = w.run(['2', '--last-look'], [lastLooks([still(o)], [[seam(o)]]), mended('F460', 5, 'h5 gives 0'), mended('F461', 5, 'no refusal')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(lookText(w), /^## L1 — plan 0?4$/m);
+  assert.match(text(w, '02-04-PLAN.md'), /last look L1/);
+  assert.doesNotMatch(text(w, '02-05-PLAN.md'), /last look L1/);
+});
+test('gsdt-plan --last-look: two plans of one wave: the one with the must-have waits for the other one', () => {
+  const four = partOf(4, {}, { read_first: ['app/g2.py'], action: 'Add g4(cents) to app/g4.py. It calls g2(cents) first. It takes whole cents, rounds half up and never returns less than 0.' });
+  Object.assign(four.out.plans[0], { depends_on: ['2'], links: [{ from: 'app/g4.py', to: 'app/g2.py', via: 'cents' }] });
+  const w = lookWorld([partOf(1), partOf(2), partOf(3), four]);
+  assert.equal(waveIn(w, 3), waveIn(w, 4), 'side by side');
+  const r = w.run(['2', '--last-look'], [lastLooks([still({ one: '3: gives 0', other: '4: refuses 0' })], [[seam({ one: '3: gives 0', other: '4: refuses 0' })]]), mended('F460', 4, 'g3 gives 0'), mended('F461', 4, 'no refusal')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(lookText(w), /^## L1 — plan 0?4$/m);
+  assert.match(text(w, '02-04-PLAN.md'), /^depends_on: \[[^\]]*"02-03"/m);
+  assert.ok(waveIn(w, 4) > waveIn(w, 3));
+  assert.match(w.flow(), /^step=execute$/m);
+});
+
+for (const [name, rows] of [['other words for it', (top: Any): Any[] => [{ ...top, now: 'The total stands on top, in bold' }]], ['taken back', (top: Any): Any[] => [{ ...top, now: '' }]]] as [string, (top: Any) => Any[]][]) test(`gsdt-plan --last-look: a mend that gives a change of the screens which the owner agreed ${name}: it is not taken, and their yes stays`, () => {
+  const { w, top } = screensWorld(true), r = w.run(['2', '--last-look'], [{ readers: { together: [...two([seam({ change: '3', one: '3: below', other: '4: on top', what: 'the total' })]), looked('look-3', 0)] } }, { out: rev({ screen_changes: rows(top), answers: [{ finding: 'F360', real: true, how: 'said', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['the total is said'] }] }) }], { ...logs(w), GIT_COMMITTER_DATE: '2030-01-06T00:00:00Z' });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out, /changed an agreed screen that nobody asked for: it is not taken/);
+  assert.match(text(w, '02-03-PLAN.md'), /The total stands on top/);
+  assert.doesNotMatch(text(w, '02-03-PLAN.md'), /in bold/);
+  assert.match(w.flow(), /^step=execute$/m, 'the owner is not asked for the screens again');
+});
+
+test('gsdt-plan --last-look: killed between the look file and the commit: it is not taken for looked at; undone, the next run lands it and pays nobody', { skip: process.platform === 'win32' }, () => {
+  const w = lastWorld(), kill = path.join(path.dirname(w.wt), 'kill.cjs');
+  writeFileSync(kill, `const fs = require('node:fs'), write = fs.writeFileSync;
+fs.writeFileSync = (f, ...a) => { write(f, ...a); if (/-LAST-LOOK\\.md$/.test(String(f))) process.kill(process.pid, 'SIGKILL'); };
+require('node:module').syncBuiltinESMExports();
+`);
+  const r = w.run(['2', '--last-look'], [lastLooks([looked('look-3', 0)]), mended('F460', 4, 'g2 gives 0')], { ...logs(w), NODE_OPTIONS: `--require ${kill}` });
+  assert.notEqual(r.rc, 0);
+  assert.notEqual(clean(w), '', 'it was killed with the files written');
+  assert.match(readdirSync(w.pd).join(), /02-LAST-LOOK\.md/);
+  assert.doesNotMatch(w.flow(), /^step=execute$/m, 'nothing is built from files that no commit holds');
+  sh(w.wt, 'git', ['checkout', '--', '.']);
+  sh(w.wt, 'git', ['clean', '-fdq', '.planning']);
+  assert.match(w.flow(), /^step=last-look$/m);
+  const q = w.run(['2', '--last-look'], [], logs(w));
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.equal(q.together.length + q.forgot.length + q.calls.length, 0, 'all of it was kept');
+  assert.match(text(w, '02-04-PLAN.md'), /g2 gives 0/);
+  assert.equal(clean(w), '');
+  assert.match(w.flow(), /^step=execute$/m);
+});
 
 test('a squeezed reader of all plans is asked once more, in a fresh session with the whole text', () => {
   const w = seamWorld(), r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('one', 1), looked('two', 0)] } }], logs(w));

@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { isFile, plansHash } from './common.ts';
 import { GROUPS_SUFFIX, readGroups } from './plan-groups.ts';
-import type { PlanData, PlanTask } from './planner.ts';
+import type { OnePlan, PlanData, PlanTask } from './planner.ts';
 
 export const LAST_LOOK_SUFFIX = '-LAST-LOOK.md';
 /** skipped: the plans are not kept as data on this computer, so nobody could look and mend. It holds nothing up, and the proof says it */
@@ -13,15 +13,29 @@ export type Looked = 'done' | 'part' | 'skipped';
     owner has to decide about a screen; done */
 export type LastLook = { state: 'none' | 'missing' | 'part' | 'ask' | 'done'; /** a plan is another one since the look: no gate, one line */ byHand: boolean };
 
-const headOf = (file: string): { look: '' | Looked; plans: string } => lookHead(readFileSync(file, 'utf8'));
-export function lookHead(text: string): { look: '' | Looked; plans: string } {
+/** gsdt-plan --add where it cannot; gsdt-foreman reads it: another try with the same answer would end the same way */
+export const NOT_ADDED = 'is not added';
+/** did the readers hold all of it to the end? '' = yes. No gate, but it is never shown as passed */
+export type Unsure = '' | 'not known' | 'not looked at';
+type Head = { look: '' | Looked; plans: string; unsure: Unsure };
+const headOf = (file: string): Head => lookHead(readFileSync(file, 'utf8'));
+export function lookHead(text: string): Head {
   const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
   const look = /^look: (done|part|skipped)\s*$/m.exec(head)?.[1], plans = /^plans: ([0-9a-f]{64})\s*$/m.exec(head)?.[1];
-  return look === undefined || plans === undefined ? { look: '', plans: '' } : { look: look as Looked, plans };
+  // a file that does not say it is no pass
+  const whole = /^whole: (yes|not looked at|not known)\s*$/m.exec(head)?.[1] ?? 'not known', unsure = (whole === 'yes' ? '' : whole) as Unsure;
+  return look === undefined || plans === undefined ? { look: '', plans: '', unsure } : { look: look as Looked, plans, unsure };
 }
 
-/** What it found, for the proof of the phase, before and after the build: '' = nobody looked to the end. */
-export const lastLookSaid = (pd: string, P: string): '' | Looked => (isFile(`${pd}/${P}${LAST_LOOK_SUFFIX}`) ? headOf(`${pd}/${P}${LAST_LOOK_SUFFIX}`).look : '');
+/** For the proof of the phase, before and after the build: look '' = nobody looked to the end; `old` = the plans are others since. */
+export function lastLookSaid(pd: string, P: string): { look: '' | Looked; unsure: Unsure; old: boolean } {
+  const file = `${pd}/${P}${LAST_LOOK_SUFFIX}`;
+  if (!isFile(file)) return { look: '', unsure: '', old: false };
+  const { look, plans, unsure } = headOf(file);
+  return { look, unsure, old: plans !== plansHash(pd, P) };
+}
+/** what is said of a look that did not hold all of it */
+export const unsureWords = (u: Unsure): string => (u === '' ? '' : u === 'not known' ? 'whether the readers held all plans to the end is not known: the log of a session could not be read' : 'the plans were not looked at as a whole: a reader gave no answer that can be used, its memory was cut down on the way, or a rule stayed without an answer');
 
 /** A phase planned in two groups or more, also when it is built. */
 export function hasLastLook(pd: string, P: string): boolean {
@@ -53,9 +67,10 @@ export type Left = { id: string; plan: string; /** '' = no task is named */ task
 export const toAsk = (left: Left[]): Left[] => left.filter((x) => x.screen !== undefined && x.screen.owner === '');
 const one = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-export function lastLookText(P: string, look: Looked, plans: string, left: Left[]): string {
+export function lastLookText(P: string, look: Looked, plans: string, left: Left[], unsure: Unsure = ''): string {
   const entry = (x: Left): string => `## ${x.id} — plan ${x.plan}${x.task === '' ? '' : `, task ${x.task}`}\n\nwhat: ${one(x.what)}\n${x.screen !== undefined ? `screen: ${one(x.screen.change)}\nlost: ${one(x.screen.lost)}\nowner: ${one(x.screen.owner) || 'not asked yet'}` : x.test === '' ? `by hand: ${one(x.hand)}` : `test: ${one(x.test)}`}\n`;
-  return `---\nlook: ${look}\nplans: ${plans}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${look === 'skipped' ? 'Nobody looked: the plans are not kept as data on this computer (planned or changed by hand, or elsewhere).\n' : left.length === 0 ? 'Nothing serious is left.\n' : `Found and not mended. Each is a must-have of the plan it names: the build writes the test first, or a person checks it by hand. One with "screen:" is no duty of the build: only the owner changes an agreed screen.\n\n${left.map(entry).join('\n')}`}`;
+  const all = look === 'skipped' ? 'not looked at' : unsure === '' ? 'yes' : unsure, doubt = `Not proven: ${unsureWords(unsure)}. What was found counts; that nothing else is wrong is not known.\n`;
+  return `---\nlook: ${look}\nplans: ${plans}\nwhole: ${all}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${look === 'skipped' ? 'Nobody looked: the plans are not kept as data on this computer (planned or changed by hand, or elsewhere).\n' : left.length === 0 ? (unsure === '' ? 'Nothing serious is left.\n' : doubt) : `${unsure === '' ? '' : `${doubt}\n`}Found and not mended. Each is a must-have of the plan it names: the build writes the test first, or a person checks it by hand. One with "screen:" is no duty of the build: only the owner changes an agreed screen.\n\n${left.map(entry).join('\n')}`}`;
 }
 
 /** What is left, read back. An entry that cannot be read is named: nobody may take it for closed. */
@@ -69,6 +84,20 @@ export function lastLeft(pd: string, P: string): { left: Left[]; broken: string[
     else left.push({ id: head[1] as string, plan: head[2] as string, task: head[3] ?? '', what, test, hand, ...(change === '' ? {} : { screen: { lost, change, owner: owner === 'not asked yet' ? '' : owner } }) });
   }
   return { left, broken };
+}
+
+/** Of the plans of a clash the one that is built last, by the waves: before it a test of all of them cannot be written. `waits` = those
+    that nothing makes run before it yet (one wave is built side by side); circle = it cannot wait for them, for they wait for it. */
+export function builtLast(d: PlanData, plans: number[]): { plan: string; waits: string[]; circle: boolean } | null {
+  const its = d.plans.filter((p) => plans.includes(Number(p.id)));
+  if (its.length === 0) return null;
+  const last = its.reduce((a, b) => (b.wave >= a.wave ? b : a));
+  const before = (p: OnePlan | undefined, seen = new Set<string>()): Set<string> => {
+    for (const id of p?.depends_on ?? []) if (!seen.has(id)) { seen.add(id); before(d.plans.find((x) => x.id === id), seen); }
+    return seen;
+  };
+  const have = before(last), waits = its.filter((p) => p !== last && !have.has(p.id));
+  return { plan: last.id, waits: waits.map((p) => p.id), circle: waits.some((p) => before(p).has(last.id)) };
 }
 
 /** The plans with what is left as a duty of the build. By code, so that no model can word it away; the same one is written once. */

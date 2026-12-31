@@ -9,7 +9,7 @@ import { acceptRoomWall } from './accept.ts';
 import { Awake, mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
-import { lastLeft, toAsk } from './last-look.ts';
+import { NOT_ADDED, lastLeft, toAsk } from './last-look.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, leftAsAgreed, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
 import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiAgree, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
@@ -51,6 +51,9 @@ export type JobRecord = { id: string; kind: string; step: string; started: strin
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean; /** what the foreman settled of the same review */ decided?: Item[] };
 type Before = { /** the design review before the job, when a finding waits for a group in it */ holds?: string; /** the plans that were finished before the job */ done?: number; /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** and the whole design review, as a hash */ design?: string; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string> } };
 export class Halt extends Error {}
+/** what a change by hand before the build costs: the gate of the review is the same for everybody */
+const NEW_REVIEW = 'a plan changed by hand gets a new review before it is built, and of a phase in groups the foreman cannot do that one: it is yours to start';
+const HAND_WORDS = 'To build after all, start me again: I ask once more. To change the plan by hand: change it and commit it. Then it gets a new review before it is built. Of a phase in groups I cannot do that one: gsdt-flow-next says the command for it and what comes after. When it says step=execute, start me again';
 const halt = (why: string): never => {
   throw new Halt(why);
 };
@@ -543,7 +546,22 @@ async function runPhase(o: RunAsk): Promise<number> {
             continue;
           }
           const words = [clear.words, ...told.filter((x) => x.choice === 0).map((x) => x.words)].filter((x) => x.trim() !== '').join(' ').replace(/\s+/g, ' ') || (clear.choice === 1 ? 'add it' : 'build it as it is');
-          for (const x of holes) word.push(clear.choice === 1 ? '--add' : '--as-is', `${x.id}: ${words}`);
+          let add = clear.choice === 1, its = words;
+          // the program could not add it here, and the same answer would end the same way: the owner is asked what then
+          const was = recs.at(-1);
+          if (add && was?.kind === 'last-look' && was.result === 'failed' && was.said.includes(NOT_ADDED)) {
+            const s1 = sets(dir).filter((s) => s.step === 'last-look-as-is' && s.about === about && closedWhy(dir, s.id) === null).at(-1), a1 = s1 === undefined ? undefined : answerOf(dir, (s1.questions[0] as { id: string }).id) ?? undefined;
+            if (s1 === undefined || a1 === undefined || a1.choice === 0) {
+              if (!(await owner(s1 !== undefined && a1 === undefined ? s1 : save('last-look-as-is', [{ text: `You said to add ${id}, and it could not be added: the plans are not kept as data on this computer, so no planner can mend them here. ${holes.map((x) => `${x.id}: without it a person loses this: ${x.screen?.lost}. The smallest change: ${x.screen?.change}.`).join(' ')} What now?${a1 === undefined ? '' : ` You said: "${a1.words}". Please answer 1 or 2: words alone cannot settle this one.`}`, findings: [], options: [{ label: 'Build it as it is', effect: `${id} stays open: it stands in the list before the merge, for you to check by hand`, leaves_out: [] }, { label: 'Stop here', effect: `nothing is built. You change the plan and the UI-SPEC by hand; ${NEW_REVIEW}`, leaves_out: [] }], recommended: 1 }])))) return 3;
+              continue;
+            }
+            if (a1.choice === 2) {
+              closeSet(dir, (s1 as QuestionSet).id, 'used'); // the next start asks again
+              halt(`you said stop before the build, because ${id} in ${p}-LAST-LOOK.md could not be added. ${HAND_WORDS}`);
+            }
+            [add, its] = [false, a1.words.replace(/\s+/g, ' ').trim() || 'build it as it is'];
+          }
+          for (const x of holes) word.push(add ? '--add' : '--as-is', `${x.id}: ${its}`);
         }
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const [cmd, args] = selfArgv('plan', [...(planner ?? [n, '--last-look']), ...word, ...(model === '' ? [] : ['--model', model]), '--record', record]);
@@ -572,14 +590,17 @@ async function runPhase(o: RunAsk): Promise<number> {
       }
       // brave builds it, and the list before the merge names it; careful asks once
       if (kind === 'execute' && levelNow() === 'careful') {
-        const duties = lastLeft(pd, p).left.filter((x) => x.screen === undefined), left1 = 'last-look-left', put = sets(dir).filter((s) => s.step === left1).at(-1), more = duties.length > 1;
+        const duties = lastLeft(pd, p).left.filter((x) => x.screen === undefined), left1 = 'last-look-left', put = sets(dir).filter((s) => s.step === left1 && closedWhy(dir, s.id) === null).at(-1), more = duties.length > 1;
         if (duties.length > 0 && builtPlans(pd, p).done === 0) {
           const told = (put?.questions ?? []).flatMap((q) => answerOf(dir, q.id) ?? []).at(-1);
           if (told === undefined || told.choice === 0) {
-            if (!(await owner(put !== undefined && told === undefined ? put : save(left1, [{ text: `The last look at all plans found ${more ? `${duties.length} clashes` : 'a clash'} that its mends did not surely close. ${duties.map((x) => `${x.id}, plan ${x.plan}: ${x.what} ${x.test === '' ? `No test can show it, a person looks: ${x.hand}` : `The test for it: ${x.test}`}.`).join(' ')} Do we build now?${told === undefined ? '' : ` You said: "${told.words}". Please answer 1 or 2: words alone cannot settle this one.`}`, findings: [], options: [{ label: 'Build it with the test', effect: 'the plan has it as a must: the test is written first and has to go green; what no test shows stands in the list before the merge', leaves_out: [] }, { label: 'Stop here', effect: 'nothing is built, and you change the plan by hand', leaves_out: [] }], recommended: 1 }])))) return 3;
+            if (!(await owner(put !== undefined && told === undefined ? put : save(left1, [{ text: `The last look at all plans found ${more ? `${duties.length} clashes` : 'a clash'} that its mends did not surely close. ${duties.map((x) => `${x.id}, plan ${x.plan}: ${x.what} ${x.test === '' ? `No test can show it, a person looks: ${x.hand}` : `The test for it: ${x.test}`}.`).join(' ')} Do we build now?${told === undefined ? '' : ` You said: "${told.words}". Please answer 1 or 2: words alone cannot settle this one.`}`, findings: [], options: [{ label: 'Build it with the test', effect: 'the plan has it as a must: the test is written first and has to go green; what no test shows stands in the list before the merge', leaves_out: [] }, { label: 'Stop here', effect: `nothing is built. You may change the plan by hand; ${NEW_REVIEW}`, leaves_out: [] }], recommended: 1 }])))) return 3;
             continue;
           }
-          if (told.choice === 2) halt(`you said stop before the build, because of ${duties.map((x) => x.id).join(', ')} in ${p}-LAST-LOOK.md. Change the plan by hand, commit it, take the entry out of that file, then start again`);
+          if (told.choice === 2) {
+            closeSet(dir, (put as QuestionSet).id, 'used'); // the next start asks again
+            halt(`you said stop before the build, because of ${duties.map((x) => x.id).join(', ')} in ${p}-LAST-LOOK.md. ${HAND_WORDS}`);
+          }
         }
       }
       if (kind === 'execute') tellHoles();

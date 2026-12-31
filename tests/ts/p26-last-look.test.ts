@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { plansHash } from '../../src/common.ts';
-import { lastLeft, lastLook, lastLookText, mustHaves } from '../../src/last-look.ts';
+import { builtLast, lastLeft, lastLook, lastLookText, mustHaves } from '../../src/last-look.ts';
 import type { Left } from '../../src/last-look.ts';
 import { plansTogether, rulesPrompt, togetherPrompt } from '../../src/planner.ts';
 import type { PlanData, PlanTask } from '../../src/planner.ts';
@@ -196,4 +196,14 @@ test('two readers: the same finding of both is one and keeps the words of both; 
   assert.equal(joinSaid([[a], [say('the price has two decimals here and none there')]]).length, 2, 'other words');
   assert.equal(joinSaid([[a, b], []]).length, 2, 'two of one reader are never joined');
   assert.equal(joinSaid([[a], [a]])[0]?.text, a.text);
+});
+
+test('of the plans of a clash the one that is built last, by the waves; what it does not wait for yet is said, and a circle too', () => {
+  const p = (id: string, wave: number, ...depends_on: string[]): object => ({ id, wave, depends_on, tasks: [] }), of = (plans: object[], ...ids: number[]): unknown => builtLast({ plans } as never, ids);
+  assert.deepEqual(of([p('01', 1), p('02', 3, '05'), p('05', 2, '01')], 2, 5), { plan: '02', waits: [], circle: false });
+  assert.deepEqual(of([p('01', 1), p('02', 3, '05'), p('05', 2, '01')], 1, 2), { plan: '02', waits: [], circle: false }, 'it waits by way of another one');
+  assert.deepEqual(of([p('01', 1), p('02', 2, '01'), p('03', 2, '01')], 2, 3), { plan: '03', waits: ['02'], circle: false }, 'side by side');
+  assert.deepEqual(of([p('02', 0, '03'), p('03', 0, '04'), p('04', 0, '03')], 3, 4), { plan: '04', waits: [], circle: false });
+  assert.deepEqual(of([p('02', 1, '03'), p('03', 1)], 2, 3), { plan: '03', waits: ['02'], circle: true }, 'it is waited for');
+  assert.equal(of([p('01', 1)], 9), null);
 });

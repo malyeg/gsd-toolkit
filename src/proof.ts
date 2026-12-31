@@ -14,7 +14,7 @@ import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findin
 import type { ReviewKind, Verdict } from './findings.ts';
 import { flat, reviewRead, tables } from './planner.ts';
 import type { ReviewRead } from './planner.ts';
-import { hasLastLook, lastLeft, lastLookSaid } from './last-look.ts';
+import { hasLastLook, lastLeft, lastLookSaid, unsureWords } from './last-look.ts';
 import { planProgress, roadmapPhaseTitle } from './roadmap.ts';
 import { relUnder } from './spawn.ts';
 import { uatResults } from './uat.ts';
@@ -426,12 +426,13 @@ export function phaseProof(o: ProofInput): PhaseProof {
   else if (unusable !== null) row('plan review', byGroup?.rounds.every((x) => x.state === 'good' || x.state === 'old') && byGroup.odd.length === 0 ? 'old' : 'missing', `${p}-REVIEWS.md is no usable review: ${unusable}`, '', again);
   else reviewed('plan', 'REVIEWS.md', planRead(read(f('REVIEWS.md'))), 'plan review', again);
   if (hasLastLook(pd, p)) {
-    const look = lastLookSaid(pd, p), { left, broken } = lastLeft(pd, p);
+    const { look, unsure, old } = lastLookSaid(pd, p), { left, broken } = lastLeft(pd, p);
+    const doubts = [...(old ? ['the plans changed since that look (by hand, or a new one came)'] : []), ...(unsure === '' ? [] : [unsureWords(unsure)])].join('; ');
     // a phase that is being built cannot make it any more
     const go = total > 0 && done === 0 ? `gsdt-plan ${n} --last-look` : '';
     // the build shows such a one with a test, or a person does: this page saw neither, so it never calls it proven
-    if (left.length + broken.length > 0) row('last look', 'open', `found and not mended before the build: ${[...left.map((x) => `${x.id} (plan ${x.plan}) ${x.what}${x.screen !== undefined ? ` [a person loses: ${x.screen.lost}; the owner: ${x.screen.owner || 'not asked'}]` : x.test === '' ? '' : ` [a test has to show it: ${x.test}]`}`), ...broken.map((x) => `${x} cannot be read`)].join('; ')}`);
-    else if (look === 'done') row('last look', 'good');
+    if (left.length + broken.length > 0) row('last look', 'open', `found and not mended before the build: ${[...left.map((x) => `${x.id} (plan ${x.plan}) ${x.what}${x.screen !== undefined ? ` [a person loses: ${x.screen.lost}; the owner: ${x.screen.owner || 'not asked'}]` : x.test === '' ? '' : ` [a test has to show it: ${x.test}]`}`), ...broken.map((x) => `${x} cannot be read`), ...(doubts === '' ? [] : [doubts])].join('; ')}`);
+    else if (look === 'done') row('last look', old ? 'old' : unsure === 'not looked at' ? 'missing' : unsure === 'not known' ? 'unknown' : 'good', doubts);
     else row('last look', 'missing', look === 'part' ? 'it was cut off' : 'nobody held all plans beside each other right before the build', '', go);
     for (const x of left) if (x.test === '') notTested.push(`last look ${x.id}: ${x.what}: a person checks it: ${x.screen === undefined ? x.hand : `what is lost is ${x.screen.lost}`}`);
   }

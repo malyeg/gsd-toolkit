@@ -421,7 +421,13 @@ answers. A second time: "not looked at as a whole". It does not stop there, or a
 3. A fault is serious or small. A small one is said and changes nothing. A rule broken seriously in one task is mended in all of them.
 4. The same finding of both readers is one. One mend for each group, one fresh look at it, one last small mend. Nobody looks at that last one, so what
    was open before it is a must-have of the plan of the clash that is built last: a test that is red first, or a check by hand.
-5. A mend may not change an agreed screen. When nothing else helps the owner is asked, once and before the build.
+   "Last" goes by the waves. That plan is made to wait for the others of the clash (`depends_on`); where that would go round in a circle or break
+   another check, a person looks when all of them are built.
+5. A mend may not change an agreed screen, reword such a change or take one back. When nothing else helps the owner is asked, once and before the build.
+   When they want it added and the plans are not kept as data here, nothing is written over: the question stays open.
+6. What was not seen is written down: a reader without a good answer, a memory cut down twice, a rule without an answer, a session log that cannot be
+   read. The build goes on, and the proof of the phase does not show the look as passed. The first answer of a reader whose memory was cut down counts
+   beside the one of the fresh reader.
 
 These readers get more room (600,000 tokens before Claude compacts; the models hold 1,000,000), and may not open the records of other sessions or the
 kept older plans. The review stays good after such a mend: the commit brings `<P>-LAST-LOOK.md`, which names just these plans by their hash.

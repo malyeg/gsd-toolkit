@@ -1071,6 +1071,11 @@ export function leftList(head: string, P: string, fresh: Left[], rows: ScreenCha
 }
 /** the changes of the agreed screens that the plan before had not; one that only says more keeps its `was` and is not new */
 export const newScreens = (before: PlanData, after: PlanData): ScreenChange[] => (after.screen_changes ?? []).filter((x) => !(before.screen_changes ?? []).some((y) => y.was === x.was));
+/** every difference in what the plan changes of the agreed screens, also other words or one taken back: the owner's yes is to just these */
+export function otherScreens(before: PlanData, after: PlanData): string[] {
+  const rows = (d: PlanData): string[] => (d.screen_changes ?? []).map((x) => `"${x.was}" to "${x.now}" (task ${x.task})`), [a, b] = [rows(before), rows(after)];
+  return [...b.filter((x) => !a.includes(x)), ...a.filter((x) => !b.includes(x)).map((x) => `no longer ${x}`)];
+}
 /** asked once for each new change of an agreed screen that nobody asked for */
 export function keepScreensPrompt(rows: ScreenChange[], may: string[], small: boolean): string {
   return `The owner agreed the screens, and nobody asked for ${rows.length === 1 ? 'this change' : 'these changes'} of them:
