@@ -40,6 +40,16 @@ test('what a task changes in a file counts, words of a sentence do not', () => {
   assert.deepEqual(namesOf(d).map((x) => x.name), ['total']);
 });
 
+test('a name that is also a plain word counts only where it stands as code', () => {
+  const d = data(task('01.1', 'Makes it.', ['walk(steps)']), task('02.1', 'The walk is long.'), task('03.1', 'Calls walk(3).'), task('04.1', 'Uses `walk` twice.'), task('05.1', 'Then page.walk is set.'));
+  assert.deepEqual(row(d, 'walk'), { made: ['01.1'], at: ['01.1', '03.1', '04.1', '05.1'] });
+});
+
+test('an address with its number in brackets is the same address', () => {
+  const d = data(task('01.1', 'GET /api/books/(id)/pages (new).'), task('02.1', 'GET /api/books/:id/pages again, GET /api/books/&lt;id>/pages too.'));
+  assert.deepEqual(addressesOf(d), [{ address: 'GET /api/books/:id/pages', at: ['01.1', '02.1'] }]);
+});
+
 test('each address with its tasks, also one of a single plan; several methods are several addresses', () => {
   const d = data(task('01.1', 'Adds GET /api/books/:id.'), task('02.1', 'Routes: PUT and DELETE /api/books/:id, POST /api/books.'), task('02.2', 'POST /api/books answers 201.'));
   assert.deepEqual(addressesOf(d), [

@@ -17,6 +17,8 @@ const OPTION = /(?<![\w-])--[a-z][\w-]+/g;
 const QUOTED = /`([^`\s]{3,60})`/g;
 const CALL = /([A-Za-z_$][\w$]{2,})\(/g;
 const METHODS = '(?:GET|POST|PUT|PATCH|DELETE)';
+/** `:id`, `(id)`, `<id>`, `{id}` in an address are one thing */
+const BRACKETS = /(\/)(?:\((\w+)\)|\{(\w+)\}|(?:<|&lt;)(\w+)(?:>|&gt;))/g;
 const ADDRESS = new RegExp(`\\b(${METHODS}(?:(?:, | and |/)${METHODS})*) (/[^\\s,;)\`'"|]*[^\\s,;)\`'"|.])`, 'g');
 
 type Said = { id: string; plan: string; creates: string; text: string };
@@ -32,6 +34,8 @@ export function namesOf(d: PlanData): NameRow[] {
   for (const s of said) for (const n of codeNames(s.creates)) { const l = lastPart(n); makes.set(l, [...new Set([...(makes.get(l) ?? []), s.id])]); names.add(l); }
   for (const s of said) for (const n of [...all(CALL, s.text, 1), ...all(QUOTED, s.text, 1).filter((x) => !/^\//.test(x)).map((x) => x.replace(/\(.*$/, '')), ...all(SWITCH, s.text).map((x) => x.replace('?:', ':')), ...all(ATTRIBUTE, s.text), ...all(OPTION, s.text)]) if (n.length > 2) names.add(n);
   const has = (name: string): ((text: string) => boolean) => {
+    // "walk" is a word too: there only walk(, .walk and `walk` are the name
+    if (/^[a-z]+$/.test(name)) { const re = new RegExp(`(?<![\\w$])${name}\\(|[\\w)]\\.${name}(?![\\w$])|\`${name}\``); return (t) => re.test(t); }
     if (isCode(name)) { const re = new RegExp(wholeWord(name).source); return (t) => re.test(t); }
     const re = new RegExp(`(?<![\\w$-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(': ', '\\??: ')}(?![\\w$-])`);
     return (t) => re.test(t);
@@ -45,7 +49,7 @@ export function namesOf(d: PlanData): NameRow[] {
 
 export function addressesOf(d: PlanData): { address: string; at: string[] }[] {
   const at = new Map<string, Set<string>>();
-  for (const s of saidOf(d)) for (const m of s.text.matchAll(ADDRESS)) for (const method of (m[1] as string).match(new RegExp(METHODS, 'g')) ?? []) {
+  for (const s of saidOf(d)) for (const m of s.text.replace(BRACKETS, (_m, slash: string, a?: string, b?: string, c?: string) => `${slash}:${a ?? b ?? c}`).matchAll(ADDRESS)) for (const method of (m[1] as string).match(new RegExp(METHODS, 'g')) ?? []) {
     const a = `${method} ${m[2]}`;
     at.set(a, (at.get(a) ?? new Set()).add(s.id));
   }
