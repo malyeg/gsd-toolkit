@@ -420,7 +420,7 @@ answers. A second time: "not looked at as a whole". It does not stop there, or a
    keep it. Code looks for these words in the task. No words and no reason: asked once more, then said, and never counted as looked at.
 3. A fault is serious or small. A small one is said and changes nothing. A rule broken seriously in one task is mended in all of them.
 4. The same finding of both readers is one. One mend for each group, one fresh look at it, one last small mend. Nobody looks at that last one, so what
-   was open before it is a must-have of its plan: a test that is red first, or a check by hand.
+   was open before it is a must-have of the plan of the clash that is built last: a test that is red first, or a check by hand.
 5. A mend may not change an agreed screen. When nothing else helps the owner is asked, once and before the build.
 
 These readers get more room (600,000 tokens before Claude compacts; the models hold 1,000,000), and may not open the records of other sessions or the
@@ -440,7 +440,12 @@ against four of the look after a replan:
 
 So it finds more, it misses things, and it has false alarms. In all four the reader's memory was cut down on the way; the bigger room is new since then,
 and nobody has tried whether it finds more with it. A third part, questions that code made from names that most tasks of a kind have, brought nothing
-serious in any run and is not built. The toolkit's owner keeps the look as an extra check. The look after a replan stays as it was.
+serious in any run and is not built. The toolkit's owner keeps the look as an extra check.
+
+One run of the whole command on real plans (17 at its end) then went to the end by itself: $19.23 and 30 minutes. The two readers took $10.59, the second one
+alone $4.92; it brought two of the six serious findings, the other four came from both. The mends and the look at them took $8.64. No memory was cut down, one
+finding stayed open, and no earlier step opened again. Whether these findings are right was not judged.
+ The look after a replan stays as it was.
 
 ### More than one mend at the end of a replan
 

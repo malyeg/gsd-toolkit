@@ -4027,6 +4027,16 @@ test('gsdt-plan --last-look: what is open after the mend gets one last mend, and
   assert.match(w.flow(), /^step=execute$/m, 'never back to the replan');
 });
 
+test('gsdt-plan --last-look: the must-have goes to the plan of the clash that is built last: before it the test cannot be written', () => {
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([still({ change: '2' })]), mended('F460', 4, 'g2 gives 0'), mended('F260', 2, 'no refusal')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[1].stdin, /You plan group 2 only/, 'the plan that is wrong is mended');
+  assert.match(text(w, '02-LAST-LOOK.md'), /^## L1 — plan 0?4$/m);
+  assert.match(text(w, '02-04-PLAN.md'), /a test that g2 of zero gives 0/);
+  assert.doesNotMatch(text(w, '02-02-PLAN.md'), /last look L1/);
+  assert.match(w.flow(), /^step=execute$/m);
+});
+
 test('gsdt-plan --last-look: what only a change of an agreed screen mends is a question to the owner, and no planner writes it', () => {
   const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([still({ test: '', screen_change: 'the form stays open', screen_lost: 'the text they wrote' })]), mended('F460', 4, 'g2 gives 0')], logs(w));
   assert.equal(r.rc, 0, r.err + r.out);

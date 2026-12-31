@@ -1483,9 +1483,11 @@ async function plan(a: Args): Promise<number> {
       if (a.replan) await together();
 
       /** what the last look leaves: nobody looked at the last small mend, so the build proves it with a test, or a person looks */
+      // the plan of the clash that is built last: before it a test of both cannot be written. A change of a screen goes to the plan that has to change
+      const inOrder = arrange(joinParts(parts)).data.plans.map((p) => p.id);
       const left1: Open[] = !a.last ? [] : adds.length > 0 ? leftNow : (look?.open ?? []).map((x, i) => {
         const h = x.hold ?? { test: '', hand: '', change: '', lost: '' }, screen = h.change !== '' && h.lost !== '', what = x.f.text.replace(/^\(all plans together\) /, '');
-        return { id: `L${i + 1}`, plan: String((parts[x.group - 1] as PlanData).plans.find((p) => Number(p.id) === x.plans?.at(-1))?.id ?? (parts[x.group - 1] as PlanData).plans[0]?.id), task: '', what, test: screen ? '' : h.test, hand: screen || h.test !== '' ? '' : h.hand || 'do in the built app what this says, and see that it does not happen', ...(screen ? { screen: { lost: h.lost, change: h.change, owner: '' } } : {}) };
+        return { id: `L${i + 1}`, plan: String(inOrder.filter((p) => (screen ? Number(p) === x.plans?.at(-1) : x.plans?.includes(Number(p)))).at(-1) ?? (parts[x.group - 1] as PlanData).plans[0]?.id), task: '', what, test: screen ? '' : h.test, hand: screen || h.test !== '' ? '' : h.hand || 'do in the built app what this says, and see that it does not happen', ...(screen ? { screen: { lost: h.lost, change: h.change, owner: '' } } : {}) };
       });
       const joined = keepTrue(splitParts(arrange(joinParts(parts)).data, parts) as PlanData[]).map((p) => mustHaves(p, left1.filter((x) => p.plans.some((q) => Number(q.id) === Number(x.plan)))));
       const quiet = done.every((d) => d.findings.length === 0);
