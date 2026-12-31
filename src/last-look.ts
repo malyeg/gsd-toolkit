@@ -55,7 +55,7 @@ const one = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 export function lastLookText(P: string, look: Looked, plans: string, left: Left[]): string {
   const entry = (x: Left): string => `## ${x.id} — plan ${x.plan}${x.task === '' ? '' : `, task ${x.task}`}\n\nwhat: ${one(x.what)}\n${x.screen !== undefined ? `screen: ${one(x.screen.change)}\nlost: ${one(x.screen.lost)}\nowner: ${one(x.screen.owner) || 'not asked yet'}` : x.test === '' ? `by hand: ${one(x.hand)}` : `test: ${one(x.test)}`}\n`;
-  return `---\nlook: ${look}\nplans: ${plans}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${look === 'skipped' ? 'Nobody looked: the plans are not kept as data on this computer (planned by hand or elsewhere), or what they are based on changed since.\n' : left.length === 0 ? 'Nothing serious is left.\n' : `Found and not mended. Each is a must-have of the plan it names: the build writes the test first, or a person checks it by hand. One with "screen:" is no duty of the build: only the owner changes an agreed screen.\n\n${left.map(entry).join('\n')}`}`;
+  return `---\nlook: ${look}\nplans: ${plans}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${look === 'skipped' ? 'Nobody looked: the plans are not kept as data on this computer (planned or changed by hand, or elsewhere).\n' : left.length === 0 ? 'Nothing serious is left.\n' : `Found and not mended. Each is a must-have of the plan it names: the build writes the test first, or a person checks it by hand. One with "screen:" is no duty of the build: only the owner changes an agreed screen.\n\n${left.map(entry).join('\n')}`}`;
 }
 
 /** What is left, read back. An entry that cannot be read is named: nobody may take it for closed. */

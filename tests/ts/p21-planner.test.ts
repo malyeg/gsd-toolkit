@@ -3798,6 +3798,20 @@ test('gsdt-plan --last-look: a mend that changes an agreed screen is not taken; 
   assert.doesNotMatch(states(w), /old|missing|failed/);
 });
 
+test('gsdt-plan --last-look: the agreed screens got the new words after the last replan, as the flow does it: the plans are still the ones of the program, and are looked at', () => {
+  const { w } = screensWorld(), spec = path.join(w.pd, '02-UI-SPEC.md');
+  write(spec, `${readFileSync(spec, 'utf8')}\nThe total is bold.\n`);
+  const yes = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--by', 'the owner: yes'], { cwd: w.wt, encoding: 'utf8' });
+  assert.equal(yes.status, 0, yes.stdout + yes.stderr);
+  commit(w, '2030-01-05T00:00:00Z');
+  assert.match(w.flow(), /^step=last-look$/m);
+  const r = w.run(['2', '--last-look'], [lastLooks([looked('look-3', 0)]), mended('F460', 4, 'g2 gives 0')], { ...logs(w), GIT_COMMITTER_DATE: '2030-01-06T00:00:00Z' });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual([r.together.length, r.forgot.length, r.calls.length], [3, 2, 1]);
+  assert.match(text(w, '02-LAST-LOOK.md'), /^look: done$/m);
+  assert.match(w.flow(), /^step=execute$/m);
+});
+
 test('gsdt-plan --last-look --add: one small mend for that finding alone, with that screen; no reader looks again', () => {
   const { w, row } = screensWorld(), hole = seam({ change: '3', one: '3: below', other: '4: on top', what: 'on a phone the total is out of sight' });
   const open = looked('look-3', 0, [{ ...hole, test: '', hand: '', screen_change: 'the total stands on top', screen_lost: 'they do not see what they pay' }]);

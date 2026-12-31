@@ -264,7 +264,7 @@ const keptFile = (top: string, P: string): string => path.join(path.resolve(top,
 const hashOf = (t: string): string => createHash('sha256').update(lf(t)).digest('hex');
 type Kept = { schema?: number; files?: Record<string, string>; basis?: string; data?: PlanData; sum?: string; parts?: PlanData[]; groups?: string };
 /** The kept plans of a phase in groups, one for each: `part` only when nobody edited its files or its entry in GROUPS.md and the agreement is the same; `was` = what it said then, for what uses it. */
-function keptParts(top: string, pd: string, P: string, gs: Group[], basis: string): { part: PlanData | null; was: PlanData | null }[] {
+function keptParts(top: string, pd: string, P: string, gs: Group[], /** null = any: the last look mends these very plans, and after the last replan the agreed screens got the plans' own words */ basis: string | null): { part: PlanData | null; was: PlanData | null }[] {
   const none = gs.map(() => ({ part: null, was: null }));
   try {
     const k = JSON.parse(readFileSync(keptFile(top, P), 'utf8')) as Kept;
@@ -273,7 +273,7 @@ function keptParts(top: string, pd: string, P: string, gs: Group[], basis: strin
     const all = splitParts(arrange(joinParts(k.parts)).data, k.parts.map((p) => ({ ...p, answers: [] })));
     return gs.map((g, i) => {
       const was = all[i] ?? null;
-      const same = k.basis === basis && then[i] === JSON.stringify(g) && g.plans.length > 0 && g.plans.every((f) => k.files?.[f] !== undefined && hashOf(readText(`${pd}/${f}`)) === k.files[f]);
+      const same = (basis === null || k.basis === basis) && then[i] === JSON.stringify(g) && g.plans.length > 0 && g.plans.every((f) => k.files?.[f] !== undefined && hashOf(readText(`${pd}/${f}`)) === k.files[f]);
       return { was, part: same ? was : null };
     });
   } catch {
@@ -1196,7 +1196,7 @@ async function plan(a: Args): Promise<number> {
     /** Each group in its order; then all of them together. */
     const inGroups = async ({ groups, tail }: { groups: Group[]; tail: string }): Promise<Made> => {
       const of = groups.length;
-      const kept = a.replan ? keptParts(top, pd, P, groups, whole.basis) : groups.map(() => ({ part: null, was: null }));
+      const kept = a.replan ? keptParts(top, pd, P, groups, a.last ? null : whole.basis) : groups.map(() => ({ part: null, was: null }));
       const given = a.last ? { review: [], open: [], dark: [], to: new Map<string, number[]>(), twice: [] } : a.replan ? roundFindings(top, pd, P) : null;
       const forGroup = (fs: Finding[] | undefined, i: number): Finding[] => (fs ?? []).filter((f) => given?.to.get(f.id)?.includes(i + 1));
       const now = hashOf(JSON.stringify([whole.basis, a.last ? ['last look', was, a.looks] : a.replan ? [was, a.owner, given?.open, ...(a.said.length > 0 ? [a.said] : [])] : 'plan']));
@@ -1536,8 +1536,8 @@ async function plan(a: Args): Promise<number> {
     };
 
     const groups = await theGroups();
-    if (a.last && (groups === null || keptParts(top, pd, P, groups.groups, whole.basis).some((k) => k.part === null))) {
-      const f = pl.rel(lookFile), had = isFile(lookFile) ? readFileSync(lookFile, 'utf8') : null, why = 'nobody looked at all plans together: they are not kept as data on this computer (planned by hand or elsewhere), or what they are based on changed since';
+    if (a.last && (groups === null || keptParts(top, pd, P, groups.groups, null).some((k) => k.part === null))) {
+      const f = pl.rel(lookFile), had = isFile(lookFile) ? readFileSync(lookFile, 'utf8') : null, why = 'nobody looked at all plans together: they are not kept as data on this computer (planned or changed by hand, or elsewhere)';
       say(`⚠ ${why}`);
       if (!a.dry) {
         writeFileSync(lookFile, lastLookText(P, 'skipped', plansHash(pd, P), []));
