@@ -158,7 +158,7 @@ The fixes, the most valuable first:
 - **9a. One look at all plans together after a replan in groups** (fix): merged. Four plans
   said opposite things about one function: the replan changed one plan and wrote two others on
   the old rule. The papers showed it, but nobody reviewed after a replan. Now a fresh reader does.
-- **The last look at all plans, once right before the build** (feature): built, not merged. Two fresh readers, also for
+- **The last look at all plans, once right before the build** (feature): merged, not released. Two fresh readers, also for
   what a plan forgot to say. An extra check: it failed its own pass line twice, finds more than the look after a replan,
   misses things and has false alarms. [Plan](plan-big-phases.md).
 - **9b. "Mend it before group N"** (feature): merged. A finding that touches only later groups
