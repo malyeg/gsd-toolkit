@@ -2,7 +2,7 @@
 // done, cut off, and were plans changed by hand after it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { plansHash } from '../../src/common.ts';
@@ -48,6 +48,7 @@ test('a look that was cut off, or a file that cannot be read, is never done', ()
 });
 
 const L1: Left = { id: 'L1', plan: '2', task: '2.2', what: 'plan 1 answers 404, plan 2 waits for 410', test: 'asks for a book that is gone and wants 410', hand: '' };
+const L3: Left = { id: 'L3', plan: '2', task: '2.1', what: 'a failed save closes the form', test: '', hand: '', screen: { lost: 'the text they wrote', change: 'the form stays open and says that it was not saved', owner: '' } };
 const L2: Left = { id: 'L2', plan: '1', task: '', what: 'two plans speak of the same page in other words', test: '', hand: 'nobody can say it as a test: read both pages beside each other' };
 
 test('what is left is read back as it was written, and a line that a person broke is said, never dropped', () => {
@@ -85,4 +86,22 @@ test('one that no test can show goes to the checks by hand, and is no must-have 
 test('a plan or a task that is not there is no reason to lose the finding', () => {
   assert.match(JSON.stringify(mustHaves(plans(), [{ ...L1, task: '2.9' }]).plans[1]?.tasks[0]), /last look L1/);
   assert.throws(() => mustHaves(plans(), [{ ...L1, plan: '7' }]), /L1.*plan 7/);
+});
+
+test('one that only a new screen behaviour mends waits for the owner: asked once, and no duty of the builder', () => {
+  const pd = phase(2), f = path.join(pd, '02-LAST-LOOK.md'), put = (left: Left[], look: 'done' | 'part' = 'done'): void => writeFileSync(f, lastLookText('02', look, plansHash(pd, '02'), left));
+  put([L1, L3]);
+  assert.deepEqual(lastLeft(pd, '02'), { left: [L1, L3], broken: [] });
+  assert.equal(lastLook(pd, '02').state, 'ask');
+  assert.deepEqual(mustHaves(plans(), [L3]), plans(), 'a builder never invents a screen that nobody agreed');
+  const said: Left = { ...L3, screen: { ...(L3.screen as NonNullable<Left['screen']>), owner: 'as it is: "rare enough"' } };
+  put([L1, said]);
+  assert.deepEqual(lastLeft(pd, '02').left, [L1, said]);
+  assert.equal(lastLook(pd, '02').state, 'done', 'answered: not asked again');
+  put([L3], 'part');
+  assert.equal(lastLook(pd, '02').state, 'part', 'the look is finished first: all such in one question');
+  put([L1, L3]);
+  writeFileSync(f, readFileSync(f, 'utf8').replace(/^lost: .*$/m, ''));
+  assert.deepEqual(lastLeft(pd, '02'), { left: [L1], broken: ['L3'] });
+  assert.equal(lastLook(pd, '02').state, 'missing', 'one that nobody can read may be such a one: never on to the build');
 });

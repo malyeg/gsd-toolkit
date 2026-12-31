@@ -180,6 +180,9 @@ test('the last look at all plans: what it found and nobody mended is never shown
   assert.match(r?.why ?? '', /found and not mended before the build: L1 \(plan 2\) two plans name another status \[a test has to show it: wants 410\]; L2 \(plan 2\)/);
   assert.ok(badRows(p).includes(r as never), 'the finish says it');
   assert.deepEqual(p.notTested.filter((x) => x.startsWith('last look')), ['last look L2: two words for one page: a person checks it: read both pages']);
+  write(file, lastLookText('01', 'done', hash, [{ ...L, test: '', what: 'a failed save closes the form', screen: { lost: 'the text', change: 'the form stays open', owner: 'as it is: "rare"' } }]));
+  assert.match(row()?.why ?? '', /L1 \(plan 2\) a failed save closes the form \[a person loses: the text; the owner: as it is: "rare"\]/);
+  assert.deepEqual(f.json().notTested.filter((x) => x.startsWith('last look')), ['last look L1: a failed save closes the form: a person checks it: what is lost is the text']);
   write(file, lastLookText('01', 'done', hash, [L]).replace(/^test: .*$/m, ''));
   assert.deepEqual([row()?.state, /L1 cannot be read/.test(row()?.why ?? '')], ['open', true]);
   assert.equal(whole(t).json().rows.some((x) => x.name === 'last look'), false, 'a phase that is not in groups has no such look');

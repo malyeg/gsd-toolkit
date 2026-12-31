@@ -430,10 +430,10 @@ export function phaseProof(o: ProofInput): PhaseProof {
     // a phase that is being built cannot make it any more
     const go = total > 0 && done === 0 ? `gsdt-plan ${n} --last-look` : '';
     // the build shows such a one with a test, or a person does: this page saw neither, so it never calls it proven
-    if (left.length + broken.length > 0) row('last look', 'open', `found and not mended before the build: ${[...left.map((x) => `${x.id} (plan ${x.plan}) ${x.what}${x.test === '' ? '' : ` [a test has to show it: ${x.test}]`}`), ...broken.map((x) => `${x} cannot be read`)].join('; ')}`);
+    if (left.length + broken.length > 0) row('last look', 'open', `found and not mended before the build: ${[...left.map((x) => `${x.id} (plan ${x.plan}) ${x.what}${x.screen !== undefined ? ` [a person loses: ${x.screen.lost}; the owner: ${x.screen.owner || 'not asked'}]` : x.test === '' ? '' : ` [a test has to show it: ${x.test}]`}`), ...broken.map((x) => `${x} cannot be read`)].join('; ')}`);
     else if (look === 'done') row('last look', 'good');
     else row('last look', 'missing', look === 'part' ? 'it was cut off' : 'nobody held all plans beside each other right before the build', '', go);
-    for (const x of left) if (x.test === '') notTested.push(`last look ${x.id}: ${x.what}: a person checks it: ${x.hand}`);
+    for (const x of left) if (x.test === '') notTested.push(`last look ${x.id}: ${x.what}: a person checks it: ${x.screen === undefined ? x.hand : `what is lost is ${x.screen.lost}`}`);
   }
   if (!isFile(f('REVIEW.md'))) row('code review', 'missing', `no ${p}-REVIEW.md`, '', `/gsd-code-review ${n}`);
   else {

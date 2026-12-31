@@ -13,7 +13,7 @@
 //    (sed does not substitute), which then fails the "invalid phase number" check;
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
-import { lastLook } from '../last-look.ts';
+import { lastLeft, lastLook, toAsk } from '../last-look.ts';
 import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, leftWords, lf, migrateRefuse, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, screensNo, validationPast, validationProblem, workflowFlag } from '../common.ts';
@@ -875,6 +875,11 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   }
   // 6d the last look at all plans of a phase in groups, once: after the review, the screens and every yes, before anything is built
   const lastLooked = lastLook(pd, P);
+  if (lastLooked.state === 'ask') {
+    const open = toAsk(lastLeft(pd, P).left), id = open[0]?.id ?? 'L1';
+    emit('last-look', '', `gsdt-plan ${N} --last-look, with --add "${id}: <their words>" or --as-is "${id}: <their words>" for each`, 'ask the user all of it in one question and wait: only they change an agreed screen',
+      `the last look found what only a change of an agreed screen mends: ${open.map((x) => `${x.id} (plan ${x.plan}) ${x.what}. A person loses: ${x.screen?.lost}. The smallest change that mends it: ${x.screen?.change}`).join(' | ')}. For each: add it (recommended: one small replan for it alone, and no new look), or build it as it is (then it stays open in the proof and is checked by hand)`);
+  }
   if (lastLooked.state === 'missing' || lastLooked.state === 'part') emit('last-look', `gsdt-plan ${N} --last-look`, '', '', `${lastLooked.state === 'part' ? 'the last look was cut off: it goes on where it was, and a reader that is done is not paid again. ' : ''}two fresh readers hold all plans of the groups beside each other, once before the build, and what they find is mended on the spot: about 10 to 20 minutes. It never leads back to the review or to a replan`);
   // 7 execute
   const missing = plans.length - summaries.length;

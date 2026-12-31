@@ -17,6 +17,7 @@ import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { cutLong, cutPlan, trueHeads } from '../../src/plan-cut.ts';
 import { plansHash } from '../../src/common.ts';
 import { lastLookText } from '../../src/last-look.ts';
+import type { Left } from '../../src/last-look.ts';
 import { joinParts, bigGroups, checkGroups, groupLimits, groupsPrompt, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups, goneHits, goneNames } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundMark, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
@@ -3065,7 +3066,16 @@ test('the flow of a phase in groups: the last look comes right before the build,
   assert.match(w.flow(), /^step=last-look$/m);
   assert.match(w.flow(), /^run=gsdt-plan 2 --last-look$/m);
   assert.match(w.flow(), /minutes/, 'what it costs in time');
-  write(path.join(w.pd, '02-LAST-LOOK.md'), lastLookText('02', 'done', plansHash(w.pd, '02'), []));
+  const put = (left: Left[]): void => write(path.join(w.pd, '02-LAST-LOOK.md'), lastLookText('02', 'done', plansHash(w.pd, '02'), left));
+  const hole = (id: string, owner = ''): Left => ({ id, plan: '2', task: '', what: `${id}: a failed save closes the form`, test: '', hand: '', screen: { lost: 'the text they wrote', change: 'the form stays open', owner } });
+  put([hole('L1'), hole('L2'), hole('L3', 'as it is: "rare"')]);
+  const asks = w.flow();
+  assert.match(asks, /^step=last-look$/m);
+  assert.doesNotMatch(asks, /^run=/m, 'nothing is looked at again');
+  assert.match(asks, /L1[^\n]*the text they wrote[^\n]*the form stays open[^\n]*L2/, 'both in one question, with the loss and the smallest change');
+  assert.doesNotMatch(asks, /L3/, 'that one is answered');
+  assert.match(asks, /--add "L1: [^\n]*--as-is "L1: /);
+  put([]);
   assert.match(w.flow(), /^step=execute$/m);
 });
 
