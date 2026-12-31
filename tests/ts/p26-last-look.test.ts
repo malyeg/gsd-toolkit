@@ -9,7 +9,9 @@ import path from 'node:path';
 import { plansHash } from '../../src/common.ts';
 import { lastLeft, lastLook, lastLookText, mustHaves } from '../../src/last-look.ts';
 import type { Left } from '../../src/last-look.ts';
+import { plansTogether, rulesPrompt, togetherPrompt } from '../../src/planner.ts';
 import type { PlanData, PlanTask } from '../../src/planner.ts';
+import { rulesLook } from '../../src/plan-rules.ts';
 import { renderGroups } from '../../src/plan-groups.ts';
 
 const groups = (n: number): string => renderGroups('02', 'Discounts', Array.from({ length: n }, (_x, i) => ({ nr: i + 1, title: `Part ${i + 1}`, delivers: `part ${i + 1}`, uses: [], creates: [], pages: [], ids: [`A${i + 1}`], plans: [`02-0${i + 1}-PLAN.md`] })));
@@ -126,4 +128,58 @@ test('a squeezed memory: the log of a session says how often it was compacted, a
     assert.equal(compactions('../-some-place/twice', home), null, 'an id is never a path');
     assert.equal(compactions('clean', path.join(home, 'none')), null, 'no folder: not known');
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+// ── the rules that a plan sets for each one of a kind, and the tasks that forgot them ──
+const ruled = (): PlanData => { const d = plans(); (d.plans[0]!.tasks[0] as PlanTask).action = 'Every button gets the class "wide".'; (d.plans[0]!.tasks[1] as PlanTask).action = 'The save button gets the class "wide".'; (d.plans[1]!.tasks[0] as PlanTask).action = 'Add a close button.'; return d; };
+const kept = (t: string, w: string, o: object = {}): object => ({ task: t, words: w, fault: false, why: '', weight: 'small', ...o });
+const rule = (tasks: object[], said_in = '1.1'): object => ({ rules: [{ rule: 'every button is wide', said_in, tasks }] });
+const asked = (answers: unknown[]): { ask: (p: string) => Promise<unknown>; sent: string[] } => { const sent: string[] = []; return { sent, ask: async (p) => { sent.push(p); return answers[sent.length - 1] ?? null; } }; };
+const group1 = (p: string): number => Number(p);
+
+test('the rules: a task that says nothing is a finding with its own number, one whose words stand there is none', async () => {
+  const a = asked([rule([kept('1.2', 'the save button gets the class wide'), kept('task 2.1', '', { fault: true, why: 'the close button stays narrow', weight: 'serious' })])]);
+  const r = await rulesLook(ruled(), group1, a.ask, 'START');
+  assert.deepEqual(r, { rules: 1, unanswered: [], found: [{ tasks: ['2.1'], serious: true, text: 'task 2.1 does not keep this rule of task 1.1: "every button is wide". the close button stays narrow' }] });
+  assert.equal(a.sent.length, 1);
+  assert.equal(a.sent[0], 'START');
+});
+
+test('the rules: words that do not stand in the task prove nothing; it is asked once more, and what stays open is said', async () => {
+  const invented = rule([kept('2.1', 'the close button is wide too')]), a = asked([invented, invented]);
+  const r = await rulesLook(ruled(), group1, a.ask, 'START');
+  assert.equal(a.sent.length, 2);
+  assert.match(a.sent[1] as string, /"every button is wide": 2\.1/);
+  assert.deepEqual(r.unanswered, ['"every button is wide" (2.1)']);
+  assert.deepEqual(r.found, []);
+});
+
+test('the rules: an answer without its list is never "there is no rule"; the whole question is asked once more', async () => {
+  const a = asked([{ findings: [] }, null]), r = await rulesLook(ruled(), group1, a.ask, 'START');
+  assert.deepEqual(a.sent, ['START', 'START']);
+  assert.deepEqual(r.unanswered, ['which rules the plans set']);
+  const b = asked([null, { rules: [] }]);
+  assert.deepEqual(await rulesLook(ruled(), group1, b.ask, 'START'), { rules: 0, unanswered: [], found: [] });
+});
+
+test('the rules: broken seriously in one task, its small places count too, each group for itself', async () => {
+  const f = (t: string, weight: string): object => kept(t, '', { fault: true, why: `${t} is narrow`, weight });
+  const r = await rulesLook(ruled(), group1, asked([rule([f('1.2', 'small'), f('2.1', 'serious'), f('2.2', 'small')])]).ask, 'START');
+  assert.deepEqual(r.found.map((x) => [x.tasks, x.serious]), [[['1.2'], true], [['2.1', '2.2'], true]]);
+  const s = await rulesLook(ruled(), group1, asked([rule([f('2.1', 'small')])]).ask, 'START');
+  assert.deepEqual(s.found.map((x) => x.serious), [false]);
+});
+
+test('the reader of the last look sees what each test expects when there is room; the look after a replan is asked as before', () => {
+  const d = ruled(); (d.plans[1]!.tasks[1] as PlanTask).proves = [{ id: 'R1', by: 'a test', expect: 'exactly six columns' }] as unknown as PlanTask['proves']; (d.plans[1]!.tasks[1] as PlanTask).checks = ['npm test '.repeat(300)] as unknown as PlanTask['checks'];
+  const text = (tests: boolean): string => (plansTogether(d, group1, 1400, tests) as { text: string }[])[0]!.text;
+  assert.match(text(true), /tests: a test: exactly six columns/);
+  assert.doesNotMatch(text(false), /exactly six columns/);
+  const o = { n: '2', title: 'x', read: ['a.md'], changed: [], gone: [], plans: 'PLANS' };
+  assert.match(togetherPrompt({ ...o, last: true }), /4\. What a test of one plan expects/);
+  assert.doesNotMatch(togetherPrompt({ ...o, last: true }), /Changed in this replan/);
+  assert.doesNotMatch(togetherPrompt({ ...o, changed: ['02'] }), /4\. What a test/);
+  const q = rulesPrompt({ n: '2', title: 'x', read: ['a.md'], plans: 'PLANS', found: ['plan 1 says A, plan 2 says B'] });
+  for (const x of [/PLANS/, /At most 15 rules/, /plan 1 says A, plan 2 says B/, /a\.md/]) assert.match(q, x);
+  assert.doesNotMatch(q, /You held all plans/);
 });
