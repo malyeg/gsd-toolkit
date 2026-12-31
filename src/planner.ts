@@ -990,6 +990,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   mayLeave?: string[];
   /** a no to what the plan changes in the agreed screens: no answer can wave it away */
   must?: string[];
+  /** changes of an agreed screen that the owner wants after the last look: real too */
+  wanted?: string[];
   /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
   agreed?: string;
   replan?: boolean;
@@ -1314,6 +1316,7 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
     if (a === undefined || mine.length > 1) bad(`finding ${f} ${wrong}`);
     else if (a.real && c.declined?.includes(f)) bad(`finding ${f}: ${c.foreman?.includes(f) === true ? 'it is left out of this plan' : 'the owner declined it'}: real is false, and the plan changes nothing for it`);
     else if (!a.real && LEFT.test(a.how) && !c.mayLeave?.includes(f)) bad(`finding ${f} cannot be left for the owner: mend it (inside the agreed screens when that can be), or say why it is not real`);
+    else if (!a.real && c.wanted?.includes(f)) bad(`finding ${f}: the owner wants this change, so real is true: write it into the plan`);
     else if (!a.real && c.must?.includes(f)) bad(`finding ${f}: what the plan changes in the agreed screens was refused, so real is true: take that change back, or do it the way they said`);
     else if (a.real && !known(a.task)) {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);

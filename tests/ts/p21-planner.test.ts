@@ -3761,6 +3761,58 @@ test('gsdt-plan in groups: a hole that one group leaves outlives a stop, and the
   assert.match(w.flow(), /^step=ui-agree$/m, 'and the owner is asked about the change, as always');
 });
 
+/** four groups with agreed screens, reviewed and folded in: the last look is next */
+const screensWorld = (): { w: World; top: Any; row: (finding: string, o?: Any) => Any } => {
+  const w = wide(EXAMPLES, agreedScreens()), groups = [1, 2, 3, 4].map((k) => grp(k, [...cut(k), ...(k === 1 ? [...UI_IDS, 'UI#4', 'T1'] : [])], { pages: k === 1 ? ['/prices'] : [] }));
+  const one = partOf(1, {}, { proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] }), { ids: cut(1).slice(FIRST.length), by: 'test_g1', start: 'a price of 5000 cents', expect: 'g1() returns 4500' }], hard: [screen(), stored()] });
+  const r = w.run(['2', '--groups'], [split4(groups), one, partOf(2), partOf(3), partOf(4)]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  reviewIt(w, { 'group 1': none, 'group 2': none, 'group 3': none, 'group 4': none, seams: '- **HIGH**: plan 02-04 calls g3 with a price' });
+  const q = w.run(['2', '--replan'], [1, 2, 3, 4].map(() => notMine('F1')), logs(w));
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.match(w.flow(), /^step=last-look$/m);
+  const top = { task: '3.1', was: 'The total stands below', now: 'The total stands on top' };
+  return { w, top, row: (finding, o = {}) => ({ out: rev({ screen_changes: [{ ...top, ...o }], answers: [{ finding, real: true, how: 'it stands on top', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['it stands on top'] }] }) }) };
+};
+
+test('gsdt-plan --last-look: a mend that changes an agreed screen is not taken; the owner says what happens, and only then it is built', () => {
+  const { w, row } = screensWorld(), hole = seam({ change: '3', one: '3: below', other: '4: on top', what: 'on a phone the total is out of sight' });
+  const open = looked('look-3', 0, [{ ...hole, test: '', hand: '', screen_change: 'the total stands on top', screen_lost: 'they do not see what they pay' }]);
+  const r = w.run(['2', '--last-look'], [{ readers: { together: [...two([hole]), open] } }, row('F360'), row('F360')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.doesNotMatch(text(w, '02-03-PLAN.md'), /on top/, 'the plan is as it was');
+  assert.match(r.together[2].stdin, /not mended: it was tried only with a change of an agreed screen/);
+  assert.match(w.flow(), /^step=last-look$/m, 'no yes to a screen is asked for, but this question');
+  assert.match(w.flow(), /they do not see what they pay/);
+
+  const no = w.run(['2', '--last-look', '--add', 'L7: yes'], [], logs(w));
+  assert.notEqual(no.rc, 0);
+  assert.match(no.err, /L7/, 'there is no such question');
+
+  const kept = w.run(['2', '--last-look', '--as-is', 'L1: rare, build it'], [], logs(w));
+  assert.equal(kept.rc, 0, kept.err + kept.out);
+  assert.equal(kept.together.length + kept.calls.length, 0, 'no AI for that');
+  assert.match(text(w, '02-LAST-LOOK.md'), /^owner: as it is: "rare, build it"$/m);
+  assert.equal(clean(w), '');
+  assert.match(w.flow(), /^step=execute$/m);
+  assert.doesNotMatch(states(w), /old|missing|failed/);
+});
+
+test('gsdt-plan --last-look --add: one small mend for that finding alone, with that screen; no reader looks again', () => {
+  const { w, row } = screensWorld(), hole = seam({ change: '3', one: '3: below', other: '4: on top', what: 'on a phone the total is out of sight' });
+  const open = looked('look-3', 0, [{ ...hole, test: '', hand: '', screen_change: 'the total stands on top', screen_lost: 'they do not see what they pay' }]);
+  assert.equal(w.run(['2', '--last-look'], [{ readers: { together: [...two([hole]), open] } }, mended('F360', 3, 'nothing')], logs(w)).rc, 0);
+  const r = w.run(['2', '--last-look', '--add', 'L1: yes, on top'], [row('F360', { for: 'F360' })], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual([r.together.length, r.forgot.length, r.calls.length], [0, 0, 1]);
+  assert.match(r.calls[0].stdin, /You plan group 3 only/);
+  assert.match(r.calls[0].stdin, /the total stands on top[\s\S]*yes, on top/, 'what is wanted, and their words');
+  assert.match(text(w, '02-03-PLAN.md'), /The total stands on top/);
+  assert.doesNotMatch(text(w, '02-LAST-LOOK.md'), /^## L1/m);
+  assert.match(w.flow(), /^step=ui-agree$/m, 'they see the change as it is written, as always');
+  assert.doesNotMatch(states(w), /old|missing|failed/);
+});
+
 test('gsdt-plan in groups: every plan over the limit is cut, by the words of its saved file', () => {
   const w = wide(), more = (k: number, t: number): Any => ({ ...partOf(k).out.plans[0].tasks[0], id: `${k}.${t}`, name: `More of part ${k}`, action: `Go on in app/g${k}.py. ${'a '.repeat(1950)}`.trim(), files: [{ path: `app/g${k}.py`, change: 'modify', what: 'x' }], test_first: 'none: the first task tests it', creates: [] });
   const long = (k: number): Any => { const p = partOf(k), x = p.out.plans[0]; x.tasks = [{ ...x.tasks[0], action: `${x.tasks[0].action} ${'a '.repeat(1950)}`.trim() }, more(k, 2), more(k, 3), more(k, 4)]; return p; };

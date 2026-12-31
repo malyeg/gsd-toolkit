@@ -27,7 +27,7 @@ import { claudeHome, compactions } from '../compactions.ts';
 import { joinSaid, rulesLook } from '../plan-rules.ts';
 import type { Rules } from '../plan-rules.ts';
 import type { Left as Open } from '../last-look.ts';
-import { LAST_LOOK_SUFFIX, lastLook, lastLookText, mustHaves } from '../last-look.ts';
+import { LAST_LOOK_SUFFIX, lastLeft, lastLook, lastLookText, lookHead, mustHaves, toAsk } from '../last-look.ts';
 import { selfArgv, spawnSyncX, normalizePath } from '../spawn.ts';
 import { err } from '../stdio.ts';
 import { putWhole } from '../foreman-leave.ts';
@@ -78,6 +78,9 @@ Usage:
                     plan is kept (gsdt-plan/ in .git) and nobody edited its files
   --last-look       right before the build of a phase in groups, once: two fresh
                     readers look at all plans beside each other
+  --add "L1: ..."   with --last-look: the owner wants the change of a screen that
+                    L1 of <P>-LAST-LOOK.md asks about; one small mend, no new look
+  --as-is "L1: ..." with --last-look: they want it built as it is
   --findings        only list the findings of <P>-REVIEWS.md with their ids
   --decline "F2: <the owner's words>"   (--replan) the owner said no to this
                     finding: the plan leaves it out. Once for each finding
@@ -114,9 +117,9 @@ const fail = (why: string): never => {
   throw new Failed(why);
 };
 
-type Args = { n: string; model: string; replan: boolean; /** the look at all plans right before the build: a replan with no review behind it */ last: boolean; dry: boolean; record: string; /** of one AI run */ minutes: number; /** --timeout was given */ timed: boolean; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[]; said: string[]; groups: '' | 'yes' | 'no' };
+type Args = { n: string; model: string; replan: boolean; /** the look at all plans right before the build: a replan with no review behind it */ last: boolean; /** what the owner says to its questions about screens */ looks: { id: string; add: boolean; words: string }[]; dry: boolean; record: string; /** of one AI run */ minutes: number; /** --timeout was given */ timed: boolean; allowKey: boolean; repo: string; list: boolean; ui: string[]; owner: OwnerWord[]; said: string[]; groups: '' | 'yes' | 'no' };
 function parse(argv: string[]): Args {
-  const a: Args = { n: '', model: '', replan: false, last: false, dry: false, record: '', minutes: MINUTES.run, timed: false, allowKey: false, repo: '', list: false, ui: [], owner: [], said: [], groups: '' };
+  const a: Args = { n: '', model: '', replan: false, last: false, looks: [], dry: false, record: '', minutes: MINUTES.run, timed: false, allowKey: false, repo: '', list: false, ui: [], owner: [], said: [], groups: '' };
   for (let i = 0; i < argv.length; i++) {
     const x = argv[i] as string;
     const val = (): string => {
@@ -127,6 +130,11 @@ function parse(argv: string[]): Args {
     if (x === '--model') a.model = val();
     else if (x === '--replan') a.replan = true;
     else if (x === '--last-look') a.last = true;
+    else if (x === '--add' || x === '--as-is') {
+      const v = val(), m = /^\s*(L\d+)\s*:\s*(\S[\s\S]*)$/i.exec(v) ?? usage(`${x} ${v}: write it as "L1: <their words>"`), id = (m[1] as string).toUpperCase();
+      if (a.looks.some((o) => o.id === id)) usage(`${id} is answered twice (--add, --as-is)`);
+      a.looks.push({ id, add: x === '--add', words: (m[2] as string).trim().replace(/\s+/g, ' ').replace(/"/g, "'") });
+    }
     else if (x === '--findings') a.list = true;
     else if (x === '--ui' || x === '--no-ui') a.ui = [x];
     else if (x === '--groups' || x === '--no-groups') a.groups = x === '--groups' ? 'yes' : 'no';
@@ -153,6 +161,7 @@ function parse(argv: string[]): Args {
     else usage(`one phase at a time: ${x}`);
   }
   if (a.last && (a.replan || a.list || a.said.length > 0 || a.owner.length > 0 || a.groups !== '')) usage('--last-look stands alone: it answers no review');
+  if (a.looks.length > 0 && !a.last) usage('--add and --as-is answer the last look: they need --last-look');
   if (a.last) a.replan = true;
   if (a.said.length > 0 && !a.replan) usage('--said answers the review: it needs --replan');
   if (a.owner.length > 0 && !a.replan) usage('--owner and --decline answer the review: they need --replan');
@@ -161,6 +170,7 @@ function parse(argv: string[]): Args {
   return a;
 }
 
+const WANTED = '(the owner wants this change of an agreed screen)';
 const REFUSED = '(what this plan changes in the agreed screens was refused)';
 /**
  * What this round is about: the findings of the review, and after them what the last look at the plan left open.
@@ -355,7 +365,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   return {
     prev, basis, leftOpen, apart, meta, job, phase: { items: allItems, pages: allPages },
     place: pl, dir, title, items, read, reference, facts, planNames, findings, files: repo.files, prompt,
-    ctx: { items, tdd, security, agreed, replan: a.replan, ask: findings.map((f) => f.id), severity: Object.fromEntries(findings.map((f) => [f.id, f.severity])), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), foreman: owner.filter((o) => o.declined && o.by !== undefined).map((o) => o.finding), pages, exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
+    ctx: { items, tdd, security, agreed, replan: a.replan, ask: findings.map((f) => f.id), severity: Object.fromEntries(findings.map((f) => [f.id, f.severity])), must: findings.filter((f) => f.text.startsWith(REFUSED)).map((f) => f.id), wanted: findings.filter((f) => f.text.startsWith(WANTED)).map((f) => f.id), declined: owner.filter((o) => o.declined).map((o) => o.finding), foreman: owner.filter((o) => o.declined && o.by !== undefined).map((o) => o.finding), pages, exists: repo.exists, lines: repo.lines, ignored: repo.ignored, scripts: repo.scripts, ...(most > 0 ? { size: { most, over, meta } } : {}) },
   };
 }
 
@@ -617,6 +627,22 @@ async function plan(a: Args): Promise<number> {
   borrowSession(top);
   const f0 = flowStep(top, n, a.ui);
   if (f0.step !== want) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
+  const lookFile = `${pd}/${P}${LAST_LOOK_SUFFIX}`, asked = a.last && lastLook(pd, P).state === 'ask' ? lastLeft(pd, P).left : [], openLooks = toAsk(asked).map((x) => x.id);
+  if (openLooks.length > 0 && a.looks.length === 0) die(`the last look is over, and nobody looks again: the owner has to answer ${openLooks.join(', ')} of ${P}${LAST_LOOK_SUFFIX} (--add "${openLooks[0]}: <their words>" or --as-is "${openLooks[0]}: <their words>")`);
+  for (const o of a.looks) if (!openLooks.includes(o.id)) usage(`${P}${LAST_LOOK_SUFFIX} asks nothing about ${o.id}${openLooks.length > 0 ? `: ${openLooks.join(', ')}` : ''}`);
+  const said1 = asked.map((x) => { const o = a.looks.find((y) => y.id === x.id && !y.add); return o === undefined || x.screen === undefined ? x : { ...x, screen: { ...x.screen, owner: `as it is: "${o.words}"` } }; });
+  const adds = a.looks.filter((o) => o.add), leftNow = said1.filter((x) => !adds.some((o) => o.id === x.id));
+  if (a.looks.length > 0 && adds.length === 0) {
+    const f = pl.rel(lookFile), was1 = readFileSync(lookFile, 'utf8');
+    if (notInGit(top, f) !== '') die(`${f} changed and is not committed: commit it first`);
+    if (a.dry) { say(`would write into ${f}: ${a.looks.map((o) => `${o.id} as it is`).join(', ')}`); return 0; }
+    writeFileSync(lookFile, lastLookText(P, 'done', lookHead(was1).plans, leftNow));
+    const c = gsd(['query', 'commit', `docs(${P}): the owner's word to the last look`, '--files', f]);
+    if (!c.ok || (c.json?.committed !== true && c.json?.skipped !== true)) { writeFileSync(lookFile, was1); die(`gsd-core did not commit ${f}: ${c.words}`); }
+    const next = flowStep(top, n, a.ui);
+    say(`✔ ${a.looks.map((o) => o.id).join(', ')}: built as it is\n  next: step=${next.step || '?'} (gsdt-flow-next ${n})`);
+    return 0;
+  }
   const names = readdirSync(pd);
   const plansNow = names.filter((f) => PLAN_RE(P).test(f));
   if (matchingSummaries(plansNow, names.filter((f) => isFile(`${pd}/${f}`))).length > 0) die('a plan of this phase already ran (it has a SUMMARY): this command plans only before the build');
@@ -796,7 +822,7 @@ async function plan(a: Args): Promise<number> {
       let seen: Seen | null = null;
       const named = new Set<string>();
       // the changes of the agreed screens (by their `was`) that somebody asked for, as the planner names who (`for`) and as the program knows it; and those that nobody did
-      const yes = new Set([...(inp.meta.ledger?.owner ?? []).filter((o) => !o.declined).map((o) => o.finding), ...(inp.ctx.must ?? []), ...(a.said.length > 0 ? ['OWNER'] : [])]);
+      const yes = new Set([...(inp.meta.ledger?.owner ?? []).filter((o) => !o.declined).map((o) => o.finding), ...(inp.ctx.must ?? []), ...(inp.ctx.wanted ?? []), ...(a.said.length > 0 ? ['OWNER'] : [])]);
       const askedFor = new Set<string>(), unasked = new Set((prev?.screen_changes ?? []).filter((x) => x.unasked).map((x) => x.was));
       const turn = async (role: AiRun['role'], prompt: string, effort = ''): Promise<{ data: PlanData; run: AiRun }> => {
         const form = prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA;
@@ -1173,7 +1199,7 @@ async function plan(a: Args): Promise<number> {
       const kept = a.replan ? keptParts(top, pd, P, groups, whole.basis) : groups.map(() => ({ part: null, was: null }));
       const given = a.last ? { review: [], open: [], dark: [], to: new Map<string, number[]>(), twice: [] } : a.replan ? roundFindings(top, pd, P) : null;
       const forGroup = (fs: Finding[] | undefined, i: number): Finding[] => (fs ?? []).filter((f) => given?.to.get(f.id)?.includes(i + 1));
-      const now = hashOf(JSON.stringify([whole.basis, a.last ? ['last look', was] : a.replan ? [was, a.owner, given?.open, ...(a.said.length > 0 ? [a.said] : [])] : 'plan']));
+      const now = hashOf(JSON.stringify([whole.basis, a.last ? ['last look', was, a.looks] : a.replan ? [was, a.owner, given?.open, ...(a.said.length > 0 ? [a.said] : [])] : 'plan']));
       const key = (i: number): string => hashOf(JSON.stringify([now, groups.slice(0, i + 1)]));
       let parts: (PlanData | null)[] = kept.map((k) => k.part), done: Done[] = [], look: Look | undefined, readers: (Heard | null)[] = [];
       const said = (): string => (a.dry ? '' : `${P}${GROUPS_SUFFIX} stays; ${done.length === 0 ? 'no group is planned yet' : `kept: group ${done.map((_d, i) => i + 1).join(', ')} of ${of}`}`);
@@ -1377,6 +1403,10 @@ async function plan(a: Args): Promise<number> {
           unsure = readers.some((x) => x === null || x.unsure === 'not looked at') ? 'not looked at' : readers.some((x) => x?.unsure === 'not known') ? 'not known' : '';
           return joinSaid(readers.map((x) => x?.said ?? []));
         };
+        if (look === undefined && adds.length > 0) {
+          const its = adds.map((o) => { const x = asked.find((y) => y.id === o.id) as Open; return { by: 0, plans: [Number(x.plan)], group: groupOf(x.plan), serious: true, text: oneLine(`${x.what} Without it a person loses: ${x.screen?.lost}. Wanted: ${x.screen?.change}. Their words: "${o.words}"`) }; });
+          look = { first: start1, found: numbered(its).map((x) => ({ ...x, f: { ...x.f, text: `${WANTED} ${x.f.text}. Name this finding in the \`for\` of that screen change, and change no other screen.` } })), answers: [], next: 0, open: null };
+        }
         if (look === undefined) {
           if (!a.last) say('▶ a fresh reader holds all plans beside each other…');
           const texts = prompts(), found = numbered(a.last ? await twoReaders(texts) : await readWhole(1, texts, () => texts));
@@ -1396,7 +1426,7 @@ async function plan(a: Args): Promise<number> {
             nowGroup = g.nr;
             const m = await make(collect(pl, a, gsd, { groups, at: i, parts, findings: its, leftOpen: [], apart: its, mend: true }, { ...was, answers: [] }));
             // a screen that the owner agreed is no matter of a mend right before the build: that mend goes, and the next look says what is missing
-            const screens = a.last ? newScreens(was, m.data) : [];
+            const screens = a.last && adds.length === 0 ? newScreens(was, m.data) : [];
             if (screens.length > 0) {
               say(`  the mend of group ${g.nr} changed an agreed screen that nobody asked for: it is not taken`);
               l.answers.push(...its.map((f) => ({ finding: f.id, real: false, how: `not mended: it was tried only with a change of an agreed screen (${screens.map((x) => `"${x.was}" to "${x.now}"`).join('; ')})`, task: '' })));
@@ -1414,6 +1444,11 @@ async function plan(a: Args): Promise<number> {
             keep({ done, parts, look: l });
           }
         };
+        if (l.open === null && adds.length > 0) {
+          await mendRound(l.found, l.first.parts, l);
+          l.open = [];
+          keep({ done, parts, look: l });
+        }
         if (l.open === null) {
           await mendRound(l.found, l.first.parts, l);
           // each reader gets its own findings; a new one those about plans that all stand in front of it: of others it would only say "not closed"
@@ -1448,7 +1483,7 @@ async function plan(a: Args): Promise<number> {
       if (a.replan) await together();
 
       /** what the last look leaves: nobody looked at the last small mend, so the build proves it with a test, or a person looks */
-      const left1: Open[] = !a.last ? [] : (look?.open ?? []).map((x, i) => {
+      const left1: Open[] = !a.last ? [] : adds.length > 0 ? leftNow : (look?.open ?? []).map((x, i) => {
         const h = x.hold ?? { test: '', hand: '', change: '', lost: '' }, screen = h.change !== '' && h.lost !== '', what = x.f.text.replace(/^\(all plans together\) /, '');
         return { id: `L${i + 1}`, plan: String((parts[x.group - 1] as PlanData).plans.find((p) => Number(p.id) === x.plans?.at(-1))?.id ?? (parts[x.group - 1] as PlanData).plans[0]?.id), task: '', what, test: screen ? '' : h.test, hand: screen || h.test !== '' ? '' : h.hand || 'do in the built app what this says, and see that it does not happen', ...(screen ? { screen: { lost: h.lost, change: h.change, owner: '' } } : {}) };
       });
