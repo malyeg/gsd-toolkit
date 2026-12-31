@@ -901,7 +901,7 @@ const form = Object.keys(JSON.parse(argv[argv.indexOf('--json-schema') + 1]).pro
 const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : '');
 const system = opt('--system-prompt-file') === '' ? '' : fs.readFileSync(opt('--system-prompt-file'), 'utf8');
 const said = fs.readFileSync(0, 'utf8'), stdin = (opt('--resume') === '' ? system : '') + said;
-const who = form.includes('pairs') ? 'together' : form.includes('compared') ? 'last' : form.includes('rules') ? 'rules' : !form.includes('findings') ? 'planner' : said.includes('break the promises') || opt('--resume').startsWith('promises') ? 'promises' : 'tests';
+const who = form.includes('pairs') && /^(You held all plans|For these tasks your|These tasks have no)/.test(said) ? 'silence' : form.includes('pairs') ? 'together' : form.includes('compared') ? 'last' : form.includes('rules') ? 'rules' : !form.includes('findings') ? 'planner' : said.includes('break the promises') || opt('--resume').startsWith('promises') ? 'promises' : 'tests';
 const n = fs.readdirSync(d).filter((f) => f.startsWith('call-' + who + '-')).length + 1;
 fs.writeFileSync(path.join(d, 'pid-' + who), String(process.pid));
 const at = Date.now();
@@ -911,8 +911,12 @@ const all = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'));
 let a = all[who][n - 1];
 if (a === undefined && who === 'last') a = { session: 'last-1', cost: 0.1, out: { compared: [{ old: 'x', now: 'x', then: '' }], findings: [] } };
 if (a === undefined && who === 'together') a = { session: 'together-1', cost: 0.1, out: { pairs: [{ name: 'x', made: 'x', used: 'x' }], findings: [] } };
-// the list of names in front of the look at all plans: each row it is asked is answered "nobody is silent", but for a.silent (by name) and a.leave (left out)
-if (who === 'together' && a.out && a.out.rows === undefined) a.out.rows = [...stdin.matchAll(/^(N\\d+) (.+?): (?:made in|no task says)/gm)].filter((m) => !(a.leave || []).includes(m[2])).map((m) => ({ id: m[1], silent: [], goes_wrong: '', ...((a.silent || {})[m[2]] || {}) }));
+// what a plan forgot to say: no rule, and every task of the program's questions is right as it is, but for a.faults (by "name task") and a.leave (left out)
+if (who === 'silence') {
+  a = a || {};
+  const silent = [...stdin.matchAll(/^(Q\\d+) (.+?): of the .* These do not: (.+)\\.$/gm)].map((m) => ({ id: m[1], tasks: m[3].split(', ').map((x) => x.split(' ')[0]).filter((t) => !(a.leave || []).includes(m[2] + ' ' + t)).map((task) => { const why = (a.faults || {})[m[2] + ' ' + task]; return { task, words: '', fault: why !== undefined, why: why === undefined ? 'it holds by itself' : why }; }) }));
+  a = { session: 'together-1', cost: 0.1, ...a, out: a.out === undefined ? { pairs: [], findings: [], gone: [], rules: a.rules || [], silent } : a.out };
+}
 if (a === undefined && who !== 'planner') a = { session: who + '-1', cost: 0.1, out: { findings: [] } };
 if (a === undefined) { process.stderr.write('stub: no answer ' + n); process.exit(9); }
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -988,7 +992,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
   const prepare = (answers: Any[]): void => {
     for (const f of readdirSync(stub)) spawnSync('rm', ['-f', path.join(stub, f)]);
     const of = (k: string): Any[] => answers.flatMap((x) => x.readers?.[k] ?? []);
-    write(path.join(stub, 'answers.json'), JSON.stringify({ planner: answers.filter((x) => x.readers === undefined), rules: of('rules'), promises: of('promises'), tests: of('tests'), last: of('last'), together: of('together') }));
+    write(path.join(stub, 'answers.json'), JSON.stringify({ planner: answers.filter((x) => x.readers === undefined), rules: of('rules'), promises: of('promises'), tests: of('tests'), last: of('last'), together: of('together'), silence: of('silence') }));
   };
   return {
     wt, stub, rec, pd,
@@ -1002,7 +1006,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
       prepare(answers);
       const r = spawnSync('node', [path.join(PLAN_PKG, 'src/launch.mjs'), 'plan', ...args, '--record', rec], { cwd: wt, env: env(e), encoding: 'utf8', timeout: 60_000 });
       const calls = (k: string): Any[] => readdirSync(stub).filter((f) => f.startsWith(`call-${k}-`)).sort((a, b) => Number(/(\d+)\.json$/.exec(a)?.[1]) - Number(/(\d+)\.json$/.exec(b)?.[1])).map((f) => JSON.parse(readFileSync(path.join(stub, f), 'utf8')));
-      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, last: calls('last'), together: calls('together'), record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
+      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, last: calls('last'), together: calls('together'), silence: calls('silence'), record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
     },
   };
 }
@@ -3839,51 +3843,75 @@ const roomForTwo = (): string => {
 const seamWorld = (): World => reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not said' });
 const text = (w: World, f: string): string => readFileSync(path.join(w.pd, f), 'utf8');
 
-/** plans 2 and 3 say `strict: true` after this replan; plans 1 and 4 say nothing of it */
+/** plans 2 and 3 say `strict: true` after this replan; plans 1 and 4 say nothing of it. All four change one file */
 const STRICT = [
   { out: rev({ answers: [{ finding: 'F1', real: true, how: 'it gives 0 for 0', task: '2.1' }], changes: [{ task: '2.1', edits: [{ field: 'action', old: 'never returns less than 0', new: 'gives 0 for 0; each rule says strict: true' }] }] }) },
   { out: rev({ answers: [{ finding: 'F350', real: true, how: 'it says so', task: '3.1' }], changes: [{ task: '3.1', edits: [{ field: 'action', old: '', new: 'It says strict: true.' }] }] }) },
   { out: rev({ answers: [{ finding: 'F450', real: false, how: 'nothing of it is used here', task: '' }] }) },
 ] as Any[];
-const quietLook = (o: Any = {}): Any => ({ session: 'together-1', cost: 0.1, out: { pairs: clash().out.pairs, findings: [] }, ...o });
+const RULE = { rule: 'each rule says strict: true', said_in: '02.1' };
+const keeps = (task: string, o: Any = {}): Any => ({ task, words: 'strict: true', fault: false, why: '', ...o });
 
-test('the look at all plans: code lists what several plans name, and a plan that says nothing of a rule is a finding for its group', () => {
-  const w = seamWorld(), wrong = 'the rule of this plan runs for everybody';
-  const r = w.run(['2', '--replan'], [...STRICT, { readers: { together: [quietLook({ silent: { 'strict: true': { silent: ['4.1', '01.1'], goes_wrong: wrong } } })] } }, mended('F160', 1, 'strict is said'), mended('F460', 4, 'strict is said')], LATER);
+test('what a plan forgot to say: the reader names each rule and the words that keep it, and code looks for these words', () => {
+  const w = seamWorld(), why = 'its rule runs for everybody';
+  const rules = [{ ...RULE, tasks: [keeps('02.1'), keeps('03.1'), keeps('01.1', { words: '', fault: true, why }), keeps('4.1', { words: '', fault: true, why })] }];
+  const r = w.run(['2', '--replan'], [...STRICT, { readers: { silence: [{ rules }] } }, mended('F160', 1, 'strict is said'), mended('F460', 4, 'strict is said')], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.match(r.together[0].stdin, /^N\d+ strict: true: no task says it makes it; in 02\.1, 03\.1$/m);
-  assert.deepEqual(r.record.together.found.map((x: Any) => [x.group, x.id, /strict: true/.test(x.text), x.text.includes(wrong)]), [[1, 'F160', true, true], [4, 'F460', true, true]], 'one for each group');
-  assert.match(r.record.together.found[0].text, /task 01\.1 says nothing of strict: true/);
+  assert.match(r.silence[0].stdin, /^You held all plans/);
+  assert.ok(r.silence[0].argv.includes('together-1'), 'in the session of the look');
+  assert.deepEqual(r.record.together.found.map((x: Any) => [x.group, x.id, x.text]), [[1, 'F160'], [4, 'F460']].map(([g, id]) => [g, id, `(all plans together) task 0${g}.1 does not keep this rule of task 02.1: "each rule says strict: true". ${why}`]));
   assert.equal(r.together.length, 2, 'the look, and the look at the mend');
-  assert.doesNotMatch(r.together[1].stdin, /^N\d+ /m, 'the list is not asked twice');
-  assert.deepEqual(r.record.together.unanswered, []);
+  assert.deepEqual([r.record.together.rules, r.record.together.unanswered], [1, []]);
 });
 
-test('the look at all plans: a row without an answer is asked for once, and what is still left out is said', () => {
-  const w = seamWorld(), first = quietLook({ leave: ['strict: true'] });
-  const r = w.run(['2', '--replan'], [...STRICT, { readers: { together: [first, quietLook({ out: { pairs: [], findings: [] } })] } }], LATER);
+test('what a plan forgot to say: words that do not stand in the task are no proof: asked once, then said', () => {
+  const w = seamWorld(), odd = { rules: [{ ...RULE, tasks: [keeps('02.1'), keeps('04.1')] }] };
+  const r = w.run(['2', '--replan'], [...STRICT, { readers: { silence: [odd, { rules: [{ ...RULE, tasks: [keeps('04.1', { words: '', why: 'it has no rule of its own' })] }] }] } }], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.equal(r.together.length, 2);
-  assert.match(r.together[1].stdin, /^You left out N\d+\./);
-  assert.match(r.out, /the plans fit together/);
+  assert.match(r.silence[1].stdin, /each rule says strict: true[^\n]*04\.1/);
+  assert.doesNotMatch(r.silence[1].stdin, /02\.1, /, 'that one is proven');
   assert.deepEqual(r.record.together.unanswered, []);
-  const v = seamWorld(), q = v.run(['2', '--replan'], [...STRICT, { readers: { together: [first, first] } }], LATER);
+  assert.match(r.out, /the plans fit together$/m);
+  const v = seamWorld(), q = v.run(['2', '--replan'], [...STRICT, { readers: { silence: [odd, odd] } }], LATER);
   assert.equal(q.rc, 0, q.err + q.out);
-  assert.equal(q.together.length, 2, 'once, not for ever');
-  assert.match(q.out, /⚠ nobody said whether every plan that must have it names: strict: true/);
-  assert.doesNotMatch(q.out, /the plans fit together$/m);
-  assert.deepEqual(q.record.together.unanswered, ['strict: true']);
-  // the second answer is broken: the first one counts, and what it left out is said
-  const x = seamWorld(), z = x.run(['2', '--replan'], [...STRICT, { readers: { together: [first, { session: 'together-1', cost: 0.1, out: 'no' }] } }], LATER);
-  assert.equal(z.rc, 0, z.err + z.out);
-  assert.deepEqual(z.record.together.unanswered, ['strict: true']);
+  assert.equal(q.silence.filter((x: Any) => /strict: true/.test(x.stdin)).length, 1, 'once, not for ever');
+  assert.match(q.out, /⚠ nobody showed that each task keeps what the others keep: "each rule says strict: true" \(04\.1\)/);
+  assert.match(q.out, /the plans fit together, as far as they were looked at$/m);
+  assert.deepEqual(q.record.together.unanswered, ['"each rule says strict: true" (04.1)']);
 });
 
-test('the look at all plans: a row that names no task of the plans, or gives no reason, is no answer', () => {
-  const w = seamWorld(), odd = quietLook({ silent: { 'strict: true': { silent: ['9.9'], goes_wrong: 'x' } } }), dumb = quietLook({ silent: { 'strict: true': { silent: ['4.1'], goes_wrong: ' ' } } });
-  const r = w.run(['2', '--replan'], [...STRICT, { readers: { together: [odd, dumb] } }], LATER);
+test('what a plan forgot to say: the questions of the program, one answer for each silent task, no reason is no answer', () => {
+  // plans 2, 3 and 4 change one file more; 2 and 3 say it
+  const more = structuredClone(STRICT), file = [{ path: 'app/report.py', change: 'modify', what: 'one line' }];
+  more[0].out.changes[0].files = file;
+  more[1].out.changes[0].files = file;
+  more[2] = { out: rev({ answers: [{ finding: 'F450', real: true, how: 'the line is there', task: '4.1' }], changes: [{ task: '4.1', edits: [], files: file }] }) };
+  const w = seamWorld();
+  const r = w.run(['2', '--replan'], [...more, { readers: { silence: [{}, { faults: { 'strict: true 04.1': 'its rule runs for everybody' } }] } }, mended('F460', 4, 'strict is said')], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.deepEqual([r.together.length, r.record.together.found, r.record.together.unanswered], [2, [], ['strict: true']]);
+  assert.match(r.silence[1].stdin, /^Q\d+ strict: true: of the 3 tasks that change app\/report\.py, 2 name it \(02\.1, 03\.1\)\. These do not: 04\.1\.$/m);
+  assert.deepEqual(r.record.together.found.map((x: Any) => [x.id, /task 04\.1 says nothing of strict: true, which 02\.1, 03\.1 have\. its rule runs for everybody/.test(x.text)]), [['F460', true]]);
+  const v = seamWorld(), out = { leave: ['strict: true 04.1'] }, q = v.run(['2', '--replan'], [...more, { readers: { silence: [{}, out, out] } }], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.equal(q.silence.length, 3, 'the rules, the questions, what was left out');
+  assert.deepEqual(q.record.together.unanswered, ['strict: true (04.1)']);
+  // a broken answer never costs the look that was good
+  const x = seamWorld(), bad = { out: 'no' }, z = x.run(['2', '--replan'], [...more, { readers: { silence: [bad, bad, bad, bad] } }], LATER);
+  assert.equal(z.rc, 0, z.err + z.out);
+  assert.match(z.out, /⚠ nobody showed[^\n]*which rules the plans set/);
+  assert.ok(z.record.together.unanswered.includes('strict: true (04.1)'));
+});
+
+test('the plans for one reader: without the proofs they still say what each test expects, when that fits', () => {
+  const d = structuredClone(partOf(1).out), t = d.plans[0].tasks[0];
+  t.proves = [{ ids: ['A1'], by: 'columns', start: 'a new database '.repeat(200), expect: 'exactly the columns a and b' }];
+  const [all] = plansTogether(d, () => 1, 1e9) as Any, room = all.text.length - 1;
+  const [mid] = plansTogether(d, () => 1, room) as Any;
+  assert.match(mid.text, /^tests: columns: exactly the columns a and b$/m);
+  assert.doesNotMatch(mid.text, /a new database/);
+  assert.match(mid.text, /^\(The hard cases, the check commands and the done lines are left out here, and of each test only what it expects is there\.\)/);
+  const [least] = plansTogether(d, () => 1, Math.ceil(mid.text.length * 7 / 8) - 8) as Any;
+  assert.doesNotMatch(least.text, /exactly the columns/);
 });
 
 test('gsdt-plan --replan in groups: afterwards one reader compares all plans, and only the group it names is asked again', () => {

@@ -11,6 +11,7 @@ import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_
 import { layoutPagesOf } from '../accept.ts';
 import { planWordsMost, specPages } from '../context.ts';
 import { cutLong, trueHeads } from '../plan-cut.ts';
+import { silenceLook } from '../plan-silence.ts';
 import { coreVersion } from '../core.ts';
 import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
@@ -1166,6 +1167,30 @@ async function plan(a: Args): Promise<number> {
           }
           return [];
         };
+        /** what nobody answered with proof: said, and never counted as looked at */
+        const unanswered: string[] = [];
+        let rulesNamed = 0;
+        /** What a plan forgot to say (src/plan-silence.ts), in the session of the reader who has just held these plans. An answer that is missing or broken never costs the look before it. */
+        const silence = async (at: number): Promise<Said[]> => {
+          const s = sessions[at], all = now();
+          if (s === undefined) return [];
+          say('  the same reader: what did a plan forget to say?');
+          const r = await silenceLook({ ...all, plans: all.plans.filter((p) => s.plans.includes(p.id)) }, groupOf, async (prompt) => {
+            if (s.id === '') return null;
+            const x = await start({ role: 'critic', prompt, schema: TOGETHER_SCHEMA, model: a.model, resume: s.id, seen: s.seen });
+            Object.assign(x.run, { reader: 'together', look: 1, silence: true });
+            s.seen = x.seen;
+            record.runs.push(x.run);
+            save();
+            tell(x.run);
+            return x.run.result === 'ok' ? x.data : null;
+          });
+          unanswered.push(...r.unanswered);
+          rulesNamed += r.rules;
+          say(`  ${r.rules} rule(s) gone through, ${r.asked} question(s) of the program about tasks that do not name what the others of their kind name`);
+          if (r.out > 0) say(`  ⚠ ${r.out} more such names had no room and were not asked`);
+          return r.found.map((x) => ({ by: at, group: groupOf((x.tasks[0] as string).split('.')[0] as string), serious: true, plans: [...new Set(x.tasks.map((t) => Number(t.split('.')[0])))], text: x.text }));
+        };
         const readAll = async (nr: 1 | 2, ps: Text[]): Promise<Said[]> => {
           const out: Said[] = [];
           for (const [i, p] of ps.entries()) out.push(...await read(nr, p, i));
@@ -1180,8 +1205,11 @@ async function plan(a: Args): Promise<number> {
         });
         if (look === undefined) {
           say('▶ a fresh reader holds all plans beside each other…');
-          const found = numbered(await readAll(1, prompts()));
-          say(`  ${found.length === 0 ? 'the plans fit together' : `${found.length} place(s) where two plans do not fit`}`);
+          const clashes = await readAll(1, prompts());
+          for (const i of sessions.keys()) clashes.push(...await silence(i));
+          const found = numbered(clashes);
+          if (unanswered.length > 0) say(`  ⚠ nobody showed that each task keeps what the others keep: ${unanswered.join('; ')}`);
+          say(`  ${found.length === 0 ? `the plans fit together${unanswered.length > 0 ? ', as far as they were looked at' : ''}` : `${found.length} place(s) where two plans do not fit`}`);
           look = { first: start1, found, answers: [], next: 0, open: found.length === 0 ? [] : null };
           keep({ done, parts, look });
         }
@@ -1222,7 +1250,7 @@ async function plan(a: Args): Promise<number> {
           keep({ done, parts, look: l });
         }
         const flatF = (xs: { group: number; f: Finding }[]): object[] => xs.map((x) => ({ group: x.group, ...x.f }));
-        record.together = { looks: l.found.length > 0 ? 2 : 1, found: flatF(l.found), open: flatF(l.open) };
+        record.together = { looks: l.found.length > 0 ? 2 : 1, found: flatF(l.found), open: flatF(l.open), rules: rulesNamed, unanswered };
       };
       if (a.replan) await together();
 

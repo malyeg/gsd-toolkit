@@ -193,6 +193,13 @@ export const LAST_SCHEMA = obj({
 });
 /** The look at all plans of a phase in groups together, after a replan: each group was changed alone, by a planner that knew the later ones only as they were. */
 export const TOGETHER_KINDS = ['contradiction', 'missing', 'small'] as const;
+/** one task and one rule: the words that keep it are looked for in the task by code */
+const KEPT = obj({
+  task: say('the number of the task'),
+  words: say('the words of this task that keep it, copied letter by letter, at most 15 words; "" = it says nothing of it'),
+  fault: { type: 'boolean', description: 'true: built as it stands, this task breaks the rule or leaves it out' },
+  why: say('a fault: what goes wrong then, step by step with real values. No fault and no words: why it is right that this task says nothing'),
+});
 export const TOGETHER_SCHEMA = obj({
   pairs: { ...list(obj({
     name: say('a function, option, field, route, file, state or rule that more than one plan speaks of'),
@@ -206,6 +213,8 @@ export const TOGETHER_SCHEMA = obj({
     change: say('the number of the one plan to change: the one that is wrong by the agreement; else the later one'), fix: say('the smallest change to that plan'),
   })),
   gone: { ...list(obj({ id: say('its number: G1'), fault: { type: 'boolean', description: 'true: a builder who follows that plan would look for it, call it or count on it' }, why: say('in the words of the plan: what uses it, or why nothing does') })), description: 'one answer for each place G1, G2 … that you were given; none given: []' },
+  rules: { ...list(obj({ rule: say('the rule in the words of the plan that sets it'), said_in: say('the task that says it'), tasks: list(KEPT) })), description: 'only when you are asked for the rules; else []' },
+  silent: { ...list(obj({ id: say('its number: Q1'), tasks: list(KEPT) })), description: 'only when you are given questions Q1, Q2 …; else []' },
 });
 /** Past this many characters of plan a reader gets no proofs, tests, hard cases, checks and done lines: what they repeat stands in the action. That short text may be an eighth longer (at a compact point of 200,000 two real looks held 260,000 characters). At about 2.6 characters a token this leaves room for the reading of code below a compact point of 300,000 (a try with 303,000 characters took 256,000 tokens in all). */
 export const TOGETHER_WHOLE = 350_000;
@@ -234,7 +243,12 @@ export function plansTogether(d: PlanData, groupOf: (plan: string) => number, wh
   if (all.text.length <= whole) return [all];
   const room = Math.floor((whole * 8) / 7);
   const left = '(The proofs, the tests, the hard cases, the check commands and the done lines are left out here.)\n\n', short = each(['proves', 'hard', 'checks', 'test_first', 'done', 'by_hand', 'pages']), less = one(short, left);
-  if (less.text.length <= room) return [less];
+  if (less.text.length <= room) {
+    // a test of one plan can forbid what another one changes: what each test expects goes in when there is room
+    const tests = d.plans.map((p, i) => ({ id: p.id, text: [(short[i] as { text: string }).text, ...p.tasks.flatMap((t) => (t.proves.length === 0 ? [] : [`-- tests of task ${t.id}`, ...t.proves.map((x) => `tests: ${x.by}: ${x.expect}`)]))].join('\n') }));
+    const more = one(tests, '(The hard cases, the check commands and the done lines are left out here, and of each test only what it expects is there.)\n\n');
+    return [more.text.length <= room ? more : less];
+  }
   const part = `(These are not all plans of the phase: other readers hold the others beside these. Say nothing of a plan that is not here.)\n${left}`, most = Math.floor((room - part.length) / 2) - 2;
   const heaps: { id: string; text: string }[][] = [];
   for (const p of short) {
@@ -1860,6 +1874,7 @@ Your job:
 1. Write \`pairs\` first. Go through what one plan makes and another uses, calls, changes or explains. Copy the words of both: when it acts, when it does nothing, what it asks first, what it gives back, its options and their defaults, who may, what is kept. A sentence in a risk or in a reason counts as much as one in the action: the builder believes it.
 2. Hold the two beside each other. Can one builder follow this plan and another that one, and does it then work? Look above all at "never", "always", "only", "nothing", "as before" and at a plan that explains how another one's code behaves.
 3. A name, option or field that a plan uses: does a plan still make it, before it is used, with this shape?
+4. What a test of one plan expects (a value, a word, a list of columns, a thing that is not there): does another plan change just that, and say nothing of the test?
 A clash counts when a builder who follows only its own plan would build something wrong or could not go on. A loose word that the same plan, its proof or a walk puts right is "small": nothing is changed for it. What one plan does wrong by itself was looked at: leave it. ${TOGETHER_FINDINGS}
 
 The plans as they are now:
@@ -1867,6 +1882,21 @@ The plans as they are now:
 ${o.plans}
 `;
 }
+const SILENCE = 'You held all plans beside each other. Now look for what contradicts nobody: a plan that forgot to say something. Its builder reads only that plan, so what it does not say is not built, however clear the pattern is in the others.';
+/** Its second turn: the rules, with the words of each task that keep them. */
+export const togetherRulesPrompt = (): string => `${SILENCE}
+
+Name in \`rules\` every rule, switch, mark, option, call or order that a plan sets for each one of a kind: each address, page, form, job, stored thing, text, test, button. A sentence with "each", "every", "all", "only", "never" or "always" often is one; so is a thing that a plan adds to what was there and that all others of its kind now need. Those that a later plan has to know come first. At most 15 rules; one that holds by itself, whoever builds, is none.
+For each rule go through ALL plans and name in \`tasks\` every task that adds or changes one of that kind, also those that keep it. Copy the words of that task that keep it: a program looks for them there. No words: is it a fault, or why is it right? Do not answer from the pattern: open the task and read it. Leave all other lists empty.
+`;
+/** Answers that name no words of the task, or none at all: asked once more. */
+export const togetherRulesAgainPrompt = (open: { rule: string; tasks: string[] }[]): string => `For these tasks your answer shows nothing: the words do not stand in the task, or there is no reason. Read each task again and answer it in \`rules\`, with the rule in the same words as here; leave all other lists empty.
+${open.map((x) => `- "${x.rule}": ${x.tasks.join(', ')}`).join('\n')}
+`;
+/** Its last turns: the questions that code found. */
+export const togetherSilentPrompt = (lines: string[], again = false): string => `${again ? 'These tasks have no answer with a reason yet.' : `${SILENCE} A program compared the plans: most tasks of a kind name something, and some do not. It knows no more than that; many of these are right.`} Answer every task after "These do not" by itself, in \`silent\`: must it have this too, be told of it or ask for it? Read that task, and what the others use it for. A fault: what goes wrong. No fault: why it is right that this very task does not name it. Leave all other lists empty.
+${lines.join('\n')}
+`;
 /** The same reader looks at the one mend of what it found; `own` false = its session is gone, and a new one gets this after the plans. */
 export function togetherMendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string, own = true, gone: GoneHit[] = []): string {
   return `${own ? 'The planners answered your findings.' : 'Another reader did this look before you, and the planners answered. You do only what comes now.'} This is the last look: nothing is changed after it. Is each one closed, so that both plans now say the same? Is a "not real" right? Does the new text fit what the other plans say? Write \`pairs\` first, for what is below. What is not closed comes back as a finding. ${TOGETHER_FINDINGS}

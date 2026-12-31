@@ -54,9 +54,11 @@ export function addressesOf(d: PlanData): { address: string; at: string[] }[] {
 }
 
 /** `kind`: "change server/app.ts", what the tasks have in common; `silent`: those of the kind that do not name it. */
-export type Question = { id: string; name: string; kind: string; has: string[]; silent: { task: string; /** it stands in its tests, and its builder is not told */ inTests: boolean }[] };
+export type Question = { id: string; name: string; kind: string; /** how many tasks of the kind there are */ of: number; has: string[]; silent: { task: string; /** it stands in its tests, and its builder is not told */ inTests: boolean }[] };
 /** The most tasks to ask about: each gets an answer of its own, and a reader who answers 190 rows in one go thinks about none (measured). */
 export const SILENT_MOST = 90;
+/** and the most in one turn */
+export const SILENT_TURN = 45;
 
 /** What the tasks of a plan have in common, as far as code can see it. */
 function kindsOf(d: PlanData): Map<string, Set<string>> {
@@ -86,7 +88,7 @@ export function questionsOf(d: PlanData, most = SILENT_MOST): { rows: Question[]
       const worth = share * cover * Math.log(its.size) + (asked(r.name) ? 10 : 0);
       if (best !== null && best.worth >= worth) continue;
       const tests = (id: string): string => JSON.stringify(tasks.filter((t) => t.id === id).map((t) => [t.proves, t.test_first, t.done, t.checks]));
-      best = { name: r.name, kind, has: have, silent: silent.map((task) => ({ task, inTests: tests(task).includes(r.name) })), worth };
+      best = { name: r.name, kind, of: its.size, has: have, silent: silent.map((task) => ({ task, inTests: tests(task).includes(r.name) })), worth };
     }
     if (best !== null) found.push(best);
   }
@@ -97,4 +99,4 @@ export function questionsOf(d: PlanData, most = SILENT_MOST): { rows: Question[]
   return { rows, out: found.length - rows.length };
 }
 
-export const questionLine = (q: Question): string => `${q.id} ${q.name}: of the ${q.has.length + q.silent.length} tasks that ${q.kind}, ${q.has.length} name it (${q.has.join(', ')}). These do not: ${q.silent.map((x) => `${x.task}${x.inTests ? ' (only in a test of it)' : ''}`).join(', ')}.`;
+export const questionLine = (q: Question): string => `${q.id} ${q.name}: of the ${q.of} tasks that ${q.kind}, ${q.has.length} name it (${q.has.join(', ')}). These do not: ${q.silent.map((x) => `${x.task}${x.inTests ? ' (only in a test of it)' : ''}`).join(', ')}.`;
