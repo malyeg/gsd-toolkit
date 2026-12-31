@@ -116,7 +116,7 @@ steps; use a normal `gsdt-flow-next` call at each step.
 3. `discuss` — ask only for open business or domain decisions and owner-only facts.
 4. `design-system` and `layout` (screens) — the user picks the look out of three styles, then agrees the jobs and the sketch (user: from the personas).
 5. `ui-agree` — the user agrees the screens of the UI-SPEC before the plan.
-6. `review`, `replan` — the user sees the checked findings first. `last-look` — when it asks.
+6. `review`, `replan` — the checked findings first. `last-look` — when it asks.
 7. `ui-approve` (screens) — the user says yes to the sheet of the reviewed capture, the owner test's lines on top. Waivers, skips and overruling a `fail` of the owner test are the user's too.
 
 `ui-decision` asks whether the phase has screens, and `gsdt-ui screens`
