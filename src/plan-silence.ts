@@ -8,10 +8,10 @@ import { togetherRulesAgainPrompt, togetherRulesPrompt, togetherSilentPrompt } f
 import type { PlanData } from './planner.ts';
 
 type Json = Record<string, unknown>;
-type Fault = { task: string; why: string };
+type Fault = { task: string; why: string; serious: boolean };
 export type Silence = {
   /** one for each group, since its planner knows only its own tasks */
-  found: { tasks: string[]; text: string }[];
+  found: { tasks: string[]; /** false = said, and nothing is changed for it */ serious: boolean; text: string }[];
   /** the rules the reader named, the tasks code asked about, what nobody answered with proof, the names there was no room to ask about */
   rules: number; asked: number; unanswered: string[]; out: number;
 };
@@ -35,17 +35,17 @@ export async function silenceLook(d: PlanData, groupOf: (plan: string) => number
     const x = await turn(prompt) as Json | null;
     return Array.isArray(x?.rules) && Array.isArray(x?.silent) ? x : null;
   };
-  /** its answer for one task: '' = fine and shown, else what goes wrong; null = it shows nothing */
-  const answer = (task: string, x: Json, needWords: boolean): string | null => {
+  /** its answer for one task: 'fine' = shown, else what goes wrong; null = it shows nothing */
+  const answer = (task: string, x: Json, needWords: boolean): Fault | 'fine' | null => {
     const why = oneLine(String(x.why ?? '')), said = String(x.words ?? '').trim();
-    if (x.fault === true) return why === '' ? null : why;
-    return x.fault === false && (needWords && said !== '' ? stands(task, said) : why !== '') ? '' : null;
+    if (x.fault === true) return why === '' ? null : { task, why, serious: x.weight !== 'small' };
+    return x.fault === false && (needWords && said !== '' ? stands(task, said) : why !== '') ? 'fine' : null;
   };
   const found = (its: Fault[], what: (tasks: string, many: boolean) => string): void => {
     const group = (x: Fault): number => groupOf(x.task.split('.')[0] as string);
-    for (const g of [...new Set(its.map(group))].sort((x, y) => x - y)) {
-      const mine = its.filter((x) => group(x) === g), many = mine.length > 1;
-      out.found.push({ tasks: mine.map((x) => x.task), text: oneLine(`${what(mine.map((x) => `task ${x.task}`).join(' and '), many)} ${mine.map((x) => (many ? `${x.task}: ${x.why}` : x.why)).join(' ')}`) });
+    for (const g of [...new Set(its.map(group))].sort((x, y) => x - y)) for (const serious of [true, false]) {
+      const mine = its.filter((x) => group(x) === g && x.serious === serious), many = mine.length > 1;
+      if (mine.length > 0) out.found.push({ tasks: mine.map((x) => x.task), serious, text: oneLine(`${what(mine.map((x) => `task ${x.task}`).join(' and '), many)} ${mine.map((x) => (many ? `${x.task}: ${x.why}` : x.why)).join(' ')}`) });
     }
   };
 
@@ -61,7 +61,7 @@ export async function silenceLook(d: PlanData, groupOf: (plan: string) => number
         const got = answer(task, t, true);
         if (got === null) { r.open.add(task); continue; }
         r.open.delete(task);
-        if (got !== '' && !r.faults.some((f) => f.task === task)) r.faults.push({ task, why: got });
+        if (got !== 'fine' && !r.faults.some((f) => f.task === task)) r.faults.push(got);
       }
     }
   };
@@ -88,7 +88,7 @@ export async function silenceLook(d: PlanData, groupOf: (plan: string) => number
       const got = listOf((await ask(togetherSilentPrompt(open.map(questionLine), again)))?.silent);
       open = open.map((x) => ({ ...x, silent: x.silent.filter(({ task }) => {
         const t = got.filter((y) => String(y.id) === x.id).flatMap((y) => listOf(y.tasks)).find((y) => taskOf(y.task) === task), r = t === undefined ? null : answer(task, t, false);
-        if (r !== null && r !== '') faults.set(x.id, [...(faults.get(x.id) ?? []), { task, why: r }]);
+        if (r !== null && r !== 'fine') faults.set(x.id, [...(faults.get(x.id) ?? []), r]);
         return r === null;
       }) })).filter((x) => x.silent.length > 0);
     }

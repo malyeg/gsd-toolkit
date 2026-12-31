@@ -1189,7 +1189,7 @@ async function plan(a: Args): Promise<number> {
           rulesNamed += r.rules;
           say(`  ${r.rules} rule(s) gone through, ${r.asked} question(s) of the program about tasks that do not name what the others of their kind name`);
           if (r.out > 0) say(`  ⚠ ${r.out} more such names had no room and were not asked`);
-          return r.found.map((x) => ({ by: at, group: groupOf((x.tasks[0] as string).split('.')[0] as string), serious: true, plans: [...new Set(x.tasks.map((t) => Number(t.split('.')[0])))], text: x.text }));
+          return r.found.map((x) => ({ by: at, group: groupOf((x.tasks[0] as string).split('.')[0] as string), serious: x.serious, plans: [...new Set(x.tasks.map((t) => Number(t.split('.')[0])))], text: x.text }));
         };
         const readAll = async (nr: 1 | 2, ps: Text[]): Promise<Said[]> => {
           const out: Said[] = [];

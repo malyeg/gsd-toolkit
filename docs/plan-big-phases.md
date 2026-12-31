@@ -114,12 +114,19 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
   limit would be under 6,000 words (`compact_at = 200000`).
 - The planner is not told the limit before: its first prompt is held word for word by the tests of 0.45.0.
 - **What a plan forgets to say.** The look at all plans after a replan finds two plans that contradict each other. It missed a rule that one plan
-  made for every address and that four others did not name: silence contradicts nobody. In the same practice run a reader that first made a table by script
-  held 104 to 172 names beside each other, the look 20. So code makes the table now (`src/plan-names.ts`): each name, call, switch (`strict: true`),
-  attribute and option in the tasks of two or more plans, who makes it, every task that has it, and all addresses with their tasks. On that run's plans it has 116 rows, about
-  8,000 characters. The limit is 16,000; then the names of the fewest plans stay out, never a switch, and a line says how many. The reader answers each
-  row (`rows`). A silent task becomes one finding for each group, serious, and is mended like the others. Rows without an answer are asked for once,
-  in the same session; what is left is said and kept in the run record (`together.unanswered`). It is no fault that stops the run.
+  made for every address and that four others did not name: silence contradicts nobody. The first cure was a list of every name in two or more plans,
+  116 to 190 rows, answered row by row. It failed in a blind trial: nearly all answers were empty, and a hidden place that had a row was missed. So the
+  reader has to show something now, in its own session, after the look (`src/plan-silence.ts`):
+  1. It names the rules that a plan sets for each one of a kind, and every task of that kind with the words that keep the rule. Code looks for these words
+     in the task. Words that are not there, or no words and no reason, are asked for once more.
+  2. Code asks its own questions (`src/plan-names.ts`): a name that at least half of the tasks of one kind have (they change the same file, have an
+     address, change a screen or a stored thing), and that others of that kind have not. That is 22 questions about 59 tasks on the same plans, the known
+     switch first. Each silent task gets an answer with a reason, at most 45 tasks a turn and 90 in all.
+  A forgotten one is a finding for its group. The reader says how much it weighs: of 11 findings of a first real try a judge called 6 false, nearly all small
+  things that the file at hand shows anyway. A small one is said and changes nothing. What nobody showed is said and kept in the run record (`together.unanswered`); it stops no run, and
+  "the plans fit together" then says "as far as they were looked at".
+- **The reader sees what the tests expect.** Over the limit for one reader the proofs were left out, and most known clashes of a practice run had one side
+  there: a test of one plan forbids what a later one changes. What each test expects goes in when it fits; only then is it left out too.
 - **No limit of 3 promises for a test: dropped.** All 36 saved runs break it, in 143 of 920 tests, with up to 14 ids on one
   test. As a refusal it would send back every plan.
 - The ledger is `<P>-PLAN-LEDGER.md`, one for the phase, with a part for each plan: so the answers of a plan that is

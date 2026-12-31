@@ -199,6 +199,7 @@ const KEPT = obj({
   words: say('the words of this task that keep it, copied letter by letter, at most 15 words; "" = it says nothing of it'),
   fault: { type: 'boolean', description: 'true: built as it stands, this task breaks the rule or leaves it out' },
   why: say('a fault: what goes wrong then, step by step with real values. No fault and no words: why it is right that this task says nothing'),
+  weight: { type: 'string', enum: ['serious', 'small'], description: 'of a fault: serious = data lost, wrong or written for the wrong person; a person is told something untrue or cannot go on; or a red test whose reason stands in another plan. small = anything else' },
 });
 export const TOGETHER_SCHEMA = obj({
   pairs: { ...list(obj({
@@ -1882,12 +1883,12 @@ The plans as they are now:
 ${o.plans}
 `;
 }
-const SILENCE = 'You held all plans beside each other. Now look for what contradicts nobody: a plan that forgot to say something. Its builder reads only that plan, so what it does not say is not built, however clear the pattern is in the others.';
+const SILENCE = 'You held all plans beside each other. Now look for what contradicts nobody: a plan that forgot to say something. Its builder reads only that plan, so what it does not say is not built, however clear the pattern is in the others. A test of its own that would go red without it does not make it said: the builder sees red, and the reason stands in a plan it never reads. That is a fault, and one sentence mends it. Before you call anything a fault, look at what this builder does have: its plan, the agreement, and the files that the task changes or must read, as the plans before leave them. When those files show the same thing done for its neighbours and a slip would harm little, it is small, or no fault. All plans stand above; open a file only for what does not.';
 /** Its second turn: the rules, with the words of each task that keep them. */
 export const togetherRulesPrompt = (): string => `${SILENCE}
 
 Name in \`rules\` every rule, switch, mark, option, call or order that a plan sets for each one of a kind: each address, page, form, job, stored thing, text, test, button. A sentence with "each", "every", "all", "only", "never" or "always" often is one; so is a thing that a plan adds to what was there and that all others of its kind now need. Those that a later plan has to know come first. At most 15 rules; one that holds by itself, whoever builds, is none.
-For each rule go through ALL plans and name in \`tasks\` every task that adds or changes one of that kind, also those that keep it. Copy the words of that task that keep it: a program looks for them there. No words: is it a fault, or why is it right? Do not answer from the pattern: open the task and read it. Leave all other lists empty.
+For each rule go through ALL plans and name in \`tasks\` every task that adds or changes one of that kind, also those that keep it. Copy the words of that task that keep it: a program looks for them there. Words that only speak of what follows from the rule do not keep it. No words: is it a fault, or why is it right? Do not answer from the pattern: open the task and read it. Leave all other lists empty.
 `;
 /** Answers that name no words of the task, or none at all: asked once more. */
 export const togetherRulesAgainPrompt = (open: { rule: string; tasks: string[] }[]): string => `For these tasks your answer shows nothing: the words do not stand in the task, or there is no reason. Read each task again and answer it in \`rules\`, with the rule in the same words as here; leave all other lists empty.

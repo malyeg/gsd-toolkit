@@ -3857,11 +3857,21 @@ test('what a plan forgot to say: the reader names each rule and the words that k
   const rules = [{ ...RULE, tasks: [keeps('02.1'), keeps('03.1'), keeps('01.1', { words: '', fault: true, why }), keeps('4.1', { words: '', fault: true, why })] }];
   const r = w.run(['2', '--replan'], [...STRICT, { readers: { silence: [{ rules }] } }, mended('F160', 1, 'strict is said'), mended('F460', 4, 'strict is said')], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.match(r.silence[0].stdin, /^You held all plans/);
+  assert.match(r.silence[0].stdin, /^You held all plans[^]*A test of its own that would go red without it does not make it said/);
   assert.ok(r.silence[0].argv.includes('together-1'), 'in the session of the look');
   assert.deepEqual(r.record.together.found.map((x: Any) => [x.group, x.id, x.text]), [[1, 'F160'], [4, 'F460']].map(([g, id]) => [g, id, `(all plans together) task 0${g}.1 does not keep this rule of task 02.1: "each rule says strict: true". ${why}`]));
   assert.equal(r.together.length, 2, 'the look, and the look at the mend');
   assert.deepEqual([r.record.together.rules, r.record.together.unanswered], [1, []]);
+});
+
+test('what a plan forgot to say: a small one is said and changes nothing; one without its weight counts as serious', () => {
+  const w = seamWorld(), why = 'one word stays in the old language', it = (task: string, o: Any): Any => keeps(task, { words: '', fault: true, why, ...o });
+  const r = w.run(['2', '--replan'], [...STRICT, { readers: { silence: [{ rules: [{ ...RULE, tasks: [it('01.1', { weight: 'small' }), it('04.1', { weight: 'serious' })] }] }] } }, mended('F460', 4, 'strict is said')], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out, /small, not changed: task 01\.1 does not keep this rule/);
+  assert.deepEqual(r.record.together.found.map((x: Any) => x.id), ['F460']);
+  const v = seamWorld(), q = v.run(['2', '--replan'], [...STRICT, { readers: { silence: [{ rules: [{ ...RULE, tasks: [it('04.1', { weight: 'who knows' })] }] }] } }, mended('F460', 4, 'strict is said')], LATER);
+  assert.deepEqual(q.record.together.found.map((x: Any) => x.id), ['F460'], q.err);
 });
 
 test('what a plan forgot to say: words that do not stand in the task are no proof: asked once, then said', () => {

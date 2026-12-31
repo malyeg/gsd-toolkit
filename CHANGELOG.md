@@ -11,9 +11,10 @@ becomes its release notes.
 
 - **The look at all plans together also finds what a plan forgets to say.** After a replan in groups a reader holds all plans beside each other. It
   found two plans that say different things, but not a plan that says nothing: one plan made a rule that each address must ask for, and four others did
-  not name it. Now code gives the reader a list of each name, call, switch, attribute and address that stands in two or more plans, with every task that
-  has it. The reader answers each row: which task must have it and is silent? A silent task is a finding for its group. Rows without an answer are asked
-  for once more; what is still left out is said, and never counts as "the plans fit together".
+  not name it. Now the same reader is asked twice more. First it names the rules that the plans set, and copies for each task the words that keep them;
+  code looks for these words in the task. Then it answers questions that code found: "of the 12 tasks that change this file, 7 name this switch, these 5
+  do not", one answer with a reason for each task. A forgotten one is a finding for its group. What nobody could show is said, and never counts as "the
+  plans fit together". The reader also sees what each test expects, when there is room: a test of one plan can forbid what another one changes.
 - **A big group is reviewed twice before its replan.** One round of the plan review named about half of what two rounds named in a group of 80
   promises. So a group over 40 promises now gets two first rounds, each by a fresh reviewer that does not see the other one. Both go into one replan, and a
   finding that both name is answered once. The flow names the two headings (`round 1 of 2`, `round 2 of 2`) and says "second round missing" until
