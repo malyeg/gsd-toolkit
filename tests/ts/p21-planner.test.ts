@@ -15,6 +15,8 @@ import { PKG, sh, tmp, write } from './helpers.ts';
 import { leftList, changedFor, findingsMost, firstMinutes, planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { cutLong, cutPlan, trueHeads } from '../../src/plan-cut.ts';
+import { plansHash } from '../../src/common.ts';
+import { lastLookText } from '../../src/last-look.ts';
 import { joinParts, bigGroups, checkGroups, groupLimits, groupsPrompt, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups, goneHits, goneNames } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundMark, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
@@ -3055,6 +3057,18 @@ test('a review by group: a round with the words of a failure is none, however lo
   assert.equal(reviewsProblem(lone, 'codex'), null);
 });
 
+test('the flow of a phase in groups: the last look comes right before the build, once', () => {
+  const w = reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not tested' });
+  assert.match(w.flow(), /^step=replan$/m, 'the review comes first');
+  const r = w.run(['2', '--replan'], [{ out: rev({ answers: [{ finding: 'F1', real: true, how: 'zero is tested', task: '2.1' }], changes: [{ task: '2.1', edits: [], done: ['zero stays zero'] }] }) }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(w.flow(), /^step=last-look$/m);
+  assert.match(w.flow(), /^run=gsdt-plan 2 --last-look$/m);
+  assert.match(w.flow(), /minutes/, 'what it costs in time');
+  write(path.join(w.pd, '02-LAST-LOOK.md'), lastLookText('02', 'done', plansHash(w.pd, '02'), []));
+  assert.match(w.flow(), /^step=execute$/m);
+});
+
 test('a review by group: a round is old when its plans were changed after it by hand; a replan that folds it in is no such change', () => {
   const w = reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not tested' });
   assert.equal(states(w), 'group 1 good, group 2 good, group 3 good, group 4 good, seams good');
@@ -3064,7 +3078,7 @@ test('a review by group: a round is old when its plans were changed after it by 
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(readFileSync(onlyPlan(w, 2), 'utf8'), /zero stays zero/);
   assert.equal(states(w), 'group 1 good, group 2 good, group 3 good, group 4 good, seams good');
-  assert.match(w.flow(), /^step=execute$/m);
+  assert.match(w.flow(), /^step=last-look$/m);
   // the same history with other commit names, as after a rebase
   sh(w.wt, 'git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'rebase', '-q', '--force-rebase', '--committer-date-is-author-date', '--root']);
   assert.match(states(w), /^(?!.*old)/);
@@ -3155,7 +3169,7 @@ test('a review by group: with its line a round stays good through the replan tha
   assert.equal(r.rc, 0, r.err + r.out);
   assert.equal(plansOf(w).length, 5);
   assert.doesNotMatch(states(w), /old|missing|failed/);
-  assert.match(w.flow(), /^step=execute$/m);
+  assert.match(w.flow(), /^step=last-look$/m);
 });
 
 test('a review by group: a group whose plans nobody knows any more is not reviewed', () => {
@@ -3278,7 +3292,7 @@ test('gsdt-plan --replan in groups: the seams go whole to every group; who has n
   assert.match(said, /plan F1: fixed — task 02\.1: group 1: the plans of this group cover it already; group 2: it gives cents; group 3: the plans of this group cover it already; group 4: /);
   assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /## 02-04-PLAN\.md\n\n### Round 1 — [0-9a-f]{7,}\n[\s\S]*the plans of this group cover it already/);
   assert.doesNotMatch(states(w), /old|missing|failed/);
-  assert.match(w.flow(), /^step=execute$/m);
+  assert.match(w.flow(), /^step=last-look$/m);
 });
 
 test('gsdt-plan --replan in groups: every group says "not mine", or the review found nothing: no plan changes, and it does not come back', () => {
@@ -3287,7 +3301,7 @@ test('gsdt-plan --replan in groups: every group says "not mine", or the review f
   assert.equal(r.rc, 0, r.err + r.out);
   assert.equal(r.calls.length, 4);
   assert.deepEqual(files(), before);
-  assert.match(w.flow(), /^step=execute$/m);
+  assert.match(w.flow(), /^step=last-look$/m);
   // a new review asks for a new replan, also before it is committed; one with nothing in it costs no Claude
   write(path.join(w.pd, '02-REVIEWS.md'), `# Cross-AI Plan Review — Phase 2\n\n${sections(allGood)}`);
   assert.match(w.flow(), /^step=(replan|review)$/m);
@@ -3296,13 +3310,13 @@ test('gsdt-plan --replan in groups: every group says "not mine", or the review f
   const q = w.run(['2', '--replan'], [], { GIT_COMMITTER_DATE: '2031-01-02T00:00:00Z' });
   assert.deepEqual([q.rc, q.calls.length], [0, 0], q.err + q.out);
   assert.deepEqual(files(), before);
-  assert.match(w.flow(), /^step=execute$/m);
+  assert.match(w.flow(), /^step=last-look$/m);
   // and the one after it, with a finding for one group: the others are still as they were
   reviewIt(w, { ...allGood, 'group 2': '- **HIGH**: zero is not tested' });
   spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--amend', '--no-edit'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2032-01-01T00:00:00Z' } });
   assert.equal(w.run(['2', '--replan'], [{ out: rev({ answers: [{ finding: 'F1', real: true, how: 'zero is tested', task: '2.1' }], changes: [{ task: '2.1', edits: [], done: ['zero stays zero'] }] }) }], { GIT_COMMITTER_DATE: '2032-01-02T00:00:00Z' }).rc, 0);
   assert.deepEqual(files().map((x, i) => x === before[i]), [true, false, true, true]);
-  assert.match(w.flow(), /^step=execute$/m);
+  assert.match(w.flow(), /^step=last-look$/m);
 });
 
 test('gsdt-plan --replan in groups: what stands outside the rounds goes to every group, and the owner\'s no holds for each', () => {
@@ -3315,7 +3329,7 @@ test('gsdt-plan --replan in groups: what stands outside the rounds goes to every
   for (const k of [1, 2, 3, 4]) assert.match(toldTo(w, k, r.calls), /Missing check for expired cards[\s\S]*F1: no, leave it out\. "cards never expire here"/);
   assert.match(readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8'), /plan F1: declined — owner: "cards never expire here"\n- plan F2: declined — owner: "no"/);
   assert.equal(unanswered(w.wt, w.pd, '02'), '', 'the line of a whole part answers something the review has');
-  assert.match(w.flow(), /^step=execute$/m);
+  assert.match(w.flow(), /^step=last-look$/m);
 });
 
 test('gsdt-plan --replan in groups: what the foreman settled and the owner\'s general words go to every group that gets the finding', () => {
@@ -3505,7 +3519,7 @@ test('gsdt-plan --replan in groups: both first rounds go into one replan, and af
   assert.match(said, /plan F1: fixed[^\n]*it says zero/);
   assert.match(said, /plan F3: fixed[^\n]*the same as F1/);
   assert.doesNotMatch(states(w), /old|missing|failed/);
-  assert.match(w.flow(), /^step=execute$/m);
+  assert.match(w.flow(), /^step=last-look$/m);
   // somebody changes a plan by hand after the replan: one round, as before
   appendFileSync(onlyPlan(w, 1), '\nA line by hand.\n');
   commit(w, '2030-01-03T00:00:00Z');

@@ -13,6 +13,7 @@
 //    (sed does not substitute), which then fails the "invalid phase number" check;
 //  - globs ($pd/$P-[0-9]*-PLAN.md, $P-*UAT.md, $P-*) list in BYTE order here; bash
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
+import { lastLook } from '../last-look.ts';
 import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, leftWords, lf, migrateRefuse, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, screensNo, validationPast, validationProblem, workflowFlag } from '../common.ts';
@@ -872,9 +873,12 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       emit('summary-coverage', '', '', '', `repair coverage in ${problems.join(', ')}. Check each corrected summary with gsd_run query uat.classify-coverage --summary <file> before UAT`);
     }
   }
+  // 6d the last look at all plans of a phase in groups, once: after the review, the screens and every yes, before anything is built
+  const lastLooked = lastLook(pd, P);
+  if (lastLooked.state === 'missing' || lastLooked.state === 'part') emit('last-look', `gsdt-plan ${N} --last-look`, '', '', `${lastLooked.state === 'part' ? 'the last look was cut off: it goes on where it was, and a reader that is done is not paid again. ' : ''}two fresh readers hold all plans of the groups beside each other, once before the build, and what they find is mended on the spot: about 10 to 20 minutes. It never leads back to the review or to a replan`);
   // 7 execute
   const missing = plans.length - summaries.length;
-  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}${held === null ? '' : ` --wave ${held.wave}`}`, '', '', `${exNoPlan()}${exMismatches()}${missing} plan(s) without a SUMMARY; ${held === null ? 'execute-phase runs code review and the verifier itself' : `group ${held.group} waits for ${held.ids.join(', ')}, so only this wave is built now; run gsdt-flow-next ${N} again after it`}${summaries.length > 0 || leftWords(pd, P, N) === '' ? '' : `. ${leftWords(pd, P, N).trim()}`}`);
+  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}${held === null ? '' : ` --wave ${held.wave}`}`, '', '', `${exNoPlan()}${exMismatches()}${lastLooked.byHand ? 'plans were changed by hand after the last look at all of them. ' : ''}${missing} plan(s) without a SUMMARY; ${held === null ? 'execute-phase runs code review and the verifier itself' : `group ${held.group} waits for ${held.ids.join(', ')}, so only this wave is built now; run gsdt-flow-next ${N} again after it`}${summaries.length > 0 || leftWords(pd, P, N) === '' ? '' : `. ${leftWords(pd, P, N).trim()}`}`);
   // 7b verifier — all plans done but the verifier never wrote its report
   if (PLANS !== '' && missing === 0 && !has('VERIFICATION.md')) {
     emit('verifier', `/gsd-execute-phase ${N}`, '', '', `${exMismatches()}every plan has a SUMMARY but there is no VERIFICATION.md; with all plans complete, execute-phase only runs the verifier`);
