@@ -3306,6 +3306,9 @@ test('the second round is made alone: the first one is out of the file meanwhile
   };
   const first = folder(), answer = '- **HIGH**: zero is not said';
   lane(w, first, answer);
+  // gsd-core may put a line of its own above the answer
+  const kept = readFileSync(path.join(first, 'gsd-review-codex.md'), 'utf8');
+  assert.ok(kept.includes(answer), kept);
   reviewIt(w, { [ONE]: answer, ...rest });
   assert.match(w.flow(), /that one stands in the file: take it out before/);
   // its part is taken out and committed; here the session is stopped
@@ -3314,7 +3317,7 @@ test('the second round is made alone: the first one is out of the file meanwhile
   // the step text sends the next session to the folders beside its new one: the answer waits there
   const beside = path.dirname(folder());
   assert.equal(beside, path.dirname(first));
-  assert.equal(readFileSync(path.join(beside, path.basename(first), 'gsd-review-codex.md'), 'utf8').trim(), answer);
+  assert.equal(readFileSync(path.join(beside, path.basename(first), 'gsd-review-codex.md'), 'utf8'), kept);
   // the first one goes back word for word beside the second
   reviewIt(w, { [ONE]: answer, [TWO]: '- **HIGH**: ten is not said', ...rest });
   assert.equal(said2(w), null);
