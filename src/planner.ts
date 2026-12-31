@@ -6,8 +6,6 @@
 //   answers changed (changedText, lookPrompt) → the PLAN.md files (renderPlans, roadmapWithPlans).
 // Nothing here knows a language, a framework or a project. src/commands/plan.ts holds the order of the
 // steps, git, gsd-core and what is written where. Tests: tests/ts/p21-planner.test.ts.
-import { rowLine } from './plan-names.ts';
-import type { NameRow } from './plan-names.ts';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { startProgram } from './ai-run.ts';
@@ -208,7 +206,6 @@ export const TOGETHER_SCHEMA = obj({
     change: say('the number of the one plan to change: the one that is wrong by the agreement; else the later one'), fix: say('the smallest change to that plan'),
   })),
   gone: { ...list(obj({ id: say('its number: G1'), fault: { type: 'boolean', description: 'true: a builder who follows that plan would look for it, call it or count on it' }, why: say('in the words of the plan: what uses it, or why nothing does') })), description: 'one answer for each place G1, G2 … that you were given; none given: []' },
-  rows: { ...list(obj({ id: say('its number: N1'), silent: { ...list(S), description: 'the numbers of the tasks that must have it, ask for it or be told of it, and say nothing of it; [] = none' }, goes_wrong: say('what goes wrong when those tasks are built as they stand, step by step with real values; "" when silent is []') })), description: 'one answer for each row N1, N2 … of the list; no list given: []' },
 });
 /** Past this many characters of plan a reader gets no proofs, tests, hard cases, checks and done lines: what they repeat stands in the action. That short text may be an eighth longer (at a compact point of 200,000 two real looks held 260,000 characters). At about 2.6 characters a token this leaves room for the reading of code below a compact point of 300,000 (a try with 303,000 characters took 256,000 tokens in all). */
 export const TOGETHER_WHOLE = 350_000;
@@ -1848,16 +1845,10 @@ ${changed === '' ? 'nothing: the answers alone' : changed}
 const goneList = (hits: GoneHit[]): string => hits.map((h) => `- ${h.id}: ${h.name} is made by no plan any more; plan ${h.plan} names it at ${h.at}: "${h.words}"${h.more > 0 ? ` (and at ${h.more} other place${h.more > 1 ? 's' : ''} in it)` : ''}`).join('\n');
 const goneAsk = (hits: GoneHit[]): string => `These names a plan made before this replan, and none does now. A program found each place; answer every one in \`gone\`: is that a fault? One that you call a fault needs no finding of its own.\n${goneList(hits)}\n`;
 /** the same reader once more: it left some of these places out */
-/** Rows of the list that the reader did not answer: asked once more, in its session. */
-export const togetherRowsPrompt = (rows: NameRow[]): string => `You left out ${rows.map((x) => x.id).join(', ')}. Look at each of these rows of the list and answer it in \`rows\`, with \`goes_wrong\` for each task that you call silent; your other answers are kept, so leave the other lists empty.\n${rows.map(rowLine).join('\n')}\n`;
 export const togetherGonePrompt = (hits: GoneHit[]): string => `You left out ${hits.map((h) => h.id).join(', ')}. Look at each and answer it in \`gone\`; your \`pairs\` and \`findings\` are kept, so leave both empty.\n${goneList(hits)}\n`;
 const TOGETHER_FINDINGS = 'Then `findings`, the worst first, only what you confirmed with the words of both plans. None: an empty list.';
-/** The step for what a plan does not say. A clash of words shows itself; silence shows only beside a list. */
-const NAMES_STEP = `4. Then look for silence. A plan can make a rule, a switch, a mark, a call or an option that each one of a kind must have, ask for or be told of: each address, page, form, job, stored thing, text, test. A plan that adds or changes one of that kind and does not say so contradicts nobody, and it is built without it: its builder reads only that plan, however clear the pattern is. So take the list below row by row. Does a plan, a risk or a reason make it a rule for a kind? Then go through all of that kind, in the list and in the plans, and find every task that adds or changes one and says nothing of the rule. It is no fault when the task says it in other words, when the rule holds by itself without being asked for, or when that one is truly outside of it. Answer every row in \`rows\`; a silent task that you name there needs no finding of its own.
-`;
 /** The look at all plans together: only where two of them meet. `changed` = the plans of this replan; `gone` = where a plan names what was made before it and is made by none now. */
-export function togetherPrompt(o: { n: string; title: string; read: string[]; changed: string[]; gone: GoneHit[]; plans: string; /** the list that code made (src/plan-names.ts); '' = none */ names?: string }): string {
-  const names = o.names ?? '';
+export function togetherPrompt(o: { n: string; title: string; read: string[]; changed: string[]; gone: GoneHit[]; plans: string }): string {
   return `Below are all plans for phase ${o.n} (${o.title}) of this project. Nobody has built them yet. You only read: use Read, Grep and Glob.
 
 The phase is planned in groups. After a review the groups were changed one after the other, each by a planner that saw only its own part and knew the later plans as they were before. Each plan was checked by itself. Nobody has read them together since. You do, and look for one thing: where two plans say different things about the same thing. After you it is built as it stands, plan after plan, each by a builder who reads only that plan.
@@ -1869,8 +1860,8 @@ Your job:
 1. Write \`pairs\` first. Go through what one plan makes and another uses, calls, changes or explains. Copy the words of both: when it acts, when it does nothing, what it asks first, what it gives back, its options and their defaults, who may, what is kept. A sentence in a risk or in a reason counts as much as one in the action: the builder believes it.
 2. Hold the two beside each other. Can one builder follow this plan and another that one, and does it then work? Look above all at "never", "always", "only", "nothing", "as before" and at a plan that explains how another one's code behaves.
 3. A name, option or field that a plan uses: does a plan still make it, before it is used, with this shape?
-${names === '' ? '' : NAMES_STEP}A clash counts when a builder who follows only its own plan would build something wrong or could not go on. A loose word that the same plan, its proof or a walk puts right is "small": nothing is changed for it. What one plan does wrong by itself was looked at: leave it. ${TOGETHER_FINDINGS}
-${names === '' ? '' : `\nThe list, made by a program: what stands in the tasks of two or more plans, who makes it and every task that has it.\n${names}\n`}
+A clash counts when a builder who follows only its own plan would build something wrong or could not go on. A loose word that the same plan, its proof or a walk puts right is "small": nothing is changed for it. What one plan does wrong by itself was looked at: leave it. ${TOGETHER_FINDINGS}
+
 The plans as they are now:
 
 ${o.plans}

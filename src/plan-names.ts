@@ -1,15 +1,12 @@
-// src/plan-names.ts — the list that code puts before the plans of a phase in groups, for the reader that holds all plans together: each
-// name, call, switch and attribute that stands in two or more plans, who makes it and every task that has it, and each address with its
-// tasks. A reader sees where two plans say different things; the list shows it where one of them says nothing.
+// src/plan-names.ts — where may a plan of a phase in groups have forgotten to say something? Two plans that contradict each other show it;
+// one that is silent contradicts nobody. Code sees which names, calls, switches and attributes the tasks of one kind share, and which of
+// them do not have it: that is a question for the reader who holds all plans together, one answer for each silent task.
 // docs/plan-big-phases.md. Tests: tests/ts/p25-plan-names.test.ts.
 import { codeNames, lastPart, wholeWord } from './plan-groups.ts';
 import type { PlanData } from './planner.ts';
 
 /** `made`: the tasks that say they make it; `at`: every task that has it. */
-export type NameRow = { id: string; name: string; made: string[]; at: string[] };
-export type NamesList = { rows: NameRow[]; text: string; /** names that found no room */ out: number };
-/** The most characters of the list: about 6,000 tokens beside plans of 130,000. */
-export const NAMES_MOST = 16_000;
+export type NameRow = { name: string; made: string[]; at: string[] };
 
 const SWITCH = /(?<![\w$.-])[A-Za-z_$][\w$]*\??: (?:true|false)\b/g;
 const ATTRIBUTE = /(?<![\w-])[a-z][\w-]*="[^"\s]+"/g;
@@ -26,7 +23,7 @@ const saidOf = (d: PlanData): Said[] => d.plans.flatMap((p) => p.tasks.map((t) =
 const all = (re: RegExp, s: string, group = 0): string[] => [...s.matchAll(re)].map((m) => m[group] as string);
 const isCode = (name: string): boolean => /^[A-Za-z_$][\w$]*(?:\.[\w$]+)*$/.test(name);
 
-/** Is this row a rule that is asked for by name (a switch, an attribute, an option)? Such a one is never left out of the list. */
+/** Is this a rule that is asked for by name (a switch, an attribute, an option)? */
 const asked = (name: string): boolean => !isCode(name);
 
 export function namesOf(d: PlanData): NameRow[] {
@@ -44,7 +41,7 @@ export function namesOf(d: PlanData): NameRow[] {
     const here = has(name), at = said.filter((s) => here(s.text));
     return { name, made: makes.get(name) ?? [], at: at.map((s) => s.id), plans: new Set(at.map((s) => s.plan)).size };
   });
-  return rows.filter((r) => r.plans > 1).map(({ name, made, at }, i) => ({ id: `N${i + 1}`, name, made, at }));
+  return rows.filter((r) => r.plans > 1).map(({ name, made, at }) => ({ name, made, at }));
 }
 
 export function addressesOf(d: PlanData): { address: string; at: string[] }[] {
@@ -56,18 +53,48 @@ export function addressesOf(d: PlanData): { address: string; at: string[] }[] {
   return [...at].map(([address, ids]) => ({ address, at: [...ids] }));
 }
 
-/** A row as the reader sees it. */
-export const rowLine = (r: NameRow): string => `${r.id} ${r.name}: ${r.made.length > 0 ? `made in ${r.made.join(', ')}` : 'no task says it makes it'}; in ${r.at.join(', ')}`;
+/** `kind`: "change server/app.ts", what the tasks have in common; `silent`: those of the kind that do not name it. */
+export type Question = { id: string; name: string; kind: string; has: string[]; silent: { task: string; /** it stands in its tests, and its builder is not told */ inTests: boolean }[] };
+/** The most tasks to ask about: each gets an answer of its own, and a reader who answers 190 rows in one go thinks about none (measured). */
+export const SILENT_MOST = 90;
 
-/** The list for the reader, of at most about `most` characters. What finds no room is the names of the fewest plans, and the text says how many. */
-export function namesList(d: PlanData, most = NAMES_MOST): NamesList {
-  const every = namesOf(d);
-  const where = addressesOf(d).map((x) => `${x.address}: ${x.at.join(', ')}`), addresses = where.length === 0 ? '' : `\n\nAddresses:\n${where.join('\n')}`;
-  const plans = (r: NameRow): number => new Set(r.at.map((x) => x.split('.')[0])).size;
-  const order = [...every].sort((a, b) => Number(asked(b.name)) - Number(asked(a.name)) || plans(b) - plans(a)), keep = new Set<NameRow>();
-  let room = most - addresses.length;
-  for (const r of order) { const n = rowLine(r).length + 1; if (!asked(r.name) && n > room) break; room -= n; keep.add(r); }
-  const rows = every.filter((r) => keep.has(r)).map((r, i) => ({ ...r, id: `N${i + 1}` })), out = every.length - rows.length;
-  const text = `${rows.map(rowLine).join('\n')}${out > 0 ? `\n(${out} more names stand in two or more plans and are not in this list: it would be too long.)` : ''}${addresses}`.trim();
-  return { rows, text, out };
+/** What the tasks of a plan have in common, as far as code can see it. */
+function kindsOf(d: PlanData): Map<string, Set<string>> {
+  const kinds = new Map<string, Set<string>>(), add = (kind: string, id: string): void => void kinds.set(kind, (kinds.get(kind) ?? new Set()).add(id));
+  for (const t of d.plans.flatMap((p) => p.tasks)) {
+    for (const f of t.files) add(`change ${f.path}`, t.id);
+    for (const h of t.hard) add(h.kind === 'screen' ? 'change a screen' : 'change a stored thing', t.id);
+  }
+  for (const a of addressesOf(d)) for (const id of a.at) { add('have an address', id); if (!a.address.startsWith('GET ')) add('have an address that writes', id); }
+  return kinds;
 }
+
+/**
+ * Where a plan may have forgotten to say something: a name that at least half of the tasks of one kind have, and the others of that kind have
+ * not. The clearest first, and before them what is asked for by name (a switch, an attribute, an option). `out` = questions that found no room.
+ */
+export function questionsOf(d: PlanData, most = SILENT_MOST): { rows: Question[]; out: number } {
+  const tasks = d.plans.flatMap((p) => p.tasks), kinds = kindsOf(d), found: (Omit<Question, 'id'> & { worth: number })[] = [];
+  for (const r of namesOf(d)) {
+    if (r.name.endsWith('.') || (/^\.?[a-z]+$/.test(r.name) && r.made.length === 0)) continue; // an everyday word
+    const has = new Set(r.at);
+    let best: (typeof found)[number] | null = null;
+    for (const [kind, its] of kinds) {
+      const have = [...its].filter((x) => has.has(x)), silent = [...its].filter((x) => !has.has(x)), share = have.length / its.size, cover = have.length / has.size;
+      // a kind that is nearly everything, or that has the name no more often than all tasks do, says nothing
+      if (its.size < 3 || have.length < 2 || silent.length === 0 || share < 0.5 || cover < 0.6 || share < 1.3 * (has.size / tasks.length)) continue;
+      const worth = share * cover * Math.log(its.size) + (asked(r.name) ? 10 : 0);
+      if (best !== null && best.worth >= worth) continue;
+      const tests = (id: string): string => JSON.stringify(tasks.filter((t) => t.id === id).map((t) => [t.proves, t.test_first, t.done, t.checks]));
+      best = { name: r.name, kind, has: have, silent: silent.map((task) => ({ task, inTests: tests(task).includes(r.name) })), worth };
+    }
+    if (best !== null) found.push(best);
+  }
+  found.sort((a, b) => b.worth - a.worth);
+  const rows: Question[] = [];
+  let room = most;
+  for (const { worth: _w, ...q } of found) { if (q.silent.length > room) break; room -= q.silent.length; rows.push({ id: `Q${rows.length + 1}`, ...q }); }
+  return { rows, out: found.length - rows.length };
+}
+
+export const questionLine = (q: Question): string => `${q.id} ${q.name}: of the ${q.has.length + q.silent.length} tasks that ${q.kind}, ${q.has.length} name it (${q.has.join(', ')}). These do not: ${q.silent.map((x) => `${x.task}${x.inTests ? ' (only in a test of it)' : ''}`).join(', ')}.`;

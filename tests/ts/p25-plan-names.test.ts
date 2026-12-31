@@ -2,7 +2,8 @@
 // two or more plans, who makes it, every task that names it, and each address with its tasks.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addressesOf, namesList, namesOf } from '../../src/plan-names.ts';
+import { addressesOf, namesOf, questionLine, questionsOf } from '../../src/plan-names.ts';
+import type { Question } from '../../src/plan-names.ts';
 import type { PlanData } from '../../src/planner.ts';
 
 const task = (id: string, action: string, creates: string[] = [], what = ''): object => ({ id, name: `Task ${id}`, files: [{ path: 'src/x.ts', change: 'modify', what }], read_first: [], creates, test_first: '', action, proves: [], hard: [], checks: [], done: [], by_hand: [] });
@@ -57,18 +58,40 @@ test('each address with its tasks, also one of a single plan; several methods ar
   ]);
 });
 
-test('the list as text: every row has a number, the addresses stand below', () => {
-  const l = namesList(data(task('01.1', 'locked: true. GET /api/books', ['saveRow()']), task('02.1', 'saveRow() with locked: true.')));
-  assert.equal(l.text, 'N1 saveRow: made in 01.1; in 01.1, 02.1\nN2 locked: true: no task says it makes it; in 01.1, 02.1\n\nAddresses:\nGET /api/books: 01.1');
-  assert.deepEqual([l.rows.map((r) => r.id), l.out], [['N1', 'N2'], 0]);
-  assert.deepEqual(namesList(data(task('01.1', 'Nothing.'))), { rows: [], text: '', out: 0 });
+/** a task that changes these files */
+const on = (id: string, action: string, files: string[], o: object = {}): object => ({ ...task(id, action), files: files.map((path) => ({ path, change: 'modify', what: '' })), ...o });
+const R = 'server/routes.ts';
+const locks = (): PlanData => data(on('01.1', 'GET /api/books, locked: true.', [R]), on('02.1', 'POST /api/books, locked: true.', [R]), on('03.1', 'PUT /api/books/:id, locked: true.', [R]), on('04.1', 'DELETE /api/books/:id.', [R]), on('05.1', 'POST /api/books/:id/lend.', [R], { proves: [{ ids: [], by: 'a test', start: '', expect: 'locked: true is asked' }] }), on('06.1', 'A page.', ['web/page.ts']), on('07.1', 'Another page.', ['web/other.ts']));
+
+test('a question names the tasks of one kind that have a name, and each one that has not', () => {
+  const { rows, out } = questionsOf(locks()), q = rows.find((x) => x.name === 'locked: true');
+  assert.deepEqual([q?.id, q?.kind, q?.has, q?.silent], ['Q1', `change ${R}`, ['01.1', '02.1', '03.1'], [{ task: '04.1', inTests: false }, { task: '05.1', inTests: true }]]);
+  assert.equal(out, 0);
+  assert.equal(questionLine(q as Question), `Q1 locked: true: of the 5 tasks that change ${R}, 3 name it (01.1, 02.1, 03.1). These do not: 04.1, 05.1 (only in a test of it).`);
 });
 
-test('a list over its limit loses the names of the fewest plans, never a switch, and says how many', () => {
-  const many = Array.from({ length: 30 }, (_x, i) => `helperNumber${i}()`), d = data(task('01.1', `locked: true ${many.join(' ')} wide()`, many), task('02.1', `locked: true ${many.join(' ')} wide()`), task('03.1', 'wide()'));
-  const l = namesList(d, 600), all = namesList(d);
-  assert.ok(l.text.length <= 700, String(l.text.length));
-  assert.equal(all.out, 0);
-  assert.deepEqual([l.rows.some((r) => r.name === 'locked: true'), l.rows.some((r) => r.name === 'wide'), l.rows.length + l.out], [true, true, 32]);
-  assert.match(l.text, new RegExp(`${l.out} more names stand in two or more plans and are not in this list`));
+test('no question where nobody is silent, where a kind says nothing, and for everyday words that nobody makes', () => {
+  const all = ['01.1', '02.1', '03.1'].map((id) => on(id, 'GET /api/books, locked: true.', [R]));
+  assert.deepEqual(questionsOf(data(...all, on('04.1', 'A page.', ['a.ts']), on('05.1', 'A page.', ['b.ts']))).rows, [], 'each has it');
+  const few = data(on('01.1', 'locked: true', [R]), on('02.1', 'x', [R]), on('03.1', 'x', [R]), on('04.1', 'x', [R]), on('05.1', 'locked: true', ['a.ts']), on('06.1', 'x', ['b.ts']));
+  assert.deepEqual(questionsOf(few).rows, [], 'one of four is no pattern');
+  const words = data(on('01.1', 'It is `newer`.', [R]), on('02.1', 'It is `newer`.', [R]), on('03.1', 'x', [R]), on('04.1', 'x', ['a.ts']), on('05.1', 'x', ['b.ts']));
+  assert.deepEqual(questionsOf(words).rows, []);
+});
+
+test('the kinds: an address, one that writes, a screen, a stored thing', () => {
+  const hard = (kind: string): object => ({ hard: [{ kind, names: ['x'], cases: [] }] }), other = [on('08.1', 'x', ['y1.ts']), on('09.1', 'x', ['y2.ts']), on('10.1', 'x', ['y3.ts'])];
+  const kind = (...ts: object[]): string | undefined => questionsOf(data(...ts, ...other)).rows.find((x) => x.name === 'locked: true')?.kind;
+  assert.equal(kind(on('01.1', 'POST /a, locked: true', ['1.ts']), on('02.1', 'PUT /b, locked: true', ['2.ts']), on('03.1', 'DELETE /c', ['3.ts']), on('04.1', 'GET /d', ['4.ts'])), 'have an address that writes');
+  assert.equal(kind(on('01.1', 'GET /a, locked: true', ['1.ts']), on('02.1', 'PUT /b, locked: true', ['2.ts']), on('03.1', 'GET /c', ['3.ts'])), 'have an address');
+  assert.equal(kind(...['01.1', '02.1'].map((id) => on(id, 'locked: true', [`${id}.ts`], hard('screen'))), on('03.1', 'x', ['3.ts'], hard('screen'))), 'change a screen');
+  assert.equal(kind(...['01.1', '02.1'].map((id) => on(id, 'locked: true', [`${id}.ts`], hard('write'))), on('03.1', 'x', ['3.ts'], hard('write'))), 'change a stored thing');
+});
+
+test('the most questions: rules that are asked for by name come first, and what found no room is counted', () => {
+  const d = locks(), more = structuredClone(d);
+  for (const [i, p] of more.plans.entries()) if (i < 3) (p.tasks[0] as { action: string }).action += ' Calls saveRow(x), readRow(x) and dropRow(x).';
+  const every = questionsOf(more), few = questionsOf(more, 3);
+  assert.equal(every.rows.length, 4);
+  assert.deepEqual([few.rows.map((x) => x.name), few.out], [['locked: true'], 3]);
 });
