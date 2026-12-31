@@ -21,7 +21,7 @@ export const GROUP_MAX = { least: 2, most: 8 };
 /**
  * Ids in one group. The trial of 30 December 2026 (docs/plan-big-phases.md): 80 ids as one group cost half of what they cost as three, and two blind
  * judges found the plans no worse; its first turns took 13 and 18 minutes, so more than `most` does not fit. Over `slow` that turn gets more time,
- * over `deep` a reader may name more, and the plan review has two first rounds (src/group-review.ts): one of them named about half of what two did.
+ * over `deep` a reader may name more, and the plan review has two first rounds (src/group-review.ts): in that trial each named 14 findings, 7 of them the same.
  */
 export const GROUP_IDS = { deep: 40, slow: 50, most: 80 };
 

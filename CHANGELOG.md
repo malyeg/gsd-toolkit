@@ -22,8 +22,8 @@ becomes its release notes.
 - **A replan may mend up to two times more at its end.** When the last look at a replan still found something serious after the one mend, `gsdt-plan --replan` stopped
   and asked for a whole new replan. Now it goes on by itself while the serious faults get fewer, three mends at most, each with a look by the same reader.
   When they do not get fewer it stops as before: the plan is not ready to build. A first plan keeps its one mend, for a review comes after it.
-- **A big group is reviewed twice before its replan.** One round of the plan review named about half of what two rounds named in a group of 80
-  promises. So a group over 40 promises now gets two first rounds, each by a fresh reviewer that does not see the other one. Both go into one replan, and a
+- **A big group is reviewed twice before its replan.** In a trial with a group of 80 promises two rounds of the plan review named 14 findings
+  each, and only 7 were the same. In a later run with three groups of 58 to 69 the first round alone named about three quarters of the weighty ones. So a group over 40 promises now gets two first rounds, each by a fresh reviewer that does not see the other one. Both go into one replan, and a
   finding that both name is answered once. The flow names the two headings (`round 1 of 2`, `round 2 of 2`) and says "second round missing" until
   both are good. After the replan it is one round again. A phase planned before this version keeps the one round it has.
 - **The second of these two reviewers does not find the first one's answer in the reviews file.** In the practice runs a reviewer opened that file in 3 of the 5 rounds
