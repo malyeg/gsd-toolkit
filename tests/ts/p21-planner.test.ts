@@ -3210,7 +3210,7 @@ const askedOf = (w: World): string[] => w.run(['2', '--findings'], []).out.trim(
 /** every word of the reviewer that a planner of this group is asked about */
 const toldTo = (w: World, k: number, calls: Any[]): string => calls.filter((c) => c.stdin.includes(`You plan group ${k} only`)).map((c) => c.stdin).join('\n');
 /** an answer of a group that has nothing to mend */
-const notMine = (...ids: string[]): Any => ({ out: rev({ answers: ids.map((finding) => ({ finding, real: false, how: 'another group mends it', task: '' })) }) });
+const notMine = (...ids: string[]): Any => ({ out: rev({ answers: ids.map((finding) => ({ finding, real: false, how: 'the plans of this group cover it already', task: '' })) }) });
 
 test('a review by group: each part is read by itself, by the reader of any review; all but a clear "nothing found" goes on word for word', () => {
   const lost = 'A refund\n   can be charged twice.', of = (text: string): string[] => readRounds(text).map((r) => `${r.part}: ${r.findings.map((f) => f.id).join()} | ${r.dark.map((f) => `${f.id}${f.text.includes(lost) ? ' refund' : ''}`).join()}`);
@@ -3275,8 +3275,8 @@ test('gsdt-plan --replan in groups: the seams go whole to every group; who has n
   for (const k of [1, 3, 4]) assert.equal(now[`02-0${k}-PLAN.md`], before[`02-0${k}-PLAN.md`], `group ${k}, byte for byte`);
   assert.match(now['02-02-PLAN.md']!, /whole cents come out/);
   const said = readFileSync(path.join(w.pd, '02-FINDINGS.md'), 'utf8');
-  assert.match(said, /plan F1: fixed — task 02\.1: group 1: another group mends it; group 2: it gives cents; group 3: another group mends it; group 4: /);
-  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /## 02-04-PLAN\.md\n\n### Round 1 — [0-9a-f]{7,}\n[\s\S]*another group mends it/);
+  assert.match(said, /plan F1: fixed — task 02\.1: group 1: the plans of this group cover it already; group 2: it gives cents; group 3: the plans of this group cover it already; group 4: /);
+  assert.match(readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8'), /## 02-04-PLAN\.md\n\n### Round 1 — [0-9a-f]{7,}\n[\s\S]*the plans of this group cover it already/);
   assert.doesNotMatch(states(w), /old|missing|failed/);
   assert.match(w.flow(), /^step=execute$/m);
 });
@@ -4528,6 +4528,35 @@ test('gsdt-plan --replan in groups: a serious point that every group refuses is 
   assert.equal(r.rc, 0, r.err + r.out);
   assert.equal(r.last.length, 1);
   assert.match(r.last[0].stdin, /plan 02-04 calls g3 with a price/);
+});
+
+test('gsdt-plan --replan in groups: the reader of the last group sees what every group said of a serious point; one that nobody takes stays open', () => {
+  const w = wide(), says = (how: string): Any => ({ out: rev({ answers: [{ finding: 'F1', real: false, how, task: '' }] }) });
+  assert.equal(w.run(['2', '--groups'], [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]).rc, 0);
+  reviewIt(w, { 'group 1': none, 'group 2': none, 'group 3': none, 'group 4': none, seams: '- **HIGH**: plan 02-04 calls g3 with a price' });
+  // a run that ends after group 2 and goes on: what the first groups said is still there
+  assert.equal(w.run(['2', '--replan'], [says('the agreed screens say otherwise'), says('another group: it is for group 1')], LATER).rc, 1);
+  const r = w.run(['2', '--replan'], [3, 4].map(() => says('another group: it is for group 1')), LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.last.length, 1);
+  assert.match(r.last[0].stdin, /group 1 said: not real: the agreed screens say otherwise[\s\S]*02-01-PLAN\.md/);
+  const v = wide();
+  assert.equal(v.run(['2', '--groups'], [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]).rc, 0);
+  reviewIt(v, { 'group 1': none, 'group 2': none, 'group 3': none, 'group 4': none, seams: '- **HIGH**: plan 02-04 calls g3 with a price' });
+  const s = v.run(['2', '--replan'], [1, 2, 3, 4].map(() => says('another group: not mine')), LATER);
+  assert.equal(s.rc, 3, s.err + s.out);
+  assert.match(planOpen(v.pd, '02').map((x) => x.text).join(), /02-04 calls g3/);
+});
+
+test('a row of the agreed screens is not lost because an answer leaves it out', () => {
+  const other = { task: '1.1', was: 'The price stands alone', now: 'The old price stands beside it' }, w = agreedScreens();
+  const r = w.run(['2'], [{ out: agreedPlan({ screen_changes: [other] }) }, { readers: { promises: [mild('promises', 'two quick presses save twice')] } }, newRow('F1', { screen_changes: [other, change()] }), leftIt('F1')]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /The price stands alone \| The old price stands beside it/);
+  // elsewhere: only when the task that builds it is another one now
+  const was = arrange(good({ screen_changes: [other] })).data, t2 = change({ task: '1.1' });
+  assert.equal(mergePlan(was, rev({ screen_changes: [t2] })).screen_changes?.length, 2);
+  assert.equal(mergePlan(was, rev({ screen_changes: [t2], tasks: [task({ done: ['another one'] })] })).screen_changes?.length, 1);
 });
 
 // ── more than one mend at the end of a replan ──

@@ -237,7 +237,7 @@ type Inputs = {
   phase: { items: Item[]; pages: string[] };
 };
 /** One group's run: `parts` = the plans of every group so far, null = not planned */
-type Job = { groups: Group[]; at: number; /** the review read this group twice */ twice?: boolean; parts: (PlanData | null)[]; findings: Finding[]; leftOpen: Finding[]; apart: Finding[]; /** findings that another group mended, or that a later one still gets */ elsewhere?: Set<string>; /** only the mend of what the look at all plans together found: that reader looks at it, no other */ mend?: boolean };
+type Job = { groups: Group[]; at: number; /** the review read this group twice */ twice?: boolean; parts: (PlanData | null)[]; findings: Finding[]; leftOpen: Finding[]; apart: Finding[]; /** findings that another group mended, or that a later one still gets */ elsewhere?: Set<string>; /** what the groups before this one answered to a finding they all got */ others?: Map<string, { nr: number; how: string }[]>; /** only the mend of what the look at all plans together found: that reader looks at it, no other */ mend?: boolean };
 
 /** where the last plan is kept as data: a replan changes that, and does not write the whole plan again */
 const keptFile = (top: string, P: string): string => path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-plan.json`);
@@ -275,7 +275,7 @@ function keptPlan(top: string, pd: string, P: string, now: string[], basis: stri
   }
 }
 
-const ALL_ANSWER = '\n\nThe findings about where the groups meet go to every group. Answer each for your own plans. When it is for another group to mend, or your plans cover it already: real false, say why, and change nothing for it.';
+const ALL_ANSWER = '\n\nThe findings about where the groups meet go to every group. Answer each for your own plans. When it is for another group to mend, or your plans cover it already: real false, say why (begin with "another group: " when another one has to mend it), and change nothing for it.';
 const TWICE_ANSWER = '\n\nReviewers read this group twice, and neither saw what the other found. So one thing may stand there under two numbers. Mend it once, and answer both numbers: say what you did at the one with the higher severity, and at the other "the same as F<that number>", with the same real and task.';
 function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept: PlanData | null = null): Inputs {
   const { top, pd, p: P, n } = pl;
@@ -877,7 +877,9 @@ async function plan(a: Args): Promise<number> {
           const may = mending ? [] : its.filter((x) => /^(low|medium)$/i.test(x.severity) && !yes.has(x.id) && !inp.leftOpen.includes(x) && !inp.ctx.declined?.includes(x.id)).map((x) => x.id);
           inp.ctx.mayLeave = [...(inp.ctx.mayLeave ?? []), ...may];
           const base = done.data, back = await turn('fix', keepScreensPrompt(rows, may, prev !== null));
-          done = await settle(mergePlan(base, back.data, prev !== null), back.run, base);
+          // only a row that comes back empty goes: one that this answer does not name was no question
+          const its2 = back.data.screen_changes, had = (base.screen_changes ?? []).filter((x) => Array.isArray(its2) && !its2.some((y) => flat(String(y?.was ?? '')) === x.was));
+          done = await settle(mergePlan(base, Array.isArray(its2) && its2.length > 0 ? { ...back.data, screen_changes: [...had, ...its2] } : back.data, prev !== null), back.run, base);
           for (const x of its as (Finding & { reader?: Reader })[]) {
             const a = done.data.answers.find((y) => y.finding === x.id);
             if (a !== undefined && !a.real && LEFT.test(a.how)) left.push({ finding: x.id, how: a.how.replace(LEFT, ''), rows, ...(x.reader === undefined ? {} : { reader: x.reader }) });
@@ -900,12 +902,14 @@ async function plan(a: Args): Promise<number> {
        * way it came to it: a turn, a send-back, a later answer that turns a yes into a no. The last look gets them, also when the plan is as it was, and what is
        * here after that look is an open fault. The same holds for what an earlier run left open, for a hole that is left, and for a finding against such a hole.
        */
+      /** every group that got it says that another one has to mend it: then nobody does, and no reader's silence closes it */
+      const nobodys = (f: Finding): boolean => job !== null && !mending && inp.findings.includes(f) && [...(job.others?.get(f.id) ?? []).map((x) => x.how), done.data.answers.find((x) => x.finding === f.id)?.how ?? ''].every((x) => /^another group\b/i.test(x));
       const unsettled = (): Finding[] => {
         const holes = left.map((x) => x.finding), against = raised.filter((f) => !isReal(f) && holes.some((id) => names(f, id)) && judged.get(f.id) !== answerOf(f));
         // the findings of the look at all plans together are judged by that look itself; one of several groups, in the last of them, when none mended it
         return [...(mending ? [] : inp.findings), ...raised].filter((f) => {
           if (isReal(f) || job?.elsewhere?.has(f.id) === true || a.owner.some((o) => o.declined && o.finding === f.id && (o.by === undefined || !inp.leftOpen.includes(f)))) return false;
-          if (against.some((x) => names(x, f.id))) return true;
+          if (against.some((x) => names(x, f.id)) || nobodys(f)) return true;
           const serious = !/^(low|medium)$/i.test(f.severity) && !f.text.startsWith('(from the program)');
           return (serious || inp.leftOpen.includes(f) || holes.includes(f.id) || against.includes(f)) && judged.get(f.id) !== answerOf(f);
         });
@@ -979,7 +983,10 @@ async function plan(a: Args): Promise<number> {
         await answer(more);
       }
       const doubt = unsettled();
-      const mine = (fs: Finding[]): { finding: Finding; answer: PlanData['answers'][number] | undefined }[] => fs.map((f) => ({ finding: f, answer: done.data.answers.find((x) => x.finding === f.id) }));
+      const mine = (fs: Finding[]): { finding: Finding; answer: PlanData['answers'][number] | undefined }[] => fs.map((f) => {
+        const own = done.data.answers.find((x) => x.finding === f.id), others = job?.others?.get(f.id) ?? [];
+        return { finding: f, answer: own === undefined || others.length === 0 ? own : { ...own, how: `${own.how}\n${others.map((x) => `  group ${x.nr} said: not real: ${x.how}`).join('\n')}\n  (Every group got this finding, and none mended it. Judge each of these answers. When each says that another one has to mend it, nobody does: then it is open.)` } };
+      });
       let open: Finding[] = [];
       if (!samePlan(known, done.data) || doubt.length > 0) {
         record.plan = done.data;
@@ -1017,7 +1024,7 @@ async function plan(a: Args): Promise<number> {
           return [];
         };
         const text = bothWays(known, done.data);
-        const fresh = (fs: Finding[], t: string): string => lastPrompt({ n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, mine: mine(fs), changed: t, plans: forCritic(done.files, ledgerRounds(done.data, inp.meta)) + note });
+        const fresh = (fs: Finding[], t: string): string => lastPrompt({ n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, mine: mine(fs), changed: t, plans: forCritic(done.files, ledgerRounds(done.data, inp.meta)) + (job !== null && fs.some((f) => (job.others?.get(f.id) ?? []).length > 0) ? `\nThe plans of the groups before this one:\n${forCritic(renderEarlier(job))}` : '') + note });
         // a replan has no review after it: it may mend again, as long as each mend leaves fewer serious faults than there were. The look at all plans together has its own end
         const most = a.replan && !mending ? LAST_MENDS : 1;
         const first1 = [...new Set([...doubt, ...asked])];
@@ -1191,7 +1198,7 @@ async function plan(a: Args): Promise<number> {
           say(`${head} — ${g.ids.length} ids${a.replan ? `, ${findings.length} finding(s)` : ''}`);
           nowGroup = g.nr;
           tooLong = `${a.replan ? '' : `split group ${g.nr} in ${P}${GROUPS_SUFFIX}, or `}--timeout <min> gives it longer`;
-          const m = await make(collect(pl, a, gsd, { groups, at: i, parts, twice: given?.twice.includes(g.nr) === true, elsewhere: new Set(findings.filter((f) => { const to = given?.to.get(f.id) ?? []; return to.some((nr) => nr > i + 1 || (nr < i + 1 && parts[nr - 1]?.answers.some((x) => x.finding === f.id && x.real) === true)); }).map((f) => f.id)), findings, leftOpen: open, apart: [...open, ...dark, ...asks] }, parts[i] ?? null));
+          const m = await make(collect(pl, a, gsd, { groups, at: i, parts, twice: given?.twice.includes(g.nr) === true, others: new Map(findings.map((f) => [f.id, parts.slice(0, i).flatMap((p, k) => (given?.to.get(f.id)?.includes(k + 1) ? (p?.answers ?? []).filter((x) => x.finding === f.id && !x.real).map((x) => ({ nr: k + 1, how: x.how })) : []))])), elsewhere: new Set(findings.filter((f) => { const to = given?.to.get(f.id) ?? []; return to.some((nr) => nr > i + 1 || (nr < i + 1 && parts[nr - 1]?.answers.some((x) => x.finding === f.id && x.real) === true)); }).map((f) => f.id)), findings, leftOpen: open, apart: [...open, ...dark, ...asks] }, parts[i] ?? null));
           parts = m.parts;
           record.groups = [...((record.groups as Json[] | undefined) ?? []), { nr: g.nr, title: g.title, ids: g.ids, plans: [...m.files.keys()], answers: m.data.answers, open: m.open, ...(record.last_look === undefined ? {} : { last_look: record.last_look }), ...(record.tasks === undefined ? {} : { tasks: record.tasks }) }];
           for (const k of ['last_look', 'tasks', 'second_look']) delete record[k];

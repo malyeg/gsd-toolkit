@@ -403,7 +403,8 @@ owner then said no to most of them, and each no cost a replan. All of these firs
 One rule in one place (`unsettled` in `src/commands/plan.ts`): a finding that is not rated low or medium ends as mended, or a reader who is not the planner was shown the very answer
 that refuses it, or the owner declined it (for a finding of the review also the foreman). It asks about the answers as they are at the end, not how they came about: a turn, a send-back, a later
 answer that turns a yes into a no. What nobody judged goes to the last look, also when the plan is as it was; what is still there after it is an open fault.
-A point that went to several groups is judged in the last of them, when none mended it. The look at all plans together judges its own findings.
+A point that went to several groups is judged in the last of them, when none mended it: that reader gets the answer of every group
+and the plans before. When each group says "another group", nobody has it, and it stays open. The look at all plans together judges its own findings.
 
 ### More than one mend at the end of a replan
 

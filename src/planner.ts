@@ -678,6 +678,7 @@ function changeTask(t: PlanTask, c: TaskChange, shape: string[]): PlanTask {
  * A revision over the plan it revises: plans, single tasks and risks by id; an empty list = unchanged.
  * `small`: a replan of a kept plan, where nothing may go away that is not named.
  */
+const sameTask = (a: OnePlan[], b: OnePlan[], id: string): boolean => { const [x, y] = [a, b].map((ps) => ps.flatMap((p) => p.tasks).find((t) => t.id === id)); return x !== undefined && JSON.stringify(x) === JSON.stringify(y); };
 export function mergePlan(prev: PlanData, rev0: PlanData, small = false): PlanData {
   const rev = normal(rev0);
   const over = <T>(a: T[], b: T[], key: (x: T) => string): T[] => [...a.map((x) => b.find((y) => key(y) === key(x)) ?? x), ...b.filter((y) => !a.some((x) => key(x) === key(y)))];
@@ -714,7 +715,8 @@ export function mergePlan(prev: PlanData, rev0: PlanData, small = false): PlanDa
     new_packages: whole(prev.new_packages, rev.new_packages),
     assumptions: whole(prev.assumptions, rev.assumptions),
     out_of_scope: whole(prev.out_of_scope, rev.out_of_scope),
-    screen_changes: whole(prev.screen_changes ?? [], rev.screen_changes ?? []).filter((x) => x.now !== ''),
+    // a row that the new list leaves out is lost only when the task that builds it is another one now: else the owner would not be asked about what is built
+    screen_changes: [...((rev.screen_changes ?? []).length === 0 ? [] : (prev.screen_changes ?? []).filter((x) => !(rev.screen_changes ?? []).some((y) => y.was === x.was) && sameTask(prev.plans, plans, x.task))), ...whole(prev.screen_changes ?? [], rev.screen_changes ?? [])].filter((x) => x.now !== ''),
     // every new answer counts: one takes the place of two, and two are seen by the check
     answers: [...prev.answers.flatMap((a, i, all) => {
       const next = rev.answers.filter((r) => r.finding === a.finding);
