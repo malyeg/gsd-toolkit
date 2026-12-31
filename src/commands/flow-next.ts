@@ -829,7 +829,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       // only what is still to be made: a round that is good is never paid again
       const rounds = groupReview(pd, P)?.rounds ?? [], todo = rounds.filter((r) => r.asks.length > 0).map((r) => {
         const g = groups.find((x) => r.part === `group ${x.nr}`), two = r.asks.length > 1;
-        const who = two ? ', read twice, each time by a fresh reviewer that does not see the other round,' : / of 2$/.test(r.asks[0] as string) ? ', by a fresh reviewer that does not see the other round,' : '';
+        const who = two ? ', read twice at the same time, each time by a fresh reviewer that does not see the other round,' : / of 2$/.test(r.asks[0] as string) ? ', by a fresh reviewer that does not see the other round (that one stands in the file: take it out before and put it back after, as the step text of review says),' : '';
         return `${r.part} (${g === undefined ? 'where the groups meet' : g.plans.join(', ')})${who} under ${r.asks.map(head).join(' and ')}, first line ${two ? 'of both ' : ''}"${roundMark(pd, P, r.part)}"`;
       });
       reviewNote = `${reviewNote} The phase is planned in groups (${relPd}/${P}${GROUPS_SUFFIX}).${todo.length === 0 ? (rounds.some((r) => r.state !== 'good') ? ' No round has to be made: take the named part out.' : '') : ` The rounds to make now, each saved in ${P}-REVIEWS.md under its own heading: ${todo.join('; ')}. The first line says which plans the round read: copy it as it stands here, from the run of this command before the round.`}`;

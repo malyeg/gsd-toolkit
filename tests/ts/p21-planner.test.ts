@@ -3256,7 +3256,7 @@ test('a review by group: a group over 40 promises wants two first rounds; one of
   const w = bigReviewed({ 'group 3': none });
   assert.equal(said2(w), 'group 1, group 2, seams: not reviewed yet');
   const note = /^note=(.*)$/m.exec(w.flow())?.[1] ?? '';
-  assert.match(note, /group 1 \(02-01-PLAN\.md\), read twice, each time by a fresh reviewer that does not see the other round, under "## Codex Review \(group 1, round 1 of 2\)" and "## Codex Review \(group 1, round 2 of 2\)", first line of both "Plans read: [0-9a-f]{12}"; group 2 \(02-02-PLAN\.md\) under "## Codex Review \(group 2\)", first line "/);
+  assert.match(note, /group 1 \(02-01-PLAN\.md\), read twice at the same time, each time by a fresh reviewer that does not see the other round, under "## Codex Review \(group 1, round 1 of 2\)" and "## Codex Review \(group 1, round 2 of 2\)", first line of both "Plans read: [0-9a-f]{12}"; group 2 \(02-02-PLAN\.md\) under "## Codex Review \(group 2\)", first line "/);
   assert.match(note, /seams \(where the groups meet\) under "## Codex Review \(seams\)"/);
   reviewIt(w, { [ONE]: '- **HIGH**: zero is not said', ...rest });
   assert.equal(said2(w), 'group 1: second round missing (round 2 of 2)');
@@ -3264,7 +3264,7 @@ test('a review by group: a group over 40 promises wants two first rounds; one of
   assert.match(flow, /^step=review$/m);
   assert.match(flow, /not complete \(group 1: second round missing \(round 2 of 2\)\)/);
   // only what is missing is asked for
-  assert.match(flow, /group 1 \(02-01-PLAN\.md\), by a fresh reviewer that does not see the other round, under "## Codex Review \(group 1, round 2 of 2\)", first line "/);
+  assert.match(flow, /group 1 \(02-01-PLAN\.md\), by a fresh reviewer that does not see the other round \(that one stands in the file: take it out before and put it back after, as the step text of review says\), under "## Codex Review \(group 1, round 2 of 2\)", first line "/);
   assert.doesNotMatch(flow, /\(group 1, round 1 of 2\)|\(group 2\)|\(seams\)/);
   const no = w.run(['2', '--replan'], []);
   assert.equal(no.rc, 1);
@@ -3295,6 +3295,33 @@ test('a review by group: a group over 40 promises wants two first rounds; one of
   reviewIt(w, { [ONE]: none, ...rest });
   write(path.join(w.pd, '02-01-SUMMARY.md'), '# built\n');
   assert.equal(said2(w), null);
+});
+
+test('the second round is made alone: the first one is out of the file meanwhile, and a stop in between does not lose it', () => {
+  const home = (w: World): string => path.dirname(w.wt), w = bigReviewed({});
+  const folder = (): string => {
+    const r = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'flow-next', '2', '--fresh-review-run-dir'], { cwd: w.wt, encoding: 'utf8', env: { ...process.env, HOME: home(w), USERPROFILE: home(w), GSD_CLI: path.join(home(w), 'bin/gsd_run'), STUB_DIR: w.stub, GSDT_FLOW_FRESH: '0' } });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const first = folder(), answer = '- **HIGH**: zero is not said';
+  lane(w, first, answer);
+  reviewIt(w, { [ONE]: answer, ...rest });
+  assert.match(w.flow(), /that one stands in the file: take it out before/);
+  // its part is taken out and committed; here the session is stopped
+  reviewIt(w, rest);
+  assert.match(w.flow(), /under "## Codex Review \(group 1, round 1 of 2\)" and "## Codex Review \(group 1, round 2 of 2\)"/);
+  // the step text sends the next session to the folders beside its new one: the answer waits there
+  const beside = path.dirname(folder());
+  assert.equal(beside, path.dirname(first));
+  assert.equal(readFileSync(path.join(beside, path.basename(first), 'gsd-review-codex.md'), 'utf8').trim(), answer);
+  // the first one goes back word for word beside the second
+  reviewIt(w, { [ONE]: answer, [TWO]: '- **HIGH**: ten is not said', ...rest });
+  assert.equal(said2(w), null);
+  // a folder of other plans is not among them
+  appendFileSync(onlyPlan(w, 1), '\nA line by hand.\n');
+  commit(w, '2030-01-01T00:00:02Z');
+  assert.notEqual(path.dirname(folder()), beside);
 });
 
 test('a review by group: one round from before the two rounds is enough where an older version planned the phase', () => {
@@ -3416,7 +3443,7 @@ test('the review of a phase in groups, walked by the words of the flow: every ro
   const line = (k: string, out: string): string => new RegExp(`^${k}=(.*)$`, 'm').exec(out)?.[1] ?? '';
   // the step text names the parts of gsd-core's review that are followed, and the two that are not
   const steps = readFileSync(path.join(PKG, 'skills/gsdt-flow/steps.md'), 'utf8').split(/^## /m).find((x) => x.startsWith('`review`'))!;
-  for (const s of ['--fresh-review-run-dir', 'gather_context', 'build_prompt', 'invoke_reviewers', 'write_reviews', 'present_results', 'both `"ok": true` and `"stubbed": false`', 'gsd-review-<slug>.md', '# Cross-AI Plan Review — Phase <N>', 'round 1 of 2', 'take out both', 'Do not open or look for another review of this phase', 'before you add the first']) assert.ok(steps.includes(s), s);
+  for (const s of ['--fresh-review-run-dir', 'gather_context', 'build_prompt', 'invoke_reviewers', 'write_reviews', 'present_results', 'both `"ok": true` and `"stubbed": false`', 'gsd-review-<slug>.md', '# Cross-AI Plan Review — Phase <N>', 'round 1 of 2', 'take out both', 'Do not open or look for another review of this phase', 'start both at the same time', 'add neither to the file before both are good', 'ls "$RUN_DIR/.."', '.plans-manifest.md']) assert.ok(steps.includes(s), s);
   const flow = go().stdout as string, note = line('note', flow);
   assert.equal(line('step', flow), 'review');
   assert.doesNotMatch(line('run', flow), /^\/gsd-review/, 'run as it is, it writes over the parts that are there');

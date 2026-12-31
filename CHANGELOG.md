@@ -13,6 +13,9 @@ becomes its release notes.
   promises. So a group over 40 promises now gets two first rounds, each by a fresh reviewer that does not see the other one. Both go into one replan, and a
   finding that both name is answered once. The flow names the two headings (`round 1 of 2`, `round 2 of 2`) and says "second round missing" until
   both are good. After the replan it is one round again. A phase planned before this version keeps the one round it has.
+- **The second of these two reviewers does not find the first one's answer in the reviews file.** In the practice runs a reviewer opened that file in 3 of the 5 rounds
+  where it could. So the flow says to start both rounds at the same time, and to add neither before both are good. When only one has to be made again,
+  the good one is taken out of the file meanwhile. It stays in its run folder and in git, also when the session is stopped in between.
 - **A plan that is too long for its builder is cut in two, by code.** `gsdt-plan` only warned ("its build may be squeezed").
   Now it cuts such a plan between two of its tasks, word for word, before it saves: no Claude, no new review. The second
   half says "goes on from plan 04", and what waited for the plan waits for both. A plan of one task, or one whose halves a check does not like, stays whole with the

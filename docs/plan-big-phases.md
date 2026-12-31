@@ -226,6 +226,11 @@ switch for one group, and a second run writes a new file over the first. So:
   - **After a replan** one round is enough, as before: `<P>-PLAN-LEDGER.md` has more lines `### Round` than when these plans were first made.
   - **A phase from before:** `gsdt-plan` writes `<!-- gsdt: read-twice answered=<n> -->` into the head of `<P>-GROUPS.md` (n = the rounds in the ledger when these plans were first made). Where it is missing, an older version planned the phase, and a
     round with the plain heading `(group 1)` is a whole review. Where it stands, a plain heading counts as the first round. The head is in no mark, so no round gets old by it.
+  - **The second reader must not read the first answer.** In the practice runs a reviewer could open `<P>-REVIEWS.md` in 5 rounds and did in 3 of them, once every finding in it. None of 19 opened the
+    run folders in the git directory. (No prompt told them not to.) So both rounds start at the same time, neither goes into the file before both are good, and a good one that stands there alone is taken out while the
+    other is made again. No answer is lost: it stays in its run folder, beside the next folder for the same plans, and in git.
+  - **No lock by code.** gsd-core starts the reviewer with fixed arguments and none of them closes a file. A folder without read rights would also shut out a round that still writes, the session that needs the
+    answer, and `--recover-review` after a kill. A clean copy of the project for each round would hold, but it is much more than this. What is left open: when one round is made later, the first answer still lies in its run folder and in git.
   - Not known: whether the second round is worth as much in a group of 50 or 60. Not tried with a real session.
 - **Only a phase whose `<P>-GROUPS.md` names plans has rounds.** Without it every review is read as before, whatever its headings say.
 - **Failed:** the words of a failure anywhere in the round, its consensus and the table after it too, however long it is. **A quote is none:** the words
