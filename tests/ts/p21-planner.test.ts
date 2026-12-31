@@ -3931,6 +3931,68 @@ test('gsdt-plan --last-look: two fresh readers, none knows of the other, each as
   assert.equal(w.run(['2', '--last-look'], [], logs(w)).together.length, 0, 'once: no reader is asked again');
 });
 
+const seam = (o: Any = {}): Any => ({ ...clash().out.findings[0], ...o });
+const lastLooks = (more: Any[], found: Any[][] = [[seam()]]): Any => ({ readers: { together: [...two(...found), ...more] } });
+const still = (o: Any = {}): Any => looked('look-3', 0, [seam({ what: 'plan 4 still waits for a refusal', test: 'g2 of zero gives 0 and no error', hand: '', screen_change: '', screen_lost: '', ...o })]);
+
+test('gsdt-plan --last-look: a finding is mended by its group and a fresh reader looks at the mend; closed: build, and no earlier step opens again', () => {
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([looked('look-3', 0)]), mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual([r.together.length, r.calls.length], [3, 1]);
+  assert.match(r.calls[0].stdin, /You plan group 4 only/);
+  assert.match(r.together[2].stdin, /===== plan 01[\s\S]*F460[\s\S]*g2 gives 0/, 'all plans, the finding and the answer');
+  assert.equal(r.together[2].window, '600000');
+  assert.match(text(w, '02-04-PLAN.md'), /g2 gives 0/);
+  assert.match(text(w, '02-LAST-LOOK.md'), /Nothing serious is left/);
+  assert.match(w.flow(), /^step=execute$/m);
+  assert.doesNotMatch(states(w), /old|missing|failed/, 'the review still counts');
+  write(path.join(w.pd, '02-04-PLAN.md'), `${text(w, '02-04-PLAN.md')}\nby hand\n`);
+  commit(w, '2030-01-03T00:00:00Z');
+  assert.match(states(w), /group 4 old/, "somebody's hand after it is seen as before");
+});
+
+test('gsdt-plan --last-look: what is open after the mend gets one last mend, and is a must-have of its plan with a test; then the build', () => {
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([still()]), mended('F460', 4, 'g2 gives 0'), mended('F461', 4, 'no refusal')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual([r.together.length, r.calls.length], [3, 2], 'nobody looks a third time');
+  assert.match(text(w, '02-04-PLAN.md'), /no refusal/);
+  assert.match(text(w, '02-04-PLAN.md'), /a test that g2 of zero gives 0 and no error/);
+  assert.match(text(w, '02-LAST-LOOK.md'), /^## L1 — plan 0?4[^\n]*\n\nwhat: [^\n]*still waits[^\n]*\ntest: g2 of zero gives 0 and no error$/m);
+  assert.match(w.flow(), /^step=execute$/m, 'never back to the replan');
+});
+
+test('gsdt-plan --last-look: what only a change of an agreed screen mends is a question to the owner, and no planner writes it', () => {
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([still({ test: '', screen_change: 'the form stays open', screen_lost: 'the text they wrote' })]), mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 1);
+  assert.doesNotMatch(text(w, '02-04-PLAN.md'), /the form stays open/);
+  assert.match(w.flow(), /^step=last-look$/m);
+  assert.match(w.flow(), /L1[^\n]*the text they wrote[^\n]*the form stays open/);
+});
+
+test('gsdt-plan --last-look: stopped at the mend, the next run goes on there and pays no reader again', () => {
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([])], logs(w));
+  assert.notEqual(r.rc, 0, 'no planner answers');
+  assert.equal(r.together.length, 2);
+  assert.equal(existsSync(path.join(w.pd, '02-LAST-LOOK.md')), false);
+  const q = w.run(['2', '--last-look'], [{ readers: { together: [looked('look-3', 0)] } }, mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.deepEqual([q.together.length, q.forgot.length, q.calls.length], [1, 0, 1]);
+  assert.match(w.flow(), /^step=execute$/m);
+});
+
+test('gsdt-plan --last-look: one reader without a good answer: it goes on and says "not looked at"; both: nothing is written', () => {
+  const w = lastWorld(), bad = { ...looked('bad', 0), out: { pairs: [], findings: [] } };
+  const none = w.run(['2', '--last-look'], [{ readers: { together: [bad, bad, bad, bad] } }], logs(w));
+  assert.notEqual(none.rc, 0);
+  assert.equal(existsSync(path.join(w.pd, '02-LAST-LOOK.md')), false);
+  assert.match(w.flow(), /^step=last-look$/m);
+  const r = w.run(['2', '--last-look'], [{ readers: { together: [bad, bad, looked('good', 0)] } }], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out + r.err, /not looked at/);
+  assert.equal(r.record.together.unsure, 'not looked at');
+});
+
 // a reader whose memory was squeezed (compacted) on the way no longer holds the plans
 const looked = (session: string, squeezed: number | null, findings: Any[] = []): Any => ({ session, squeezed, cost: 0.1, out: { pairs: [{ name: 'g2', made: 'g2', used: 'g2' }], findings } });
 const logs = (w: World): Record<string, string> => ({ ...LATER, CLAUDE_CONFIG_DIR: path.join(w.stub, 'claude') });

@@ -11,8 +11,9 @@ export const LAST_LOOK_SUFFIX = '-LAST-LOOK.md';
     owner has to decide about a screen; done */
 export type LastLook = { state: 'none' | 'missing' | 'part' | 'ask' | 'done'; /** a plan is another one since the look: no gate, one line */ byHand: boolean };
 
-function headOf(file: string): { look: '' | 'done' | 'part'; plans: string } {
-  const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, 'utf8'))?.[1] ?? '';
+const headOf = (file: string): { look: '' | 'done' | 'part'; plans: string } => lookHead(readFileSync(file, 'utf8'));
+export function lookHead(text: string): { look: '' | 'done' | 'part'; plans: string } {
+  const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
   const look = /^look: (done|part)\s*$/m.exec(head)?.[1], plans = /^plans: ([0-9a-f]{64})\s*$/m.exec(head)?.[1];
   return look === undefined || plans === undefined ? { look: '', plans: '' } : { look: look as 'done' | 'part', plans };
 }

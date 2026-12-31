@@ -206,7 +206,7 @@ const KEPT = obj({
 export const RULES_SCHEMA = obj({
   rules: list(obj({ rule: say('the rule in the words of the plan that sets it'), said_in: say('the task that says it'), tasks: list(KEPT) })),
 });
-export const TOGETHER_SCHEMA = obj({
+const togetherSchema = (more: Record<string, object>): ReturnType<typeof obj> => obj({
   pairs: { ...list(obj({
     name: say('a function, option, field, route, file, state or rule that more than one plan speaks of'),
     made: say('what the plan that makes it says it does: its number and its exact words, also when, for whom and what it never does'),
@@ -216,9 +216,17 @@ export const TOGETHER_SCHEMA = obj({
     kind: { type: 'string', enum: [...TOGETHER_KINDS], description: 'contradiction: two plans cannot both be right; missing: a plan uses what no plan makes, or no longer; small: anything else' },
     one: say('the number of the plan and its exact words'), other: say('the number of the other plan and its exact words'),
     what: say('what goes wrong when both are built as they stand, step by step with real values'),
-    change: say('the number of the one plan to change: the one that is wrong by the agreement; else the later one'), fix: say('the smallest change to that plan'),
+    change: say('the number of the one plan to change: the one that is wrong by the agreement; else the later one'), fix: say('the smallest change to that plan'), ...more,
   })),
   gone: { ...list(obj({ id: say('its number: G1'), fault: { type: 'boolean', description: 'true: a builder who follows that plan would look for it, call it or count on it' }, why: say('in the words of the plan: what uses it, or why nothing does') })), description: 'one answer for each place G1, G2 … that you were given; none given: []' },
+});
+export const TOGETHER_SCHEMA = togetherSchema({});
+/** the look at the mends of the last look: nobody plans after it, so it says how the build can hold what is still open */
+export const LAST_TOGETHER_SCHEMA = togetherSchema({
+  test: say('a test that is red as long as this is so, as "a save that fails keeps the text"; "" = no test can show it'),
+  hand: say('no test: what a person does in the built app and what they must see; else ""'),
+  screen_change: say('only when nothing but a change of an agreed screen mends it: the smallest such change; else ""'),
+  screen_lost: say('then: what a person at that screen loses without it, in plain words; else ""'),
 });
 /** Past this many characters of plan a reader gets no proofs, tests, hard cases, checks and done lines: what they repeat stands in the action. That short text may be an eighth longer (at a compact point of 200,000 two real looks held 260,000 characters). At about 2.6 characters a token this leaves room for the reading of code below a compact point of 300,000 (a try with 303,000 characters took 256,000 tokens in all). */
 export const TOGETHER_WHOLE = 350_000;
@@ -1954,8 +1962,8 @@ export const togetherRulesAgainPrompt = (open: { rule: string; tasks: string[] }
 ${open.map((x) => `- "${x.rule}": ${x.tasks.join(', ')}`).join('\n')}
 `;
 /** The same reader looks at the one mend of what it found; `own` false = its session is gone, and a new one gets this after the plans. */
-export function togetherMendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string, own = true, gone: GoneHit[] = []): string {
-  return `${own ? 'The planners answered your findings.' : 'Another reader did this look before you, and the planners answered. You do only what comes now.'} This is the last look: nothing is changed after it. Is each one closed, so that both plans now say the same? Is a "not real" right? Does the new text fit what the other plans say? Write \`pairs\` first, for what is below. What is not closed comes back as a finding. ${TOGETHER_FINDINGS}
+export function togetherMendPrompt(mine: { finding: Finding; answer: Answer | undefined }[], changed: string, own = true, gone: GoneHit[] = [], /** the last look: the build comes next */ last = false): string {
+  return `${own ? 'The planners answered your findings.' : 'Another reader did this look before you, and the planners answered. You do only what comes now.'} ${last ? 'After this look the plans are built, so say of each finding also how the build can hold it: a test, a check by hand, or, when nothing but a change of an agreed screen mends it, that change.' : 'This is the last look: nothing is changed after it.'} Is each one closed, so that both plans now say the same? Is a "not real" right? Does the new text fit what the other plans say? Write \`pairs\` first, for what is below. What is not closed comes back as a finding. ${TOGETHER_FINDINGS}
 
 ${own ? 'Your' : 'Its'} findings and the answers:
 ${mine.length === 0 ? 'none here' : answered(mine)}

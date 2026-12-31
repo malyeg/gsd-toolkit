@@ -4,7 +4,8 @@
 // docs/plan-big-phases.md, step 2. Tests: tests/ts/p21-planner.test.ts.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { GAP_USAGE_LIMIT_RE, git, isPlan, lf, phaseFileNames, REVIEW_SIGNED_OUT, reviewHasLoginPrompt } from './common.ts'; // import cycle: call-time only
+import { GAP_USAGE_LIMIT_RE, git, isPlan, lf, phaseFileNames, REVIEW_SIGNED_OUT, reviewHasLoginPrompt, hashPlans } from './common.ts';
+import { LAST_LOOK_SUFFIX, lookHead } from './last-look.ts'; // import cycle: call-time only
 import { answeredRounds, GROUP_IDS, GROUPS_SUFFIX, plannedGroups, readGroups, readTwice } from './plan-groups.ts';
 import type { Group } from './plan-groups.ts';
 import { LEDGER_SUFFIX, reviewRead, severityLines } from './planner.ts'; // import cycle too: call-time only
@@ -208,6 +209,13 @@ function changedSince(pd: string, P: string): (r: RoundText) => boolean {
     return made;
   };
   const folded = (rev: string): boolean => { const review = at(`${rev}^`, `${P}-REVIEWS.md`); return foldLines(at, P, rev, review) > foldLines(at, P, `${rev}^`, review); };
+  /** the last look before the build changes plans too, and sends nobody back: that commit brings its file, which names just these plans */
+  const lookedIn = (rev: string): boolean => {
+    const f = `${P}${LAST_LOOK_SUFFIX}`, text = at(rev, f);
+    if (text === '' || text === at(`${rev}^`, f)) return false;
+    const names = git(pd, ['ls-tree', '--name-only', rev, './']).stdout.split('\n').map((x) => x.split('/').at(-1) as string).filter((x) => isPlan(P, x));
+    return names.length > 0 && lookHead(text).plans === hashPlans(names.map((x) => [x, at(rev, x)]));
+  };
   return (r) => {
     const print = whatItReads(at, P, r.part);
     if (r.mark !== '' && markOf(print('')) === r.mark) return false;
@@ -218,7 +226,7 @@ function changedSince(pd: string, P: string): (r: RoundText) => boolean {
     let was = print(made);
     for (const rev of [...after.get(made) as string[], '']) {
       const now = print(rev);
-      if (now !== was && (rev === '' || !folded(rev))) return true;
+      if (now !== was && (rev === '' || !(folded(rev) || lookedIn(rev)))) return true;
       was = now;
     }
     return false;

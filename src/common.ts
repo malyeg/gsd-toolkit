@@ -592,8 +592,9 @@ export function leftWords(pd: string, p: string, n: string): string {
 export const isPlan = (p: string, name: string): boolean => new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`).test(name);
 /** the texts of all plans of the phase as one hash */
 export function plansHash(pd: string, p: string): string {
-  return createHash('sha256').update(JSON.stringify(phaseFileNames(pd).filter((n) => isPlan(p, n)).sort().map((n) => [n, lf(readFileSync(`${pd}/${n}`, 'utf8'))]))).digest('hex');
+  return hashPlans(phaseFileNames(pd).filter((n) => isPlan(p, n)).map((n) => [n, readFileSync(`${pd}/${n}`, 'utf8')]));
 }
+export const hashPlans = (its: [string, string][]): string => createHash('sha256').update(JSON.stringify(its.map(([n, t]) => [n, lf(t)]).sort((a, b) => ((a[0] as string) < (b[0] as string) ? -1 : 1)))).digest('hex');
 /** The newest no, as long as the plans are the ones it is about and nobody said yes to the same change since. Any other plan settles it:
     what that one still changes is asked about anew (uiAgree), so nothing is built on it and no replan goes round in a circle. */
 export function openNo(pd: string, p: string): { file: string; id: string; text: string }[] {
