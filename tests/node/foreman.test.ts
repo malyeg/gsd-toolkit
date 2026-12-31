@@ -428,6 +428,28 @@ async function wrong(w: World): Promise<{ fin: string; q: Record<string, string>
 const answerAll = async (w: World, q: Record<string, string>, say: [string, string, string]): Promise<void> => { for (const [i, id] of ['F1', 'F2', 'F3'].entries()) assert.equal((await w.run('answer', q[id] as string, say[i] as string)).rc, 0); };
 const CODE_MEND = "fs.appendFileSync('app.js','mended\\n');git('commit -qam mend')";
 
+/** what the planner left as the agreed screens say, in the file it keeps */
+const HOLES = '# answered\n\n## Left as the agreed screens say\n\nFound while planning.\n\n- L1 (plan 01): two quick presses save twice — agreed: "Save never waits"\n- L2 (plan 01): a slow answer — agreed: "No word is shown" — the owner said: "leave L2"\n';
+it('what the plan left as the agreed screens say is told before the build and before the merge, and asks nothing', async (w) => {
+  const pd = judged(w, ROUTINE);
+  writeFileSync(`${pd}/01-PLAN-LEDGER.md`, HOLES);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the planner left one');
+  const one = await w.run('1', '--no-wait');
+  assert.equal(one.rc, 0, one.out + one.err);
+  assert.match(one.out, /left as the agreed screens say[^\n]*\n- L1: two quick presses save twice[\s\S]*▶ execute/);
+  assert.doesNotMatch(one.out, /L2/, 'the owner said a word about it already');
+  assert.doesNotMatch(one.out, /\?[^\n]*L1/, 'no question');
+});
+it('the list before the merge names what the plan left as the agreed screens say; a file that cannot be read stops nothing', async (w) => {
+  const pd = await settledAndBuilt(w);
+  writeFileSync(`${pd}/01-PLAN-LEDGER.md`, HOLES);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the planner left one');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Merge [\s\S]*Left as the agreed screens say[^\n]*\n\s+- L1: two quick presses save twice[\s\S]*1\. Yes, merge it/);
+});
+
 it('the list before the merge: what the foreman settled, and a way back that never merges', async (w) => {
   await settledAndBuilt(w);
   const before = onOrigin(w);

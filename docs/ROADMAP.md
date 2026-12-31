@@ -204,6 +204,8 @@ The fixes, the most valuable first:
   blind judges: [the numbers](plan-big-phases.md#how-big-a-group-is). Open: the plan review, a replan and the build of such a group.
 - **9p. Two plan reviews for a big group** (feature): built, not merged. In a group of 80 one round named about half of what
   two named. A group over 40 now gets two fresh rounds before its replan. Open: whether the second is worth as much in a group of 60.
+- **9q. A repair of the plan keeps the agreed screens** (feature): built, not merged. A new change of a screen that nobody asked for goes back once,
+  a small hole goes on a list the owner sees, and a replan may mend up to two times more at its end: [how](plan-big-phases.md#a-repair-keeps-the-agreed-screens). Open: a real run.
 - **9n. Two more faults from this run** (fix): merged, see "[Finished, waits for a
   release](#finished-waits-for-a-release)".
 

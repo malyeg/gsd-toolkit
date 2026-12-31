@@ -568,6 +568,27 @@ export function screensNo(pd: string, p: string): ScreensNo[] {
     return { by: key('by'), plans: key('plans'), changes: key('changes'), items: [...part.matchAll(/^- (F\d+): (.+)$/gm)].map((m) => ({ id: m[1] as string, text: m[2] as string })) };
   });
 }
+/** The part of <P>-PLAN-LEDGER.md that lists the holes a plan leaves because the agreed screens say so (written by gsdt-plan, src/planner.ts leftList).
+    It is no gate: nothing waits for it, and a list that cannot be read is one warning, never a stop. */
+export const LEFT_SCREENS = '## Left as the agreed screens say';
+export const LEFT_SAID = ' — the owner said: ';
+/** the holes the owner has not said a word about yet; `bad` = the file is there and cannot be read */
+export function leftAsAgreed(pd: string, p: string): { bad: boolean; items: { id: string; plan: string; text: string }[] } {
+  let text = '';
+  try {
+    text = lf(readFileSync(`${pd}/${p}-PLAN-LEDGER.md`, 'utf8'));
+  } catch (e) {
+    return { bad: (e as NodeJS.ErrnoException).code !== 'ENOENT', items: [] };
+  }
+  const part = text.split(`\n${LEFT_SCREENS}\n`)[1]?.split(/^## /m)[0] ?? '';
+  return { bad: false, items: [...part.matchAll(/^- (L\d+) \(plan ([\d.]+)\): (.+)$/gm)].filter((m) => !(m[3] as string).includes(LEFT_SAID)).map((m) => ({ id: m[1] as string, plan: m[2] as string, text: m[3] as string })) };
+}
+/** the same list for a question or a note of the flow ('' = nothing to tell) */
+export function leftWords(pd: string, p: string, n: string): string {
+  const { bad, items } = leftAsAgreed(pd, p);
+  if (bad) return `${p}-PLAN-LEDGER.md cannot be read: what the plan left as the agreed screens say is not shown. `;
+  return items.length === 0 ? '' : `Found while planning, and left as the agreed screens say: ${items.map((x) => `${x.id}: ${x.text}`).join(' | ')}. Show the user this list; it needs no answer. To have one added they say so: gsdt-ui agree ${n} --no "<who: add ${items[0]?.id}, their words>", or --said "<their words>" when a replan comes anyway. `;
+}
 export const isPlan = (p: string, name: string): boolean => new RegExp(`^${p.replace(/\./g, '\\.')}-[0-9].*-PLAN\\.md$`).test(name);
 /** the texts of all plans of the phase as one hash */
 export function plansHash(pd: string, p: string): string {

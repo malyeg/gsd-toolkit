@@ -290,16 +290,17 @@ export function uiAgreeState(checkout: string, pdir: string, p: string): AgreeSt
 
 /** the plans that change the agreed screens, and what they change: the part about it (a table without its task numbers, else its words).
     A plan without that part (gsd-core): only the revision it departs from; a new change departs from the one agreed last. Never the whole plan: a ticked task is no change of a screen. */
-function uiPlanChanges(pdir: string, p: string): { name: string; from: string; marked: boolean; what: string }[] {
+function uiPlanChanges(pdir: string, p: string): { name: string; from: string; marked: boolean; what: string; /** the rows with the word whether anybody asked for them */ said: string }[] {
   return uiPlanFiles(pdir, p).flatMap((name) => {
     const text = lf(readText(`${pdir}/${name}`) ?? '');
     const metadata = frontmatterValues(lines(text));
     const from = metadata.get('ui_deviation_from');
     if (from === undefined) return [];
     const part = text.split(`\n${SCREEN_CHANGES}\n`)[1]?.split(/^(?:## |<)/m)[0]?.trim() ?? '';
-    const table = part.split('\n').filter((l) => l.startsWith('|')), rows = table.slice(2), task = /^\|\s*Task\s*\|/i.test(table[0] ?? '');
+    const table = part.split('\n').filter((l) => l.startsWith('|')), rows = table.slice(2), task = /^\|\s*Task\s*\|/i.test(table[0] ?? ''), marks = /\|\s*Asked for\s*\|\s*$/i.test(table[0] ?? '');
+    const row = (l: string): string => (task ? l.replace(/^\|\s*[\d.]*\s*\|/, '') : l), what = (ls: string[]): string => (rows.length > 0 ? ls.map(row).join('\n') : part || from);
     // the mark in the plan itself: phases from before the agreement named the changes
-    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: rows.length > 0 ? rows.map((l) => (task ? l.replace(/^\|\s*[\d.]*\s*\|/, '') : l)).join('\n') : part || from }];
+    return [{ name, from, marked: metadata.get('ui_deviation_resolved') === 'true', what: what(marks ? rows.map((l) => l.replace(/\|[^|]*\|\s*$/, '|')) : rows), said: what(marks ? rows.map((l) => l.replace(/\|\s*\|\s*$/, '|')) : rows) }];
   });
 }
 /** the plan files that change the agreed screens */
@@ -307,7 +308,7 @@ export const uiChangingPlans = (pdir: string, p: string): string[] => uiPlanChan
 /** each change a plan names, for the question: what was agreed, and what the plan does; '' = none is named in a part of its own */
 export function uiPlanChangeWords(pdir: string, p: string): string {
   const flat = (t: string): string => t.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
-  const all = uiPlanChanges(pdir, p).filter((x) => !x.marked && x.what !== x.from).flatMap((x) => x.what.split('\n')).map((l) => flat(l.replace(/\s*\|\s*$/, ''))).filter((l) => l !== '');
+  const all = uiPlanChanges(pdir, p).filter((x) => !x.marked && x.what !== x.from).flatMap((x) => x.said.split('\n')).map((l) => flat(l.replace(/\s*\|\s*$/, ''))).filter((l) => l !== '');
   return all.length === 0 ? '' : `Ask about each change (agreed | this plan): ${all.map((l, i) => `(${i + 1}) ${l}`).join('; ')}. Say which of them nobody asked for, and recommend to leave those out. `;
 }
 /** the owner's no to exactly what the plans change now ('' = none): asked again, it is said */

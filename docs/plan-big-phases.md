@@ -381,6 +381,23 @@ builders read by heading, and what is left to gain.
 - A worktree's compact point is lower than the project's. Only `gsdt-start` writes
   it there today. `--fix` may write the new one.
 
+### A repair keeps the agreed screens
+
+In two practice runs of a big phase, small repairs of the plan kept adding small things to screens that were agreed: a new state, a new message. The
+owner then said no to most of them, and each no cost a replan. All of these first stood in an answer to a reader, none in an answer to the checks.
+
+- **Code sees a new change of an agreed screen** by its `was` (the agreed words): one that the plan before did not have is new, one that only says more is not.
+  It goes back to the planner once for each run (`keepScreens` in `src/commands/plan.ts`). It holds for a first plan (the answers to its readers) and
+  for a replan (also its first turn). A replan for which no plan was kept makes the whole plan again: its first turn cannot be compared, so only its answers to readers are held.
+- **Asked for** means: the change names (`for`) a finding that the owner or the foreman said yes to, a no of the owner, or the owner's words about no finding.
+- **A hole may be left** ("left for the owner: …") only for a finding of that very answer that its reader called low or medium. `planProblems` refuses it
+  for every other one: a high one, one that the last look found (all of those count as high), one the owner or the foreman wants, an open fault, a finding of
+  the look at all plans together. Then a reader judges it: the one who found it, or the fresh last reader, also when nothing else changed. It is told what makes such a hole
+  serious: something saved is lost, a screen says something untrue, or it can be mended inside the agreed screens. When its reader calls it
+  serious and the planner says no, a fresh reader decides. What the last reader calls serious is an open fault as before and holds up the build.
+- **The list** is written by `leftList` and read by `leftAsAgreed` (`src/common.ts`). It is no gate, and an unreadable file is one warning. A line goes away when the plan
+  changes that screen after all, and is no longer shown once the owner's words name it. Readers and reviewers are told that these holes are known.
+
 ## Size guards
 
 The owner's requirement of 2026-12-26: big files came up often and cost usage

@@ -9,7 +9,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { startProgram } from './ai-run.ts';
-import { chomp, eolOf, git, lf, PLAN_OPEN, SCREEN_CHANGES, toEol, wordCount } from './common.ts';
+import { chomp, eolOf, git, LEFT_SAID, LEFT_SCREENS, lf, PLAN_OPEN, SCREEN_CHANGES, toEol, wordCount } from './common.ts';
 import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
@@ -39,7 +39,7 @@ export type Threat = { boundary: string; category: string; component: string; se
 export type NewPackage = { name: string; manager: string; why: string; task: string };
 export type Answer = { finding: string; real: boolean; how: string; task: string };
 /** what the plan changes in the screens the owner agreed (UI-SPEC): they are asked before anything is built */
-export type ScreenChange = { task: string; was: string; now: string };
+export type ScreenChange = { task: string; was: string; now: string; /** nobody asked for it, and the planner kept it when it was asked to take it back */ unasked?: true };
 /** a small change of one task: words of its long texts, entries of its lists (by their name), what goes away */
 export type TaskChange = Omit<PlanTask, 'id' | 'name' | 'test_first' | 'action'> & { task: string; edits: { field: string; old: string; new: string }[]; drop: { field: string; name: string }[] };
 /** a change of the frame of a plan; '' or [] = as it was */
@@ -146,6 +146,7 @@ export const PLAN_SCHEMA = obj({
 /** The form of a replan of a kept plan: a task that stays sends only its small changes. One form for the whole session: another one loses its cache. */
 export const CHANGE_SCHEMA = obj({
   ...PLAN_PROPS,
+  screen_changes: { ...list(obj({ task: say('the task that builds it'), was: say('what the agreed screens (UI-SPEC) say now, in their words'), now: say('what they must say instead; "" takes the entry back'), for: say('who asked for it: the id of a finding that the owner or the foreman said yes to or refused (F3), "owner" for their words about no finding; "" = nobody, only you or a reader') })), description: PLAN_PROPS.screen_changes.description },
   changes: { ...list(obj({
     task: say('the id of the task'),
     edits: list(obj({ field: { type: 'string', enum: ['name', 'test_first', 'action'] }, old: say('the words as they are now, enough of them to be there only once; "" adds the new ones at the end'), new: say('the words in their place; "" takes them away') })),
@@ -555,7 +556,7 @@ function normal(d0: unknown): PlanData {
     new_packages: arr(d, 'new_packages', '', (v, at) => { const r = rec(v, at); return { name: str(r, 'name').trim(), manager: str(r, 'manager').trim(), why: flat(str(r, 'why')), task: tid(str(r, 'task')) }; }),
     assumptions: arr(d, 'assumptions', '', text).map(flat),
     out_of_scope: arr(d, 'out_of_scope', '', text).map(flat),
-    screen_changes: arr(d, 'screen_changes', '', (v, at) => { const r = rec(v, at); return { task: tid(str(r, 'task')), was: flat(str(r, 'was')), now: flat(str(r, 'now')) }; }),
+    screen_changes: arr(d, 'screen_changes', '', (v, at) => { const r = rec(v, at); return { task: tid(str(r, 'task')), was: flat(str(r, 'was')), now: flat(str(r, 'now')), ...(r.unasked === true ? { unasked: true as const } : {}) }; }),
     answers: arr(d, 'answers', '', (v, at) => { const r = rec(v, at); return { finding: str(r, 'finding').trim(), real: r.real === true, how: flat(str(r, 'how')), task: tid(str(r, 'task')) }; }),
   };
   if (d.tasks !== undefined) out.tasks = arr(d, 'tasks', '', task);
@@ -839,7 +840,7 @@ export function changeHidden(before: PlanData, after: PlanData, small: boolean):
   return lists(before, after) || pairs(before.plans, after.plans) || moved(allTasks(before).map((t) => t.id), allTasks(after).map((t) => t.id)) || allTasks(after).some((x) => { const w = allTasks(before).find((y) => y.id === x.id); return w !== undefined && lists(w, x); });
 }
 
-const rests = (d: PlanData): string => JSON.stringify([d.plans, d.risks, d.threats, d.new_packages, d.assumptions, d.out_of_scope, d.screen_changes ?? []]);
+const rests = (d: PlanData): string => JSON.stringify([d.plans, d.risks, d.threats, d.new_packages, d.assumptions, d.out_of_scope, (d.screen_changes ?? []).map(({ unasked: _u, ...x }) => x)]);
 /** the same plan? The answers alone do not count. */
 export const samePlan = (a: PlanData, b: PlanData): boolean => rests(a) === rests(b);
 
@@ -957,6 +958,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   declined?: string[];
   /** those of them that the foreman left out, not the owner */
   foreman?: string[];
+  /** the findings that may be left for the owner (LEFT): never a serious one */
+  mayLeave?: string[];
   /** a no to what the plan changes in the agreed screens: no answer can wave it away */
   must?: string[];
   /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
@@ -1010,6 +1013,40 @@ function namesPage(name: string, page: string): boolean {
 }
 /** All that a finding about this task could change. */
 const print = (d: PlanData, id: string): string => JSON.stringify([d.plans.flatMap((p) => p.tasks).find((t) => t.id === id) ?? null, d.risks.filter((r) => r.task === id), d.threats.filter((t) => t.task === id)]);
+
+/** how an answer starts that leaves a hole as the agreed screens have it, for the owner to decide */
+export const LEFT = /^left for the owner\b[:,.]?\s*/i;
+/** what a reader has to know of such an answer: it closes nothing, so it must not hide something serious */
+export const leftNote = (a: { real: boolean; how: string } | undefined): string => (a === undefined || a.real || !LEFT.test(a.how) ? '' : '\n  (That hole stays as the agreed screens have it, and stands on a list for the owner. It is wrong when something a person saved can be lost by it, when a screen then says something untrue, or when it can be mended inside the agreed screens: then report it as serious, and begin its words with the id of the finding.)');
+/** one hole that is left: the finding, what a person loses, and the changes of the screens that would have closed it */
+export type Left = { finding: string; how: string; rows: ScreenChange[] };
+const quoted = (s: string): string => `"${line(s).replace(/"/g, "'")}"`;
+const ledgerTitle = (P: string): string => `# Phase ${P}: how the findings of the plan reviews were answered\n\ngsdt-plan adds a round for each review it folds in. The next review and replan read it; a builder does not need it.`;
+/**
+ * The top of the ledger file with the list of the holes that are left (LEFT_SCREENS): the ones it had, and the new ones. One goes away when the plan
+ * now changes that screen; `said` = the owner's words: one that they name is answered, and is not shown again. A first plan (`again` false) begins anew.
+ */
+export function leftList(head: string, P: string, fresh: Left[], rows: ScreenChange[], said: string[], again: boolean): string {
+  const [top = '', part = ''] = `${head}\n`.split(`\n${LEFT_SCREENS}\n`), old = again ? part.split('\n').filter((l) => /^- L\d+ /.test(l)) : [];
+  const words = (l: string): string => { const id = /^- (L\d+)/.exec(l)?.[1] ?? '', w = said.filter((x) => new RegExp(`\\b${id}\\b`, 'i').test(x)); return l.includes(LEFT_SAID) || w.length === 0 ? l : `${l}${LEFT_SAID}${quoted(w.join('. '))}`; };
+  let nr = Math.max(0, ...old.map((l) => Number(/^- L(\d+)/.exec(l)?.[1])));
+  const now = [...old.filter((l) => !rows.some((r) => l.includes(quoted(r.was)))).map(words), ...fresh.filter((x) => !x.rows.some((r) => rows.some((y) => y.was === r.was))).map((x) => `- L${++nr} (plan ${x.rows[0]?.task.split('.')[0] ?? ''}): ${line(x.how).replace(/\.$/, '')} — agreed: ${x.rows.map((r) => quoted(r.was)).join('; ')}`)];
+  const base = top.trim();
+  if (now.length === 0) return base;
+  return `${base === '' ? ledgerTitle(P) : base}\n\n${LEFT_SCREENS}\n\nFound while planning. To mend one, a screen the owner agreed has to change, and nobody asked for that: so it is known and left on purpose, and no new finding, unless something a person saved is lost or a screen says something untrue. The owner sees this list before the build and may have one added.\n\n${now.join('\n')}`;
+}
+/** the changes of the agreed screens that the plan before had not; one that only says more keeps its `was` and is not new */
+export const newScreens = (before: PlanData, after: PlanData): ScreenChange[] => (after.screen_changes ?? []).filter((x) => !(before.screen_changes ?? []).some((y) => y.was === x.was));
+/** asked once for each new change of an agreed screen that nobody asked for */
+export function keepScreensPrompt(rows: ScreenChange[], may: string[], small: boolean): string {
+  return `The owner agreed the screens, and nobody asked for ${rows.length === 1 ? 'this change' : 'these changes'} of them:
+
+${bullets(rows.map((x) => `agreed: ${x.was}\n  your plan: ${x.now}`))}
+
+Take each one out of the plan, with its tests and its entry in screen_changes, and build what the agreed screens say; when two agreed sentences do not fit, the narrower one. Mend what can be mended without it. Keep one only when without it something a person saved is lost, or a screen says something untrue: then leave its entry as it is.
+${may.length === 0 ? 'None of the findings may be left open for it.' : `When nothing can be mended without the change, answer the finding again with real false and "left for the owner: <what a person then loses or does not see>". That is allowed for ${may.join(', ')} only.`} ${small ? REVISE : WHOLE_ANSWER}
+`;
+}
 
 /** What is wrong with the answers to one finding, whoever gave them ('' = nothing): one answer, and a reason for a "not real". */
 export function answerProblem(answers: { real: boolean; how: string }[]): string {
@@ -1244,6 +1281,7 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
     const wrong = answerProblem(mine);
     if (a === undefined || mine.length > 1) bad(`finding ${f} ${wrong}`);
     else if (a.real && c.declined?.includes(f)) bad(`finding ${f}: ${c.foreman?.includes(f) === true ? 'it is left out of this plan' : 'the owner declined it'}: real is false, and the plan changes nothing for it`);
+    else if (!a.real && LEFT.test(a.how) && !c.mayLeave?.includes(f)) bad(`finding ${f} cannot be left for the owner: mend it (inside the agreed screens when that can be), or say why it is not real`);
     else if (!a.real && c.must?.includes(f)) bad(`finding ${f}: what the plan changes in the agreed screens was refused, so real is true: take that change back, or do it the way they said`);
     else if (a.real && !known(a.task)) {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
@@ -1290,6 +1328,8 @@ const line = (s: string): string => prose(flat(s));
 const cell = (s: string): string => line(s).replace(/(?<!\\)\|/g, '\\|');
 const yq = (s: string): string => `"${flat(s).replace(/\\/g, '\\\\').replace(/"/g, "'")}"`;
 const yword = (s: string): string => (/^[\w./@+-]+$/.test(s) ? s : yq(s));
+/** the word in the table of the screen changes, for the owner's question */
+const UNASKED = 'nobody asked for it';
 const table = (head: string[], rows: string[][]): string => `| ${head.join(' | ')} |\n|${head.map(() => '---|').join('')}\n${rows.map((r) => `| ${r.map(cell).join(' | ')} |`).join('\n')}`;
 
 const taskWords = (id: string): string => (id === '' ? '' : `Plan ${id.split('.')[0]}, Task ${id.split('.')[1]}`);
@@ -1375,8 +1415,8 @@ export function ledgerRounds(d: PlanData, meta: RenderMeta): Record<string, stri
 /** The text of <P>-PLAN-LEDGER.md ('' = no review was folded in yet). */
 export function renderLedgerFile(d: PlanData, meta: RenderMeta, all = ledgerRounds(d, meta)): string {
   const rounds = Object.entries(all);
-  if (rounds.length === 0) return '';
-  const head = (meta.ledgerHead ?? '') !== '' ? meta.ledgerHead : `# Phase ${meta.P}: how the findings of the plan reviews were answered\n\ngsdt-plan adds a round for each review it folds in. The next review and replan read it; a builder does not need it.`;
+  if (rounds.length === 0 && (meta.ledgerHead ?? '') === '') return '';
+  const head = (meta.ledgerHead ?? '') !== '' ? meta.ledgerHead : ledgerTitle(meta.P);
   return `${[head, ...rounds.map(([f, r]) => `## ${f}\n\n${r}`)].join('\n\n')}\n`;
 }
 
@@ -1453,7 +1493,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     L.push('</tasks>', '');
     // "EX 1", not its id: what follows an example's id in a plan is read as its outcome (exampleCoverage)
     if (pi === 0 && (meta.open ?? []).length > 0) L.push(PLAN_OPEN, '', 'The last look at this plan found what is not closed yet. Do not build it: fold these in first, and take this part out with them.', '', ...(meta.open ?? []).map((x) => `- ${x.id}: ${line(x.text).replace(/\bEX-(?=\d)/g, 'EX ')}`), '');
-    if (changes.length > 0) L.push(SCREEN_CHANGES, '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
+    if (changes.length > 0) L.push(SCREEN_CHANGES, '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', changes.some((x) => x.unasked) ? table(['Task', 'Agreed', 'This plan', 'Asked for'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now, x.unasked ? UNASKED : ''])) : table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
     const no = (id: string): string => id.split('.')[1] ?? '';
     // each proof gets an id: the hard cases point at it, and nothing about it is said twice
     const every = p.tasks.flatMap((t) => t.proves.map((q) => ({ q, task: no(t.id) }))).map((x, i) => ({ ...x, id: `P${i + 1}` }));
@@ -1796,14 +1836,14 @@ export function lookPrompt(mine: { finding: Finding; answer: Answer | undefined 
   return `The planner answered the findings and changed the plan. All that changed is below; the rest is as you read it.
 
 Do your job again, only on what changed. ${mine.length > 0 ? 'First your own findings: is each really closed by these words, whole, or was the wrong one of two things changed? Is a "not real" right? ' : ''}Then: did a change make something wrong that was right before, such as a rule made smaller, a new way open, a test that cannot fail, a statement that is not true? In your list, only what you looked at now. In \`findings\` at most ${MAX.again}, only what you confirmed and what matters to a user or to the build; what is closed does not come back. None: an empty list.
-${mine.length > 0 ? `\nYour findings and the answers:\n${mine.map(({ finding: f, answer: a }) => `- ${f.id}: ${f.text}\n  ${a === undefined ? 'no answer' : `${a.real ? `real, task ${a.task}` : 'not real'}: ${a.how}`}`).join('\n')}\n` : ''}
+${mine.length > 0 ? `\nYour findings and the answers:\n${mine.map(({ finding: f, answer: a }) => `- ${f.id}: ${f.text}\n  ${a === undefined ? 'no answer' : `${a.real ? `real, task ${a.task}` : 'not real'}: ${a.how}${leftNote(a)}`}`).join('\n')}\n` : ''}
 What changed:
 ${changed}
 `;
 }
 
 /** The findings with the planner's answers, as a reader reads them. */
-const answered = (mine: { finding: Finding; answer: Answer | undefined }[]): string => mine.map(({ finding: f, answer: a }) => `- ${f.id}: ${f.text}\n  ${a === undefined ? 'no answer' : `${a.real ? `real, task ${a.task}` : 'not real'}: ${a.how}`}`).join('\n');
+const answered = (mine: { finding: Finding; answer: Answer | undefined }[]): string => mine.map(({ finding: f, answer: a }) => `- ${f.id}: ${f.text}\n  ${a === undefined ? 'no answer' : `${a.real ? `real, task ${a.task}` : 'not real'}: ${a.how}${leftNote(a)}`}`).join('\n');
 const LAST_FINDINGS = `Then \`findings\`, at most ${MAX.again}, the worst first, only what you confirmed. How rare a case is does not make it small: what counts is what happens to a person or their data in it. None: an empty list.`;
 /** The look at the planner's last answer, by a reader who has seen nothing of the plan yet: only at what that answer changed. */
 export function lastPrompt(o: { n: string; title: string; read: string[]; facts: string[]; mine: { finding: Finding; answer: Answer | undefined }[]; changed: string; plans: string }): string {
@@ -1879,8 +1919,13 @@ ${changed === '' ? 'nothing: the answers alone' : changed}
 ${gone.length > 0 ? `\n${goneAsk(gone)}` : ''}`;
 }
 
-export function answerPrompt(findings: Finding[], small = false): string {
-  return `Other readers went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way that closes all of it, at its source and not event by event, with the safe side when something cannot be known; and keep every rule as wide as the spec and the screen agreement say it. Not real: say why. Two findings with one cause get one change that closes both. Answer every id in \`answers\`; for a real one name the task you changed for it${small ? ', and say in at most 30 words how' : ''}. ${small ? REVISE : WHOLE_ANSWER} The limits hold: an action of at most ${MAX.action} characters, at most ${MAX.tasks} tasks a plan and ${MAX.files} files a task; say it shorter or split a task that grows past them.
+/** what every reader of a phase with agreed screens is told, and what is left as they say (LEFT_SCREENS) */
+export const screensNote = (head: string): string => {
+  const left = (`${head}\n`.split(`\n${LEFT_SCREENS}\n`)[1] ?? '').split('\n').filter((l) => /^- L\d+ /.test(l));
+  return `\n\nThe owner agreed the screens as UI-SPEC.md says them. Propose a remedy that stays inside them. When only a change of an agreed screen would close a finding, say so and rate it by what a person loses. A change of the screens that nobody asked for, and that keeps nothing saved from being lost and nothing untrue from being shown, is to be taken out of the plan, not written down as one more change.${left.length === 0 ? '' : `\nKnown and left on purpose, so no new finding unless something saved is lost or a screen says something untrue:\n${left.join('\n')}`}`;
+};
+export function answerPrompt(findings: Finding[], small = false, agreed = false): string {
+  return `Other readers went through the plan and the code. Check each finding in the code yourself. Real: change the plan, in the smallest way that closes all of it, at its source and not event by event, with the safe side when something cannot be known; and keep every rule as wide as the spec and the screen agreement say it. Not real: say why. Two findings with one cause get one change that closes both. Answer every id in \`answers\`; for a real one name the task you changed for it${small ? ', and say in at most 30 words how' : ''}. ${small && agreed ? 'The owner agreed the screens: mend inside them. A new entry in screen_changes only when without it something a person saved is lost or a screen says something untrue. ' : ''}${small ? REVISE : WHOLE_ANSWER} The limits hold: an action of at most ${MAX.action} characters, at most ${MAX.tasks} tasks a plan and ${MAX.files} files a task; say it shorter or split a task that grows past them.
 
 ${findingList(findings)}
 `;

@@ -15,7 +15,7 @@
 //    sorts by the locale's collation (same order for the usual 07-01-PLAN.md names).
 import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, lf, migrateRefuse, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, screensNo, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, leftWords, lf, migrateRefuse, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, screensNo, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
 import { phaseSizes, phaseStrays, planningSize, planningSizeNotice, sizeLines, sizesNotSaid, straysNotSaid } from '../context.ts';
 import { strayLines } from '../phase-files.ts';
@@ -729,7 +729,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (UI !== 'yes') return;
     const UA = uiAgree(REPO, pd, P);
     if (UA.state === 'deviation') {
-      const said = uiSaidNo(pd, P), words = `${uiPlanChangeWords(pd, P)}${said === '' ? '' : `The user said no to this very change before: ${said}. `}`;
+      const said = uiSaidNo(pd, P), words = `${uiPlanChangeWords(pd, P)}${leftWords(pd, P, N)}${said === '' ? '' : `The user said no to this very change before: ${said}. `}`;
       // the UI-SPEC says it already: only the answer is open
       if (uiPlanDeviationProblem(pd, P, true) === '' && plansWait(pd, P)) {
         emit('ui-agree', '', `gsdt-ui agree ${N} --by "<who: their words>" for a yes to all of it, else gsdt-ui agree ${N} --no "<who: their words>"; then commit ${relPd}`, 'show the user each change and wait: a yes is never taken from memory',
@@ -858,11 +858,11 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (left.length > 0 && left.every((x) => x.file === `${P}-${SCREENS_NO}`) && reviewReplanned(REPO, pd, P)) {
       emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', `what the plan changes in the agreed screens was refused (${P}-${SCREENS_NO}): ${left.map((x) => `${x.id}: ${x.text}`).join(' | ')}. The planner takes it up${oursAgain ? '' : ': give it these words, they are not in the review'}; what the plan still changes after that is asked once more. A replan that leaves every plan as it was: stop and tell the user, never run it again`);
     } else if (reviewReplanned(REPO, pd, P) && left.length > 0) {
-      emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', 'before this replan the user sees what is still open in the plan: if this session has not shown it, show it now and wait', `the plan is written but NOT ready to build; its part "${PLAN_OPEN.slice(3)}" says: ${left.map((x) => x.text).join(' | ')}. ${oursAgain ? `gsdt-plan ${N} --findings lists these with their ids; --decline "${left[0]?.id}: <the user's words>" only when the user says one may stay. ${oursNote(`/gsd-plan-phase ${N} --reviews`)} ` : ''}A plan that is changed by hand or by gsd-core loses that part only when each line of it is closed.`);
+      emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', 'before this replan the user sees what is still open in the plan: if this session has not shown it, show it now and wait', `the plan is written but NOT ready to build; its part "${PLAN_OPEN.slice(3)}" says: ${left.map((x) => x.text).join(' | ')}. ${oursAgain ? `gsdt-plan ${N} --findings lists these with their ids; --decline "${left[0]?.id}: <the user's words>" only when the user says one may stay. ${oursNote(`/gsd-plan-phase ${N} --reviews`)} ` : ''}A plan that is changed by hand or by gsd-core loses that part only when each line of it is closed. ${leftWords(pd, P, N)}`.trim());
     }
     if (sentBack && left.length === 0 && reviewReplanned(REPO, pd, P)) emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', '', 'the finding of the design review is the planner\'s');
     if (!reviewReplanned(REPO, pd, P)) {
-      emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${oursAgain ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}`);
+      emit('replan', oursAgain ? `${oursRun} --replan` : `/gsd-plan-phase ${N} --reviews`, '', `before the replan the user sees the findings of ${P}-REVIEWS.md, each checked against the plans (real, partly real, wrong): if this session has not shown them, show them now and wait; never fold a finding in on trust`, `${exNoPlan()}${exMismatches()}REVIEWS.md exists but no plan was committed after it — the review was not folded into the plans${oursAgain ? `. gsdt-plan does not see this chat: gsdt-plan ${N} --findings lists the findings with their ids; add --decline "F2: <the user's words>" for each one the user said no to, and --owner "F3: <the user's words>" where they said how, or said yes to one that changes an agreed screen. Only what the user really said. ${oursNote(`/gsd-plan-phase ${N} --reviews`)}` : ''}${leftWords(pd, P, N) === '' ? '' : ` ${leftWords(pd, P, N).trim()}`}`);
     }
   }
   if ((planChanges || sentBack) && (no.length === 0 || ALL)) agreeScreens();
@@ -874,7 +874,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   }
   // 7 execute
   const missing = plans.length - summaries.length;
-  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}${held === null ? '' : ` --wave ${held.wave}`}`, '', '', `${exNoPlan()}${exMismatches()}${missing} plan(s) without a SUMMARY; ${held === null ? 'execute-phase runs code review and the verifier itself' : `group ${held.group} waits for ${held.ids.join(', ')}, so only this wave is built now; run gsdt-flow-next ${N} again after it`}`);
+  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}${held === null ? '' : ` --wave ${held.wave}`}`, '', '', `${exNoPlan()}${exMismatches()}${missing} plan(s) without a SUMMARY; ${held === null ? 'execute-phase runs code review and the verifier itself' : `group ${held.group} waits for ${held.ids.join(', ')}, so only this wave is built now; run gsdt-flow-next ${N} again after it`}${summaries.length > 0 || leftWords(pd, P, N) === '' ? '' : `. ${leftWords(pd, P, N).trim()}`}`);
   // 7b verifier — all plans done but the verifier never wrote its report
   if (PLANS !== '' && missing === 0 && !has('VERIFICATION.md')) {
     emit('verifier', `/gsd-execute-phase ${N}`, '', '', `${exMismatches()}every plan has a SUMMARY but there is no VERIFICATION.md; with all plans complete, execute-phase only runs the verifier`);

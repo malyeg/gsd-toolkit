@@ -9,7 +9,7 @@ import { acceptRoomWall } from './accept.ts';
 import { Awake, mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
-import { base, chomp, confGet, findMain, git, isDir, isFile, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
+import { base, chomp, confGet, findMain, git, isDir, isFile, leftAsAgreed, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
 import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiAgree, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
@@ -551,11 +551,21 @@ async function runPhase(o: RunAsk): Promise<number> {
         if (brave) ids += BRAVE_WORDS;
         findings = list.ids;
       }
+      if (kind === 'execute') tellHoles();
       const no = recs.at(-1)?.refused ?? '';
       if (no !== '') ids += `\n\nThe questions of the last try were not taken, and the owner did not see them: ${no}`;
       const points = kind !== 'replan' ? [] : (now?.decided ?? []).map((d) => `- ${d.id}: ${didWords(d)} (the finding: ${notOwner(d.name)})`);
       await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids + (kind === 'execute' && wave !== '' ? `\n\nOnly wave ${wave} is built now: /gsd-execute-phase ${n} --wave ${wave}. The plans after it wait for a mend: end when the plans of this wave have their SUMMARY.` : ''), ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity } : undefined);
     }
+  }
+
+  /** What the plan left as the agreed screens say (leftAsAgreed). It is told where the owner is spoken to anyway, and nothing waits for it. */
+  function holes(): string[] {
+    const { bad, items } = leftAsAgreed(pd, p);
+    return bad ? [`${p}-PLAN-LEDGER.md cannot be read: what the plan left is not shown`] : items.map((x) => `${x.id}: ${notOwner(x.text)}`);
+  }
+  function tellHoles(): void {
+    if (!built() && holes().length > 0) say(`\nFound while planning, and left as the agreed screens say. It needs no answer; to have one added, name it in your next answer about the plan or the screens:\n${holes().map((x) => `- ${x}`).join('\n')}`);
   }
 
   /** what the foreman settled and put into a plan, and the owner has not decided since */
@@ -715,7 +725,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     const moved = handChecksChanged(were(`${pd}/${p}-VERIFICATION.md`), were(uat), now).map(line);
     if (moved.length > 0) proof += `\nListed for a person before, and no longer open:\n${moved.join('\n')}`;
     if (uiYesKept(pd, p)) proof += '\nYour yes to the screens still holds, you were not asked again: not one picture changed since, and nothing new is on the sheet (code, reviews or audits changed after it).';
-    const settledHere = listed();
+    const settledHere = listed(), left = holes().map(line);
+    if (left.length > 0) proof += `\nLeft as the agreed screens say, found while planning, and nobody asked for more:\n${left.join('\n')}`;
     proof += unseenWords();
     const after = changedAfter();
     if (after.length > 0) proof += `\nChanged after your answer (look whether it is what you meant; if not, answer "Not yet"):\n${after.join('\n')}`;
@@ -819,7 +830,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   /** what a step before the plan has to know beside its own text */
   function earlyWords(kind: string, browser: boolean): string {
     const own: Record<string, string> = {
-      'ui-agree': ' The yes to the words of the screens is a question with records: screens_agreed; do not run gsdt-ui agree. When a plan changes the agreed screens, write what it changes into UI-SPEC.md, nothing else, and commit; then ask one question for all of it, and name each change: what was agreed, and what the plan does. Say of each whether the review, the brief or an answer of the owner asked for it; for one that nobody asked for, the option "Leave it out" is there and recommended. Leave the stamp of the design review alone (its lines inputs, spec and comparison): that is the step design-validate. An answer that is not the yes goes to the planner by itself, in their words: never work it in.',
+      'ui-agree': ' The yes to the words of the screens is a question with records: screens_agreed; do not run gsdt-ui agree. When a plan changes the agreed screens, write what it changes into UI-SPEC.md, nothing else, and commit; then ask one question for all of it, and name each change: what was agreed, and what the plan does. Say of each whether the review, the brief or an answer of the owner asked for it; for one that nobody asked for, the option "Leave it out" is there and recommended. A list in the note of what was left as the agreed screens say goes under your question, word for word: it is no question of its own. Leave the stamp of the design review alone (its lines inputs, spec and comparison): that is the step design-validate. An answer that is not the yes goes to the planner by itself, in their words: never work it in.',
       'design-validate': ' When gsdt-flow-next says that the user decides about a finding: ask one question for each open finding, its number and what it is, with the option "Leave it as it is" (records: leave:<its id>) and the option "Back to the planner". Never run gsdt-ui agree --no: an answer goes to the planner by itself.',
       'gap-review': ' A full phase gets its second reader from you: a fresh helper. Never write "second: none" and never "level: skip": those are the owner\'s.',
       study: ' What the skill shows the owner after the study ("what I understood") is one question with its open points; when nothing is open, go on without it.',
@@ -1182,6 +1193,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
 
   async function owner(s: QuestionSet): Promise<boolean> {
+    if (['replan', 'plan-open'].includes(s.step)) tellHoles(); // before the question, never in it: its text goes to the planner as what was asked
     for (const q of s.questions) if (answerOf(dir, q.id) === null) say(`\n? ${questionText(q)}`);
     if (!o.wait) return false;
     while (stands(dir, s) && s.questions.some((q) => answerOf(dir, q.id) === null)) await sleep(1000);

@@ -1513,8 +1513,8 @@ test('gsdt-plan --replan: a review that changes an agreed screen stops at ui-agr
   assert.match(w.flow(), /^step=replan$/m);
   const t = uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })], done: ['Save waits half a second'] });
   const hidden = agreedPlan({ plans: [plan({ tasks: [t] })], assumptions: ['ui_deviation_from: x, Save waits'], answers: [{ finding: 'F1', real: true, how: 'the wait stays, as the owner says', task: '1.1' }] });
-  const fix = { ...good({ plans: [], risks: [], threats: [], assumptions: ['none'], screen_changes: [change()] }), tasks: [], drop_plans: [], drop_tasks: [] };
-  const r = w.run(['2', '--replan'], [{ out: hidden }, { out: fix }, noFinding], LATER);
+  const fix = { ...good({ plans: [], risks: [], threats: [], assumptions: ['none'], screen_changes: [change({ for: 'F1' })] }), tasks: [], drop_plans: [], drop_tasks: [] };
+  const r = w.run(['2', '--replan', '--owner', 'F1: yes, let it wait'], [{ out: hidden }, { out: fix }, noFinding], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.calls[1].stdin, /ui_deviation[\s\S]*screen_changes/);
   assert.match(w.flow(), /^step=ui-agree$/m);
@@ -3696,6 +3696,37 @@ test('gsdt-plan --replan in groups: the owner\'s no to a changed screen goes to 
   assert.doesNotMatch(w.flow(), /^step=(plan|review|replan|ui-agree)$/m);
 });
 
+test('gsdt-plan in groups: a hole that one group leaves outlives a stop, and the owner\'s "add it" goes to that group only', () => {
+  const ui = [...UI_IDS, 'UI#4', 'T1'], w = wide(EXAMPLES, agreedScreens()), ledger = (): string => readFileSync(path.join(w.pd, '02-PLAN-LEDGER.md'), 'utf8');
+  const save = (at: string): void => { sh(w.wt, 'git', ['add', '-A']); spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: at } }); };
+  const groups = [1, 2, 3, 4].map((k) => grp(k, [...cut(k), ...(k === 1 ? ui : [])], { pages: k === 1 ? ['/prices'] : [] }));
+  const one = partOf(1, {}, { proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] }), { ids: cut(1).slice(FIRST.length), by: 'test_g1', start: 'a price of 5000 cents', expect: 'g1() returns 4500' }], hard: [screen(), stored()] });
+  const top = { task: '3.1', was: 'The total stands below', now: 'The total stands on top' }, t3 = partOf(3).out.plans[0].tasks[0];
+  const row: Any = { out: rev({ screen_changes: [top], answers: [{ finding: 'F1', real: true, how: 'it stands on top', task: '3.1' }], tasks: [{ ...t3, done: [...t3.done, 'it stands on top'] }] }) };
+  const back: Any = { out: rev({ screen_changes: [{ ...top, now: '' }], answers: [{ finding: 'F1', real: false, how: 'left for the owner: on a phone the total is out of sight', task: '' }], tasks: [t3] }) };
+  // nothing is found in groups 1 and 2: two looks of the reader of promises before the one that finds something
+  const quiet: Any = { session: 'promises-1', cost: 0.1, out: { findings: [] } };
+  const r = w.run(['2', '--groups'], [split4(groups), one, partOf(2), partOf(3), { readers: { promises: [quiet, quiet, mild('promises', 'the total is out of sight')] } }, row, back]);
+  assert.equal(r.rc, 1, 'group 4 gets no answer here');
+  const s = w.run(['2'], [partOf(4)]);
+  assert.equal(s.rc, 0, s.err + s.out);
+  assert.match(ledger(), /^- L1 \(plan 03\): on a phone the total is out of sight — agreed: "The total stands below"$/m);
+  assert.match(w.flow(), /^step=review$/m);
+  reviewIt(w, { 'group 1': none, 'group 2': none, 'group 3': none, 'group 4': none, seams: '- **HIGH**: plan 02-04 calls g3 with a price' });
+  assert.match(w.flow(), /^note=.*L1: on a phone the total is out of sight/m, 'where the owner sees the findings');
+  assert.equal(w.run(['2', '--replan'], [1, 2, 3, 4].map(() => notMine('F1')), LATER).rc, 0);
+  assert.match(ledger(), /^- L1 /m, 'a round later it stands there still');
+  assert.match(w.flow(), /^step=execute$/m);
+  const no = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--no', 'the owner: add L1'], { cwd: w.wt, encoding: 'utf8' });
+  assert.equal(no.status, 0, no.stdout + no.stderr);
+  save('2030-01-04T00:00:00Z');
+  const q = w.run(['2', '--replan'], [{ out: rev({ screen_changes: [{ ...top, for: 'F201' }], answers: [{ finding: 'F201', real: true, how: 'it stands on top', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['it stands on top'] }] }) }], AFTER_NO);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.deepEqual(q.calls.map((c: Any) => /You plan group (\d) only/.exec(c.stdin)?.[1]), ['3']);
+  assert.doesNotMatch(ledger(), /^- L1 /m);
+  assert.match(w.flow(), /^step=ui-agree$/m, 'and the owner is asked about the change, as always');
+});
+
 test('gsdt-plan in groups: every plan over the limit is cut, by the words of its saved file', () => {
   const w = wide(), more = (k: number, t: number): Any => ({ ...partOf(k).out.plans[0].tasks[0], id: `${k}.${t}`, name: `More of part ${k}`, action: `Go on in app/g${k}.py. ${'a '.repeat(1950)}`.trim(), files: [{ path: `app/g${k}.py`, change: 'modify', what: 'x' }], test_first: 'none: the first task tests it', creates: [] });
   const long = (k: number): Any => { const p = partOf(k), x = p.out.plans[0]; x.tasks = [{ ...x.tasks[0], action: `${x.tasks[0].action} ${'a '.repeat(1950)}`.trim() }, more(k, 2), more(k, 3), more(k, 4)]; return p; };
@@ -4291,4 +4322,137 @@ test('bigger groups: a replan names a group over 80 too', () => {
   const q = w.run(['2', '--replan'], [notMine('F1')], LATER);
   assert.equal(q.rc, 0, q.err + q.out);
   assert.match(q.out, /⚠ group 1 has 90 ids, 80 is the most/);
+});
+
+// ── a new change of the agreed screens that nobody asked for (left as the screens say) ──
+
+/** a finding of a reader that is not serious */
+const mild = (reader: string, what: string, severity = 'medium'): Any => { const f = found(reader, what); f.out.findings[0].severity = severity; return f; };
+/** an answer to readers that changes a screen, and the one after it that takes the change back */
+const newRow = (f: string, o: Any = {}): Any => ({ cost: 0.2, out: { ...smallFix({ assumptions: [], screen_changes: [change()], answers: [{ finding: f, real: true, how: 'Save waits now', task: '1.1' }], ...o }), tasks: [uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })], done: ['Save waits'] })] } });
+const leftIt = (f: string): Any => ({ cost: 0.1, out: { ...smallFix({ assumptions: [], screen_changes: [change({ now: '' })], answers: [{ finding: f, real: false, how: 'left for the owner: two quick presses save twice', task: '' }] }), tasks: [uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })] })] } });
+const LEDGER_FILE = (w: World): string => { const f = path.join(w.pd, '02-PLAN-LEDGER.md'); return existsSync(f) ? readFileSync(f, 'utf8') : ''; };
+
+test('gsdt-plan: a reader\'s mend that changes an agreed screen goes back once, and the hole is left for the owner', () => {
+  const w = agreedScreens();
+  const r = w.run(['2'], [{ out: agreedPlan() }, { readers: { promises: [mild('promises', 'two quick presses save twice')] } }, newRow('F1'), leftIt('F1')]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.filter((c: Any) => /nobody asked for this change[\s\S]*The keyboard never waits/.test(c.stdin)).length, 1, 'once');
+  assert.equal(r.readers.promises.filter((c: Any) => /two quick presses save twice[\s\S]*That hole stays as the agreed screens have it/.test(c.stdin)).length, 1, 'the reader who found it judges that it is left');
+  assert.doesNotMatch(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /half a second/);
+  assert.match(LEDGER_FILE(w), /^- L1 \(plan 01\): two quick presses save twice — agreed: "The keyboard never waits"$/m);
+  assert.doesNotMatch(LEDGER_FILE(w), /^- F\d+:/m, 'never the form of an open fault');
+  assert.deepEqual(planOpen(w.pd, '02'), [], 'no open fault');
+  assert.equal(clean(w), '');
+});
+
+test('gsdt-plan: a serious finding can never be left for the owner', () => {
+  const w = agreedScreens();
+  const r = w.run(['2'], [{ out: agreedPlan() }, { readers: { promises: [found('promises', 'a saved price is lost')] } }, newRow('F1'), leftIt('F1'), newRow('F1')]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.filter((c: Any) => /F1[^\n]*cannot be left for the owner/.test(c.stdin)).length, 1);
+  assert.doesNotMatch(LEDGER_FILE(w), /^- L1/m);
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /half a second[^\n]*nobody asked for it/, 'it stays, and is marked');
+});
+
+/** agreed screens, a plan, and its review with one finding: a replan is next */
+const reviewedScreens = (say = '- **MEDIUM**: two quick presses save twice'): World => {
+  const w = agreedScreens();
+  assert.equal(w.run(['2'], [{ out: agreedPlan() }, noFinding]).rc, 0);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n${say}\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  return w;
+};
+const backTo = (r: Any): number => r.calls.filter((c: Any) => /nobody asked for (this|these) change/.test(c.stdin)).length;
+const rowFor = (who: string, o: Any = {}): Any => newRow('F1', { screen_changes: [change({ for: who })], ...o });
+
+test('gsdt-plan: a change of the screens that comes back stays, is marked for the owner, and is not asked about a third time', () => {
+  const w = agreedScreens(), twice = newRow('F2');
+  twice.out.tasks[0].done = ['Save waits, and the price is kept'];
+  const r = w.run(['2'], [{ out: agreedPlan() }, { readers: { promises: [mild('promises', 'two quick presses save twice'), found('promises', 'a price is still lost')] } }, newRow('F1'), newRow('F1'), twice]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(backTo(r), 1);
+  assert.equal(r.calls.length, 4);
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /half a second[^\n]*\| nobody asked for it \|/);
+  assert.equal(LEDGER_FILE(w), '', 'nothing is left: no list');
+});
+
+test('gsdt-plan --replan: what the owner or the foreman said yes to is never sent back; a finding without a word is', () => {
+  for (const [flag, times] of [['--owner', 0], ['--foreman', 0], ['', 1]] as const) {
+    const w = reviewedScreens();
+    const r = w.run(['2', '--replan', ...(flag === '' ? [] : [flag, 'F1: yes, make it wait'])], [rowFor('F1'), ...(times === 1 ? [rowFor('')] : []), noFinding], LATER);
+    assert.equal(r.rc, 0, r.err + r.out);
+    assert.equal(backTo(r), times, flag);
+    assert.equal(/nobody asked for it/.test(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8')), times === 1, flag);
+    assert.match(w.flow(), /^step=ui-agree$/m, 'the owner is asked about the change, as always');
+  }
+});
+
+test('gsdt-plan --replan: a change that only says more is no new one', () => {
+  const w = agreedScreens();
+  assert.equal(w.run(['2'], [{ out: agreedPlan({ screen_changes: [change()] }) }, noFinding]).rc, 0);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **MEDIUM**: also on a phone\n\n${'The review reads the code and says what it found there. '.repeat(6)}\n`);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  const r = w.run(['2', '--replan'], [rowFor('', { screen_changes: [change({ now: 'Save does nothing for half a second after the message, also on a phone', for: '' })] }), noFinding], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(backTo(r), 0);
+  assert.doesNotMatch(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /nobody asked/);
+});
+
+test('a hole that a replan leaves: the last reader looks at it, the build waits for nothing, the owner sees it and may have it added', () => {
+  const w = reviewedScreens();
+  const r = w.run(['2', '--replan'], [rowFor(''), leftIt('F1')], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.last.length, 1, 'the plan is as it was, and a reader looks at the hole all the same');
+  assert.match(r.last[0].stdin, /two quick presses save twice[\s\S]*That hole stays as the agreed screens have it/);
+  assert.deepEqual(r.record.left_as_agreed.map((x: Any) => x.finding), ['F1']);
+  assert.match(w.flow(), /^step=execute$/m, 'no stop for the list');
+  assert.match(w.flow(), /^note=.*left as the agreed screens say: L1: two quick presses save twice.*needs no answer/m);
+  // the words of the owner go the way of every no to a screen
+  const ui = (...x: string[]): Any => { const u = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'ui', ...x], { cwd: w.wt, encoding: 'utf8' }); return { rc: u.status ?? 1, words: u.stdout + u.stderr }; };
+  assert.notEqual(ui('agree', '2', '--no', 'the owner: add L7').rc, 0, 'a number that is not on the list');
+  const no = ui('agree', '2', '--no', 'the owner: add L1, please');
+  assert.equal(no.rc, 0, no.words);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'no'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' } });
+  assert.match(w.flow(), /^step=replan$/m);
+  const does = newRow('F201', { screen_changes: [change({ for: 'F201' })] });
+  const again = w.run(['2', '--replan'], [does, noFinding], AFTER_NO);
+  assert.equal(again.rc, 0, again.err + again.out);
+  assert.match(again.calls[0].stdin, /F201[^\n]*add L1, please \[the program: L1 is a hole[^\n]*two quick presses save twice/);
+  assert.doesNotMatch(LEDGER_FILE(w), /Owner[^\n]*the program/, 'never written as the owner\'s words');
+  assert.equal(backTo(again), 0);
+  assert.match(w.flow(), /^step=ui-agree$/m);
+  assert.doesNotMatch(LEDGER_FILE(w), /^- L1/m, 'it is in the plan now');
+});
+
+test('a hole that its reader calls serious is no hole for the list: it is mended, or stays an open fault', () => {
+  const w = reviewedScreens();
+  const wrong = lastSays('open', 'F1: the second save takes the first one away');
+  const r = w.run(['2', '--replan'], [rowFor(''), leftIt('F1'), rowFor('', { answers: [{ finding: 'F2', real: true, how: 'Save waits', task: '1.1' }] }), { readers: { last: [wrong] } }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8'), /half a second[^\n]*nobody asked for it/);
+  assert.doesNotMatch(LEDGER_FILE(w), /^- L1/m);
+  const v = reviewedScreens(), mended = uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })], done: ['a save is kept'] });
+  const s = v.run(['2', '--replan'], [rowFor(''), leftIt('F1'), { out: { ...smallFix({ answers: [{ finding: 'F2', real: true, how: 'it is kept', task: '1.1' }] }), tasks: [mended] } }, { readers: { last: [wrong, wrong] } }], LATER);
+  assert.equal(s.rc, 3, s.err + s.out);
+  assert.equal(planOpen(v.pd, '02').length, 1, 'it holds up the build');
+  assert.doesNotMatch(LEDGER_FILE(v), /^- L1/m);
+});
+
+test('gsdt-plan: a reader who calls a left hole serious is not waved away by the planner: a fresh reader decides', () => {
+  const w = agreedScreens(), no: Any = { cost: 0.1, out: smallFix({ assumptions: [], answers: [{ finding: 'F2', real: false, how: 'the second save is the same one', task: '' }] }) };
+  const says = (...last: Any[]): Any => ({ readers: { promises: [mild('promises', 'two quick presses save twice'), mild('promises', 'F1: the first save is lost by it')], last } });
+  const r = w.run(['2'], [{ out: agreedPlan() }, says(), newRow('F1'), leftIt('F1'), no]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.last.length, 1, 'the plan is as it was, and the two do not agree');
+  assert.match(r.last[0].stdin, /F1: two quick presses save twice[\s\S]*F2: F1: the first save is lost by it[\s\S]*not real: the second save is the same one/);
+  assert.match(LEDGER_FILE(w), /^- L1 /m, 'the fresh reader finds nothing serious: it stays on the list');
+  const v = agreedScreens(), again = { ...no, out: { ...no.out, answers: [{ ...no.out.answers[0], finding: 'F3' }] } };
+  const s = v.run(['2'], [{ out: agreedPlan() }, says(lastSays('open', 'F1: the first save is lost'), lastSays('open', 'F1: the first save is lost')), newRow('F1'), leftIt('F1'), no, again]);
+  assert.equal(s.rc, 0, s.err + s.out);
+  assert.equal(planOpen(v.pd, '02').length, 1, 'an open fault holds up the build');
+  assert.doesNotMatch(LEDGER_FILE(v), /^- L1 /m);
 });

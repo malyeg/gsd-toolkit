@@ -20,7 +20,7 @@ import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
-import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, isPlan, lf, SCREENS_NO, screensNo } from '../common.ts';
+import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, isPlan, leftAsAgreed, lf, SCREENS_NO, screensNo } from '../common.ts';
 import { ownerOnly } from '../questions.ts';
 import { putWhole } from '../foreman-leave.ts';
 import { domainHash, domainHashFile, fileKey, gitIgnored } from '../domain.ts';
@@ -576,9 +576,11 @@ function run(argv: string[]): number {
     // a finding that was to be mended before a group, and now it is that group's turn: the user agreed to the screens as they are, the mend is what is open
     const dueIds = changes === '' || fileKey(AGREED_MD, 'changes') === changes ? review.due : [], due = dueIds.length > 0;
     const asItems = (rows: string[]): string[] => rows.map((r) => { const c = cellsOf(r); return flat(`${c[0]}, ${c[1]}, ${c[2]}: ${c[4]}; ${c[5]}. Remedy: ${c[6]}`); });
-    if (changes === '' && !due) die('no plan changes the agreed screens: there is nothing to say no to. A yes to the screens themselves: gsdt-ui agree --by');
+    // words that name a hole of the list "left as the agreed screens say": the same way to the planner, also when no plan changes a screen or that change is agreed
+    const adds = !reviewNo && !due && (changes === '' || fileKey(AGREED_MD, 'changes') === changes) && leftAsAgreed(PD, P).items.some((x) => new RegExp(`\\b${x.id}\\b`, 'i').test(NO));
+    if (changes === '' && !due && !adds) die('no plan changes the agreed screens: there is nothing to say no to. A yes to the screens themselves: gsdt-ui agree --by');
     if (was === '') die(`no ${rel(AGREED_MD)}: nothing was agreed that could come back`);
-    if (fileKey(AGREED_MD, 'changes') === changes && !due) die('the user agreed to this change already. Tell the planner what has to be different');
+    if (fileKey(AGREED_MD, 'changes') === changes && !due && !adds) die('the user agreed to this change already. Tell the planner what has to be different');
     if (!plansWait(PD, P)) die('every plan of this phase is built: say it as a problem of the test, a gap plan mends it');
     // taken back or committed later, the plans would not be the ones this no is about
     const loose = git(repoDir, ['status', '--porcelain', '--no-renames', '--', PD]).stdout.split('\n').map((l) => l.slice(3)).filter((f) => isPlan(P, path.basename(f.replace(/"$/, ''))));
@@ -602,7 +604,7 @@ function run(argv: string[]): number {
       // what waits for its group by the owner's word goes along: nobody says it a second time
       return old === undefined ? [] : [{ file, text: i === 0 ? old.stdout : carryHolds(readFileSync(file, 'utf8'), old.stdout, false) }];
     });
-    putWhole(`${PD}/${P}-${SCREENS_NO}`, uiNoText(PD, N, P, by, items, due));
+    putWhole(`${PD}/${P}-${SCREENS_NO}`, uiNoText(PD, N, P, by, items, due || adds));
     for (const x of back) putWhole(x.file, x.text);
     echo(`✔ ${rel(`${PD}/${P}-${SCREENS_NO}`)} keeps the no for the planner${back.length > 0 ? `; ${back.map((x) => rel(x.file)).join(' and ')} ${back.length > 1 ? 'say' : 'says'} again what was agreed` : ''} — commit ${back.length > 0 ? 'them' : 'it'}. Next: gsdt-flow-next ${N}`);
     return 0;

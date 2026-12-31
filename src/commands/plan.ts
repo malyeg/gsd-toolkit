@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, syml
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_OPEN, planOpen, run as sh, SCREENS_NO, screensNo, testCmd, wordCount, workflowFlag } from '../common.ts';
+import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, leftAsAgreed, lf, PLAN_OPEN, planOpen, run as sh, SCREENS_NO, screensNo, testCmd, wordCount, workflowFlag } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
 import { planWordsMost, specPages } from '../context.ts';
 import { cutLong, trueHeads } from '../plan-cut.ts';
@@ -16,8 +16,8 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt } from '../planner.ts';
-import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
+import { flat, LEFT, keepScreensPrompt, leftList, leftNote, newScreens, screensNote, planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt } from '../planner.ts';
+import type { AiAsk, AiRun, Finding, Item, Left, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { answeredRounds, readTwice, GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, bigGroups, biggest, GROUP_IDS, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts, goneHits, goneNames } from '../plan-groups.ts';
 import type { GoneHit, Group, InGroups, Problem } from '../plan-groups.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
@@ -167,11 +167,21 @@ function roundFindings(top: string, pd: string, P: string): { review: Finding[];
   for (const x of parts) for (const f of [...x.findings, ...x.dark]) to.set(f.id, every.filter((nr) => x.part === `group ${nr}` || !every.some((n) => x.part === `group ${n}`)));
   // what is open keeps its number, unless a finding of this review has it: no two with one number
   const taken = new Set(to.keys()), left = gs.length === 0 ? from : from.map((x) => { const id = freeId(x.id, taken); taken.add(id); return { ...x, id }; });
+  // the owner's words may name a hole that was left (leftAsAgreed): its text goes along, and in groups the one that left it is asked too
+  const holes = leftAsAgreed(pd, P).items;
   const changing = gs.filter((g) => g.plans.some((p) => uiChangingPlans(pd, P).includes(p))).map((g) => g.nr);
-  for (const x of left) to.set(x.id, x.file === `${P}-${SCREENS_NO}` ? (changing.length > 0 ? changing : every) : [gs.find((g) => g.plans.includes(x.file))?.nr ?? 1]);
+  const asked = (words: string): number[] => every.filter((nr) => changing.includes(nr) || holesIn(holes, words).some((h) => gs.find((g) => g.nr === nr)?.plans.includes(`${P}-${h.plan}-PLAN.md`)));
+  for (const x of left) to.set(x.id, x.file === `${P}-${SCREENS_NO}` ? (asked(x.text).length > 0 ? asked(x.text) : every) : [gs.find((g) => g.plans.includes(x.file))?.nr ?? 1]);
   const review = past ? [] : gs.length > 0 ? parts.flatMap((x) => x.findings) : reviewFindings(readText(file));
-  return { to, twice: every.filter((nr) => parts.filter((x) => x.part === `group ${nr}`).length > 1), dark: parts.flatMap((x) => x.dark), review, open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${x.text}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
+  return { to, twice: every.filter((nr) => parts.filter((x) => x.part === `group ${nr}`).length > 1), dark: parts.flatMap((x) => x.dark), review, open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${withHoles(holes, x.text)}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
 }
+
+/** what the program adds to words of the owner; it is never quoted as theirs */
+const FROM_US = ' [the program: ';
+type Hole = { id: string; plan: string; text: string };
+const holesIn = (holes: Hole[], words: string): Hole[] => holes.filter((h) => new RegExp(`\\b${h.id}\\b`, 'i').test(words));
+/** words of the owner with the text of each hole they name */
+const withHoles = (holes: Hole[], words: string): string => `${words}${holesIn(holes, words).map((h) => `${FROM_US}${h.id} is a hole that was left as the agreed screens say: ${h.text}. When these words ask for it, mend it, also when an agreed screen has to change for that: an entry in screen_changes]`).join('')}`;
 
 /** this number, or the next one that nobody has */
 function freeId(id: string, taken: Set<string>): string {
@@ -309,7 +319,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
     findings = job?.findings ?? [...(now?.review ?? []), ...(now?.dark ?? []), ...(now?.open ?? [])];
     apart = job?.apart ?? [...leftOpen, ...(now?.dark ?? [])];
     // the owner's own no, in their words: said once, to gsdt-ui agree --no
-    if (now !== null && screensNo(pd, P).at(-1)?.by !== DESIGN_NO) for (const f of now.open) if (f.text.startsWith(REFUSED) && !a.owner.some((o) => o.finding === f.id)) a.owner.push({ finding: f.id, declined: false, words: f.text.slice(REFUSED.length + 1) });
+    if (now !== null && screensNo(pd, P).at(-1)?.by !== DESIGN_NO) for (const f of now.open) if (f.text.startsWith(REFUSED) && !a.owner.some((o) => o.finding === f.id)) a.owner.push({ finding: f.id, declined: false, words: f.text.slice(REFUSED.length + 1).split(FROM_US)[0] as string });
     ledger = { sha: lastCommit(top, `${rel}/${P}-REVIEWS.md`) || 'not committed', findings, owner };
   }
   const basis = hashOf(JSON.stringify([allItems, lf(readText(`${top}/.planning/REQUIREMENTS.md`)), read.filter((f) => f.startsWith('.planning/')).map((f) => [f, lf(readText(`${top}/${f}`))])]));
@@ -322,7 +332,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   const context = ['.planning/PROJECT.md', '.planning/ROADMAP.md', '.planning/STATE.md'].filter(has).concat(read.filter((f) => f.startsWith('.planning/')));
   const prompt = plannerPrompt({
     n, title, roadmap: sectionText, read, reference, items, facts, files: repo.files, pages, ...(job === null ? {} : { group: groupText(job.groups, job.at, job.parts) + (a.replan ? ALL_ANSWER : '') + (job.twice === true ? TWICE_ANSWER : '') }), testCmd: testCmd(top), typecheck: typecheckCmd(top, repo), proven, tdd, agreed: agreed !== '',
-    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner, said: a.said, data: prev } : null,
+    replan: a.replan ? { plans: planNames.map((f) => `${rel}/${f}`), reviews: `${rel}/${P}-REVIEWS.md`, ledger: has(`${rel}/${P}${LEDGER_SUFFIX}`) ? `${rel}/${P}${LEDGER_SUFFIX}` : '', findings, owner: owner.map((o) => (o.declined || o.by !== undefined || findings.some((f) => f.id === o.finding && f.text.startsWith(REFUSED)) ? o : { ...o, words: withHoles(leftAsAgreed(pd, P).items, o.words) })), said: a.said.map((x) => withHoles(leftAsAgreed(pd, P).items, x)), data: prev } : null,
   });
   const uiPages = specPages(text('UI-SPEC.md'));
   const meta: RenderMeta = {
@@ -540,7 +550,7 @@ function togetherProblems(whole: Inputs, gs: Group[], parts: (PlanData | null)[]
   });
 }
 /** The groups that are planned while others are not: beside the kept plan in git's folder, so that nothing in the repo looks like a plan before all of it is one. */
-type Done = { key: string; findings: Finding[]; open: Finding[]; /** its readers that named all they may: a run that goes on says it too */ full?: Full[] };
+type Done = { key: string; findings: Finding[]; open: Finding[]; /** the holes it left as the agreed screens say */ left?: Left[]; /** its readers that named all they may: a run that goes on says it too */ full?: Full[] };
 type Full = { group: number; reader: Reader; look: number; named: number };
 /** One finding of that look: `by` = which of its readers said it, `plans` = the plans it is about, as far as it names them. */
 type Clash = { group: number; f: Finding; by: number; plans: number[] };
@@ -752,10 +762,10 @@ async function plan(a: Args): Promise<number> {
     const reviewed = whole.findings.filter((f) => !whole.leftOpen.includes(f));
 
     /** One run: the planner, the checks, the readers. In groups: for one group, and `parts` comes back with what the order of the plans changed in the others. */
-    const make = async (inp: Inputs): Promise<{ data: PlanData; files: Map<string, string>; open: Finding[]; parts: (PlanData | null)[] }> => {
+    const make = async (inp: Inputs): Promise<{ data: PlanData; files: Map<string, string>; open: Finding[]; left: Left[]; parts: (PlanData | null)[] }> => {
       const job = inp.job;
       /** a reader of one group is told what the others do */
-      const note = job === null ? '' : groupNote(job.groups, job.at, job.parts);
+      const note = `${job === null ? '' : groupNote(job.groups, job.at, job.parts)}${(inp.ctx.agreed ?? '') === '' ? '' : screensNote(inp.meta.ledgerHead ?? '')}`;
       // a plan that is made whole: the planner's own questions are those of 0.45.0, word for word; its three readers share a start since the release after 0.48.0. Only a replan of a kept plan sends and reads just what changes
       const prev = inp.prev;
       startFile = '';
@@ -764,18 +774,23 @@ async function plan(a: Args): Promise<number> {
       let session = '';
       let seen: Seen | null = null;
       const named = new Set<string>();
+      // the changes of the agreed screens (by their `was`) that somebody asked for, as the planner names who (`for`) and as the program knows it; and those that nobody did
+      const yes = new Set([...(inp.meta.ledger?.owner ?? []).filter((o) => !o.declined).map((o) => o.finding), ...(inp.ctx.must ?? []), ...(a.said.length > 0 ? ['OWNER'] : [])]);
+      const askedFor = new Set<string>(), unasked = new Set((prev?.screen_changes ?? []).filter((x) => x.unasked).map((x) => x.was));
       const turn = async (role: AiRun['role'], prompt: string, effort = ''): Promise<{ data: PlanData; run: AiRun }> => {
         const form = prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA;
         const r = await ask({ role, prompt, schema: inp.meta.uiPages === undefined ? form : withPages(form), resume: session, seen, effort, ...(role === 'planner' ? { minutes: firstMinutes(groupIds, a.timed ? a.minutes : 0) } : {}) }); // a failed one goes on as 'fix', at the normal effort
         seen = r.seen;
         if (r.run.session !== 'unknown') session = r.run.session;
-        const d = arrange(r.data as PlanData).data;
+        const d = arrange(r.data as PlanData).data, rows: unknown = (r.data as Json | null)?.screen_changes;
+        for (const x of Array.isArray(rows) ? rows as (Json | null)[] : []) if (String(x?.for ?? '').toUpperCase().split(/[^A-Z0-9]+/).some((w) => yes.has(w))) askedFor.add(flat(String(x?.was ?? '')));
         for (const id of [...(d.changes ?? []).map((c) => c.task), ...(d.tasks ?? []).map((t) => t.id), ...d.plans.flatMap((p) => p.tasks.map((t) => t.id))]) named.add(id);
         return { data: r.data as PlanData, run: r.run };
       };
       let parts = job?.parts ?? [];
       /** All checks of one state of the plan. In groups the others stand beside it, so that what it uses of them is there and the order holds. */
-      const judge = (raw: PlanData): { data: PlanData; ordered: string[]; files: Map<string, string>; problems: string[]; long: string[] } => {
+      const judge = (raw0: PlanData): { data: PlanData; ordered: string[]; files: Map<string, string>; problems: string[]; long: string[] } => {
+        const raw = raw0.screen_changes === undefined ? raw0 : { ...raw0, screen_changes: raw0.screen_changes.map((x) => (unasked.has(x.was) && !askedFor.has(x.was) ? { ...x, unasked: true as const } : x)) };
         const files = new Map<string, string>();
         if (job === null) {
           const { data, ordered } = arrange(raw);
@@ -837,20 +852,59 @@ async function plan(a: Args): Promise<number> {
       if (a.replan) say(prev === null ? '  the last plan is not kept as data here: the whole plan is made again' : '  only what the review changes is written again');
       if (prev !== null) Object.assign(inp.ctx, { before: prev, fresh: inp.findings.map((f) => f.id) });
       const first = await turn('planner', inp.prompt);
+      const mending = job?.mend === true;
       let done = await settle(prev === null ? first.data : mergePlan(prev, first.data, true), first.run, prev);
 
       /** the findings of one look go to the planner in one turn; the plan before it says whether a real one changed it */
       /** the findings of the last answer: the last look reads them beside what it changed */
       let asked: Finding[] = [];
+      /** what this run left as the agreed screens say; `looked` = the ids of those that a reader judged after it; `raised` = every finding that went to the planner */
+      let left: (Left & { reader?: Reader })[] = [];
+      const looked = new Set<string>(), raised: Finding[] = [];
+      /**
+       * A new change of the agreed screens that nobody asked for goes back once: the planner takes it out, or keeps it for something serious; then it is marked,
+       * and the owner is asked as always. `may`: the findings of this turn that may be left for the owner instead (checkPlan holds it): only what its reader
+       * called low or medium, never one that the last look, the owner or the foreman wants closed. A reader looks at each that is left.
+       */
+      const keepScreens = async (before: PlanData, its: Finding[]): Promise<void> => {
+        if ((inp.ctx.agreed ?? '') === '') return;
+        const news = (): string[] => newScreens(before, done.data).map((x) => x.was).filter((x) => !unasked.has(x) && !askedFor.has(x));
+        const sent = news(), rows = (done.data.screen_changes ?? []).filter((x) => sent.includes(x.was));
+        if (rows.length === 0) return;
+        for (const x of sent) unasked.add(x);
+        if (session !== '') {
+          say(`  ${rows.length} change(s) of the agreed screens that nobody asked for: back to the planner, once`);
+          const may = mending ? [] : its.filter((x) => /^(low|medium)$/i.test(x.severity) && !yes.has(x.id) && !inp.leftOpen.includes(x) && !inp.ctx.declined?.includes(x.id)).map((x) => x.id);
+          inp.ctx.mayLeave = [...(inp.ctx.mayLeave ?? []), ...may];
+          const base = done.data, back = await turn('fix', keepScreensPrompt(rows, may, prev !== null));
+          done = await settle(mergePlan(base, back.data, prev !== null), back.run, base);
+          for (const x of its as (Finding & { reader?: Reader })[]) {
+            const a = done.data.answers.find((y) => y.finding === x.id);
+            if (a !== undefined && !a.real && LEFT.test(a.how)) left.push({ finding: x.id, how: a.how.replace(LEFT, ''), rows, ...(x.reader === undefined ? {} : { reader: x.reader }) });
+          }
+          record.screens_sent_back = [...((record.screens_sent_back as Json[] | undefined) ?? []), ...rows.map((x) => ({ was: x.was, now: x.now, kept: (done.data.screen_changes ?? []).some((y) => y.was === x.was) }))];
+          save();
+        }
+        // one that comes back in other words is marked too, and is not sent back again
+        for (const x of news()) unasked.add(x);
+        const { data, files } = judge(done.data);
+        done = { data, files };
+      };
+      /** a later finding about a hole that is left begins with the id of its finding (leftNote) */
+      const names = (f: Finding, id: string): boolean => new RegExp(`^\\W*(?:finding )?${id}\\b`, 'i').test(f.text), isReal = (f: Finding): boolean => done.data.answers.some((x) => x.finding === f.id && x.real);
       const answer = async (found: Finding[]): Promise<void> => {
         if (found.length === 0) return;
         asked = found;
         const ids = found.map((f) => f.id);
         inp.ctx.ask.push(...ids);
         Object.assign(inp.ctx, { before: done.data, fresh: ids });
-        const answered = await turn('answer', answerPrompt(found, prev !== null), prev === null ? '' : answerEffort(found));
-        done = await settle(mergePlan(done.data, answered.data, prev !== null), answered.run, done.data);
+        const answered = await turn('answer', answerPrompt(found, prev !== null, (inp.ctx.agreed ?? '') !== ''), prev === null ? '' : answerEffort(found));
+        const before = done.data;
+        raised.push(...found);
+        done = await settle(mergePlan(before, answered.data, prev !== null), answered.run, before);
+        await keepScreens(before, found);
       };
+      if (prev !== null) await keepScreens(prev, inp.findings);
       const read1 = done;
       const planText = (d: PlanData, files: Map<string, string>): string => forCritic(files, ledgerRounds(d, inp.meta)) + note;
       /** a first plan: it stands whole in the start that the readers share */
@@ -866,7 +920,7 @@ async function plan(a: Args): Promise<number> {
         const its = (ids: string[]): string => d.plans.flatMap((p) => p.tasks).filter((t) => ids.includes(t.id)).map((t) => JSON.stringify(t)).join('\n');
         // the plans of the earlier groups as they are now, whole: the ones in the repo are from before this run
         const earlier = job === null ? [] : [...renderEarlier(job)].map(([f, t]) => { const to = path.join(startDir, f); writeFileSync(to, t, { mode: 0o600 }); return to; });
-        const findings = inp.findings.map((f) => { const x = d.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${f.text}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}`; }).join('\n');
+        const findings = inp.findings.map((f) => { const x = d.answers.find((y) => y.finding === f.id); return `- ${f.id}: ${f.text}\n  ${x?.real === true ? `real, task ${x.task}` : 'not real'}: ${x?.how ?? ''}${leftNote(x)}`; }).join('\n');
         return changeStart({ earlier, findings, changed: changedText(prev as PlanData, d, true), now: its(touched.changed), uses: its(touched.uses) }) + note;
       };
       const writeStart = ({ data: d, files }: typeof done, name: string): string => {
@@ -875,7 +929,7 @@ async function plan(a: Args): Promise<number> {
         writeFileSync(file, `You check a plan for one phase of a software project. Nobody has built it yet. You only read. Here stand the agreement (binding) and the code that the plan names, with line numbers. Do not open these again; look with Read, Grep and Glob for what is not here.\n\n${packFiles(top, part, docs)}\n\n${its === null ? planText(d, files) : shared(d, its)}\n`, { mode: 0o600 });
         return file;
       };
-      const mending = job?.mend === true, idle = prev !== null && (mending || samePlan(prev, read1.data));
+      const idle = prev !== null && (mending || samePlan(prev, read1.data));
       if (idle) { if (!mending) say('  the review changed nothing in the plan: no reader is needed'); }
       else {
         startDir = mkdtempSync(path.join(tmpdir(), 'gsdt-plan-start-'));
@@ -883,18 +937,22 @@ async function plan(a: Args): Promise<number> {
       }
       // in groups: no number that a finding of another group has. The numbers of a no (F201 on) go on by themselves
       let count = Math.max(0, ...[...inp.findings, ...(job === null ? [] : reviewed)].filter((f) => !f.text.startsWith(REFUSED)).map((f) => Number(f.id.slice(1))));
+      if (!idle) for (const x of left) looked.add(x.finding);
       const found = idle ? [] : await look(1, READER_ORDER, opening, count);
       await answer(found);
       // the last plan that the readers know whole; what comes after it nobody has looked at
       let known = mending ? read1.data : prev !== null && changeHidden(prev, read1.data, true) ? prev : read1.data;
       count += found.length;
       const changed = changedText(read1.data, done.data, prev !== null);
-      if (changed !== '') {
+      // a hole that is left has to be looked at by the reader who found it, also when the plan is then as it was
+      const owes = READER_ORDER.filter((k) => left.some((x) => x.reader === k));
+      if (changed !== '' || owes.length > 0) {
         const answers = done.data.answers;
-        const again = (k: Reader): string => lookPrompt(found.filter((f) => f.reader === k).map((f) => ({ finding: f, answer: answers.find((x) => x.finding === f.id) })), changed);
+        const again = (k: Reader): string => lookPrompt(found.filter((f) => f.reader === k).map((f) => ({ finding: f, answer: answers.find((x) => x.finding === f.id) })), changed === '' ? 'nothing: the answers alone' : changed);
         const read2 = done;
         // a reader whose session Claude did not name reads the whole plan again
-        const kinds = prev === null ? READER_ORDER : secondLook(found, answers, read1.data, done.data);
+        const second = changed === '' ? [] : prev === null ? READER_ORDER : secondLook(found, answers, read1.data, done.data), kinds = READER_ORDER.filter((k) => second.includes(k) || owes.includes(k));
+        for (const x of left) looked.add(x.finding);
         if (prev !== null) record.second_look = kinds;
         if (startDir !== '' && kinds.some((k) => sessions[k] === undefined)) startAgain = writeStart(read2, 'start-again.md');
         const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${opening(k)}\n${again(k)}` : again(k)), count);
@@ -904,7 +962,9 @@ async function plan(a: Args): Promise<number> {
         await answer(more);
       }
       // what an earlier run left open is not closed by the planner's own "not real"; only by the owner's no, or by a reader
-      const doubt = inp.leftOpen.filter((f) => done.data.answers.some((x) => x.finding === f.id && !x.real) && !a.owner.some((o) => o.declined && o.by === undefined && o.finding === f.id));
+      // nor is a hole that is left: one that no reader judged yet, and one that its reader calls serious while the planner says no, go to a fresh reader
+      const against = raised.filter((f) => !isReal(f) && left.some((x) => names(f, x.finding)));
+      const doubt = [...raised, ...inp.findings].filter((f) => against.includes(f) || left.some((x) => x.finding === f.id && (!looked.has(f.id) || against.some((y) => names(y, f.id))))).concat(inp.leftOpen.filter((f) => done.data.answers.some((x) => x.finding === f.id && !x.real) && !a.owner.some((o) => o.declined && o.by === undefined && o.finding === f.id)));
       const mine = (fs: Finding[]): { finding: Finding; answer: PlanData['answers'][number] | undefined }[] => fs.map((f) => ({ finding: f, answer: done.data.answers.find((x) => x.finding === f.id) }));
       let open: Finding[] = [];
       if (!samePlan(known, done.data) || doubt.length > 0) {
@@ -959,6 +1019,10 @@ async function plan(a: Args): Promise<number> {
           if (wrong.length > 0) fail(`the plan does not pass the checks with what is left open written into it:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
         }
       }
+      // a hole that a later finding names (leftNote) is mended now, or stands as an open fault: no longer on the list
+      left = left.filter((x) => !(done.data.screen_changes ?? []).some((y) => x.rows.some((z) => z.was === y.was)) && done.data.answers.some((y) => y.finding === x.finding && !y.real && LEFT.test(y.how))
+        && ![...raised.filter(isReal), ...open].some((f) => names(f, x.finding)));
+      record.left_as_agreed = [...((record.left_as_agreed as Json[] | undefined) ?? []), ...left.map((x) => ({ ...x, ...(job === null ? {} : { group: job.at + 1 }) }))];
       record.answers = done.data.answers;
       record.plan = done.data;
       if (prev !== null) {
@@ -971,7 +1035,7 @@ async function plan(a: Args): Promise<number> {
       }
       if (startDir !== '') rmSync(startDir, { recursive: true, force: true });
       startDir = startAgain = '';
-      return { ...done, open, parts };
+      return { ...done, open, left, parts };
     };
 
     const tooBig = (gs: Group[]): void => { for (const x of bigGroups(gs)) say(`  ⚠ ${x.split(':')[0]}: it goes on, but a turn for it may run out of time, and its readers see less of each`); };
@@ -1046,6 +1110,13 @@ async function plan(a: Args): Promise<number> {
       }
     };
 
+    /** Puts the holes that are left at the top of the ledger file (leftList); false = that file has nothing new to say. */
+    const topOfLedger = (left: Left[], d: PlanData): boolean => {
+      const head = whole.meta.ledgerHead ?? '', now = leftList(head, P, left, d.screen_changes ?? [], [...a.said, ...a.owner.filter((o) => o.by === undefined).map((o) => o.words)], a.replan);
+      whole.meta.ledgerHead = now;
+      return whole.meta.ledger !== null || now !== head;
+    };
+
     /** Each group in its order; then all of them together. */
     const inGroups = async ({ groups, tail }: { groups: Group[]; tail: string }): Promise<Made> => {
       const of = groups.length;
@@ -1104,7 +1175,7 @@ async function plan(a: Args): Promise<number> {
           for (const k of ['last_look', 'tasks', 'second_look']) delete record[k];
           save();
           nowGroup = 0;
-          done.push({ key: key(i), findings, open: m.open });
+          done.push({ key: key(i), findings, open: m.open, ...(m.left.length > 0 ? { left: m.left } : {}) });
         }
         if (done.length === i) done.push({ key: key(i), findings: [], open: [] });
         keep({ done, parts });
@@ -1248,8 +1319,9 @@ async function plan(a: Args): Promise<number> {
       if (wrong.length > 0 && look !== undefined && look.found.length > 0) keep(look.first);
       if (wrong.length > 0) fail(`the groups do not fit together:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
       const all = cutThem(joined, (ps) => build(ps).files, wrongOf), data = joinParts(all), { files, rounds, plans } = build(all);
+      const listed = topOfLedger(done.flatMap((d) => d.left ?? []), data);
       return {
-        data: { ...data, answers: oneAnswer(all) }, files, parts: all, open: done.flatMap((d) => d.open), rounds: whole.meta.ledger === null ? '' : renderLedgerFile(data, whole.meta, rounds),
+        data: { ...data, answers: oneAnswer(all) }, files, parts: all, open: done.flatMap((d) => d.open), rounds: listed ? renderLedgerFile(data, whole.meta, rounds) : '',
         threats: all.flatMap((p, i) => threatIds(p, P, i + 1)), groups: renderGroups(P, whole.title, madeWhere(groups, all).map((g, i) => ({ ...g, plans: plans[i] ?? [] })), tail, a.replan ? readTwice(readText(`${pd}/${P}${GROUPS_SUFFIX}`)) ?? 0 : answeredRounds(readText(`${pd}/${P}${LEDGER_SUFFIX}`))),
       };
     };
@@ -1281,7 +1353,7 @@ async function plan(a: Args): Promise<number> {
       const m = await make(whole);
       const filesOf = ([d]: PlanData[]): Map<string, string> => (d === m.data ? m.files : renderPlans(d as PlanData, whole.items, { ...whole.meta, open: m.open }));
       const d = cutThem(keepTrue([m.data]), filesOf, (ps) => textsOf([...planProblems(ps[0] as PlanData, { ...whole.ctx, size: undefined }), ...fileProblems(whole, filesOf(ps), gsd)]))[0] as PlanData;
-      made = { data: d, files: filesOf([d]), open: m.open, rounds: whole.meta.ledger === null ? '' : renderLedgerFile(d, whole.meta), threats: threatIds(d, P), groups: '' };
+      made = { data: d, files: filesOf([d]), open: m.open, rounds: topOfLedger(m.left, d) ? renderLedgerFile(d, whole.meta) : '', threats: threatIds(d, P), groups: '' };
     } else made = await inGroups(groups);
     const { data, files, open } = made;
     record.plans = [...files.keys()];
