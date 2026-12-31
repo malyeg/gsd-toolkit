@@ -250,14 +250,14 @@ const callName = (c: string): string => {
 /** every name that such an entry gives, as it stands in code: name( … ), Type.name, ownPress, old_sum, class Trip. A lone plain word ("notes") may be prose, so it is none. */
 /** words of prose that stand where a name could: "the type of cost", "a new const for it" */
 const PROSE = new Set('a an and as at by for from in is it its of on or per that the this to when which with if while switch catch return function'.split(' '));
-const codeNames = (c: string): string[] => {
+export const codeNames = (c: string): string[] => {
   const x = noFile(c), looks = (t: string): boolean => /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(t) && /[A-Z_$.\d]/.test(t);
   // "the class page" speaks of one, "class Page" makes it
   const declared = [...x.matchAll(/(?<!\b(?:an?|the|new|of|for)\s+)\b(?:class|type|interface|enum|function|def|struct|const|let|var)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1] as string);
   return [...new Set([...declared, ...[...x.matchAll(/([A-Za-z_$][\w$]+)\(/g)].map((m) => m[1] as string), ...x.split(/,|;|:|\band\b/).map((t) => t.trim()).filter(looks)])].filter((n) => !PROSE.has(n));
 };
-const lastPart = (name: string): string => name.split('.').at(-1) as string;
-const wholeWord = (name: string): RegExp => new RegExp(`(?<![\\w$])${name.replace(/[.$]/g, '\\$&')}(?![\\w$])`, 'g');
+export const lastPart = (name: string): string => name.split('.').at(-1) as string;
+export const wholeWord = (name: string): RegExp => new RegExp(`(?<![\\w$])${name.replace(/[.$]/g, '\\$&')}(?![\\w$])`, 'g');
 /** the name, and of "tripApi.addCost" also addCost alone; of "Trip.total" only a call total( … ), for the word alone is prose */
 const placesOf = (name: string, text: string): number[] => {
   const last = lastPart(name), alone = last === name ? [] : [...text.matchAll(wholeWord(last))].filter((m) => text[m.index - 1] !== '.' && (/[A-Z_$\d]/.test(last) || text[m.index + last.length] === '('));
