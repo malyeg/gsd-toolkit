@@ -12,6 +12,8 @@ import { reviewRunDirectory } from '../../src/review-recovery.ts';
 import { renderGroups } from '../../src/plan-groups.ts';
 import type { Group } from '../../src/plan-groups.ts';
 import { plansHash } from '../../src/common.ts';
+import { lastLookText } from '../../src/last-look.ts';
+import type { Left } from '../../src/last-look.ts';
 import { aboutHash, saveQuestions, sets } from '../../src/questions.ts';
 import { handInReview } from '../../src/commands/reqs.ts';
 import { uiFixLook } from './ui-fixture.ts';
@@ -201,7 +203,7 @@ it('a phase that gsdt-plan would plan in groups stops before the plan is paid, a
   unplanned(w, specOf(150));
   const r = await w.run('1', '--no-wait');
   assert.notEqual(r.rc, 0);
-  assert.match(r.out + r.err, /This phase has 150 promises\. From 150 on gsdt-plan plans a phase in groups, and the foreman cannot review one yet\. You can plan and review it yourself \(gsdt-plan 1, then follow gsdt-flow-next 1\) and start me again when that says step=execute, or first move a part into a phase of its own with gsdt-start --insert 1\./);
+  assert.match(r.out + r.err, /This phase has 150 promises\. From 150 on gsdt-plan plans a phase in groups, and the foreman cannot review one yet\. You can plan and review it yourself \(gsdt-plan 1, then follow gsdt-flow-next 1\) and start me again when that says step=last-look or step=execute, or first move a part into a phase of its own with gsdt-start --insert 1\./);
   assert.deepEqual(paid(w), []);
 });
 
@@ -261,7 +263,7 @@ it('a phase planned in groups by hand stops before the review', async (w) => {
   w.git(w.wt, 'commit', '-qm', 'in groups');
   const r = await w.run('1', '--no-wait');
   assert.notEqual(r.rc, 0);
-  assert.match(r.out + r.err, /This phase is planned in groups \(01-GROUPS\.md\), and the foreman cannot review one yet\. You can review it yourself \(follow gsdt-flow-next 1\) and start me again when that says step=execute\./);
+  assert.match(r.out + r.err, /This phase is planned in groups \(01-GROUPS\.md\), and the foreman cannot review one yet\. You can review it yourself \(follow gsdt-flow-next 1\) and start me again when that says step=last-look or step=execute\./);
   assert.deepEqual(paid(w), []);
 });
 
@@ -1263,7 +1265,15 @@ function heldFinding(w: World): string {
   save('folded in');
   put('DESIGN-REVIEW.md', `${get('DESIGN-REVIEW.md').replace('findings: none', 'findings: listed')}D3 | medium | /rooms | edit | shot 2 | asked: R1; lost draft | warn | before group 2 | owner: the owner (1-job-x): before group 2 "the rooms": the draft has to stay\n`);
   save('held');
+  lookedAt(w, []);
   return pd;
+}
+/** the last look at all plans is over, and leaves this */
+function lookedAt(w: World, left: Left[]): void {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  writeFileSync(`${pd}/01-LAST-LOOK.md`, lastLookText('01', 'done', plansHash(pd, '01'), left));
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'the last look');
 }
 /** a build that does what it is told: the plans of the wave in its prompt; and a design job that follows the flow */
 const byWave = (w: World): string => `${w.does('wave', "const n=/--wave (\\d+)/.exec(ask)?.[1]??'all';fs.appendFileSync(here+'/waves',n+' ');for(const x of ['01','02'])if((n==='all'||Number(n)===Number(x))&&!has(x+'-SUMMARY.md'))put(x+'-SUMMARY.md','---\\nphase: 01\\nplan: '+x+'\\n---\\ndone\\n');done();say({type:'result',is_error:false,total_cost_usd:0.5,structured_output:out});process.exit(0)")}!`;
@@ -1283,6 +1293,48 @@ it('the turn of the group: the groups before it are built, the mend goes to the 
   assert.match(readFileSync(`${pd}/01-UI-NO.md`, 'utf8'), /^- F201: D3, medium, .*lost draft/m);
   assert.match(readFileSync(`${pd}/01-DESIGN-REVIEW.md`, 'utf8'), /^D3 .*\| fixed \|/m);
   assert.equal(existsSync(`${pd}/01-02-SUMMARY.md`), true);
+});
+
+for (const brave of [true, false]) it(`the last look asks about agreed screens: one question before the build, also when ${brave ? 'brave' : 'careful'}; "as it is" is written down and then it is built`, async (w) => {
+  const pd = heldFinding(w), hole = (id: string, lost: string): Left => ({ id, plan: '02', task: '', what: 'a failed save closes the form', test: '', hand: '', screen: { lost, change: 'the form stays open', owner: '' } });
+  if (brave) writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'level: brave — all five lines of the sheet say no\nknown: -\n');
+  lookedAt(w, [hole('L1', 'the text they wrote'), hole('L2', 'the picture they chose')]);
+  writeFileSync(`${w.root}/bin/gsd_run`, `#!/usr/bin/env node
+const a=process.argv.slice(2),say=o=>console.log(JSON.stringify(o)),{execFileSync:x}=require('node:child_process');
+if(a[0]==='runtime-identity')say({packageName:'@opengsd/gsd-core'});
+else if(a[1]==='commit'){x('git',['add',a[4]]);x('git',['commit','-qm',a[2]]);say({committed:true})}
+else process.exit(1);
+`);
+  chmodSync(`${w.root}/bin/gsd_run`, 0o755);
+  w.ways({ execute: byWave(w) });
+  const one = await w.run('1', '--no-wait'), ids = allIds(one.out);
+  assert.equal(one.rc, 3, one.out + one.err);
+  assert.equal(ids.length, 1, 'all of it in one question');
+  const q = (await w.run('questions')).out;
+  assert.match(q, /the text they wrote[\s\S]*the form stays open[\s\S]*the picture they chose/);
+  assert.match(q, /1\. Add it \(recommended\)/);
+  assert.deepEqual(kinds(w), [], 'nothing is built before the answer');
+  assert.equal((await w.run('answer', ids[0] as string, '2')).rc, 0);
+  const two = await w.run('1', '--no-wait');
+  assert.match(readFileSync(`${pd}/01-LAST-LOOK.md`, 'utf8'), /^owner: as it is: "[^"]*[Bb]uild it as it is[^"]*"$/m, two.out + two.err);
+  assert.equal(kinds(w)[0], 'execute', two.out + two.err);
+});
+
+for (const brave of [true, false]) it(`what the last look left as a must-have: ${brave ? 'brave builds it' : 'careful asks once, "build it with the test" first'}`, async (w) => {
+  const pd = heldFinding(w);
+  if (brave) writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'level: brave — all five lines of the sheet say no\nknown: -\n');
+  lookedAt(w, [{ id: 'L1', plan: '02', task: '', what: 'plan 02 waits for a refusal that never comes', test: 'a save of zero is refused', hand: '' }]);
+  w.ways({ execute: byWave(w) });
+  const one = await w.run('1', '--no-wait');
+  if (brave) return assert.equal(kinds(w)[0], 'execute', one.out + one.err);
+  const ids = allIds(one.out);
+  assert.equal(ids.length, 1, one.out + one.err);
+  assert.deepEqual(kinds(w), []);
+  assert.match((await w.run('questions')).out, /waits for a refusal[\s\S]*a save of zero is refused[\s\S]*1\. Build it with the test \(recommended\)/);
+  assert.equal((await w.run('answer', ids[0] as string, '1')).rc, 0);
+  const two = await w.run('1', '--no-wait');
+  assert.equal(kinds(w)[0], 'execute', two.out + two.err);
+  assert.doesNotMatch(two.out, /waits for a refusal[^\n]*\n[\s\S]*Build it with the test/, 'asked once');
 });
 
 it('the turn of the group, and nobody mends it: the run stops there and says why, the group is not built', async (w) => {

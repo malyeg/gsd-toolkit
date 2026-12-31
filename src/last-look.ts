@@ -7,19 +7,21 @@ import { GROUPS_SUFFIX, readGroups } from './plan-groups.ts';
 import type { PlanData, PlanTask } from './planner.ts';
 
 export const LAST_LOOK_SUFFIX = '-LAST-LOOK.md';
+/** skipped: the plans are not kept as data on this computer, so nobody could look and mend. It holds nothing up, and the proof says it */
+export type Looked = 'done' | 'part' | 'skipped';
 /** none: this phase has no such look; missing: nobody looked; part: it was cut off and can go on; ask: it is over, and the
     owner has to decide about a screen; done */
 export type LastLook = { state: 'none' | 'missing' | 'part' | 'ask' | 'done'; /** a plan is another one since the look: no gate, one line */ byHand: boolean };
 
-const headOf = (file: string): { look: '' | 'done' | 'part'; plans: string } => lookHead(readFileSync(file, 'utf8'));
-export function lookHead(text: string): { look: '' | 'done' | 'part'; plans: string } {
+const headOf = (file: string): { look: '' | Looked; plans: string } => lookHead(readFileSync(file, 'utf8'));
+export function lookHead(text: string): { look: '' | Looked; plans: string } {
   const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
-  const look = /^look: (done|part)\s*$/m.exec(head)?.[1], plans = /^plans: ([0-9a-f]{64})\s*$/m.exec(head)?.[1];
-  return look === undefined || plans === undefined ? { look: '', plans: '' } : { look: look as 'done' | 'part', plans };
+  const look = /^look: (done|part|skipped)\s*$/m.exec(head)?.[1], plans = /^plans: ([0-9a-f]{64})\s*$/m.exec(head)?.[1];
+  return look === undefined || plans === undefined ? { look: '', plans: '' } : { look: look as Looked, plans };
 }
 
 /** What it found, for the proof of the phase, before and after the build: '' = nobody looked to the end. */
-export const lastLookSaid = (pd: string, P: string): '' | 'done' | 'part' => (isFile(`${pd}/${P}${LAST_LOOK_SUFFIX}`) ? headOf(`${pd}/${P}${LAST_LOOK_SUFFIX}`).look : '');
+export const lastLookSaid = (pd: string, P: string): '' | Looked => (isFile(`${pd}/${P}${LAST_LOOK_SUFFIX}`) ? headOf(`${pd}/${P}${LAST_LOOK_SUFFIX}`).look : '');
 
 /** A phase planned in two groups or more, also when it is built. */
 export function hasLastLook(pd: string, P: string): boolean {
@@ -40,7 +42,7 @@ export function lastLook(pd: string, P: string): LastLook {
   // it may be one that the owner has to decide
   if (broken.length > 0) return is('missing');
   if (look === 'done' && toAsk(left).length > 0) return is('ask');
-  return is(look, look === 'done' && plans !== plansHash(pd, P));
+  return is(look === 'part' ? 'part' : 'done', look === 'done' && plans !== plansHash(pd, P));
 }
 
 /** A serious finding that the last mend did not close. `test`: the test that is red while it is so; '' = no test can show it, and `hand` says what a person looks at. */
@@ -51,9 +53,9 @@ export type Left = { id: string; plan: string; /** '' = no task is named */ task
 export const toAsk = (left: Left[]): Left[] => left.filter((x) => x.screen !== undefined && x.screen.owner === '');
 const one = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
-export function lastLookText(P: string, look: 'done' | 'part', plans: string, left: Left[]): string {
+export function lastLookText(P: string, look: Looked, plans: string, left: Left[]): string {
   const entry = (x: Left): string => `## ${x.id} — plan ${x.plan}${x.task === '' ? '' : `, task ${x.task}`}\n\nwhat: ${one(x.what)}\n${x.screen !== undefined ? `screen: ${one(x.screen.change)}\nlost: ${one(x.screen.lost)}\nowner: ${one(x.screen.owner) || 'not asked yet'}` : x.test === '' ? `by hand: ${one(x.hand)}` : `test: ${one(x.test)}`}\n`;
-  return `---\nlook: ${look}\nplans: ${plans}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${left.length === 0 ? 'Nothing serious is left.\n' : `Found and not mended. Each is a must-have of the plan it names: the build writes the test first, or a person checks it by hand. One with "screen:" is no duty of the build: only the owner changes an agreed screen.\n\n${left.map(entry).join('\n')}`}`;
+  return `---\nlook: ${look}\nplans: ${plans}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${look === 'skipped' ? 'Nobody looked: the plans are not kept as data on this computer (planned by hand or elsewhere), or what they are based on changed since.\n' : left.length === 0 ? 'Nothing serious is left.\n' : `Found and not mended. Each is a must-have of the plan it names: the build writes the test first, or a person checks it by hand. One with "screen:" is no duty of the build: only the owner changes an agreed screen.\n\n${left.map(entry).join('\n')}`}`;
 }
 
 /** What is left, read back. An entry that cannot be read is named: nobody may take it for closed. */

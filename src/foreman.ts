@@ -140,7 +140,7 @@ export function decide(f: Facts): Next {
   const early = EARLY.includes(f.step) || (!late && TWICE.includes(f.step));
   // a job may not touch STACK-CHOICE.md at all (ownerFiles), so none can fill it in
   if (f.step === 'stack') return { do: 'stop', why: 'the next step is stack: the tech stack is chosen with you, by hand (the gsdt-stack skill)' };
-  if (!late && !early && !['review', 'replan', 'execute'].includes(f.step)) return { do: 'stop', why: `the next step is ${f.step || 'not known'}: not one the foreman does yet` };
+  if (!late && !early && !['review', 'replan', 'last-look', 'execute'].includes(f.step)) return { do: 'stop', why: `the next step is ${f.step || 'not known'}: not one the foreman does yet` };
   const needsYes = f.step === 'replan' || (f.step === 'execute' && !f.handBefore);
   if (needsYes && f.review === '') return { do: 'stop', why: 'there is no review the owner could have answered' };
   if (f.faults === 'new') return { do: 'ask', why: 'the plan is written, but not ready to build' };

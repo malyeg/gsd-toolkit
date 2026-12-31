@@ -310,7 +310,7 @@ export function ownerFilesChanged(before: Record<string, string>, after: Record<
 }
 
 /** the jobs that write plans; and those that compare the screens with the reviewed design */
-export const PLANS_CHANGE = ['plan', 'replan', 'gaps'];
+export const PLANS_CHANGE = ['plan', 'replan', 'last-look', 'gaps'];
 export const STAMPS = ['design-validate', 'ui-phase'];
 const stampOf = (text: string): string => lf(text).split('\n').filter((l) => /^(inputs|spec|comparison):/.test(l)).join('\n');
 /** What only some jobs may change: each plan, and the stamp that says which text the design review saw. Empty for the jobs that may.

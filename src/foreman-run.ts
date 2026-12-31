@@ -9,6 +9,7 @@ import { acceptRoomWall } from './accept.ts';
 import { Awake, mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
+import { lastLeft, toAsk } from './last-look.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, leftAsAgreed, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
 import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiAgree, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
@@ -271,14 +272,14 @@ async function runPhase(o: RunAsk): Promise<number> {
       const step = /^step=(\S+)/m.exec(f.stdout)?.[1] ?? '';
       const program = /^run=\s*["']?(gsdt-[a-z-]+)([^\n]*)/m.exec(f.stdout);
       const wave = /^run=.*--wave (\d+)$/m.exec(f.stdout)?.[1] ?? '';
-      const planner = (step === 'replan' || step === 'plan') && program?.[1] === 'gsdt-plan' ? (program[2] as string).trim().split(/\s+/) : null;
+      const planner = (step === 'replan' || step === 'plan' || step === 'last-look') && program?.[1] === 'gsdt-plan' ? (program[2] as string).trim().split(/\s+/) : null;
       if (['replan', 'execute'].includes(step) && program !== null && planner === null) halt(`the step ${step} is the program ${program[1]}, which the foreman does not run yet. Run it by hand, then start again`);
       // gsdt-plan writes its files and then commits them: killed in between, a part of a plan stands there and looks like one
       const cut = records().at(-1);
-      if (cut?.kind === 'replan' && cut.result === 'failed' && confGet(main, 'planner') === 'gsdt' && !clean(pd)) halt(`the planner was cut off, and ${path.relative(top, pd)} has changes that are not committed: look at them (git status), undo or commit them, then start again`);
+      if (((cut?.kind === 'replan' && confGet(main, 'planner') === 'gsdt') || cut?.kind === 'last-look') && cut.result === 'failed' && !clean(pd)) halt(`the planner was cut off, and ${path.relative(top, pd)} has changes that are not committed: look at them (git status), undo or commit them, then start again`);
       const review = isFile(`${pd}/${p}-REVIEWS.md`) ? createHash('sha256').update(readFileSync(`${pd}/${p}-REVIEWS.md`)).digest('hex') : '';
       const about = aboutHash(pd);
-      if (!isFile(`${dir}/first.json`)) publish(`${dir}/first.json`, { review, about, hand: step === 'execute' ? foldedByHand() : step === 'replan' && planOpen(pd, p).length > 0 && reviewIn(top, pd, p) });
+      if (!isFile(`${dir}/first.json`)) publish(`${dir}/first.json`, { review, about, hand: step === 'execute' || step === 'last-look' ? foldedByHand() : step === 'replan' && planOpen(pd, p).length > 0 && reviewIn(top, pd, p) });
       const first = readJson<{ review: string; about: string; hand: boolean }>(`${dir}/first.json`);
       const saved = readJson<Answered>(givenFile);
       const given = saved !== null && saved.review === review && saved.about === about ? saved : null;
@@ -531,6 +532,24 @@ async function runPhase(o: RunAsk): Promise<number> {
         await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '', decided: along(foremans, foremans.filter((d) => its.includes(`${d.id}: ${didWords(d)}`))) }, record, about, undefined, said);
         continue;
       }
+      // two readers and their mends, by the program; or the owner's word to what it asks about the agreed screens
+      if (kind === 'last-look') {
+        const holes = toAsk(lastLeft(pd, p).left), word: string[] = [];
+        if (holes.length > 0) {
+          const id = holes.map((x) => x.id).join(' and '), told = sets(dir).filter((s) => s.step === step && s.about === about).flatMap((s) => s.questions.flatMap((q) => answerOf(dir, q.id) ?? [])), clear = told.find((x) => x.choice === 1 || x.choice === 2);
+          if (clear === undefined) {
+            const open = openSet(dir, step, about), more = holes.length > 1;
+            if (!(await owner(open !== null && answersOf(open) === null ? open : save(step, [{ text: `Before the build, the last look at the plans found ${more ? `${holes.length} things` : 'one thing'} that only a change of your agreed screens would mend. ${holes.map((x) => `${x.id}: without it a person loses this: ${x.screen?.lost}. The smallest change: ${x.screen?.change}.`).join(' ')} Do we add ${more ? 'them' : 'it'}?${told.length > 0 ? ' Please answer 1 or 2: words alone cannot settle this one.' : ''}`, findings: [], options: [{ label: 'Add it', effect: `the plan gets ${more ? 'these changes' : 'this change'}, and you see the new words of the screens before the build`, leaves_out: [] }, { label: 'Build it as it is', effect: `${id} stays open: it stands in the list before the merge, for you to check by hand`, leaves_out: [] }], recommended: 1 }])))) return 3;
+            continue;
+          }
+          const words = [clear.words, ...told.filter((x) => x.choice === 0).map((x) => x.words)].filter((x) => x.trim() !== '').join(' ').replace(/\s+/g, ' ') || (clear.choice === 1 ? 'add it' : 'build it as it is');
+          for (const x of holes) word.push(clear.choice === 1 ? '--add' : '--as-is', `${x.id}: ${words}`);
+        }
+        const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
+        const [cmd, args] = selfArgv('plan', [...(planner ?? [n, '--last-look']), ...word, ...(model === '' ? [] : ['--model', model]), '--record', record]);
+        await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about);
+        continue;
+      }
       if (kind === 'plan' && planner !== null) {
         groupsStop(); // before the plan is paid
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
@@ -550,6 +569,18 @@ async function runPhase(o: RunAsk): Promise<number> {
         ids = `\n\nThe findings have ids${planner !== null ? ` (gsdt-plan ${n} --findings)` : ''}:\n${list.text}\nName in "findings" of each question the ids it is about, and in "leaves_out" of an option the ids this choice leaves out of the plan. Each id belongs to one question, a wrong finding too: the recommended option leaves it out.`;
         if (brave) ids += BRAVE_WORDS;
         findings = list.ids;
+      }
+      // brave builds it, and the list before the merge names it; careful asks once
+      if (kind === 'execute' && levelNow() === 'careful') {
+        const duties = lastLeft(pd, p).left.filter((x) => x.screen === undefined), left1 = 'last-look-left', put = sets(dir).filter((s) => s.step === left1).at(-1), more = duties.length > 1;
+        if (duties.length > 0 && builtPlans(pd, p).done === 0) {
+          const told = (put?.questions ?? []).flatMap((q) => answerOf(dir, q.id) ?? []).at(-1);
+          if (told === undefined || told.choice === 0) {
+            if (!(await owner(put !== undefined && told === undefined ? put : save(left1, [{ text: `The last look at all plans found ${more ? `${duties.length} clashes` : 'a clash'} that its mends did not surely close. ${duties.map((x) => `${x.id}, plan ${x.plan}: ${x.what} ${x.test === '' ? `No test can show it, a person looks: ${x.hand}` : `The test for it: ${x.test}`}.`).join(' ')} Do we build now?${told === undefined ? '' : ` You said: "${told.words}". Please answer 1 or 2: words alone cannot settle this one.`}`, findings: [], options: [{ label: 'Build it with the test', effect: 'the plan has it as a must: the test is written first and has to go green; what no test shows stands in the list before the merge', leaves_out: [] }, { label: 'Stop here', effect: 'nothing is built, and you change the plan by hand', leaves_out: [] }], recommended: 1 }])))) return 3;
+            continue;
+          }
+          if (told.choice === 2) halt(`you said stop before the build, because of ${duties.map((x) => x.id).join(', ')} in ${p}-LAST-LOOK.md. Change the plan by hand, commit it, take the entry out of that file, then start again`);
+        }
       }
       if (kind === 'execute') tellHoles();
       const no = recs.at(-1)?.refused ?? '';
@@ -1236,7 +1267,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   function groupsStop(): void {
     const g = groupsAhead(top, pd, p, n), file = `${p}-GROUPS.md`;
     if (!g.groups) return;
-    const planned = builtPlans(pd, p).total > 0, when = 'and start me again when that says step=execute';
+    const planned = builtPlans(pd, p).total > 0, when = 'and start me again when that says step=last-look or step=execute';
     halt(`${isFile(`${pd}/${file}`) ? `This phase is planned in groups (${file})` : `This phase has ${g.ids} promises. From ${g.from} on gsdt-plan plans a phase in groups`}, and the foreman cannot review one yet. ${planned
       ? `You can review it yourself (follow gsdt-flow-next ${n}) ${when}.`
       : `You can plan and review it yourself (gsdt-plan ${n}, then follow gsdt-flow-next ${n}) ${when}, or first move a part into a phase of its own with gsdt-start --insert ${n}.`}`);
@@ -1428,7 +1459,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     }
     let result = form?.result ?? 'failed', said = form?.said ?? String(last?.result ?? end.why), until = limitOf(ev);
     if ((was.kind === 'review' || was.kind === 'reqs-review') && caught.length === 0) [result, said, until] = reviewEnd(was, end, jd);
-    const plan = (was.kind === 'replan' || was.kind === 'plan') && was.run !== '' ? planEnd(end.code, isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : end.why, readJson(was.run)) : null;
+    const plan = ['replan', 'plan', 'last-look'].includes(was.kind) && was.run !== '' ? planEnd(end.code, isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : end.why, readJson(was.run)) : null;
     if (plan !== null) ({ result, said, until } = plan);
     if (until > 0) result = 'usage limit';
     const ids = was.kind === 'prepare' ? was.findings : undefined, no = ids === undefined || (form?.questions ?? []).length === 0 ? '' : findingsProblem(form?.questions ?? [], Object.keys(ids));
@@ -1462,7 +1493,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     // gsdt-plan commits all of a plan or nothing: what stands there counts, also when it was killed before it could say so
     const replanned = was.kind === 'replan' && ((result === 'moved_on' && moved) || (plan !== null && reviewIn(top, pd, p)));
     // ui-agree brings the plans and the agreed screens together: the answers to the review go on holding
-    if (ran && ['replan', 'gaps', 'ui-agree', ...ADDS_GAPS].includes(was.kind) && given !== null && given.about === was.about && caught.length === 0 && end.about !== '' && (was.kind !== 'replan' || plan === null || replanned || end.about === was.about)) {
+    if (ran && ['replan', 'last-look', 'gaps', 'ui-agree', ...ADDS_GAPS].includes(was.kind) && given !== null && given.about === was.about && caught.length === 0 && end.about !== '' && (was.kind !== 'replan' || plan === null || replanned || end.about === was.about)) {
       const { about } = end; // as the job left them, not as somebody changed them since
       write(givenFile, { ...given, about, chain: [...given.chain, about], folded: given.folded || replanned });
     }

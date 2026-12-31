@@ -1536,6 +1536,21 @@ async function plan(a: Args): Promise<number> {
     };
 
     const groups = await theGroups();
+    if (a.last && (groups === null || keptParts(top, pd, P, groups.groups, whole.basis).some((k) => k.part === null))) {
+      const f = pl.rel(lookFile), had = isFile(lookFile) ? readFileSync(lookFile, 'utf8') : null, why = 'nobody looked at all plans together: they are not kept as data on this computer (planned by hand or elsewhere), or what they are based on changed since';
+      say(`⚠ ${why}`);
+      if (!a.dry) {
+        writeFileSync(lookFile, lastLookText(P, 'skipped', plansHash(pd, P), []));
+        const c = gsd(['query', 'commit', `docs(${P}): no last look at all plans`, '--files', f]);
+        if (!c.ok || (c.json?.committed !== true && c.json?.skipped !== true)) {
+          if (had === null) rmSync(lookFile, { force: true }); else writeFileSync(lookFile, had);
+          fail(`gsd-core did not commit ${f}: ${c.words}`);
+        }
+      }
+      close(a.dry ? 'dry-run' : 'skipped', why);
+      say(`  next: step=${flowStep(top, n, a.ui).step || '?'} (gsdt-flow-next ${n})`);
+      return 0;
+    }
     let made: Made;
     if (groups === null) {
       const ids = whole.items.length, most = idsIn(a.minutes);

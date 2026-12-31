@@ -4045,6 +4045,19 @@ test('gsdt-plan --last-look: one reader without a good answer: it goes on and sa
   assert.equal(r.record.together.unsure, 'not looked at');
 });
 
+test('gsdt-plan --last-look: plans that are not kept as data here are never planned anew; it says that nobody looked, and the build goes on', () => {
+  const w = lastWorld(), before = [1, 2, 3, 4].map((k) => text(w, `02-0${k}-PLAN.md`));
+  rmSync(path.join(path.resolve(w.wt, sh(w.wt, 'git', ['rev-parse', '--git-common-dir']).toString().trim()), 'gsdt-plan'), { recursive: true });
+  const r = w.run(['2', '--last-look'], [], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.together.length + r.forgot.length + r.calls.length, 0, 'no AI');
+  assert.match(r.out + r.err, /nobody looked at all plans together/);
+  assert.match(text(w, '02-LAST-LOOK.md'), /^look: skipped$/m);
+  assert.deepEqual([1, 2, 3, 4].map((k) => text(w, `02-0${k}-PLAN.md`)), before);
+  assert.equal(clean(w), '');
+  assert.match(w.flow(), /^step=execute$/m);
+});
+
 // a reader whose memory was squeezed (compacted) on the way no longer holds the plans
 const looked = (session: string, squeezed: number | null, findings: Any[] = []): Any => ({ session, squeezed, cost: 0.1, out: { pairs: [{ name: 'g2', made: 'g2', used: 'g2' }], findings } });
 const logs = (w: World): Record<string, string> => ({ ...LATER, CLAUDE_CONFIG_DIR: path.join(w.stub, 'claude') });
