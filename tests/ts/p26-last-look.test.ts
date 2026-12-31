@@ -2,7 +2,8 @@
 // done, cut off, and were plans changed by hand after it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { compactions } from '../../src/compactions.ts';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { plansHash } from '../../src/common.ts';
@@ -104,4 +105,25 @@ test('one that only a new screen behaviour mends waits for the owner: asked once
   writeFileSync(f, readFileSync(f, 'utf8').replace(/^lost: .*$/m, ''));
   assert.deepEqual(lastLeft(pd, '02'), { left: [L1], broken: ['L3'] });
   assert.equal(lastLook(pd, '02').state, 'missing', 'one that nobody can read may be such a one: never on to the build');
+});
+
+test('a squeezed memory: the log of a session says how often it was compacted, and no log is not the same as never', () => {
+  const home = mkdtempSync(path.join(tmpdir(), 'gsdt-compact-')), dir = path.join(home, 'projects', '-some-place');
+  try {
+    mkdirSync(dir, { recursive: true });
+    const line = (o: object): string => `${JSON.stringify(o)}\n`, cut = line({ type: 'system', subtype: 'compact_boundary' });
+    const say = line({ type: 'user', message: { content: 'a text that names "subtype":"compact_boundary" is no compaction' } });
+    writeFileSync(path.join(dir, 'clean.jsonl'), say);
+    writeFileSync(path.join(dir, 'twice.jsonl'), say + cut + say + cut);
+    writeFileSync(path.join(dir, 'torn.jsonl'), `${say}${cut}{"type":"us`);
+    writeFileSync(path.join(dir, 'empty.jsonl'), '');
+    assert.equal(compactions('clean', home), 0);
+    assert.equal(compactions('twice', home), 2);
+    assert.equal(compactions('torn', home), 1, 'a last line cut off by a stop does not hide the others');
+    assert.equal(compactions('empty', home), null, 'nothing in it: not known');
+    assert.equal(compactions('nowhere', home), null, 'no log: not known');
+    assert.equal(compactions('', home), null);
+    assert.equal(compactions('../-some-place/twice', home), null, 'an id is never a path');
+    assert.equal(compactions('clean', path.join(home, 'none')), null, 'no folder: not known');
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });
