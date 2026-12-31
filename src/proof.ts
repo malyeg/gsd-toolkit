@@ -14,6 +14,7 @@ import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findin
 import type { ReviewKind, Verdict } from './findings.ts';
 import { flat, reviewRead, tables } from './planner.ts';
 import type { ReviewRead } from './planner.ts';
+import { hasLastLook, lastLeft, lastLookSaid } from './last-look.ts';
 import { planProgress, roadmapPhaseTitle } from './roadmap.ts';
 import { relUnder } from './spawn.ts';
 import { uatResults } from './uat.ts';
@@ -424,6 +425,16 @@ export function phaseProof(o: ProofInput): PhaseProof {
   if (!isFile(f('REVIEWS.md'))) row('plan review', 'missing', `no ${p}-REVIEWS.md`, '', again);
   else if (unusable !== null) row('plan review', byGroup?.rounds.every((x) => x.state === 'good' || x.state === 'old') && byGroup.odd.length === 0 ? 'old' : 'missing', `${p}-REVIEWS.md is no usable review: ${unusable}`, '', again);
   else reviewed('plan', 'REVIEWS.md', planRead(read(f('REVIEWS.md'))), 'plan review', again);
+  if (hasLastLook(pd, p)) {
+    const look = lastLookSaid(pd, p), { left, broken } = lastLeft(pd, p);
+    // a phase that is being built cannot make it any more
+    const go = total > 0 && done === 0 ? `gsdt-plan ${n} --last-look` : '';
+    // the build shows such a one with a test, or a person does: this page saw neither, so it never calls it proven
+    if (left.length + broken.length > 0) row('last look', 'open', `found and not mended before the build: ${[...left.map((x) => `${x.id} (plan ${x.plan}) ${x.what}${x.test === '' ? '' : ` [a test has to show it: ${x.test}]`}`), ...broken.map((x) => `${x} cannot be read`)].join('; ')}`);
+    else if (look === 'done') row('last look', 'good');
+    else row('last look', 'missing', look === 'part' ? 'it was cut off' : 'nobody held all plans beside each other right before the build', '', go);
+    for (const x of left) if (x.test === '') notTested.push(`last look ${x.id}: ${x.what}: a person checks it: ${x.hand}`);
+  }
   if (!isFile(f('REVIEW.md'))) row('code review', 'missing', `no ${p}-REVIEW.md`, '', `/gsd-code-review ${n}`);
   else {
     const { sha, fixes } = reviewed('code', 'REVIEW.md', codeReviewRead(read(f('REVIEW.md'))), 'code review', `/gsd-code-review ${n}`);

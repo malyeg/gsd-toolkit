@@ -12,6 +12,8 @@ import { reviewFindings, reviewRead } from '../../src/planner.ts';
 import { badRows, commitCode, notTried, shownCommand, unpublished, type PhaseProof } from '../../src/proof.ts';
 import { uiCodeState } from '../../src/ui.ts';
 import { planWords } from '../../src/foreman.ts';
+import { lastLookText } from '../../src/last-look.ts';
+import { renderGroups } from '../../src/plan-groups.ts';
 import { E, commitAll, fin, git, makeSide, phase, racer, runStep, tools, write, RACE_CONF } from './p7-helpers.ts';
 
 const review = (body: string): string => `---\nphase: 1\n---\n\n# Cross-AI Plan Review\n\n## Codex Review\n\n${body}\n`;
@@ -160,6 +162,27 @@ test('a phase that did every step: every proof good, nothing to warn of', (t) =>
   // what the owner should look at comes first
   assert.match(out, /^Phase 1: [^\n]*\n\n {2}Look at these\n {4}called wrong — plan F2/);
   assert.equal(git(f.w, 'status', '--porcelain'), '');
+});
+
+test('the last look at all plans: what it found and nobody mended is never shown as proven', (t) => {
+  const g = (nr: number, plan: string) => ({ nr, title: `Part ${nr}`, delivers: 'x', uses: [], creates: [], pages: [], ids: [`A${nr}`], plans: [plan] });
+  const f = whole(t, { [`${pd}/01-GROUPS.md`]: renderGroups('01', 'Catalog', [g(1, '01-01-PLAN.md'), g(2, '01-02-PLAN.md')]) }), file = path.join(f.w, `${pd}/01-LAST-LOOK.md`), hash = 'a'.repeat(64);
+  const row = () => f.json().rows.find((x) => x.name === 'last look');
+  assert.equal(row()?.state, 'missing');
+  write(file, lastLookText('01', 'part', hash, []));
+  assert.deepEqual([row()?.state, /cut off/.test(row()?.why ?? '')], ['missing', true]);
+  write(file, lastLookText('01', 'done', hash, []));
+  assert.equal(row()?.state, 'good');
+  const L = { id: 'L1', plan: '2', task: '', what: 'two plans name another status', test: 'wants 410', hand: '' };
+  write(file, lastLookText('01', 'done', hash, [L, { ...L, id: 'L2', what: 'two words for one page', test: '', hand: 'read both pages' }]));
+  const p = f.json(), r = p.rows.find((x) => x.name === 'last look');
+  assert.equal(r?.state, 'open');
+  assert.match(r?.why ?? '', /found and not mended before the build: L1 \(plan 2\) two plans name another status \[a test has to show it: wants 410\]; L2 \(plan 2\)/);
+  assert.ok(badRows(p).includes(r as never), 'the finish says it');
+  assert.deepEqual(p.notTested.filter((x) => x.startsWith('last look')), ['last look L2: two words for one page: a person checks it: read both pages']);
+  write(file, lastLookText('01', 'done', hash, [L]).replace(/^test: .*$/m, ''));
+  assert.deepEqual([row()?.state, /L1 cannot be read/.test(row()?.why ?? '')], ['open', true]);
+  assert.equal(whole(t).json().rows.some((x) => x.name === 'last look'), false, 'a phase that is not in groups has no such look');
 });
 
 test('each missing or old proof is named', (t) => {

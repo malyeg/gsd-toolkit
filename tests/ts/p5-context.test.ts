@@ -253,7 +253,7 @@ test('phaseSizes: a UI-SPEC over 8,000 words says how to read it: by its page he
 const strays = (names: string[], own = ''): string[] => strayFiles(names, own).map((s) => `${s.name}>${s.home}`);
 
 test('the files a big phase and a no to a screen bring are on the list', () => {
-  assert.deepEqual(strayFiles(['09-PLAN-LEDGER.md', '09-UI-NO.md', '09-GROUPS.md', '09-UI-LOOK-ok.md']), []);
+  assert.deepEqual(strayFiles(['09-PLAN-LEDGER.md', '09-UI-NO.md', '09-GROUPS.md', '09-UI-LOOK-ok.md', '09-LAST-LOOK.md']), []);
 });
 test('strayFiles: every file the steps write is on the list, padded, decimal and plan numbers too', () => {
   const kinds = PHASE_FILES.map((f) => f.kind);

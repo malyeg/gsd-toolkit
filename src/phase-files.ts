@@ -38,6 +38,7 @@ export const PHASE_FILES: PhaseFile[] = [
   file('DISCOVERY', 'what was found before the plan', 'plan'),
   file('SKELETON', 'the thinnest working whole', 'plan execute'),
   file('COVERAGE', 'which parts of an outside API are used', 'plan verify-work'),
+  file('LAST-LOOK', 'what the last look at all plans found and nobody mended', 'execute verifier'),
   // screens
   file('SCREENS', 'whether the phase has screens', 'ui-decision'),
   file('LAYOUT', 'pages and jobs', 'layout design-validate ui-phase ui-check acceptance'),

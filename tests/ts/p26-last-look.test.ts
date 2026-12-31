@@ -6,7 +6,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { plansHash } from '../../src/common.ts';
-import { lastLook, lastLookText } from '../../src/last-look.ts';
+import { lastLeft, lastLook, lastLookText, mustHaves } from '../../src/last-look.ts';
+import type { Left } from '../../src/last-look.ts';
+import type { PlanData, PlanTask } from '../../src/planner.ts';
 import { renderGroups } from '../../src/plan-groups.ts';
 
 const groups = (n: number): string => renderGroups('02', 'Discounts', Array.from({ length: n }, (_x, i) => ({ nr: i + 1, title: `Part ${i + 1}`, delivers: `part ${i + 1}`, uses: [], creates: [], pages: [], ids: [`A${i + 1}`], plans: [`02-0${i + 1}-PLAN.md`] })));
@@ -43,4 +45,44 @@ test('a look that was cut off, or a file that cannot be read, is never done', ()
     writeFileSync(f, t);
     assert.equal(lastLook(pd, '02').state, 'missing', JSON.stringify(t));
   }
+});
+
+const L1: Left = { id: 'L1', plan: '2', task: '2.2', what: 'plan 1 answers 404, plan 2 waits for 410', test: 'asks for a book that is gone and wants 410', hand: '' };
+const L2: Left = { id: 'L2', plan: '1', task: '', what: 'two plans speak of the same page in other words', test: '', hand: 'nobody can say it as a test: read both pages beside each other' };
+
+test('what is left is read back as it was written, and a line that a person broke is said, never dropped', () => {
+  const pd = phase(2), f = path.join(pd, '02-LAST-LOOK.md'), text = lastLookText('02', 'done', plansHash(pd, '02'), [L1, L2]);
+  writeFileSync(f, text);
+  assert.deepEqual(lastLeft(pd, '02'), { left: [L1, L2], broken: [] });
+  writeFileSync(f, text.replace(/^test: .*$/m, ''));
+  assert.deepEqual(lastLeft(pd, '02'), { left: [L2], broken: ['L1'] });
+  assert.deepEqual(lastLeft(phase(2), '02'), { left: [], broken: [] });
+  writeFileSync(f, lastLookText('02', 'done', plansHash(pd, '02'), [{ ...L1, what: 'one\n## L9 — plan 1\ntwo' }]));
+  assert.deepEqual(lastLeft(pd, '02').left.map((x) => [x.id, x.what]), [['L1', 'one ## L9 — plan 1 two']], 'words of a reader make no entry of their own');
+});
+
+const task = (id: string, o: Partial<PlanTask> = {}): PlanTask => ({ id, name: id, files: [], read_first: [], test_first: `a test of ${id}`, action: 'x', creates: [], proves: [], hard: [], checks: [], done: ['it works'], by_hand: [], ...o });
+const plans = (): PlanData => ({ plans: ['1', '2'].map((id) => ({ id, title: id, objective: id, depends_on: [], truths: ['it is there'], links: [], wave: 1, tasks: [task(`${id}.1`), task(`${id}.2`, { test_first: 'none: only words' })] })), risks: [], threats: [], new_packages: [], assumptions: [], out_of_scope: [], answers: [] });
+
+test('a serious one that is left is a must-have of the plan that has to change: its test comes first', () => {
+  const was = plans(), now = mustHaves(was, [L1]), [one, two] = now.plans;
+  assert.deepEqual(one, was.plans[0], 'the other plan stays as it was');
+  assert.deepEqual(two?.truths, ['it is there', 'This clash is gone: plan 1 answers 404, plan 2 waits for 410 (last look L1)']);
+  assert.deepEqual(two?.tasks[0], was.plans[1]?.tasks[0], 'and the other task');
+  assert.match(two?.tasks[1]?.test_first ?? '', /^First, before any other change: a test that asks for a book that is gone and wants 410\. It is red while this is so: plan 1 answers 404/);
+  assert.doesNotMatch(two?.tasks[1]?.test_first ?? '', /none:/, 'there is a test now');
+  assert.deepEqual(two?.tasks[1]?.done, ['it works', 'The test of last look L1 was red first and is green now']);
+  assert.deepEqual(mustHaves(now, [L1]), now, 'twice is once');
+  assert.deepEqual(was, plans(), 'what was handed over is not changed');
+});
+
+test('one that no test can show goes to the checks by hand, and is no must-have that a program would call proven', () => {
+  const now = mustHaves(plans(), [L2]), t = now.plans[0]?.tasks[0];
+  assert.deepEqual(t?.by_hand, ['two plans speak of the same page in other words (last look L2): nobody can say it as a test: read both pages beside each other']);
+  assert.deepEqual([now.plans[0]?.truths, t?.done, t?.test_first], [['it is there'], ['it works'], 'a test of 1.1']);
+});
+
+test('a plan or a task that is not there is no reason to lose the finding', () => {
+  assert.match(JSON.stringify(mustHaves(plans(), [{ ...L1, task: '2.9' }]).plans[1]?.tasks[0]), /last look L1/);
+  assert.throws(() => mustHaves(plans(), [{ ...L1, plan: '7' }]), /L1.*plan 7/);
 });

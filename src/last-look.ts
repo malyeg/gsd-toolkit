@@ -4,25 +4,77 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { isFile, plansHash } from './common.ts';
 import { GROUPS_SUFFIX, readGroups } from './plan-groups.ts';
+import type { PlanData, PlanTask } from './planner.ts';
 
 export const LAST_LOOK_SUFFIX = '-LAST-LOOK.md';
 /** none: this phase has no such look; missing: nobody looked; part: it was cut off and can go on; done */
 export type LastLook = { state: 'none' | 'missing' | 'part' | 'done'; /** a plan is another one since the look: no gate, one line */ byHand: boolean };
 
+function headOf(file: string): { look: '' | 'done' | 'part'; plans: string } {
+  const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, 'utf8'))?.[1] ?? '';
+  const look = /^look: (done|part)\s*$/m.exec(head)?.[1], plans = /^plans: ([0-9a-f]{64})\s*$/m.exec(head)?.[1];
+  return look === undefined || plans === undefined ? { look: '', plans: '' } : { look: look as 'done' | 'part', plans };
+}
+
+/** What it found, for the proof of the phase, before and after the build: '' = nobody looked to the end. */
+export const lastLookSaid = (pd: string, P: string): '' | 'done' | 'part' => (isFile(`${pd}/${P}${LAST_LOOK_SUFFIX}`) ? headOf(`${pd}/${P}${LAST_LOOK_SUFFIX}`).look : '');
+
+/** A phase planned in two groups or more, also when it is built. */
+export function hasLastLook(pd: string, P: string): boolean {
+  const file = `${pd}/${P}${GROUPS_SUFFIX}`;
+  return isFile(file) && readGroups(readFileSync(file, 'utf8')).groups.filter((g) => g.plans.length > 0).length >= 2;
+}
+
+/** Is it asked for? Only before the build: when a plan ran it is too late. */
 export function lastLook(pd: string, P: string): LastLook {
   const is = (state: LastLook['state'], byHand = false): LastLook => ({ state, byHand });
-  if (!isFile(`${pd}/${P}${GROUPS_SUFFIX}`)) return is('none');
-  if (readGroups(readFileSync(`${pd}/${P}${GROUPS_SUFFIX}`, 'utf8')).groups.filter((g) => g.plans.length > 0).length < 2) return is('none');
+  if (!hasLastLook(pd, P)) return is('none');
   if (readdirSync(pd).some((f) => f.startsWith(`${P}-`) && f.endsWith('-SUMMARY.md'))) return is('none');
   const file = `${pd}/${P}${LAST_LOOK_SUFFIX}`;
   if (!isFile(file)) return is('missing');
-  const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, 'utf8'))?.[1] ?? '';
-  const look = /^look: (done|part)\s*$/m.exec(head)?.[1], plans = /^plans: ([0-9a-f]{64})\s*$/m.exec(head)?.[1];
-  if (look === undefined || plans === undefined) return is('missing');
-  return is(look as 'done' | 'part', look === 'done' && plans !== plansHash(pd, P));
+  const { look, plans } = headOf(file);
+  if (look === '') return is('missing');
+  return is(look, look === 'done' && plans !== plansHash(pd, P));
 }
 
-/** The file: `lines` = what is left, one line for each. */
-export function lastLookText(P: string, look: 'done' | 'part', plans: string, lines: string[]): string {
-  return `---\nlook: ${look}\nplans: ${plans}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${lines.length === 0 ? 'Nothing serious is left.' : lines.map((x) => `- ${x}`).join('\n')}\n`;
+/** A serious finding that the last mend did not close. `test`: the test that is red while it is so; '' = no test can show it, and `hand` says what a person looks at. */
+export type Left = { id: string; plan: string; /** '' = no task is named */ task: string; what: string; test: string; hand: string };
+const one = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+export function lastLookText(P: string, look: 'done' | 'part', plans: string, left: Left[]): string {
+  const entry = (x: Left): string => `## ${x.id} — plan ${x.plan}${x.task === '' ? '' : `, task ${x.task}`}\n\nwhat: ${one(x.what)}\n${x.test === '' ? `by hand: ${one(x.hand)}` : `test: ${one(x.test)}`}\n`;
+  return `---\nlook: ${look}\nplans: ${plans}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${left.length === 0 ? 'Nothing serious is left.\n' : `Found and not mended. Each is a must-have of the plan it names: the build writes the test first, or a person checks it by hand.\n\n${left.map(entry).join('\n')}`}`;
+}
+
+/** What is left, read back. An entry that cannot be read is named: nobody may take it for closed. */
+export function lastLeft(pd: string, P: string): { left: Left[]; broken: string[] } {
+  const file = `${pd}/${P}${LAST_LOOK_SUFFIX}`, left: Left[] = [], broken: string[] = [];
+  if (!isFile(file)) return { left, broken };
+  for (const part of readFileSync(file, 'utf8').replace(/\r\n/g, '\n').split(/^## /m).slice(1)) {
+    const head = /^(\S+) — plan (\S+?)(?:, task (\S+))?\s*$/.exec(part.split('\n')[0] as string), of = (k: string): string => new RegExp(`^${k}: *(\\S.*)$`, 'm').exec(part)?.[1]?.trim() ?? '';
+    const [what, test, hand] = [of('what'), of('test'), of('by hand')];
+    if (head === null || what === '' || (test === '') === (hand === '')) broken.push(/^\S*/.exec(part)?.[0] || '?');
+    else left.push({ id: head[1] as string, plan: head[2] as string, task: head[3] ?? '', what, test, hand });
+  }
+  return { left, broken };
+}
+
+/** The plans with what is left as a duty of the build. By code, so that no model can word it away; the same one is written once. */
+export function mustHaves(d: PlanData, left: Left[]): PlanData {
+  const num = (id: string): string => id.split('.').map((x) => (/^\d+$/.test(x) ? String(Number(x)) : x)).join('.');
+  const out = structuredClone(d), end = (s: string): string => s.replace(/[.\s]+$/, '');
+  for (const x of left) {
+    const plan = out.plans.find((p) => num(p.id) === num(x.plan)), tag = `last look ${x.id}`;
+    const t: PlanTask | undefined = plan?.tasks.find((k) => num(k.id) === num(x.task)) ?? plan?.tasks[0];
+    if (plan === undefined || t === undefined) throw new Error(`${x.id} of the last look names plan ${x.plan}, which has no task`);
+    if (new RegExp(`${tag}(?!\\d)`).test(JSON.stringify(plan))) continue;
+    if (x.test === '') {
+      t.by_hand.push(`${end(one(x.what))} (${tag}): ${one(x.hand)}`);
+      continue;
+    }
+    plan.truths.push(`This clash is gone: ${end(one(x.what))} (${tag})`);
+    t.test_first = `First, before any other change: a test that ${end(one(x.test))}. It is red while this is so: ${end(one(x.what))}.${/^\s*none\b/i.test(t.test_first) ? '' : ` ${t.test_first}`}`;
+    t.done.push(`The test of ${tag} was red first and is green now`);
+  }
+  return out;
 }
