@@ -1023,17 +1023,21 @@ export type Left = { finding: string; how: string; rows: ScreenChange[] };
 const quoted = (s: string): string => `"${line(s).replace(/"/g, "'")}"`;
 const ledgerTitle = (P: string): string => `# Phase ${P}: how the findings of the plan reviews were answered\n\ngsdt-plan adds a round for each review it folds in. The next review and replan read it; a builder does not need it.`;
 /**
- * The top of the ledger file with the list of the holes that are left (LEFT_SCREENS): the ones it had, and the new ones. One goes away when the plan
- * now changes that screen; `said` = the owner's words: one that they name is answered, and is not shown again. A first plan (`again` false) begins anew.
+ * The top of the ledger file with the list of the holes that are left (LEFT_SCREENS): the ones it had, and the new ones. One goes away when the
+ * owner's words (`said`) name it and the plan now changes that screen; one that they say to leave is not shown again. A first plan (`again` false) begins anew.
  */
+const LEFT_USED = /Numbers used so far: (\d+)\./;
 export function leftList(head: string, P: string, fresh: Left[], rows: ScreenChange[], said: string[], again: boolean): string {
   const [top = '', part = ''] = `${head}\n`.split(`\n${LEFT_SCREENS}\n`), old = again ? part.split('\n').filter((l) => /^- L\d+ /.test(l)) : [];
-  const words = (l: string): string => { const id = /^- (L\d+)/.exec(l)?.[1] ?? '', w = said.filter((x) => new RegExp(`\\b${id}\\b`, 'i').test(x)); return l.includes(LEFT_SAID) || w.length === 0 ? l : `${l}${LEFT_SAID}${quoted(w.join('. '))}`; };
-  let nr = Math.max(0, ...old.map((l) => Number(/^- L(\d+)/.exec(l)?.[1])));
-  const now = [...old.filter((l) => !rows.some((r) => l.includes(quoted(r.was)))).map(words), ...fresh.filter((x) => !x.rows.some((r) => rows.some((y) => y.was === r.was))).map((x) => `- L${++nr} (plan ${x.rows[0]?.task.split('.')[0] ?? ''}): ${line(x.how).replace(/\.$/, '')} — agreed: ${x.rows.map((r) => quoted(r.was)).join('; ')}`)];
+  const named = (l: string, how = ''): string[] => said.filter((x) => new RegExp(`${how}\\b${/^- (L\d+)/.exec(l)?.[1] ?? ''}\\b`, 'i').test(x));
+  // a mention hides nothing: only their plain "leave L1"
+  const words = (l: string): string => { const w = named(l, 'leave ').filter((x) => !/\b(not|never)\b|n['’]t\b/i.test(x)); return l.includes(LEFT_SAID) || w.length === 0 ? l : `${l}${LEFT_SAID}${quoted(w.join('. '))}`; };
+  // no number twice in a phase: an old "add L1" would mean another hole
+  let nr = Math.max(Number(LEFT_USED.exec(part)?.[1] ?? 0), ...part.split('\n').map((l) => Number(/^- L(\d+) /.exec(l)?.[1] ?? 0)));
+  const now = [...old.filter((l) => named(l).length === 0 || !rows.some((r) => l.includes(quoted(r.was)))).map(words), ...fresh.map((x) => `- L${++nr} (plan ${x.rows[0]?.task.split('.')[0] ?? ''}): ${line(x.how).replace(/\.$/, '')} — agreed: ${x.rows.map((r) => quoted(r.was)).join('; ')}`)];
   const base = top.trim();
-  if (now.length === 0) return base;
-  return `${base === '' ? ledgerTitle(P) : base}\n\n${LEFT_SCREENS}\n\nFound while planning. To mend one, a screen the owner agreed has to change, and nobody asked for that: so it is known and left on purpose, and no new finding, unless something a person saved is lost or a screen says something untrue. The owner sees this list before the build and may have one added.\n\n${now.join('\n')}`;
+  if (nr === 0) return base;
+  return `${base === '' ? ledgerTitle(P) : base}\n\n${LEFT_SCREENS}\n\nFound while planning. To mend one, a screen the owner agreed has to change, and nobody asked for that: so it is known and left on purpose, and no new finding, unless something a person saved is lost or a screen says something untrue. The owner sees this list before the build and may have one added. Numbers used so far: ${nr}.\n\n${now.length === 0 ? 'None now.' : now.join('\n')}`;
 }
 /** the changes of the agreed screens that the plan before had not; one that only says more keeps its `was` and is not new */
 export const newScreens = (before: PlanData, after: PlanData): ScreenChange[] => (after.screen_changes ?? []).filter((x) => !(before.screen_changes ?? []).some((y) => y.was === x.was));
@@ -1043,7 +1047,7 @@ export function keepScreensPrompt(rows: ScreenChange[], may: string[], small: bo
 
 ${bullets(rows.map((x) => `agreed: ${x.was}\n  your plan: ${x.now}`))}
 
-Take each one out of the plan, with its tests and its entry in screen_changes, and build what the agreed screens say; when two agreed sentences do not fit, the narrower one. Mend what can be mended without it. Keep one only when without it something a person saved is lost, or a screen says something untrue: then leave its entry as it is.
+Take each one out of the plan, with its tests, and send its entry in screen_changes again with an empty now (an empty list changes nothing); then build what the agreed screens say; when two agreed sentences do not fit, the narrower one. Mend what can be mended without it. Keep one only when without it something a person saved is lost, or a screen says something untrue: then leave its entry as it is.
 ${may.length === 0 ? 'None of the findings may be left open for it.' : `When nothing can be mended without the change, answer the finding again with real false and "left for the owner: <what a person then loses or does not see>". That is allowed for ${may.join(', ')} only.`} ${small ? REVISE : WHOLE_ANSWER}
 `;
 }
@@ -1292,6 +1296,7 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
     if (other === undefined || at === f) bad(`finding ${f} points to ${at}, which is no finding you answered`);
     else if (other.real !== a?.real) bad(`finding ${f} points to ${at}, but one is real and the other is not`);
     else if (a?.real === false && c.severity !== undefined && weight(f, 9) > weight(at, -1) && a.how.replace(SAME, '').length < 10) bad(`finding ${f} points to ${at}, which weighs less: say here too why it is not real`);
+    else if (!other.real && LEFT.test(other.how) && !c.mayLeave?.includes(f)) bad(`finding ${f} points to ${at}, which is left for the owner, and ${f} cannot be: mend it, or say why it is not real`);
     else if (same(other) !== '') bad(`finding ${f} points to ${at}, which points on: say there what was done`);
   }
   return out;

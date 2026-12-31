@@ -237,7 +237,7 @@ type Inputs = {
   phase: { items: Item[]; pages: string[] };
 };
 /** One group's run: `parts` = the plans of every group so far, null = not planned */
-type Job = { groups: Group[]; at: number; /** the review read this group twice */ twice?: boolean; parts: (PlanData | null)[]; findings: Finding[]; leftOpen: Finding[]; apart: Finding[]; /** only the mend of what the look at all plans together found: that reader looks at it, no other */ mend?: boolean };
+type Job = { groups: Group[]; at: number; /** the review read this group twice */ twice?: boolean; parts: (PlanData | null)[]; findings: Finding[]; leftOpen: Finding[]; apart: Finding[]; /** findings that another group mended, or that a later one still gets */ elsewhere?: Set<string>; /** only the mend of what the look at all plans together found: that reader looks at it, no other */ mend?: boolean };
 
 /** where the last plan is kept as data: a replan changes that, and does not write the whole plan again */
 const keptFile = (top: string, P: string): string => path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan', `${P}-plan.json`);
@@ -858,9 +858,9 @@ async function plan(a: Args): Promise<number> {
       /** the findings of one look go to the planner in one turn; the plan before it says whether a real one changed it */
       /** the findings of the last answer: the last look reads them beside what it changed */
       let asked: Finding[] = [];
-      /** what this run left as the agreed screens say; `looked` = the ids of those that a reader judged after it; `raised` = every finding that went to the planner */
+      /** what this run left as the agreed screens say; `raised` = every finding of this run's readers that went to the planner; `judged` = the answers that a reader was asked to judge, by finding */
       let left: (Left & { reader?: Reader })[] = [];
-      const looked = new Set<string>(), raised: Finding[] = [];
+      const raised: Finding[] = [], judged = new Map<string, string>();
       /**
        * A new change of the agreed screens that nobody asked for goes back once: the planner takes it out, or keeps it for something serious; then it is marked,
        * and the owner is asked as always. `may`: the findings of this turn that may be left for the owner instead (checkPlan holds it): only what its reader
@@ -892,6 +892,24 @@ async function plan(a: Args): Promise<number> {
       };
       /** a later finding about a hole that is left begins with the id of its finding (leftNote) */
       const names = (f: Finding, id: string): boolean => new RegExp(`^\\W*(?:finding )?${id}\\b`, 'i').test(f.text), isReal = (f: Finding): boolean => done.data.answers.some((x) => x.finding === f.id && x.real);
+      const answerOf = (f: Finding): string => JSON.stringify(done.data.answers.find((x) => x.finding === f.id) ?? null);
+      const showed = (fs: Finding[]): void => { for (const f of fs) judged.set(f.id, answerOf(f)); };
+      /**
+       * THE rule for a serious finding (all but low and medium, for not rated is not known): it ends as mended, or a reader who is not the planner was shown the
+       * very answer that refuses it, or the owner (of a finding of the review: also the foreman) declined it. This names each one whose answer nobody judged, whatever
+       * way it came to it: a turn, a send-back, a later answer that turns a yes into a no. The last look gets them, also when the plan is as it was, and what is
+       * here after that look is an open fault. The same holds for what an earlier run left open, for a hole that is left, and for a finding against such a hole.
+       */
+      const unsettled = (): Finding[] => {
+        const holes = left.map((x) => x.finding), against = raised.filter((f) => !isReal(f) && holes.some((id) => names(f, id)) && judged.get(f.id) !== answerOf(f));
+        // the findings of the look at all plans together are judged by that look itself; one of several groups, in the last of them, when none mended it
+        return [...(mending ? [] : inp.findings), ...raised].filter((f) => {
+          if (isReal(f) || job?.elsewhere?.has(f.id) === true || a.owner.some((o) => o.declined && o.finding === f.id && (o.by === undefined || !inp.leftOpen.includes(f)))) return false;
+          if (against.some((x) => names(x, f.id))) return true;
+          const serious = !/^(low|medium)$/i.test(f.severity) && !f.text.startsWith('(from the program)');
+          return (serious || inp.leftOpen.includes(f) || holes.includes(f.id) || against.includes(f)) && judged.get(f.id) !== answerOf(f);
+        });
+      };
       const answer = async (found: Finding[]): Promise<void> => {
         if (found.length === 0) return;
         asked = found;
@@ -930,14 +948,13 @@ async function plan(a: Args): Promise<number> {
         return file;
       };
       const idle = prev !== null && (mending || samePlan(prev, read1.data));
-      if (idle) { if (!mending) say('  the review changed nothing in the plan: no reader is needed'); }
+      if (idle) { if (!mending) say(`  the review changed nothing in the plan${unsettled().length > 0 ? '' : ': no reader is needed'}`); }
       else {
         startDir = mkdtempSync(path.join(tmpdir(), 'gsdt-plan-start-'));
         startFile = writeStart(read1, 'start.md');
       }
       // in groups: no number that a finding of another group has. The numbers of a no (F201 on) go on by themselves
       let count = Math.max(0, ...[...inp.findings, ...(job === null ? [] : reviewed)].filter((f) => !f.text.startsWith(REFUSED)).map((f) => Number(f.id.slice(1))));
-      if (!idle) for (const x of left) looked.add(x.finding);
       const found = idle ? [] : await look(1, READER_ORDER, opening, count);
       await answer(found);
       // the last plan that the readers know whole; what comes after it nobody has looked at
@@ -952,7 +969,7 @@ async function plan(a: Args): Promise<number> {
         const read2 = done;
         // a reader whose session Claude did not name reads the whole plan again
         const second = changed === '' ? [] : prev === null ? READER_ORDER : secondLook(found, answers, read1.data, done.data), kinds = READER_ORDER.filter((k) => second.includes(k) || owes.includes(k));
-        for (const x of left) looked.add(x.finding);
+        showed(found.filter((f) => kinds.includes(f.reader)));
         if (prev !== null) record.second_look = kinds;
         if (startDir !== '' && kinds.some((k) => sessions[k] === undefined)) startAgain = writeStart(read2, 'start-again.md');
         const more = await look(2, kinds, (k) => (sessions[k] === undefined ? `${opening(k)}\n${again(k)}` : again(k)), count);
@@ -961,10 +978,7 @@ async function plan(a: Args): Promise<number> {
         if (known === read1.data && !changeHidden(read1.data, read2.data, prev !== null)) known = read2.data;
         await answer(more);
       }
-      // what an earlier run left open is not closed by the planner's own "not real"; only by the owner's no, or by a reader
-      // nor is a hole that is left: one that no reader judged yet, and one that its reader calls serious while the planner says no, go to a fresh reader
-      const against = raised.filter((f) => !isReal(f) && left.some((x) => names(f, x.finding)));
-      const doubt = [...raised, ...inp.findings].filter((f) => against.includes(f) || left.some((x) => x.finding === f.id && (!looked.has(f.id) || against.some((y) => names(y, f.id))))).concat(inp.leftOpen.filter((f) => done.data.answers.some((x) => x.finding === f.id && !x.real) && !a.owner.some((o) => o.declined && o.by === undefined && o.finding === f.id)));
+      const doubt = unsettled();
       const mine = (fs: Finding[]): { finding: Finding; answer: PlanData['answers'][number] | undefined }[] => fs.map((f) => ({ finding: f, answer: done.data.answers.find((x) => x.finding === f.id) }));
       let open: Finding[] = [];
       if (!samePlan(known, done.data) || doubt.length > 0) {
@@ -1006,16 +1020,20 @@ async function plan(a: Args): Promise<number> {
         const fresh = (fs: Finding[], t: string): string => lastPrompt({ n, title: inp.title, read: inp.read.filter((f) => f.startsWith('.planning/')), facts: inp.facts, mine: mine(fs), changed: t, plans: forCritic(done.files, ledgerRounds(done.data, inp.meta)) + note });
         // a replan has no review after it: it may mend again, as long as each mend leaves fewer serious faults than there were. The look at all plans together has its own end
         const most = a.replan && !mending ? LAST_MENDS : 1;
-        let bad = await lastLook(1, text, fresh([...new Set([...doubt, ...asked])], text)), looks = 1;
+        const first1 = [...new Set([...doubt, ...asked])];
+        let bad = await lastLook(1, text, fresh(first1, text)), looks = 1;
+        showed(first1);
         for (let fewer = true; bad.length > 0 && fewer && looks <= most;) {
           const before = done.data, were = bad;
           await answer(were);
           record.plan = done.data;
           const mend = bothWays(before, done.data);
-          bad = await lastLook(++looks, mend, s === null ? fresh(were, mend) : mendPrompt(mine(were), mend, looks > most));
+          const its = [...new Set([...were, ...unsettled()])];
+          bad = await lastLook(++looks, mend, s === null ? fresh(its, mend) : mendPrompt(mine(its), mend, looks > most));
+          showed(its);
           fewer = bad.length < were.length;
         }
-        open = bad.map((f) => ({ ...f, id: openId(f.id, (job?.at ?? 0) + 1) }));
+        open = [...new Set([...bad, ...unsettled()])].map((f) => ({ ...f, id: openId(f.id, (job?.at ?? 0) + 1) }));
         record.last_look = { looks, open };
         if (open.length > 0) {
           done = { ...done, files: renderPlans(done.data, inp.items, { ...inp.meta, open }) };
@@ -1024,7 +1042,7 @@ async function plan(a: Args): Promise<number> {
         }
       }
       // a hole that a later finding names (leftNote) is mended now, or stands as an open fault: no longer on the list
-      left = left.filter((x) => !(done.data.screen_changes ?? []).some((y) => x.rows.some((z) => z.was === y.was)) && done.data.answers.some((y) => y.finding === x.finding && !y.real && LEFT.test(y.how))
+      left = left.filter((x) => done.data.answers.some((y) => y.finding === x.finding && !y.real && LEFT.test(y.how))
         && ![...raised.filter(isReal), ...open].some((f) => names(f, x.finding)));
       record.left_as_agreed = [...((record.left_as_agreed as Json[] | undefined) ?? []), ...left.map((x) => ({ ...x, ...(job === null ? {} : { group: job.at + 1 }) }))];
       record.answers = done.data.answers;
@@ -1173,7 +1191,7 @@ async function plan(a: Args): Promise<number> {
           say(`${head} — ${g.ids.length} ids${a.replan ? `, ${findings.length} finding(s)` : ''}`);
           nowGroup = g.nr;
           tooLong = `${a.replan ? '' : `split group ${g.nr} in ${P}${GROUPS_SUFFIX}, or `}--timeout <min> gives it longer`;
-          const m = await make(collect(pl, a, gsd, { groups, at: i, parts, twice: given?.twice.includes(g.nr) === true, findings, leftOpen: open, apart: [...open, ...dark, ...asks] }, parts[i] ?? null));
+          const m = await make(collect(pl, a, gsd, { groups, at: i, parts, twice: given?.twice.includes(g.nr) === true, elsewhere: new Set(findings.filter((f) => { const to = given?.to.get(f.id) ?? []; return to.some((nr) => nr > i + 1 || (nr < i + 1 && parts[nr - 1]?.answers.some((x) => x.finding === f.id && x.real) === true)); }).map((f) => f.id)), findings, leftOpen: open, apart: [...open, ...dark, ...asks] }, parts[i] ?? null));
           parts = m.parts;
           record.groups = [...((record.groups as Json[] | undefined) ?? []), { nr: g.nr, title: g.title, ids: g.ids, plans: [...m.files.keys()], answers: m.data.answers, open: m.open, ...(record.last_look === undefined ? {} : { last_look: record.last_look }), ...(record.tasks === undefined ? {} : { tasks: record.tasks }) }];
           for (const k of ['last_look', 'tasks', 'second_look']) delete record[k];

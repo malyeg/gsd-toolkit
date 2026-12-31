@@ -395,8 +395,15 @@ owner then said no to most of them, and each no cost a replan. All of these firs
   the look at all plans together. Then a reader judges it: the one who found it, or the fresh last reader, also when nothing else changed. It is told what makes such a hole
   serious: something saved is lost, a screen says something untrue, or it can be mended inside the agreed screens. When its reader calls it
   serious and the planner says no, a fresh reader decides. What the last reader calls serious is an open fault as before and holds up the build.
-- **The list** is written by `leftList` and read by `leftAsAgreed` (`src/common.ts`). It is no gate, and an unreadable file is one warning. A line goes away when the plan
-  changes that screen after all, and is no longer shown once the owner's words name it. Readers and reviewers are told that these holes are known.
+- **The list** is written by `leftList` and read by `leftAsAgreed` (`src/common.ts`). It is no gate, and an unreadable file is one warning. A line goes away when the owner's
+  words name it and the plan then changes that screen; it is no longer shown when they say "leave L1". No number is used twice in a phase. Readers and reviewers are told that these holes are known.
+
+### Who may refuse a serious finding
+
+One rule in one place (`unsettled` in `src/commands/plan.ts`): a finding that is not rated low or medium ends as mended, or a reader who is not the planner was shown the very answer
+that refuses it, or the owner declined it (for a finding of the review also the foreman). It asks about the answers as they are at the end, not how they came about: a turn, a send-back, a later
+answer that turns a yes into a no. What nobody judged goes to the last look, also when the plan is as it was; what is still there after it is an open fault.
+A point that went to several groups is judged in the last of them, when none mended it. The look at all plans together judges its own findings.
 
 ### More than one mend at the end of a replan
 

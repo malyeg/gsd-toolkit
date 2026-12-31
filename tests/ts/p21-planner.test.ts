@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
-import { changedFor, findingsMost, firstMinutes, planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
+import { leftList, changedFor, findingsMost, firstMinutes, planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
 import { cutLong, cutPlan, trueHeads } from '../../src/plan-cut.ts';
 import { joinParts, bigGroups, checkGroups, groupLimits, groupsPrompt, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups, goneHits, goneNames } from '../../src/plan-groups.ts';
@@ -1830,12 +1830,16 @@ test('gsdt-plan --replan: a plan file changed by hand, or none kept: the whole p
   assert.match(r.out, /the whole plan is made again/);
 });
 
-test('gsdt-plan --replan: a finding that is not real changes nothing: no reader runs, and the output says so', () => {
+test('gsdt-plan --replan: a finding that is not real changes nothing: no reader runs, and the output says so; only a serious one is judged', () => {
+  const small = reviewedScreens(), q = small.run(['2', '--replan'], [refuses('F1')], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.match(q.out, /changed nothing in the plan: no reader/);
+  assert.deepEqual(q.record.runs.filter((x: Any) => x.role === 'critic'), []);
   const w = reviewedTwo();
   const r = w.run(['2', '--replan'], [mend({ answers: [{ finding: 'F1', real: false, how: 'EX-2 tests zero already', task: '' }], changes: [] })], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
-  assert.match(r.out, /changed nothing in the plan: no reader/);
-  assert.deepEqual(r.record.runs.filter((x: Any) => x.role === 'critic'), []);
+  assert.doesNotMatch(r.out, /no reader is needed/);
+  assert.deepEqual(r.record.runs.filter((x: Any) => x.role === 'critic').map((x: Any) => x.reader), ['last'], 'the planner alone does not refuse a serious one');
 });
 
 const commitAll = (w: World, m: string, date: string): void => {
@@ -2448,15 +2452,16 @@ test('gsdt-plan: a fresh reader looks at the last answer, only at that; a clean 
   assert.deepEqual(planOpen(w.pd, '02'), []);
 });
 
-test('gsdt-plan: the last answer changed nothing, or there was none: no look at it, no cost', () => {
+test('gsdt-plan: the last answer changed nothing, or there was none: no look at it, no cost, but for a serious finding that it refuses', () => {
   const none = world().run(['2'], [{ out: good() }, { readers: { rules: [found('rules', 'one')] } }, answer(['F1'], ['ten counts'], 0.6)]);
   assert.equal(none.rc, 0, none.err + none.out);
   assert.equal(none.last.length, 0, 'the readers looked at the only answer');
   const no = { cost: 0.7, out: { ...good({ plans: [], risks: [], threats: [], answers: [{ finding: 'F2', real: false, how: 'app/prices.py:1 does it already', task: '' }] }), tasks: [], drop_plans: [], drop_tasks: [] } };
-  const same = world().run(['2'], [...toTheLast([]).slice(0, 3), no]);
-  assert.equal(same.rc, 0, same.err + same.out);
+  const run = (severity: string): Any => { const two = found('rules', 'two'); two.out.findings[0].severity = severity; const r = world().run(['2'], [{ out: good(), cost: 0.5 }, { readers: { rules: [found('rules', 'one'), two] } }, answer(['F1'], ['ten counts as well'], 0.6), no]); assert.equal(r.rc, 0, r.err + r.out); return r; };
+  const same = run('medium');
   assert.equal(same.last.length, 0);
   assert.equal(same.record.last_look, undefined);
+  assert.deepEqual(run('high').record.last_look, { looks: 1, open: [] });
 });
 
 for (const [kind, name] of [['fault', 'brings a new fault'], ['dropped', 'drops a condition the plan had']] as const) {
@@ -4455,6 +4460,74 @@ test('gsdt-plan: a reader who calls a left hole serious is not waved away by the
   assert.equal(s.rc, 0, s.err + s.out);
   assert.equal(planOpen(v.pd, '02').length, 1, 'an open fault holds up the build');
   assert.doesNotMatch(LEDGER_FILE(v), /^- L1 /m);
+});
+
+// ── a serious finding ends as mended, or refused by somebody who is not the planner ──
+
+const refuses = (f: string, how = 'the agreed screens say otherwise', o: Any = {}): Any => ({ cost: 0.1, out: smallFix({ assumptions: [], answers: [{ finding: f, real: false, how, task: '' }], ...o }) });
+const lastAgain = (f: string): Any[] => [lastSays('open', `${f} is still there`), lastSays('open', `${f} is still there`)];
+
+test('a serious finding that the planner drops after the send-back is judged by a reader, also when the plan is as it was', () => {
+  const back = leftIt('F1');
+  back.out.answers[0].how = 'the agreed screens say otherwise';
+  // of the review, in a replan: the reader says it stands, so it is an open fault
+  const w = reviewedScreens('- **HIGH**: a saved price is lost'), r = w.run(['2', '--replan'], [rowFor(''), back, refuses('F2'), { readers: { last: lastAgain('F1') } }], LATER);
+  assert.equal(r.rc, 3, r.err + r.out);
+  assert.match(r.last[0].stdin, /F1: a saved price is lost[\s\S]*not real: the agreed screens say otherwise/);
+  assert.equal(planOpen(w.pd, '02').length, 1);
+  // of a reader, in a first plan; and one that is refused at once, with no send-back at all
+  for (const turns of [[newRow('F1'), back], [refuses('F1')]]) {
+    const v = agreedScreens(), s = v.run(['2'], [{ out: agreedPlan() }, { readers: { promises: [found('promises', 'a saved price is lost')] } }, ...turns]);
+    assert.equal(s.rc, 0, s.err + s.out);
+    assert.equal(s.last.length, 1);
+    assert.match(s.last[0].stdin, /F1: a saved price is lost[\s\S]*not real: the agreed screens say otherwise/);
+  }
+});
+
+test('a serious finding cannot ride on a small one that is left for the owner', () => {
+  const both = found('promises', 'two quick presses save twice', 'a saved price is lost');
+  both.out.findings[0].severity = 'low';
+  const row = newRow('F1'), ride = leftIt('F1');
+  row.out.answers.push({ finding: 'F2', real: true, how: 'Save waits now', task: '1.1' });
+  ride.out.answers.push({ finding: 'F2', real: false, how: 'the same as F1: it is left for the owner as well', task: '' });
+  const w = agreedScreens(), r = w.run(['2'], [{ out: agreedPlan() }, { readers: { promises: [both] } }, row, ride, refuses('F2', 'the price is written before it is shown')]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls.at(-1).stdin, /finding F2 points to F1, which is left for the owner, and F2 cannot be/);
+  assert.match(r.readers.promises[1].stdin, /F2: a saved price is lost[^\n]*\n\s+not real: the price is written before it is shown/, 'the reader who found it judges the refusal');
+});
+
+test('every hole that is left has its line, also when a change beside it is kept', () => {
+  const w = agreedScreens(), two = mild('promises', 'two quick presses save twice'), other = { task: '1.1', was: 'The price stands alone', now: 'The old price stands beside it' };
+  two.out.findings.push({ ...two.out.findings[0], what: 'the old price is shown as the new one' });
+  const row = newRow('F1', { screen_changes: [change(), other], answers: ['F1', 'F2'].map((finding) => ({ finding, real: true, how: 'done', task: '1.1' })) });
+  const back = newRow('F1', { screen_changes: [change({ now: '' }), other], answers: [{ finding: 'F1', real: false, how: 'left for the owner: two quick presses save twice', task: '' }] });
+  const r = w.run(['2'], [{ out: agreedPlan() }, { readers: { promises: [two] } }, row, back]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(LEDGER_FILE(w), /^- L1 \(plan 01\): two quick presses save twice/m);
+  assert.match(r.calls.at(-1).stdin, /its entry in screen_changes again with an empty now \(an empty list changes nothing\)/);
+});
+
+test('leftList: a mention hides no hole, "leave L1" does; built is gone; no number comes twice', () => {
+  const row = change(), hole = (how: string, was = row.was): Any => ({ finding: 'F1', how, rows: [{ ...row, was }] });
+  const one = leftList('', '02', [hole('it saves twice'), hole('no word', 'No word is shown')], [], [], true), lines = (t: string): string[] => t.split('\n').filter((l) => l.startsWith('- L'));
+  assert.equal(lines(one).length, 2);
+  assert.deepEqual(lines(leftList(one, '02', [], [], ['F3: yes, but L1 can wait; do not leave L2'], true)), lines(one), 'a mere mention');
+  assert.deepEqual(lines(leftList(one, '02', [], [row], [], true)), lines(one), 'another plan changes the same sentence, and nobody named it');
+  assert.match(leftList(one, '02', [], [], ['leave L1'], true), /^- L1 .* — the owner said: "leave L1"$/m);
+  const built = leftList(one, '02', [], [row, { ...row, was: 'No word is shown' }], ['add L1 and L2'], true);
+  assert.deepEqual(lines(built), []);
+  assert.match(lines(leftList(built, '02', [hole('a new one')], [], [], true))[0]!, /^- L3 /);
+  assert.match(lines(leftList(one, '02', [hole('a new one')], [], [], false)).join(), /^- L3 [^,]*$/, 'a first plan made anew');
+});
+
+test('gsdt-plan --replan in groups: a serious point that every group refuses is judged once, in the last of them', () => {
+  const w = wide();
+  assert.equal(w.run(['2', '--groups'], [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]).rc, 0);
+  reviewIt(w, { 'group 1': none, 'group 2': none, 'group 3': none, 'group 4': none, seams: '- **HIGH**: plan 02-04 calls g3 with a price' });
+  const r = w.run(['2', '--replan'], [1, 2, 3, 4].map(() => notMine('F1')), LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.last.length, 1);
+  assert.match(r.last[0].stdin, /plan 02-04 calls g3 with a price/);
 });
 
 // ── more than one mend at the end of a replan ──

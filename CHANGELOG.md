@@ -14,8 +14,11 @@ becomes its release notes.
   saved would get lost or a screen would say something untrue. One that stays is marked "nobody asked for it" in your question about the screens.
   What you, or the foreman, said yes to is never sent back, and neither is a change that only got wider. A small hole that can only be closed by
   such a change may be left: it goes on a short list at the top of `<P>-PLAN-LEDGER.md` ("Left as the agreed screens say", L1, L2, …). A serious fault never may.
+  "Leave L1" takes one off the list; a mere mention does not.
   You see the list with the review's findings, with the question about the screens, or, when neither comes, in the note of the build step.
   `gsdt-foreman` tells it before the build and in the question before the merge. It needs no answer. To have one added: `gsdt-ui agree <N> --no "<who: add L1>"`.
+- **The planner alone can no longer refuse a serious finding.** When it said "not real" and the plan stayed as it was, nobody looked. Now the reader who found it, or a fresh
+  one, judges that answer; what it does not accept is an open fault. Only you (or, for a finding of the review, the foreman) can decline one without that. It may cost one more look in a replan that changes nothing.
 - **A replan may mend up to two times more at its end.** When the last look at a replan still found something serious after the one mend, `gsdt-plan --replan` stopped
   and asked for a whole new replan. Now it goes on by itself while the serious faults get fewer, three mends at most, each with a look by the same reader.
   When they do not get fewer it stops as before: the plan is not ready to build. A first plan keeps its one mend, for a review comes after it.
