@@ -20,6 +20,9 @@ becomes its release notes.
   Now it cuts such a plan between two of its tasks, word for word, before it saves: no Claude, no new review. The second
   half says "goes on from plan 04", and what waited for the plan waits for both. A plan of one task, or one whose halves a check does not like, stays whole with the
   warning. With `compact_at = 200000` there is still no limit for the words of a plan, so nothing is cut.
+- **After such a cut an old task number can still be followed.** "task 4.3" got its new number, but "as built in 4.3" did not: it may be a task, a
+  version or a price, and code cannot tell. Such a number still stays as it is. Now the head of each plan that has one says which task is meant
+  ("Where 4.3 stands here alone and means a task, read task 07.2."), and `gsdt-plan` warns with the places. The run record keeps them (`left`).
 - **Bigger groups for a big phase.** `gsdt-plan` split a phase of 192 promises into 7 groups of about 27, and each group paid for its own
   readers. Now it asks for 50 to 70 promises in a group and as few groups as that allows. A group over 80 goes back once; after
   that the plan goes on with a warning. When nobody answers (out of time, a usage limit), it stops and the next run asks again. In one trial 80 promises as one group cost $18 to $23, where three groups had cost $40,

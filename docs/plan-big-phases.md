@@ -104,7 +104,8 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
   half is the shortest, and again until each half fits. No AI and no new round: it is part of the same commit, after the look at all plans.
   Each task stays word for word; only "task 4.3" becomes the new number where that task moved. The second half is a new plan of the same
   group ("goes on from plan 04"), waits for the first, and who waited for the first waits for both. A plan that speaks of
-  "plan 04" gets one sentence that says where the rest is now. The rows of `<P>-VALIDATION.md` follow while it is an untouched draft; else a line warns. The must-haves of the whole plan go to the second half; the first has the
+  "plan 04" gets one sentence that says where the rest is now. A number that stands alone ("as in 4.3", "until 4.3") is never changed, for it may be
+  a version, a price or a time: the head of its plan says which task it is now, a line warns with the place, and the run record keeps it (`left`). The rows of `<P>-VALIDATION.md` follow while it is an untouched draft; else a line warns. The must-haves of the whole plan go to the second half; the first has the
   first done line of each of its tasks. All checks run on the result; when one does not like it, or a plan of a later group would then be
   built before the second half, or the group has as many plans as a group may have, the plan stays whole, with the warning. The run record says it (`cut`). On the 13 plans of the second whole run:
   six over the limit became two each, the longest half about 6,100 words. There is no limit, so no cut, where the

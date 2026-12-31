@@ -6,7 +6,9 @@ import { joinParts, splitParts } from './plan-groups.ts';
 import type { OnePlan, PlanData } from './planner.ts';
 
 /** `plan` was cut before `tasks[0]`: they stand in plan `into` now, each with its old and its new number. */
-export type Cut = { plan: string; into: string; tasks: [string, string][]; words: number; now: [number, number] };
+export type Cut = { plan: string; into: string; tasks: [string, string][]; words: number; now: [number, number]; left: Left[] };
+/** Old numbers of moved tasks that stand alone in what `task` says ('' = in its plan's own words): code cannot know what they mean. */
+export type Left = { task: string; numbers: string[] };
 const pad = (n: number): string => String(n).padStart(2, '0');
 const byTask = (plan: string, id: string): boolean => Number(id.split('.')[0]) === Number(plan);
 
@@ -23,12 +25,31 @@ const TASKS = new RegExp(`\\btasks?\\s+${RANGE}(?:(?:\\s*,\\s*(?:and\\s+|or\\s+)
 const ITEM = /(\d+)\.(\d+)(?:(\s*(?:[–—-]|\bto\b|\bthrough\b|\buntil\b)\s*)(\d+)\.(\d+))?/gi;
 const GOES_ON = /^This plan goes on from plan \d+, which is built before it: [^:]*?\. (?=\D)/;
 
+/** What code itself wrote into a plan's head about an older cut: its numbers are right, and are no pointers. */
+const HEAD = /\bOf plan \d+, \d+\.\d+ \(now [^:]*?: "plan \d+" means that one too\.|\bWhere \d+\.\d+(?:(?:, | or )\d+\.\d+)* stands here alone and means a task, read tasks? [\d., or]*\d\./g;
+/** Before or after a number: it is a version, a price, a section or a size, and surely no task. */
+const OTHER = /(?:[\w$€£§#~^=<>.-]|\b(?:versions?|node|python|section|sections|chapter|ratio|line-height|wcag)\s+|[$€£§]\s+)$/i;
+const UNIT = /^(?:\d|[.,]\d|\s*(?:%|[$€£]|(?:px|r?em|e[xn]|[vd]?[vw][hw]|pt|m?s|[kmg]i?b|cm|mm|km|kg|x|euros?|dollars?|cents?|percent|times|sec(?:ond)?s?|min(?:ute)?s?|hours?|days?|words|characters|letters|lines)\b))/i;
+
+/** The numbers in `x` that `is` knows as moved tasks and that do not say "task" before them. */
+function alone(x: unknown, is: (n: string) => boolean): string[] {
+  const found: string[] = [];
+  texts(x, (t) => {
+    const s = t.replace(HEAD, ' ').replace(TASKS, ' ');
+    for (const m of s.matchAll(/\d+\.\d+/g)) if (is(m[0]) && !OTHER.test(s.slice(Math.max(0, m.index - 20), m.index)) && !UNIT.test(s.slice(m.index + m[0].length, m.index + m[0].length + 14))) found.push(m[0]);
+    return t;
+  });
+  return found;
+}
+
 /**
  * Plan `id` of these parts (one for each group) in two: its first `keep` tasks stay, the rest become a new plan of the same group,
  * right after it. What names a moved task ("task 4.3", "tasks 4.3 and 4.4") gets the new number; no other word changes. A plan that
- * speaks of "plan 4" is told by one sentence of its own where the rest is now. A text = why it cannot be cut there.
+ * speaks of "plan 4" is told by one sentence of its own where the rest is now. A number that stands alone ("as in 4.3") may be a
+ * version, a price or a time: it stays, the head of its plan says which task is meant, and `left` names the place. A text = why it
+ * cannot be cut there.
  */
-export function cutPlan(parts: PlanData[], id: string, keep: number): { parts: PlanData[]; into: string; tasks: [string, string][] } | string {
+export function cutPlan(parts: PlanData[], id: string, keep: number): { parts: PlanData[]; into: string; tasks: [string, string][]; left: Left[] } | string {
   const all = parts.flatMap((d) => d.plans), old = all.find((p) => p.id === id);
   if (old === undefined || keep < 1 || keep >= old.tasks.length) return 'it is one task';
   const into = pad(1 + Math.max(...all.map((p) => Number(p.id) || 0)));
@@ -67,8 +88,24 @@ export function cutPlan(parts: PlanData[], id: string, keep: number): { parts: P
     const rest = texts({ ...d, plans: [], answers: d.answers }, words), at = <T extends { task: string }>(xs: T[]): T[] => xs.map((x) => (byTask(id, x.task) ? { ...x, task: moved(x.task) } : x));
     return { ...rest, plans, risks: at(rest.risks), threats: at(rest.threats), new_packages: at(rest.new_packages), answers: at(rest.answers), ...(rest.screen_changes === undefined ? {} : { screen_changes: at(rest.screen_changes) }) };
   });
+  const left = heads(out, (n) => to.has(key(n)), (ns) => tasks.filter(([a]) => ns.some((n) => key(n) === key(a))));
   if (odd !== '') return `"${/^tasks?/i.test(odd) ? odd : `tasks ${odd}`}" would mean something else`;
-  return { parts: splitParts(arrange(joinParts(out)).data, out) as PlanData[], into, tasks };
+  return { parts: splitParts(arrange(joinParts(out)).data, out) as PlanData[], into, tasks, left };
+}
+
+/** Tells each plan that holds an old number alone, in its own words or in a risk or a threat of its tasks, which task that is now. */
+function heads(parts: PlanData[], is: (n: string) => boolean, moved: (ns: string[]) => [string, string][]): Left[] {
+  const left: Left[] = [], short = (n: string): string => n.split('.').map(Number).join('.'), list = (xs: string[]): string => [xs.slice(0, -1).join(', '), xs.at(-1)].filter(Boolean).join(' or ');
+  for (const p of parts.flatMap((d) => d.plans)) {
+    const its = (t: string): unknown[] => parts.flatMap((d) => [...d.risks, ...d.threats]).filter((r) => r.task !== '' && short(r.task) === short(t)).map((r) => ({ ...r, id: '', task: '' }));
+    const places: [string, unknown][] = [['', { ...p, id: '', tasks: [], depends_on: [], links: p.links.map((l) => l.via) }], ...p.tasks.map((t): [string, unknown] => [t.id, [{ ...t, id: '', files: t.files.map((f) => f.what) }, its(t.id)]])];
+    const here = places.map(([task, x]) => ({ task, numbers: [...new Set(alone(x, is).map(short))] })).filter((x) => x.numbers.length > 0);
+    if (here.length === 0) continue;
+    left.push(...here);
+    const now = moved(here.flatMap((x) => x.numbers));
+    p.objective += ` Where ${list(now.map(([a]) => short(a)))} stands here alone and means a task, read task ${list(now.map(([, b]) => b))}.`;
+  }
+  return left;
 }
 
 /** Two groups whose plans stand in the waves among each other: [earlier, later]. A cut must not make a new one, for "mend it before group N" counts on it. */
@@ -101,7 +138,7 @@ export function cutLong(parts: PlanData[], most: number, words: (ps: PlanData[])
       const bad = [...[...mixed(t.parts)].some((x) => !before.has(x)) ? ['a plan of a later group would be built before the second half'] : [], ...wrong(t.parts)];
       if (bad.length > 0) { why ||= bad[0] as string; continue; }
       now = t.parts;
-      cuts.push({ plan: long.id, into: t.into, tasks: t.tasks, words: was, now: t.two });
+      cuts.push({ plan: long.id, into: t.into, tasks: t.tasks, words: was, now: t.two, left: t.left });
       took = true;
       break;
     }

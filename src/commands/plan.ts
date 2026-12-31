@@ -1260,6 +1260,7 @@ async function plan(a: Args): Promise<number> {
       const c = cutLong(parts, whole.ctx.size.most, (ps) => new Map([...filesOf(ps)].map(([f, t]) => [f.slice(P.length + 1, -'-PLAN.md'.length), wordCount(t)])), wrongOf, MAX.plans);
       record.cut = { cuts: c.cuts, whole: c.whole };
       for (const x of c.cuts) say(`  plan ${x.plan} had ${x.words} words: cut before task ${x.tasks[0]?.[0]}, word for word; the rest is plan ${x.into} (${x.now.join(' and ')} words)`);
+      for (const x of c.cuts) if (x.left.length > 0) say(`  ⚠ after the cut of plan ${x.plan}, old numbers stand alone and stay (a task, a version or a price?): ${x.left.map((l) => `${l.numbers.join(' and ')} in ${l.task === '' ? 'the words of a plan' : `task ${l.task}`}`).join(', ')}; the head of each such plan says which task is meant`);
       for (const x of c.whole) say(`  plan ${x.plan} is too long and stays whole: ${x.why}`);
       return c.parts;
     };

@@ -2018,6 +2018,43 @@ test('cutPlan: a half that is cut once more: every sentence stays true', () => {
   assert.deepEqual([b('08').depends_on, b('05').depends_on], [['04', '07'], ['04', '07', '08']]);
 });
 
+/** the same plans, with numbers that do not say "task" before them */
+const bare = (six: string, own = 'Draws b, empty until 4.3.', five = 'Runs it as built in 4.2 and 4.3.'): PlanData => {
+  const d = structuredClone(toCut()), at = (i: number, k: number): Any => d.plans[i]!.tasks[k];
+  at(0, 0).action = own; at(1, 0).action = five; at(2, 0).action = six;
+  return d;
+};
+
+test('cutPlan: a bare number stays as it is, and the head of its plan says which task it is now', () => {
+  const cut = (d: PlanData): Any => cutPlan([d], '04', 1), by = (c: Any, id: string): Any => c.parts[0].plans.find((p: Any) => p.id === id);
+  const c = cut(bare('The rows of 4.2 (see 04.3), as in 4.3.'));
+  assert.deepEqual(['04', '05', '06'].map((id) => by(c, id).tasks[0].action), ['Draws b, empty until 4.3.', 'Runs it as built in 4.2 and 4.3.', 'The rows of 4.2 (see 04.3), as in 4.3.'], 'no word of a task changes');
+  assert.equal(by(c, '06').objective, 'Its own. Where 4.2 or 4.3 stands here alone and means a task, read task 07.1 or 07.2.', 'also a plan that does not speak of plan 4');
+  assert.match(by(c, '04').objective, /goes on in plan 07\. Where 4\.3 stands here alone and means a task, read task 07\.2\.$/, 'the first half: only the number it has');
+  assert.match(by(c, '05').objective, /means that one too\. Where 4\.2 or 4\.3 stands here alone/);
+  assert.deepEqual(c.left, [{ task: '04.1', numbers: ['4.3'] }, { task: '05.1', numbers: ['4.2', '4.3'] }, { task: '06.1', numbers: ['4.2', '4.3'] }]);
+  // what is surely no task is not told
+  for (const no of ['It costs 4.3 euros, or $4.2.', 'Node 4.2, version 4.3 and v4.3.', 'At 4.3px, 4.2 % and 4.3 seconds.', 'See 4.3.1, 14.3, 4.31 and section 4.2.', 'Goes on after task 4.2 and tasks 4.2 to 4.3.']) {
+    const x = cut(bare(no, 'Makes a.', 'Calls it.'));
+    assert.deepEqual([by(x, '06').objective, x.left], ['Its own.', []], no);
+  }
+});
+
+test('cutPlan: the head stays true when the second half is cut once more, and is no pointer itself', () => {
+  const a = cutPlan([bare('As in 4.3.', 'Makes a.')], '04', 1) as Any, b = cutPlan(a.parts, '07', 1) as Any, by = (id: string): Any => b.parts[0].plans.find((p: Any) => p.id === id);
+  assert.equal(by('06').objective, 'Its own. Where 4.3 stands here alone and means a task, read task 08.1.');
+  assert.match(by('05').objective, /read task 07\.1 or 08\.1\./);
+  assert.deepEqual(b.left, [], 'the sentences that code wrote are not counted');
+});
+
+test('cutPlan: a bare number in a risk belongs to the plan of its task', () => {
+  const d = bare('Alone.', 'Makes a.', 'Calls it.');
+  d.risks = [{ ...d.risks[0]!, id: 'R1', task: '06.1', finding: 'What 4.2 draws is late.' }];
+  const c = cutPlan([d], '04', 1) as Any;
+  assert.match(c.parts[0].plans.find((p: Any) => p.id === '06').objective, /Where 4\.2 stands here alone and means a task, read task 07\.1\./);
+  assert.deepEqual(c.left, [{ task: '06.1', numbers: ['4.2'] }]);
+});
+
 test('cutLong: the longer half is as short as it can be; what a check does not like stays whole', () => {
   const d = toCut(), words = (ps: PlanData[]): Map<string, number> => new Map(ps.flatMap((x) => x.plans).map((p) => [p.id, p.tasks.reduce((n, t) => n + ({ a: 50, b: 20, c: 60 }[t.files[0]!.what] ?? 10), 0)]));
   const c = cutLong([d], 100, words, () => []);
@@ -2025,6 +2062,7 @@ test('cutLong: the longer half is as short as it can be; what a check does not l
   // the next replan of the group could not keep more plans than a group may have
   assert.deepEqual(cutLong([d], 100, words, () => [], 3).whole, [{ plan: '04', why: 'its group has 3 plans, and that is the most' }]);
   assert.equal(cutLong([d], 100, words, () => [], 4).cuts.length, 1);
+  assert.deepEqual(cutLong([bare('As in 4.3.')], 100, words, () => []).cuts[0]!.left.map((x) => x.task), ['04.1', '05.1', '06.1'], 'the warning knows the places');
   const no = cutLong([d], 100, words, () => ['a rule is broken']);
   assert.deepEqual([no.cuts, no.whole], [[], [{ plan: '04', why: 'a rule is broken' }]]);
   assert.equal(no.parts[0], d, 'untouched');
@@ -2034,6 +2072,17 @@ test('cutLong: the longer half is as short as it can be; what a check does not l
   assert.equal(cutLong(groups, 100, words, () => []).cuts.length, 1);
   const free = [{ ...d, plans: [p4] }, { ...d, plans: [{ ...p6, wave: 2 }], risks: [], answers: [] }] as PlanData[];
   assert.match(cutLong(free, 100, words, () => []).whole[0]!.why, /later group/);
+});
+
+test('gsdt-plan: a cut warns of old numbers that stand alone, and the plan says what they are now', () => {
+  const whole = structuredClone(wordy(9_200).whole), t = whole.out.plans[0].tasks[0];
+  t.action = `Empty until 1.3. ${t.action}`;
+  const w = world(), r = w.run(['2'], [whole, noFinding], AT());
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out, /⚠ after the cut of plan 01, old numbers stand alone and stay \(a task, a version or a price\?\): 1\.3 in task 01\.1;/);
+  assert.match(text(w, '02-01-PLAN.md'), /Where 1\.3 stands here alone and means a task, read task 02\.1\./);
+  assert.match(text(w, '02-01-PLAN.md'), /Empty until 1\.3\./);
+  assert.deepEqual(r.record.cut.cuts[0].left, [{ task: '01.1', numbers: ['1.3'] }]);
 });
 
 test('gsdt-plan: a plan over the limit is cut in two by code: no more Claude, the ROADMAP names both, the review comes next', () => {
