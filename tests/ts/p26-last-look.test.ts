@@ -11,7 +11,7 @@ import { lastLeft, lastLook, lastLookText, mustHaves } from '../../src/last-look
 import type { Left } from '../../src/last-look.ts';
 import { plansTogether, rulesPrompt, togetherPrompt } from '../../src/planner.ts';
 import type { PlanData, PlanTask } from '../../src/planner.ts';
-import { rulesLook } from '../../src/plan-rules.ts';
+import { joinSaid, rulesLook } from '../../src/plan-rules.ts';
 import { renderGroups } from '../../src/plan-groups.ts';
 
 const groups = (n: number): string => renderGroups('02', 'Discounts', Array.from({ length: n }, (_x, i) => ({ nr: i + 1, title: `Part ${i + 1}`, delivers: `part ${i + 1}`, uses: [], creates: [], pages: [], ids: [`A${i + 1}`], plans: [`02-0${i + 1}-PLAN.md`] })));
@@ -182,4 +182,18 @@ test('the reader of the last look sees what each test expects when there is room
   const q = rulesPrompt({ n: '2', title: 'x', read: ['a.md'], plans: 'PLANS', found: ['plan 1 says A, plan 2 says B'] });
   for (const x of [/PLANS/, /At most 15 rules/, /plan 1 says A, plan 2 says B/, /a\.md/]) assert.match(q, x);
   assert.doesNotMatch(q, /You held all plans/);
+});
+
+test('two readers: the same finding of both is one and keeps the words of both; anything less sure stays two', () => {
+  const say = (text: string, o: object = {}): Parameters<typeof joinSaid>[0][0][0] => ({ group: 1, serious: false, plans: [1, 2], text, ...o });
+  const a = say('plan 1 closes the form after saving and plan 2 waits for the open form'), b = say('plan 2 waits for the open form, but plan 1 closes that form after saving', { plans: [2, 1], serious: true });
+  const one = joinSaid([[a], [b]]);
+  assert.equal(one.length, 1);
+  assert.equal(one[0]?.serious, true, 'serious for one is serious');
+  assert.ok(one[0]?.text.includes(a.text) && one[0].text.includes(b.text));
+  assert.equal(joinSaid([[a], [{ ...b, plans: [1, 3] }]]).length, 2, 'other plans');
+  assert.equal(joinSaid([[a], [{ ...b, group: 2 }]]).length, 2, 'another group');
+  assert.equal(joinSaid([[a], [say('the price has two decimals here and none there')]]).length, 2, 'other words');
+  assert.equal(joinSaid([[a, b], []]).length, 2, 'two of one reader are never joined');
+  assert.equal(joinSaid([[a], [a]])[0]?.text, a.text);
 });

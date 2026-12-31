@@ -2020,7 +2020,7 @@ export type AiRun = {
   /** the most minutes it could take */
   minutes_most?: number;
 };
-export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** the compact point (compactEnv) */ env: Record<string, string | undefined>; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void; /** folders outside `cwd` that it is given to read */ dirs?: string[] };
+export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: object; model: string; resume: string; seen: Seen | null; timeoutMs: number; /** files it must not open, as rules of Claude's own */ refuse?: string[]; /** the compact point (compactEnv) */ env: Record<string, string | undefined>; /** a file with the system text */ system?: string; effort?: string; /** called once when the answer begins */ onBegin?: () => void; /** folders outside `cwd` that it is given to read */ dirs?: string[] };
 
 /**
  * One headless Claude run: the prompt on stdin, only the reading tools, the answer as data that fits the
@@ -2030,7 +2030,7 @@ export type AiAsk = { role: AiRun['role']; cwd: string; prompt: string; schema: 
 export function askClaude(o: AiAsk, onChild: (kill: (() => void) | null) => void = () => {}): Promise<{ run: AiRun; data: unknown; seen: Seen | null }> {
   const args = ['-p', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--disable-slash-commands', '--permission-prompts', 'none', '--settings', process.env.GSDT_CLAUDE_SETTINGS || '{"disableAllHooks":true}', // the foreman's: hooks off, and the secret files refused
    
-    ...(o.onBegin ? ['--output-format', 'stream-json', '--verbose', '--include-partial-messages'] : ['--output-format', 'json']), ...(o.system ? ['--system-prompt-file', o.system] : []), ...(o.effort ? ['--effort', o.effort] : []), ...(o.dirs ?? []).flatMap((x) => ['--add-dir', x]), '--json-schema', JSON.stringify(o.schema), ...(o.model !== '' ? ['--model', o.model] : []), ...(o.resume !== '' ? ['--resume', o.resume] : [])];
+    ...(o.onBegin ? ['--output-format', 'stream-json', '--verbose', '--include-partial-messages'] : ['--output-format', 'json']), ...(o.system ? ['--system-prompt-file', o.system] : []), ...(o.effort ? ['--effort', o.effort] : []), ...(o.dirs ?? []).flatMap((x) => ['--add-dir', x]), ...(o.refuse?.length ? ['--disallowedTools', ...o.refuse] : []), '--json-schema', JSON.stringify(o.schema), ...(o.model !== '' ? ['--model', o.model] : []), ...(o.resume !== '' ? ['--resume', o.resume] : [])];
   const t0 = Date.now();
   const run: AiRun = { role: o.role, started: new Date(t0).toISOString(), seconds: 0, session: 'unknown', model_asked: o.model === '' ? 'default' : o.model, models: 'unknown', tokens: 'unknown', cost_usd: 'unknown', turns: 'unknown', result: 'error', reason: '', problems: [] };
   let out = '', errText = '', begun = false;

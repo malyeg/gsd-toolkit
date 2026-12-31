@@ -4,8 +4,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
+/** where Claude keeps its settings and the records of its sessions */
+export const claudeHome = (): string => process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude');
 /** null = not known: no log found, none that can be read, or nothing in it. Never the same as 0. */
-export function compactions(session: string, home = process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude')): number | null {
+export function compactions(session: string, home = claudeHome()): number | null {
   if (!/^[A-Za-z0-9_-]+$/.test(session)) return null;
   let dirs: string[];
   try { dirs = readdirSync(path.join(home, 'projects')); } catch { return null; }

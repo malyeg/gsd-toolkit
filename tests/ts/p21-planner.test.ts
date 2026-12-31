@@ -904,7 +904,7 @@ const form = Object.keys(JSON.parse(argv[argv.indexOf('--json-schema') + 1]).pro
 const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : '');
 const system = opt('--system-prompt-file') === '' ? '' : fs.readFileSync(opt('--system-prompt-file'), 'utf8');
 const said = fs.readFileSync(0, 'utf8'), stdin = (opt('--resume') === '' ? system : '') + said;
-const who = form.includes('pairs') ? 'together' : form.includes('compared') ? 'last' : form.includes('rules') ? 'rules' : !form.includes('findings') ? 'planner' : said.includes('break the promises') || opt('--resume').startsWith('promises') ? 'promises' : 'tests';
+const who = /At most 15 rules|^For these tasks your answer shows nothing/.test(stdin) ? 'forgot' : form.includes('pairs') ? 'together' : form.includes('compared') ? 'last' : form.includes('rules') ? 'rules' : !form.includes('findings') ? 'planner' : said.includes('break the promises') || opt('--resume').startsWith('promises') ? 'promises' : 'tests';
 const n = fs.readdirSync(d).filter((f) => f.startsWith('call-' + who + '-')).length + 1;
 fs.writeFileSync(path.join(d, 'pid-' + who), String(process.pid));
 const at = Date.now();
@@ -913,6 +913,7 @@ fs.writeFileSync(path.join(d, 'call-' + who + '-' + n + '.json'), JSON.stringify
 const all = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'));
 let a = all[who][n - 1];
 if (a === undefined && who === 'last') a = { session: 'last-1', cost: 0.1, out: { compared: [{ old: 'x', now: 'x', then: '' }], findings: [] } };
+if (a === undefined && who === 'forgot') a = { session: 'forgot-1', cost: 0.1, out: { rules: [] } };
 if (a === undefined && who === 'together') a = { session: 'together-1', cost: 0.1, out: { pairs: [{ name: 'x', made: 'x', used: 'x' }], findings: [] } };
 if (a === undefined && who !== 'planner') a = { session: who + '-1', cost: 0.1, out: { findings: [] } };
 if (a === undefined) { process.stderr.write('stub: no answer ' + n); process.exit(9); }
@@ -923,7 +924,7 @@ if (who !== 'planner' && process.env.STUB_TOGETHER) {
 }
 if (a.wait) nap(a.wait);
 if (a.remove) fs.rmSync(path.join(process.cwd(), a.remove));
-if (who === 'together' && a.squeezed !== null) { // the session's own log: so many compactions in this turn; null = no log
+if ((who === 'together' || who === 'forgot') && a.squeezed !== null) { // the session's own log: so many compactions in this turn; null = no log
   const at = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(process.env.HOME, '.claude'), 'projects', '-place'); fs.mkdirSync(at, { recursive: true });
   fs.appendFileSync(path.join(at, (a.session || 'plan-1') + '.jsonl'), '{"type":"user"}\\n' + '{"type":"system","subtype":"compact_boundary"}\\n'.repeat(a.squeezed || 0));
 }
@@ -993,7 +994,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
   const prepare = (answers: Any[]): void => {
     for (const f of readdirSync(stub)) spawnSync('rm', ['-f', path.join(stub, f)]);
     const of = (k: string): Any[] => answers.flatMap((x) => x.readers?.[k] ?? []);
-    write(path.join(stub, 'answers.json'), JSON.stringify({ planner: answers.filter((x) => x.readers === undefined), rules: of('rules'), promises: of('promises'), tests: of('tests'), last: of('last'), together: of('together') }));
+    write(path.join(stub, 'answers.json'), JSON.stringify({ planner: answers.filter((x) => x.readers === undefined), rules: of('rules'), promises: of('promises'), tests: of('tests'), last: of('last'), together: of('together'), forgot: of('forgot') }));
   };
   return {
     wt, stub, rec, pd,
@@ -1007,7 +1008,7 @@ function world(o: { nyquist?: boolean; plans?: boolean; screens?: boolean } = {}
       prepare(answers);
       const r = spawnSync('node', [path.join(PLAN_PKG, 'src/launch.mjs'), 'plan', ...args, '--record', rec], { cwd: wt, env: env(e), encoding: 'utf8', timeout: 60_000 });
       const calls = (k: string): Any[] => readdirSync(stub).filter((f) => f.startsWith(`call-${k}-`)).sort((a, b) => Number(/(\d+)\.json$/.exec(a)?.[1]) - Number(/(\d+)\.json$/.exec(b)?.[1])).map((f) => JSON.parse(readFileSync(path.join(stub, f), 'utf8')));
-      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, last: calls('last'), together: calls('together'), record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
+      return { rc: r.status ?? -1, out: r.stdout, err: r.stderr, calls: calls('planner'), readers: { rules: calls('rules'), promises: calls('promises'), tests: calls('tests') }, last: calls('last'), together: calls('together'), forgot: calls('forgot'), record: existsSync(rec) ? JSON.parse(readFileSync(rec, 'utf8')) : null };
     },
   };
 }
@@ -3900,6 +3901,35 @@ const roomForTwo = (): string => {
 };
 const seamWorld = (): World => reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not said' });
 const text = (w: World, f: string): string => readFileSync(path.join(w.pd, f), 'utf8');
+
+// ── the last look right before the build ──
+const lastWorld = (): World => {
+  const w = seamWorld(), r = w.run(['2', '--replan'], [SHAPED, FITS], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(w.flow(), /^step=last-look$/m);
+  for (const f of readdirSync(w.stub).filter((x) => x.startsWith('call-'))) rmSync(path.join(w.stub, f));
+  return w;
+};
+const two = (...found: Any[][]): Any[] => [0, 1].map((i) => looked(`look-${i + 1}`, 0, found[i] ?? []));
+
+test('gsdt-plan --last-look: two fresh readers, none knows of the other, each asked for the rules in a session of its own; nothing found: build', () => {
+  const w = lastWorld(), before = [1, 2, 3, 4].map((k) => text(w, `02-0${k}-PLAN.md`)), r = w.run(['2', '--last-look'], [{ readers: { together: two() } }], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual([r.together.length, r.forgot.length, r.calls.length], [2, 2, 0]);
+  assert.equal(r.together[1].stdin, r.together[0].stdin);
+  for (const c of [...r.together, ...r.forgot]) {
+    assert.doesNotMatch(JSON.stringify(c.argv), /--resume/);
+    assert.equal(c.window, '600000');
+    assert.match(JSON.stringify(c.argv), /--disallowedTools[^\]]*projects/);
+    for (const k of [1, 2, 3, 4]) assert.match(c.stdin, new RegExp(`===== plan 0${k} \\(group ${k}\\)`));
+  }
+  assert.match(r.together[0].stdin, /This is the last look before they are built/);
+  assert.deepEqual([1, 2, 3, 4].map((k) => text(w, `02-0${k}-PLAN.md`)), before, 'no plan is touched');
+  assert.match(text(w, '02-LAST-LOOK.md'), /^look: done$/m);
+  assert.equal(sh(w.wt, 'git', ['status', '--porcelain']).toString().trim(), '', 'all is committed');
+  assert.match(w.flow(), /^step=execute$/m);
+  assert.equal(w.run(['2', '--last-look'], [], logs(w)).together.length, 0, 'once: no reader is asked again');
+});
 
 // a reader whose memory was squeezed (compacted) on the way no longer holds the plans
 const looked = (session: string, squeezed: number | null, findings: Any[] = []): Any => ({ session, squeezed, cost: 0.1, out: { pairs: [{ name: 'g2', made: 'g2', used: 'g2' }], findings } });

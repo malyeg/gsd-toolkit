@@ -68,3 +68,26 @@ export async function rulesLook(d: PlanData, groupOf: (plan: string) => number, 
   }
   return out;
 }
+
+type Say = { group: number; serious: boolean; text: string; plans: number[] };
+/** What several readers said, each without knowing of the others: the same finding of two of them is one. Only the same plans, the same
+    group and mostly the same words count as the same; the other one's words stay in it, so that a wrong join loses nothing. */
+export function joinSaid<T extends Say>(readers: T[][]): T[] {
+  const bag = (t: string): Set<string> => new Set(t.toLowerCase().match(/[\p{L}\p{N}_]{4,}/gu) ?? []), key = (x: Say): string => `${x.group}: ${[...new Set(x.plans)].sort((a, b) => a - b).join(',')}`;
+  const out: T[] = [];
+  readers.forEach((its, i) => {
+    const before = out.length, used = new Set<number>();
+    for (const x of its) {
+      const mine = bag(x.text), k = i === 0 ? -1 : out.findIndex((y, at) => {
+        if (at >= before || used.has(at) || key(y) !== key(x)) return false;
+        const other = bag(y.text), both = [...mine].filter((w) => other.has(w)).length;
+        return both / Math.max(1, Math.min(mine.size, other.size)) >= 0.5;
+      });
+      if (k < 0) { out.push(x); continue; }
+      used.add(k);
+      const y = out[k] as T;
+      out[k] = { ...y, serious: y.serious || x.serious, text: y.text === x.text ? y.text : `${y.text} (Another reader says of it: ${x.text})` };
+    }
+  });
+  return out;
+}
