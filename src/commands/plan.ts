@@ -967,16 +967,19 @@ async function plan(a: Args): Promise<number> {
        * way it came to it: a turn, a send-back, a later answer that turns a yes into a no. The last look gets them, also when the plan is as it was, and what is
        * here after that look is an open fault. The same holds for what an earlier run left open, for a hole that is left, and for a finding against such a hole.
        */
-      /** every group that got it says that another one has to mend it: then nobody does, and no reader's silence closes it */
+      const serious = (f: Finding): boolean => !/^(low|medium)$/i.test(f.severity) && !f.text.startsWith('(from the program)');
+      const declined = (f: Finding): boolean => a.owner.some((o) => o.declined && o.finding === f.id && (o.by === undefined || !inp.leftOpen.includes(f)));
+      /** every group that got it says that another one has to mend it: then nobody does. A serious one, or one that an earlier run left open, no reader's silence closes; a small one is only said */
       const nobodys = (f: Finding): boolean => job !== null && !mending && inp.findings.includes(f) && [...(job.others?.get(f.id) ?? []).map((x) => x.how), done.data.answers.find((x) => x.finding === f.id)?.how ?? ''].every((x) => /^another group\b/i.test(x));
       const unsettled = (): Finding[] => {
         const holes = left.map((x) => x.finding), against = raised.filter((f) => !isReal(f) && holes.some((id) => names(f, id)) && judged.get(f.id) !== answerOf(f));
         // the findings of the look at all plans together are judged by that look itself; one of several groups, in the last of them, when none mended it
         return [...(mending ? [] : inp.findings), ...raised].filter((f) => {
-          if (isReal(f) || job?.elsewhere?.has(f.id) === true || a.owner.some((o) => o.declined && o.finding === f.id && (o.by === undefined || !inp.leftOpen.includes(f)))) return false;
-          if (against.some((x) => names(x, f.id)) || nobodys(f)) return true;
-          const serious = !/^(low|medium)$/i.test(f.severity) && !f.text.startsWith('(from the program)');
-          return (serious || inp.leftOpen.includes(f) || holes.includes(f.id) || against.includes(f)) && judged.get(f.id) !== answerOf(f);
+          if (isReal(f) || job?.elsewhere?.has(f.id) === true || declined(f)) return false;
+          if (against.some((x) => names(x, f.id))) return true;
+          const heavy = serious(f) || inp.leftOpen.includes(f);
+          if (heavy && nobodys(f)) return true;
+          return (heavy || holes.includes(f.id) || against.includes(f)) && judged.get(f.id) !== answerOf(f);
         });
       };
       const answer = async (found: Finding[]): Promise<void> => {
@@ -1116,6 +1119,7 @@ async function plan(a: Args): Promise<number> {
       // a hole that a later finding names (leftNote) is mended now, or stands as an open fault: no longer on the list
       left = left.filter((x) => done.data.answers.some((y) => y.finding === x.finding && !y.real && LEFT.test(y.how))
         && ![...raised.filter(isReal), ...open].some((f) => names(f, x.finding)));
+      for (const f of inp.findings) if (nobodys(f) && !isReal(f) && job?.elsewhere?.has(f.id) !== true && !declined(f) && !open.some((o) => o.text === f.text)) say(`  ${f.id} (${f.severity.toLowerCase()}): every group says that another one has to mend it, so nobody does. It is small and holds nothing: ${f.text.replace(/\s+/g, ' ').trim().slice(0, 160)}`);
       record.left_as_agreed = [...((record.left_as_agreed as Json[] | undefined) ?? []), ...left.map((x) => ({ ...x, ...(job === null ? {} : { group: job.at + 1 }) }))];
       record.answers = done.data.answers;
       record.plan = done.data;

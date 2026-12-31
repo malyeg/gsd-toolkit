@@ -84,7 +84,8 @@ This file is public: no names of other projects.
   (a replay on paper). Test: one saved plan of the made-up project, three builds as today and
   three with the thin brief. It wins when the middle cost is at least 20% lower and no
   hidden check is lost. Needs the owner's yes, and no real phase being built.
-- **2g. Our own planner on a real phase** (test): waits for 2b.
+- **2g. Our own planner on a real phase** (test): not yet for a big one. In a big practice phase it left one serious
+  clash between two plans that nothing would show ([numbers](plan-big-phases.md#the-big-practice-phase-planned-a-second-time)).
   [Plan](plan-planner-setting.md). `gsdt-plan` allows 36 tasks at most, and real
   phases had more. Also to see there: the late-fix rule at a real late fix, and a
   whole run with the mend after the look at the planner's last answer.
@@ -167,14 +168,17 @@ The fixes, the most valuable first:
   with stand-ins only, not with a real AI.
 - **9c. Fewer questions when "brave"** (fix): merged. Settle technical findings alone, ask once for
   findings with one cause, no "one more round" when nothing was picked. Belongs to 1b.
-- **9d. Hold the size of a plan** (fix): building. Two replans took one plan from 7,064 to 13,075
+- **9d. Hold the size of a plan** (fix): merged, not released. Two replans took one plan from 7,064 to 13,075
   words; over the limit the planner only warns. Belongs to 2b.
   Code now cuts a plan over the limit in two between two tasks, word for word. **Open: at compact point
   200,000 no plan is ever cut**, for there is no limit there; to be measured with a real build.
-- **9e. Cheaper readers in a replan** (fix): building. The readers of one replan took $59, and $40 of
+  **Open: less text said twice.** A cut repeats "Assumptions" and "Out of scope" in each half, about 3,000 of 88,000 words in
+  a big practice phase. It could be one line, "see plan NN".
+- **9e. Cheaper readers in a replan** (fix): merged, not released. The readers share one start, in a first plan too.
+  Before, the readers of one replan took $59, and $40 of
   that went into writing the same text to the cache again. 19 of their 50 looks found
   nothing, but each kind of look found something real, so none of them goes.
-  Two ideas from the first plan of the same phase ($99.95), not agreed yet:
+  Not built: two ideas from the first plan of the same phase ($99.95), not agreed yet:
   - The planners of the groups share one start text too, together with the readers' one. About 60% of
     what they open was already opened for an earlier group; at most about $4 (an estimate).
   - A planner whose memory is squeezed just before it answers the findings: answer in a fresh session
@@ -202,12 +206,15 @@ The fixes, the most valuable first:
 - **9m. The proof page names what is proved** (fix): merged. It named nothing as proved for a whole
   row of promises: it did not read the rows as a verifier writes them. An example with a
   proof but no result is now said to be just that.
-- **9o. Bigger groups** (fix): built, not merged. 7 groups of about 27 promises cost about twice as much for the
+- **9o. Bigger groups** (fix): merged, not released. 7 groups of about 27 promises cost about twice as much for the
   same plan. Now 50 to 70 in a group, 80 at most, and a reader says when it named all it may. One trial with two
-  blind judges: [the numbers](plan-big-phases.md#how-big-a-group-is). Open: the plan review, a replan and the build of such a group.
-- **9p. Two plan reviews for a big group** (feature): built, not merged. In a group of 80 one round named about half of what
-  two named. A group over 40 now gets two fresh rounds before its replan. Open: whether the second is worth as much in a group of 60.
-- **9q. A repair of the plan keeps the agreed screens** (feature): built, not merged. A new change of a screen that nobody asked for goes back once,
+  blind judges: [the numbers](plan-big-phases.md#how-big-a-group-is). A big practice
+  phase of 192 promises was then planned in 3 groups, not 7, for $205 in place of $271: [the numbers](plan-big-phases.md#the-big-practice-phase-planned-a-second-time). Open: the build of such a group.
+- **9p. Two plan reviews for a big group** (feature): merged, not released. In a trial with a group of 80 two rounds named 14 findings
+  each, 7 of them the same. A group over 40 now gets two fresh rounds before its replan. In three groups of 58 to 69 five weighty findings stood
+  only in the second round; the first alone had about three quarters of them. Open: a second round that is made later can still
+  read the first answer in its run folder and in git; only a clean copy of the project for each round would close that.
+- **9q. A repair of the plan keeps the agreed screens** (feature): merged, not released. A new change of a screen that nobody asked for goes back once,
   a small hole goes on a list the owner sees, and a replan may mend up to two times more at its end: [how](plan-big-phases.md#a-repair-keeps-the-agreed-screens). Open: a real run.
 - **9n. Two more faults from this run** (fix): merged, see "[Finished, waits for a
   release](#finished-waits-for-a-release)".
@@ -278,7 +285,8 @@ Not agreed. Each needs a talk first.
 - **From the [second whole run](#9-what-the-second-whole-run-showed)**, merged: 9a (one
   look at all plans together), 9b (mend it before group N), 9c (fewer questions), the first part of 9f (the text on checkpoints), 9g (one count of
   full test runs), 9h (a review after late mends), 9i (helpers not cut off), 9j (the computer's sleep), a
-  part of 9l (the writer's lock), 9k (the file of the groups) and 9m (the proof page). None of it has run in a whole phase yet.
+  part of 9l (the writer's lock), 9k (the file of the groups), 9m (the proof page), 9d (the size of a plan), 9o (bigger groups), 9p (two plan
+  reviews) and 9q (the agreed screens). None of it has run in a whole phase yet; the planning, without 9q, ran once for a big practice phase.
 
 Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 is 2a to 2e,
 8 is 1b, 9 is 3a, 10 is 2g, 11 is 1d, 12 is 4a, 13 is 5a, 14 is 5b, 15 is 3b, 16 is 6a,

@@ -234,7 +234,9 @@ switch for one group, and a second run writes a new file over the first. So:
     other is made again. No answer is lost: it stays in its run folder, beside the next folder for the same plans, and in git.
   - **No lock by code.** gsd-core starts the reviewer with fixed arguments and none of them closes a file. A folder without read rights would also shut out a round that still writes, the session that needs the
     answer, and `--recover-review` after a kill. A clean copy of the project for each round would hold, but it is much more than this. What is left open: when one round is made later, the first answer still lies in its run folder and in git.
-  - Not known: whether the second round is worth as much in a group of 50 or 60. Not tried with a real session.
+  - **In groups of 58, 65 and 69** both rounds were fresh, for the first answer was kept out of the project until all were done. Of the high and medium findings 12 stood in both,
+    2 only in the first and 5 only in the second (one that stands in two groups counts twice). So the first round alone saw about three quarters.
+    That is one run.
 - **Only a phase whose `<P>-GROUPS.md` names plans has rounds.** Without it every review is read as before, whatever its headings say.
 - **Failed:** the words of a failure anywhere in the round, its consensus and the table after it too, however long it is. **A quote is none:** the words
   stand in backticks or quotation marks inside a sentence. All else is failed: one round more costs little, a failed one that counts costs much.
@@ -310,9 +312,31 @@ the made-up project: groups 1 to 3 (80 promises) planned again as one group, fro
 - That more findings make a better plan: with 15 the readers found 7 more high ones, and the plan was judged no better.
 - 18 of the 32 known faults were found by the plan review in the plans of the three groups themselves, so that list is hard on them. On the
   other 14 all three are equal.
-- The plan review, a replan and the build of such a group. The price of a whole big phase with 3 groups is an estimate: $125 to $190 for
-  the planning, where 7 groups took $271.
+- The build of such a group. The planning of a whole big phase with 3 groups cost $205, more than our estimate of $125 to $190: see the next part.
 - A phase of up to 149 promises, planned in one run, keeps 6 findings: its readers may be cut off in the same way.
+
+#### The big practice phase, planned a second time
+
+On 2026-12-31 the big practice phase of 192 promises was planned again, up to "ready to build": 3 groups, two first rounds of the
+plan review for each, plans cut by code. Nothing was built.
+
+| | first time | second time | wish |
+|---|---|---|---|
+| Groups | 7 | 3 | 3 to 4 |
+| Money, minutes | $271.3, about 410 | $204.7, 324 | $215, 360 |
+| Words of all plans | 113,027 | 93,248 | 77,000, **missed** |
+| Longest plan, in words | over 10,000 | 7,535 | 8,000 |
+| Questions to the owner | not compared | 6 | 4, **missed** |
+| Findings of the plan review that were mended | not compared | 44 of 45 | 9 of 10 |
+| Promises lost | not compared | 0 of 192 | 0 |
+| Clashes between plans: serious, medium | 0, 7 | 1, 3 | no more serious ones, **missed** |
+
+- **The saving came from the first plan and the first replan.** The four small replans after it, with their design looks, cost about $81; the first time that part cost $73.6.
+- **The plans are not as good yet.** Two fresh readers, who did not know which set was which, looked only at where plans meet. The serious clash: one plan makes a
+  rule that each route must ask for, and four places in other plans do not say it. For two of them no test would go red. That it is serious is one reader's word: the check of the review's findings
+  called the same kind of hole medium. The first set has more clashes, but most of them would stop the builder by themselves.
+- **So `planner = gsdt` is not for a real big phase yet.**
+- One run each. The mends that keep the agreed screens came after it and were not in it.
 
 ### 3. A long UI-SPEC, read by page heading
 
@@ -404,7 +428,8 @@ One rule in one place (`unsettled` in `src/commands/plan.ts`): a finding that is
 that refuses it, or the owner declined it (for a finding of the review also the foreman). It asks about the answers as they are at the end, not how they came about: a turn, a send-back, a later
 answer that turns a yes into a no. What nobody judged goes to the last look, also when the plan is as it was; what is still there after it is an open fault.
 A point that went to several groups is judged in the last of them, when none mended it: that reader gets the answer of every group
-and the plans before. When each group says "another group", nobody has it, and it stays open. The look at all plans together judges its own findings.
+and the plans before. When each group says "another group", nobody has it: a serious one,
+or one that an earlier run left open, stays open; a small one is said in one line and in the ledger, and holds nothing. The look at all plans together judges its own findings.
 
 **A reader must still hold the plans when it answers.** Claude replaces a full memory by a short summary. In six real looks that happened once, in the second
 question ("is each one closed?"). Code reads it in the session's log (`src/compactions.ts`) and asks a fresh reader with the whole text, the findings and the
