@@ -578,7 +578,11 @@ type Full = { group: number; reader: Reader; look: number; named: number };
 /** One finding of that look: `by` = which of its readers said it, `plans` = the plans it is about, as far as it names them. */
 type Clash = { group: number; f: Finding; by: number; plans: number[]; hold?: Hold };
 /** The look at all plans together after a replan, as far as it is: the plans as it found them, its findings, the answers to them, the next group to ask; `open` null = its last look is not done. */
-type Look = { first: { done: Done[]; parts: (PlanData | null)[] }; found: Clash[]; answers: PlanData['answers']; next: number; open: { group: number; f: Finding; plans?: number[]; hold?: Hold }[] | null; /** the last look: the small mend after its second look, as far as it is */ end?: { next: number; first: (PlanData | null)[] }; /** did a reader hold all plans to the end? '' = yes */ unsure?: Unsure };
+type Look = { first: { done: Done[]; parts: (PlanData | null)[] }; found: Clash[]; answers: PlanData['answers']; next: number; open: Clash[] | null; /** the last look: the small mend after its second look, as far as it is */ end?: Round; /** did a reader hold all plans to the end? '' = yes */ unsure?: Unsure;
+  /** the last look: what code itself asked a later group; the findings whose mend was taken: every other one is open (unmended); the last try of a finding that only came with other screens: which */
+  tried?: string[]; asks?: Clash[]; mended?: string[]; screens?: Record<string, string> };
+/** one round of mends: the next group, the plans before it, the findings that had their turn */
+type Round = { next: number; first: { done: Done[]; parts: (PlanData | null)[] }; tried?: string[] };
 /** how the build can hold what is still open after the last look */
 type Hold = { test: string; hand: string; change: string; lost: string };
 type Said = { group: number; serious: boolean; text: string; by: number; plans: number[]; hold?: Hold };
@@ -638,20 +642,21 @@ async function plan(a: Args): Promise<number> {
     const f = pl.rel(lookFile), was1 = readFileSync(lookFile, 'utf8'), asIs = a.looks.filter((o) => !o.add);
     // the mend of a screen needs the plans as data; without them nothing is mended, and the question stays
     const cannot = adds.length > 0 && !allKept(top, pd, P, readGroups(readText(`${pd}/${P}${GROUPS_SUFFIX}`)).groups);
-    if (adds.length === 0 || cannot) {
-      if (asIs.length > 0 && notInGit(top, f) !== '') die(`${f} changed and is not committed: commit it first`);
-      if (a.dry) say(`would write into ${f}: ${asIs.length === 0 ? 'nothing' : asIs.map((o) => `${o.id} as it is`).join(', ')}`);
-      else if (asIs.length > 0) {
-        writeFileSync(lookFile, lastLookText(P, 'done', lookHead(was1).plans, said1, seen0));
-        const c = gsd(['query', 'commit', `docs(${P}): the owner's word to the last look`, '--files', f]);
-        if (!c.ok || (c.json?.committed !== true && c.json?.skipped !== true)) { writeFileSync(lookFile, was1); die(`gsd-core did not commit ${f}: ${c.words}`); }
-        say(`✔ ${asIs.map((o) => o.id).join(', ')}: built as it is`);
-      }
-      if (cannot) {
-        const ids = adds.map((o) => o.id).join(', ');
-        err(`✖ gsdt-plan: ${ids} ${NOT_ADDED}: the plans are not kept as data on this computer (planned or changed by hand, or elsewhere), so no planner can mend them here. ${P}${LAST_LOOK_SUFFIX} keeps every entry, and the question stays open\n  either gsdt-plan ${n} --last-look --as-is "${adds[0]?.id}: <the owner's words>", or change the plan and the UI-SPEC by hand: then a new review of the plans comes first\n`);
-        return 1;
-      }
+    // the owner's word stays, whatever becomes of an --add beside it
+    if (asIs.length > 0 && notInGit(top, f) !== '') die(`${f} changed and is not committed: commit it first`);
+    if (a.dry && asIs.length > 0) say(`would write into ${f}: ${asIs.map((o) => `${o.id} as it is`).join(', ')}`);
+    else if (asIs.length > 0) {
+      writeFileSync(lookFile, lastLookText(P, 'done', lookHead(was1).plans, said1, seen0));
+      const c = gsd(['query', 'commit', `docs(${P}): the owner's word to the last look`, '--files', f]);
+      if (!c.ok || (c.json?.committed !== true && c.json?.skipped !== true)) { writeFileSync(lookFile, was1); die(`gsd-core did not commit ${f}: ${c.words}`); }
+      say(`✔ ${asIs.map((o) => o.id).join(', ')}: built as it is`);
+    }
+    if (cannot) {
+      const ids = adds.map((o) => o.id).join(', ');
+      err(`✖ gsdt-plan: ${ids} ${NOT_ADDED}: the plans are not kept as data on this computer (planned or changed by hand, or elsewhere), so no planner can mend them here. ${P}${LAST_LOOK_SUFFIX} keeps every entry, and the question stays open\n  either gsdt-plan ${n} --last-look --as-is "${adds[0]?.id}: <the owner's words>", or change the plan and the UI-SPEC by hand: then a new review of the plans comes first\n`);
+      return 1;
+    }
+    if (adds.length === 0) {
       if (!a.dry) { const next = flowStep(top, n, a.ui); say(`  next: step=${next.step || '?'} (gsdt-flow-next ${n})`); }
       return 0;
     }
@@ -1441,44 +1446,85 @@ async function plan(a: Args): Promise<number> {
           keep({ done, parts, look });
         }
         const l = look;
+        /**
+         * A mend of the last look counts only when it was taken. Every other way it ends (no usable answer, an answer cut off, checks that fail to the end, a
+         * changed screen, plans that no longer fit together) leaves its findings open, whatever the next reader says: `unmended` is the one place that says so.
+         */
+        const unmended = (of1: Clash[]): Clash[] => (!a.last ? [] : of1.filter((x) => !(l.mended ?? []).includes(x.f.id)));
+        /** a usage limit is no answer about the mend: the run stops, and the next one goes on there */
+        const limited = (): boolean => { const x = record.runs.at(-1); return x !== undefined && x.result !== 'ok' && /\blimit\b/i.test(x.reason); };
+        const roundOf = (): Round => ({ next: 0, first: structuredClone({ done, parts }) });
         /** one mend for each group that a finding names, and for what then no longer fits in a later one */
-        const mendRound = async (found: { group: number; f: Finding }[], from: (PlanData | null)[], state: { next: number }): Promise<void> => {
+        const mendRound = async (found: Clash[], state: Round): Promise<void> => {
           for (let i = state.next; i < of; i++) {
-            const g = groups[i] as Group, was = parts[i] as PlanData, asks = shape(i, from, taken);
-            for (const f of asks) taken.add(f.id);
-            const its = [...found.filter((x) => x.group === i + 1).map((x) => x.f), ...asks];
-            if (its.length === 0) continue;
-            say(`Group ${g.nr} of ${of}: ${g.title} — ${its.length} finding(s) after that look`);
-            nowGroup = g.nr;
-            const m = await make(collect(pl, a, gsd, { groups, at: i, parts, findings: its, leftOpen: [], apart: its, mend: true }, { ...was, answers: [] }));
-            // a screen that the owner agreed is no matter of a mend right before the build: that mend goes, and the next look says what is missing
-            const screens = a.last && adds.length === 0 ? otherScreens(was, m.data) : [];
-            if (screens.length > 0) {
-              say(`  the mend of group ${g.nr} changed an agreed screen that nobody asked for: it is not taken`);
-              l.answers.push(...its.map((f) => ({ finding: f.id, real: false, how: `not mended: it was tried only with a change of an agreed screen (${screens.join('; ')})`, task: '' })));
+            const g = groups[i] as Group, asks = shape(i, state.first.parts, taken).map((f): Clash => ({ group: i + 1, by: 0, plans: [], f }));
+            for (const x of asks) taken.add(x.f.id);
+            if (a.last) l.asks = [...(l.asks ?? []).filter((x) => !asks.some((y) => y.f.id === x.f.id)), ...asks];
+            const its = [...found.filter((x) => x.group === i + 1), ...asks].filter((x) => !(state.tried ?? []).includes(x.f.id));
+            // the mend of this group came with another screen: now each finding alone, so that one that needs the screen holds up no other
+            const before = state === l.end ? l.screens?.[`group ${g.nr}`] : undefined;
+            for (const batch of before === undefined ? [its] : its.map((x) => [x])) {
+              if (batch.length === 0) continue;
+              const was = parts[i] as PlanData, told = batch.map(({ f }) => (before === undefined ? f : { ...f, text: `${f.text} (The first mend was not taken: it came with ${before}. Mend it without a change of an agreed screen.)` }));
+              say(`Group ${g.nr} of ${of}: ${g.title} — ${told.length} finding(s) after that look`);
+              nowGroup = g.nr;
+              let m: Awaited<ReturnType<typeof make>> | null = null, why = '';
+              try {
+                m = await make(collect(pl, a, gsd, { groups, at: i, parts, findings: told, leftOpen: [], apart: told, mend: true }, { ...was, answers: [] }));
+                // a screen that the owner agreed is no matter of a mend right before the build
+                const screens = a.last && adds.length === 0 ? otherScreens(was, m.data) : [];
+                if (screens.length > 0) {
+                  say(`  the mend of group ${g.nr} changed an agreed screen that nobody asked for: it is not taken`);
+                  why = `it was tried only with a change of an agreed screen (${screens.join('; ')})`;
+                  l.screens = { ...l.screens, [`group ${g.nr}`]: screens.join('; '), ...Object.fromEntries(batch.map((x) => [x.f.id, screens.join('; ')])) };
+                }
+              } catch (e) {
+                if (!a.last || !(e instanceof Failed) || limited()) throw e;
+                why = oneLine(e.message);
+                if (adds.length === 0) say(`  the mend of group ${g.nr} is not taken: ${why.slice(0, 300)}`);
+              }
+              if (adds.length > 0 && m !== null && otherScreens(was, m.data).length === 0) why = `the planner changed no screen: ${m.data.answers.map((x) => oneLine(x.how)).join('; ')}`;
+              if (adds.length > 0 && why !== '') {
+                keep(l.first); // the next try begins anew
+                fail(`${adds.map((o) => o.id).join(', ')} ${NOT_ADDED}: ${why}. ${P}${LAST_LOOK_SUFFIX} keeps the entry, and the question stays open`);
+              }
               nowGroup = 0;
-              state.next = i + 1;
+              if (m === null || why !== '') l.answers.push(...told.map((f) => ({ finding: f.id, real: false, how: `not mended: ${why}`, task: '' })));
+              else {
+                const data = m.data;
+                l.answers.push(...data.answers);
+                // what this group answered before stays: the ledger and the count of the review ask for it
+                parts = m.parts.map((p, k) => (k === i && p !== null ? { ...p, answers: [...was.answers, ...data.answers] } : p));
+                (done[i] as Done).findings.push(...batch.map((x) => x.f));
+                l.mended = [...(l.mended ?? []), ...batch.map((x) => x.f.id).filter((id) => data.answers.some((x) => x.finding === id))];
+              }
+              state.tried = [...(state.tried ?? []), ...batch.map((x) => x.f.id)];
               keep({ done, parts, look: l });
-              continue;
             }
-            l.answers.push(...m.data.answers);
-            // what this group answered before stays: the ledger and the count of the review ask for it
-            parts = m.parts.map((p, k) => (k === i && p !== null ? { ...p, answers: [...was.answers, ...m.data.answers] } : p));
-            (done[i] as Done).findings.push(...its);
-            nowGroup = 0;
             state.next = i + 1;
             keep({ done, parts, look: l });
           }
+          // each mend may leave a later group something to do; after the last one the plans fit together, or none of this round is taken
+          const its = state.tried ?? [];
+          if (!a.last || adds.length > 0 || !its.some((id) => (l.mended ?? []).includes(id))) return;
+          const old = new Set(wrongOf(arranged(state.first.parts as PlanData[]))), wrong = wrongOf(arranged(parts as PlanData[])).filter((x) => !old.has(x));
+          if (wrong.length === 0) return;
+          say(`  the mends are not taken, for with them the plans do not fit together: ${wrong.join('; ').slice(0, 300)}`);
+          ({ done, parts } = structuredClone(state.first));
+          l.mended = (l.mended ?? []).filter((id) => !its.includes(id));
+          l.asks = (l.asks ?? []).filter((x) => !its.includes(x.f.id)); // they were about changes that are gone
+          l.answers.push(...its.map((finding) => ({ finding, real: false, how: `not mended: with the mends the plans did not fit together (${wrong.join('; ')})`, task: '' })));
+          keep({ done, parts, look: l });
         };
         if (l.open === null && adds.length > 0) {
-          await mendRound(l.found, l.first.parts, l);
+          await mendRound(l.found, l);
           l.open = [];
           keep({ done, parts, look: l });
         }
         if (l.open === null) {
-          await mendRound(l.found, l.first.parts, l);
+          await mendRound(l.found, l);
           // each reader gets its own findings; a new one those about plans that all stand in front of it: of others it would only say "not closed"
-          const mine = (its: (x: Clash) => boolean): Parameters<typeof togetherMendPrompt>[0] => l.found.filter(its).map(({ f }) => ({ finding: f, answer: l.answers.find((x) => x.finding === f.id) })), changed = bothWays(first, now());
+          const mine = (its: (x: Clash) => boolean): Parameters<typeof togetherMendPrompt>[0] => l.found.filter(its).map(({ f }) => ({ finding: f, answer: l.answers.findLast((x) => x.finding === f.id) })), changed = bothWays(first, now());
           say('▶ the mend is looked at…');
           // a reader whose session is gone knows no plan: a new one gets them again
           const fresh = (): Text[] => {
@@ -1491,7 +1537,10 @@ async function plan(a: Args): Promise<number> {
           if (!own) sessions = [];
           // in its own session: the names that these mends took away, with numbers it has not seen
           const newly = goneHits(goneNames(first, now()), now()).map((h, i) => ({ ...h, id: `G${101 + i}` })), holder = (h: GoneHit): number => Math.max(0, sessions.findIndex((x) => x.plans.includes(h.plan)));
-          l.open = numbered(await readWhole(2, own ? sessions.map((s, i) => { const hits = newly.filter((h) => holder(h) === i); return { hits, plans: s.plans, text: togetherMendPrompt(mine((x) => x.by === i), changed, true, hits) }; }) : fresh(), fresh));
+          const heard2 = await readWhole(2, own ? sessions.map((s, i) => { const hits = newly.filter((h) => holder(h) === i); return { hits, plans: s.plans, text: togetherMendPrompt(mine((x) => x.by === i), changed, true, hits) }; }) : fresh(), fresh);
+          // the reader may say nothing of them, but code knows that their mend was not taken
+          const still = unmended([...l.found, ...(l.asks ?? [])]).map((x): Said => ({ by: x.by, plans: x.plans ?? [], group: x.group, serious: true, text: x.f.text.replace(/^\(all plans together\) /, '') }));
+          l.open = numbered(joinSaid([heard2, still]));
           l.unsure = unsure;
           // before the build nothing opens the replan again: what is left goes along as a duty of the build, or to the owner
           if (!a.last) for (const x of l.open) (done[x.group - 1] as Done).open.push({ ...x.f, id: openId(x.f.id, x.group) });
@@ -1500,18 +1549,18 @@ async function plan(a: Args): Promise<number> {
         const held1 = l.open.filter((x) => (x.hold?.change ?? '') === '' || x.hold?.lost === '');
         if (a.last && held1.length > 0) {
           say(`▶ ${held1.length} finding(s) are still open: one last small mend, and each is a must-have of its plan too`);
-          l.end ??= { next: 0, first: parts };
-          await mendRound(held1, l.end.first, l.end);
+          l.end ??= roundOf();
+          l.asks = l.end.tried === undefined ? [] : l.asks ?? [];
+          await mendRound(held1, l.end);
+          // a question of code that this last round could not settle: as open as the rest
+          l.open = [...l.open, ...unmended(l.asks ?? []).filter((x) => !(l.open ?? []).some((y) => y.f.id === x.f.id))];
+          keep({ done, parts, look: l });
         }
         const flatF = (xs: { group: number; f: Finding }[]): object[] => xs.map((x) => ({ group: x.group, ...x.f }));
         record.together = { looks: l.found.length > 0 ? 2 : 1, found: flatF(l.found), open: flatF(l.open), unsure: l.unsure ?? '' };
       };
-      if (a.replan) await together();
-
-      /** what the last look leaves: nobody looked at the last small mend, so the build proves it with a test, or a person looks */
-      const quiet = done.every((d) => d.findings.length === 0);
       const build = (ps: PlanData[]): { files: Map<string, string>; rounds: Record<string, string>; plans: string[][] } => {
-        const files = new Map<string, string>(), rounds = { ...whole.meta.oldLedgers }, plans: string[][] = [];
+        const files = new Map<string, string>(), rounds = { ...whole.meta.oldLedgers }, plans: string[][] = [], quiet = done.every((d) => d.findings.length === 0);
         ps.forEach((p, i) => {
           const d = done[i] as Done;
           // a review that found nothing is said once, in the first plan
@@ -1526,10 +1575,15 @@ async function plan(a: Args): Promise<number> {
       };
       const wrongOf = (ps: PlanData[]): string[] => textsOf([...togetherProblems(whole, groups, ps), ...fileProblems(whole, build(ps).files, gsd)]);
       const arranged = (ps: PlanData[]): PlanData[] => splitParts(arrange(joinParts(ps)).data, ps) as PlanData[];
+      if (a.replan) await together();
+
+      /** what the last look leaves: nobody looked at the last small mend, so the build proves it with a test, or a person looks */
       let work = parts as PlanData[];
       // A test of a clash goes to the plan that is built last, and that one waits for the others; can it not wait, a person looks when all is built. A change of a screen goes to the plan that has to change
       const left1: Open[] = !a.last ? [] : adds.length > 0 ? leftNow : (look?.open ?? []).map((x, i) => {
-        const h = x.hold ?? { test: '', hand: '', change: '', lost: '' }, screen = h.change !== '' && h.lost !== '', what = x.f.text.replace(/^\(all plans together\) /, '');
+        const what = x.f.text.replace(/^\(all plans together\) /, ''), only = (look?.mended ?? []).includes(x.f.id) ? undefined : look?.screens?.[x.f.id];
+        // no reader said how the build can hold it, and even alone its mend came only with another screen: the owner decides
+        const h = x.hold ?? { test: '', hand: '', change: only === undefined ? '' : `the agreed words ${only}`, lost: only === undefined ? '' : `this stays as it is: ${what}` }, screen = h.change !== '' && h.lost !== '';
         const its = { id: `L${i + 1}`, task: '', what }, first = (work[x.group - 1] as PlanData).plans[0]?.id ?? '', all = arrange(joinParts(work)).data;
         if (screen) return { ...its, plan: all.plans.find((p) => Number(p.id) === x.plans?.at(-1))?.id ?? first, test: '', hand: '', screen: { lost: h.lost, change: h.change, owner: '' } };
         const at = builtLast(all, x.plans ?? []), plan = at?.plan ?? first;
@@ -1671,7 +1725,7 @@ async function plan(a: Args): Promise<number> {
     }
     close('failed', e.message);
     // other words than "no plan for phase": the flow then hands the phase to gsd-core, and the planned groups would be lost
-    if (stays !== '') err(`✖ gsdt-plan: phase ${n} is not ${a.replan ? 'replanned' : 'planned'} to the end (${stays}): ${e.message}\n  gsdt-plan ${n}${a.replan ? ' --replan' : ''}${words} goes on from there\n  record: ${recordFile}\n`);
+    if (stays !== '') err(`✖ gsdt-plan: phase ${n} is not ${a.replan ? 'replanned' : 'planned'} to the end (${stays}): ${e.message}\n  gsdt-plan ${n}${a.last ? ' --last-look' : a.replan ? ' --replan' : ''}${words} goes on from there\n  record: ${recordFile}\n`);
     else err(`✖ gsdt-plan: no plan for phase ${n}: ${e.message}\n  record: ${recordFile}\n`);
     return 1;
   } finally {

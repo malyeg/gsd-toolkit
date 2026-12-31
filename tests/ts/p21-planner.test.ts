@@ -4053,9 +4053,10 @@ test('gsdt-plan --last-look: what only a change of an agreed screen mends is a q
   assert.match(w.flow(), /L1[^\n]*the text they wrote[^\n]*the form stays open/);
 });
 
+const LIMIT: Any = { raw: JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: "You've hit your session limit · resets 3pm", session_id: 'plan-1' }) };
 test('gsdt-plan --last-look: stopped at the mend, the next run goes on there and pays no reader again', () => {
-  const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([])], logs(w));
-  assert.notEqual(r.rc, 0, 'no planner answers');
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([]), LIMIT], logs(w));
+  assert.notEqual(r.rc, 0, 'a usage limit is no answer about the mend: nothing is given up, it goes on later');
   assert.equal(r.together.length, 2);
   assert.equal(existsSync(path.join(w.pd, '02-LAST-LOOK.md')), false);
   const q = w.run(['2', '--last-look'], [{ readers: { together: [looked('look-3', 0)] } }, mended('F460', 4, 'g2 gives 0')], logs(w));
@@ -4148,6 +4149,70 @@ test('the look after a replan: what a squeezed reader found is not lost when the
   assert.equal(r.rc, 0, r.err + r.out);
   assert.deepEqual(r.record.together.found.map((x: Any) => x.id), ['F460']);
   assert.match(text(w, '02-04-PLAN.md'), /g2 gives 0/);
+});
+
+// a mend that is not taken: the code keeps its findings, whatever the next reader says
+const HOLE = seam({ change: '3', one: '3: below', other: '4: on top', what: 'on a phone the total is out of sight' });
+const SILENT = looked('look-3', 0);
+test('gsdt-plan --last-look: a mend is not taken for a screen, twice, and the reader between says nothing: the owner is asked', () => {
+  const { w, row } = screensWorld(), r = w.run(['2', '--last-look'], [{ readers: { together: [...two([HOLE]), SILENT] } }, row('F360'), row('F360'), row('F361'), row('F361')], logs(w)); // each is asked once to take the screen back
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.doesNotMatch(lookText(w), /Nothing serious is left/);
+  assert.deepEqual(r.record.together.open.length, 1);
+  assert.match(r.calls[2].stdin, /Mend it without a change of an agreed screen/, 'the last mend knows why the first one was not taken');
+  assert.match(lookText(w), /^## L1 — plan 03\n\nwhat: on a phone the total is out of sight[^\n]*\nscreen: [^\n]*The total stands on top[^\n]*\nlost: [^\n]*out of sight[^\n]*\nowner: not asked yet$/m);
+  assert.doesNotMatch(text(w, '02-03-PLAN.md'), /on top/);
+  assert.match(w.flow(), /^step=last-look$/m);
+});
+for (const [name, bad] of [['gives no answer that can be used', [{ raw: 'no', code: 9 }]], ['fails the checks to the end', [1, 2, 3].map(() => ({ out: rev({}) }))]] as [string, Any[]][]) for (const again of [false, true]) test(`gsdt-plan --last-look: the mend ${name}, and the reader after it says nothing: the finding stays${again ? '; the last mend ends the same way: a must-have' : ''}`, () => {
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([SILENT]), ...bad, ...(again ? bad : [mended('F461', 4, 'g2 gives 0')])], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.together[2].stdin, /not mended: /);
+  assert.match(lookText(w), /^## L1 — plan 0?4\n\nwhat: plan 4 waits for a refusal[^\n]*\nby hand: /m);
+  assert.match(text(w, '02-04-PLAN.md'), /last look L1/);
+  (again ? assert.doesNotMatch : assert.match)(text(w, '02-04-PLAN.md'), /g2 gives 0/);
+  assert.equal(clean(w), '');
+  assert.match(w.flow(), /^step=execute$/m);
+  assert.doesNotMatch(states(w), /old|missing|failed/);
+});
+test('gsdt-plan --last-look: a mend that a later group cannot follow: with it the plans do not fit together, so the whole round is undone and its finding stays', () => {
+  const w = lastWorld(), before = [2, 3].map((k) => text(w, `02-0${k}-PLAN.md`)), o = { change: '2', one: '2: gives 0', other: '1: refuses 0', what: 'plan 2 gives 0 where plan 1 refuses' };
+  const t = JSON.parse(JSON.stringify(partOf(2).out.plans[0].tasks[0]).replaceAll('app/g2.py', 'app/h2.py'));
+  const moved = { out: rev({ answers: [{ finding: 'F260', real: true, how: 'it is another file now', task: '2.1' }], plans: [{ ...JSON.parse(JSON.stringify(partOf(2).out.plans[0]).replaceAll('app/g2.py', 'app/h2.py')), tasks: [t] }] }) };
+  const r = w.run(['2', '--last-look'], [lastLooks([SILENT], [[seam(o)]]), moved, { raw: 'no', code: 9 }, mended('F261', 2, 'g2 refuses 0')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out, /the mends are not taken, for with them the plans do not fit together/);
+  assert.equal(r.calls.length, 3);
+  assert.match(text(w, '02-02-PLAN.md'), /g2 refuses 0/, 'the last mend starts from the plans before that round');
+  assert.doesNotMatch(text(w, '02-02-PLAN.md'), /app\/h2\.py/);
+  assert.equal(text(w, '02-03-PLAN.md'), before[1]);
+  assert.equal((lookText(w).match(/^## L/gm) ?? []).length, 1, 'no question is left about a change that is gone');
+  assert.match(lookText(w), /^## L1 — plan 0?2\n\nwhat: plan 2 gives 0 where plan 1 refuses/m);
+  assert.match(w.flow(), /^step=execute$/m);
+});
+test('gsdt-plan --last-look: two findings in one mend that is not taken for a screen: each is tried alone, so only the one that needs the screen is a question', () => {
+  const { w, row } = screensWorld(), cents = seam({ change: '3', one: '3: half cents', other: '1: whole cents', what: 'plan 3 takes half cents' });
+  const both = row('F360');
+  both.out.answers.push({ finding: 'F361', real: true, how: 'whole cents', task: '3.1' });
+  const r = w.run(['2', '--last-look'], [{ readers: { together: [...two([HOLE, cents]), SILENT] } }, both, both, row('F362'), row('F362'), mended('F363', 3, 'whole cents')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.calls.length, 5);
+  assert.match(text(w, '02-03-PLAN.md'), /whole cents/);
+  assert.doesNotMatch(text(w, '02-03-PLAN.md'), /on top/);
+  assert.match(lookText(w), /^what: on a phone[^\n]*\nscreen: /m);
+  assert.match(lookText(w), /^what: plan 3 takes half cents[^\n]*\nby hand: /m);
+  assert.match(w.flow(), /^step=last-look$/m);
+});
+for (const [name, says] of [['says that it did, but changes no screen', [{ out: rev({ answers: [{ finding: 'F360', real: true, how: 'the total is fine', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['the total is said'] }] }) }]], ['refuses to the end', [1, 2, 3].map(() => ({ out: rev({ answers: [{ finding: 'F360', real: false, how: 'the total is fine', task: '' }] }) }))], ['gives no answer that can be used', [{ raw: 'no', code: 9 }]]] as [string, Any[]][]) test(`gsdt-plan --last-look --add, and the planner ${name}: it is not added, and the question stays`, () => {
+  const { w } = screensWorld(), f = path.join(w.pd, '02-LAST-LOOK.md');
+  write(f, lastLookText('02', 'done', plansHash(w.pd, '02'), [ASKED, DUTY]));
+  commit(w, '2030-01-04T00:00:00Z');
+  const before = lookText(w), r = w.run(['2', '--last-look', '--add', 'L1: yes, on top'], says, logs(w));
+  assert.notEqual(r.rc, 0);
+  assert.match(r.err, /L1 is not added/);
+  assert.equal(lookText(w), before);
+  assert.equal(clean(w), '');
+  assert.match(w.flow(), /^step=last-look$/m);
 });
 
 const ASKED: Left = { id: 'L1', plan: '03', task: '', what: 'on a phone the total is out of sight', test: '', hand: '', screen: { lost: 'they do not see what they pay', change: 'the total stands on top', owner: '' } };

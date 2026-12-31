@@ -207,3 +207,9 @@ test('of the plans of a clash the one that is built last, by the waves; what it 
   assert.deepEqual(of([p('02', 1, '03'), p('03', 1)], 2, 3), { plan: '03', waits: ['02'], circle: true }, 'it is waited for');
   assert.equal(of([p('01', 1)], 9), null);
 });
+
+test('two answers about one finding: one offers a test, the other says that only a change of a screen helps: the question to the owner wins', () => {
+  const x = { group: 1, serious: true, plans: [1, 2], text: 'on a phone the total is out of sight of the clerk' }, t = { test: 'the total is seen', hand: '', change: '', lost: '' }, q = { test: '', hand: '', change: 'the total stands on top', lost: 'what they pay' };
+  for (const [a, b] of [[t, q], [q, t]]) assert.deepEqual(joinSaid([[{ ...x, hold: a }], [{ ...x, hold: b }]]).map((y) => (y as { hold?: unknown }).hold), [q]);
+  assert.deepEqual((joinSaid([[{ ...x }], [{ ...x, hold: t }]])[0] as { hold?: unknown }).hold, t, 'the only word there is');
+});

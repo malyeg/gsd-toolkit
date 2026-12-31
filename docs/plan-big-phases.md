@@ -425,7 +425,11 @@ answers. A second time: "not looked at as a whole". It does not stop there, or a
    another check, a person looks when all of them are built.
 5. A mend may not change an agreed screen, reword such a change or take one back. When nothing else helps the owner is asked, once and before the build.
    When they want it added and the plans are not kept as data here, nothing is written over: the question stays open.
-6. What was not seen is written down: a reader without a good answer, a memory cut down twice, a rule without an answer, a session log that cannot be
+6. A finding is closed only when its mend was taken. A mend that gave no usable answer, was cut off, failed the checks, changed an agreed screen or left
+   plans that do not fit together is not taken, and code keeps its findings open whatever the next reader says (`unmended`). They go to the last small
+   mend; where a screen was in the way, each finding alone. Not taken there either: a must-have, or the owner's question when even alone it came only
+   with another screen. A usage limit is no such answer: the run stops and goes on later.
+7. What was not seen is written down: a reader without a good answer, a memory cut down twice, a rule without an answer, a session log that cannot be
    read. The build goes on, and the proof of the phase does not show the look as passed. The first answer of a reader whose memory was cut down counts
    beside the one of the fresh reader.
 

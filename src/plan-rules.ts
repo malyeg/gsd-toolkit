@@ -69,7 +69,9 @@ export async function rulesLook(d: PlanData, groupOf: (plan: string) => number, 
   return out;
 }
 
-type Say = { group: number; serious: boolean; text: string; plans: number[] };
+type Say = { group: number; serious: boolean; text: string; plans: number[]; /** how the build can hold it */ hold?: { change: string; lost: string } };
+/** a question to the owner about a screen, which no test may stand in for */
+const asksOwner = (x: Say): boolean => x.hold !== undefined && x.hold.change !== '' && x.hold.lost !== '';
 /** What several readers said, each without knowing of the others: the same finding of two of them is one. Only the same plans, the same
     group and mostly the same words count as the same; the other one's words stay in it, so that a wrong join loses nothing. */
 export function joinSaid<T extends Say>(readers: T[][]): T[] {
@@ -86,7 +88,7 @@ export function joinSaid<T extends Say>(readers: T[][]): T[] {
       if (k < 0) { out.push(x); continue; }
       used.add(k);
       const y = out[k] as T;
-      out[k] = { ...y, serious: y.serious || x.serious, text: y.text === x.text ? y.text : `${y.text} (Another reader says of it: ${x.text})` };
+      out[k] = { ...y, ...(x.hold !== undefined && (y.hold === undefined || (asksOwner(x) && !asksOwner(y))) ? { hold: x.hold } : {}), serious: y.serious || x.serious, text: y.text === x.text ? y.text : `${y.text} (Another reader says of it: ${x.text})` };
     }
   });
   return out;
