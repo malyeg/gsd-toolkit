@@ -4548,6 +4548,18 @@ test('gsdt-plan --replan in groups: the reader of the last group sees what every
   assert.match(planOpen(v.pd, '02').map((x) => x.text).join(), /02-04 calls g3/);
 });
 
+test('gsdt-plan --replan in groups: a small point that every group gives to another one holds nothing: it is said, and stands in the ledger', () => {
+  const w = wide();
+  assert.equal(w.run(['2', '--groups'], [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]).rc, 0);
+  reviewIt(w, { 'group 1': none, 'group 2': none, 'group 3': none, 'group 4': none, seams: '- **LOW**: plan 02-04 calls g3 with a price' });
+  const r = w.run(['2', '--replan'], [1, 2, 3, 4].map(() => ({ out: rev({ answers: [{ finding: 'F1', real: false, how: 'another group: not mine', task: '' }] }) })), LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.last.length, 0, 'no reader for a small one');
+  assert.deepEqual(planOpen(w.pd, '02'), []);
+  assert.equal(r.out.split('\n').filter((l) => /F1 \(low\).*every group.*another/i.test(l)).length, 1, r.out);
+  assert.match(LEDGER_FILE(w), /F1[^\n]*another group: not mine/);
+});
+
 test('a row of the agreed screens is not lost because an answer leaves it out', () => {
   const other = { task: '1.1', was: 'The price stands alone', now: 'The old price stands beside it' }, w = agreedScreens();
   const r = w.run(['2'], [{ out: agreedPlan({ screen_changes: [other] }) }, { readers: { promises: [mild('promises', 'two quick presses save twice')] } }, newRow('F1', { screen_changes: [other, change()] }), leftIt('F1')]);
