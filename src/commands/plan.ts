@@ -11,12 +11,14 @@ import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_
 import { layoutPagesOf } from '../accept.ts';
 import { planWordsMost, specPages } from '../context.ts';
 import { cutLong, trueHeads } from '../plan-cut.ts';
+import { namesList } from '../plan-names.ts';
+import type { NameRow } from '../plan-names.ts';
 import { coreVersion } from '../core.ts';
 import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt } from '../planner.ts';
+import { planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, togetherRowsPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { answeredRounds, readTwice, GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, bigGroups, biggest, GROUP_IDS, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts, goneHits, goneNames } from '../plan-groups.ts';
 import type { GoneHit, Group, InGroups, Problem } from '../plan-groups.ts';
@@ -1122,7 +1124,8 @@ async function plan(a: Args): Promise<number> {
         const groupOf = (id: string | number): number => parts.findIndex((p) => p?.plans.some((x) => Number(x.id) === Number(id))) + 1;
         type Said = { group: number; serious: boolean; text: string; by: number; plans: number[] };
         /** the plans as they are now, for readers who have seen none of them: one, or several when they are too long for one */
-        type Text = { text: string; plans: string[]; hits: GoneHit[] };
+        type Text = { text: string; plans: string[]; hits: GoneHit[]; /** the list of names that it answers row by row */ rows: NameRow[] };
+        const unanswered = new Set<string>();
         const prompts = (): Text[] => {
           const d = now(), hits = goneHits(goneNames(before, d), d), whole1 = Number(process.env.GSDT_PLAN_TOGETHER_CHARS) || Math.min(TOGETHER_WHOLE, Math.floor(Number(compact.value || Infinity) * TOGETHER_WHOLE / 300_000));
           const texts = plansTogether(d, groupOf, whole1);
@@ -1130,14 +1133,17 @@ async function plan(a: Args): Promise<number> {
           if (texts.length > 1) say(`  the plans are too long for one reader: ${texts.length} readers, and each two plans are in front of one of them`);
           // a plan that stands in front of several readers is asked for by the first of them
           const its = texts.map((x, i) => hits.filter((h) => texts.findIndex((y) => y.plans.includes(h.plan)) === i));
-          return texts.map((x, i) => ({ plans: x.plans, hits: its[i] as GoneHit[], text: togetherPrompt({ n, title: whole.title, read: whole.read.filter((f) => f.startsWith('.planning/')), changed: d.plans.filter((p) => !before.plans.some((q) => JSON.stringify(q) === JSON.stringify(p))).map((p) => p.id), gone: its[i] as GoneHit[], plans: x.text }) }));
+          const lists = texts.map((x) => namesList({ ...d, plans: d.plans.filter((p) => x.plans.includes(p.id)) })), cut = Math.max(...lists.map((x) => x.out));
+          if (cut > 0) say(`  ⚠ the list of names for that reader is cut: ${cut} of them found no room`);
+          return texts.map((x, i) => ({ plans: x.plans, hits: its[i] as GoneHit[], rows: (lists[i] as { rows: NameRow[] }).rows, text: togetherPrompt({ names: (lists[i] as { text: string }).text, n, title: whole.title, read: whole.read.filter((f) => f.startsWith('.planning/')), changed: d.plans.filter((p) => !before.plans.some((q) => JSON.stringify(q) === JSON.stringify(p))).map((p) => p.id), gone: its[i] as GoneHit[], plans: x.text }) }));
         };
         /** the readers of the first look; only one that gave a good answer is asked further in its session */
         let sessions: { id: string; seen: Seen | null; plans: string[] }[] = [];
-        const read = async (nr: 1 | 2, { text, hits, plans }: Text, at: number): Promise<Said[]> => {
+        const read = async (nr: 1 | 2, { text, hits, plans, rows }: Text, at: number): Promise<Said[]> => {
           const s = nr === 1 ? undefined : sessions[at];
           // what it says of the names that no plan makes any more, and its findings when only some of those are left to answer
-          const said = new Map<string, Json>();
+          const said = new Map<string, Json>(), row = new Map<string, { silent: string[]; wrong: string }>();
+          const taskOf = (x: unknown): string | undefined => now().plans.flatMap((p) => p.tasks).find((t) => t.id.split('.').map(Number).join('.') === String(x).split('.').map(Number).join('.'))?.id;
           let prompt = text, on: { id: string; seen: Seen | null } | undefined = s, had: Json[] | null = null;
           for (const attempt of [1, 2] as const) {
             const r = await start({ role: 'critic', prompt, schema: TOGETHER_SCHEMA, model: a.model, resume: on?.id ?? '', seen: on?.seen ?? null });
@@ -1147,19 +1153,37 @@ async function plan(a: Args): Promise<number> {
               : xs.some((x: Json) => !(TOGETHER_KINDS as readonly unknown[]).includes(x?.kind) || String(x?.what ?? '').trim() === '' || groupOf(planNamed(String(x.change ?? ''))) === 0) ? 'a finding says no kind, no words or not surely the one plan to change' : '';
             // a bad answer says nothing, of these places too
             for (const x of bad === '' && Array.isArray(d?.gone) ? d.gone as Json[] : []) if (typeof x?.fault === 'boolean' && String(x.why ?? '').trim() !== '') said.set(String(x.id), x);
+            for (const x of bad === '' && Array.isArray(d?.rows) ? d.rows as Json[] : []) {
+              const silent = Array.isArray(x?.silent) ? (x.silent as unknown[]).map(taskOf) : [undefined], wrong = oneLine(String(x?.goes_wrong ?? ''));
+              if (!silent.includes(undefined) && (silent.length === 0 || wrong !== '')) row.set(String(x.id), { silent: silent as string[], wrong });
+            }
+            const open = rows.filter((x) => !row.has(x.id));
+            // only rows were asked for, and this answer cannot be used: the first one counts
+            if (attempt === 2 && had !== null && r.run.result !== 'ok' && hits.every((h) => said.has(h.id))) Object.assign(r.run, { result: 'ok', reason: 'this answer could not be used: the first one counts' });
             const left: GoneHit[] = d === null || bad !== '' ? [] : hits.filter((h) => !said.has(h.id));
             if (bad !== '' || left.length > 0) Object.assign(r.run, { result: 'error', reason: bad || `it did not say whether ${left.map((h) => h.id).join(', ')} is a fault` });
             record.runs.push(r.run);
             save();
             tell(r.run);
             if (left.length > 0 && r.run.session !== 'unknown') {
-              [prompt, had, on] = [togetherGonePrompt(left), xs as Json[], { id: r.run.session, seen: r.seen }];
+              [prompt, had, on] = [`${togetherGonePrompt(left)}${open.length > 0 ? togetherRowsPrompt(open) : ''}`, xs as Json[], { id: r.run.session, seen: r.seen }];
+            } else if (attempt === 1 && r.run.result === 'ok' && open.length > 0 && r.run.session !== 'unknown') {
+              say(`  ${open.length} row(s) of the list have no answer: asked once more`);
+              [prompt, had, on] = [togetherRowsPrompt(open), xs as Json[], { id: r.run.session, seen: r.seen }];
+              continue;
             }
             if (r.run.result === 'ok') {
               if (nr === 1) sessions[at] = { id: r.run.session === 'unknown' ? '' : r.run.session, seen: r.seen, plans };
               const start2 = (x: unknown): number => planNamed(String(x ?? '').split(/[:,;"“«]/)[0] as string);
               const faults = hits.filter((h) => said.get(h.id)?.fault === true).map((h): Said => ({ by: at, plans: [Number(h.plan)], group: groupOf(h.plan), serious: true, text: oneLine(`plan ${h.plan} names ${h.name}, which no plan makes any more, at ${h.at}: "${h.words}" ${String(said.get(h.id)?.why)}`) }));
-              return [...faults, ...(xs as Json[]).map((x) => ({ by: at, plans: [start2(x.one), start2(x.other), planNamed(String(x.change))].filter((p) => groupOf(p) > 0), group: groupOf(planNamed(String(x.change))), serious: x.kind !== 'small', text: oneLine(`${String(x.what)} One plan says: ${String(x.one)} The other: ${String(x.other)}${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`) }))];
+              for (const x of open) unanswered.add(x.name);
+              // one for each group: its planner knows only its own tasks
+              const silent = rows.flatMap((x) => {
+                const its = [...new Set(row.get(x.id)?.silent ?? [])], by = new Map<number, string[]>();
+                for (const t of its) { const g = groupOf(t.split('.')[0] as string); by.set(g, [...(by.get(g) ?? []), t]); }
+                return [...by].sort((x1, x2) => x1[0] - x2[0]).map(([group, ts]): Said => ({ by: at, plans: [...new Set(ts.map((t) => Number(t.split('.')[0])))], group, serious: true, text: oneLine(`task ${ts.join(' and task ')} says nothing of ${x.name}, which stands in ${x.at.join(', ')}. ${row.get(x.id)?.wrong}`) }));
+              });
+              return [...faults, ...silent, ...(xs as Json[]).map((x) => ({ by: at, plans: [start2(x.one), start2(x.other), planNamed(String(x.change))].filter((p) => groupOf(p) > 0), group: groupOf(planNamed(String(x.change))), serious: x.kind !== 'small', text: oneLine(`${String(x.what)} One plan says: ${String(x.one)} The other: ${String(x.other)}${x.fix ? ` Proposed: ${String(x.fix)}` : ''}`) }))];
             }
             if (s !== undefined && on === s) s.seen = r.seen;
             if (attempt === 2 || r.run.result === 'timeout') fail(`nobody compared the plans with each other, so it is not known whether they fit: ${r.run.reason}`);
@@ -1181,7 +1205,8 @@ async function plan(a: Args): Promise<number> {
         if (look === undefined) {
           say('▶ a fresh reader holds all plans beside each other…');
           const found = numbered(await readAll(1, prompts()));
-          say(`  ${found.length === 0 ? 'the plans fit together' : `${found.length} place(s) where two plans do not fit`}`);
+          if (unanswered.size > 0) say(`  ⚠ nobody said whether every plan that must have it names: ${[...unanswered].join(', ')}`);
+          say(`  ${found.length === 0 ? `the plans fit together${unanswered.size > 0 ? ', as far as they were looked at' : ''}` : `${found.length} place(s) where two plans do not fit`}`);
           look = { first: start1, found, answers: [], next: 0, open: found.length === 0 ? [] : null };
           keep({ done, parts, look });
         }
@@ -1217,12 +1242,12 @@ async function plan(a: Args): Promise<number> {
           if (!own) sessions = [];
           // in its own session: the names that these mends took away, with numbers it has not seen
           const newly = goneHits(goneNames(first, now()), now()).map((h, i) => ({ ...h, id: `G${101 + i}` })), holder = (h: GoneHit): number => Math.max(0, sessions.findIndex((x) => x.plans.includes(h.plan)));
-          l.open = numbered(await readAll(2, own ? sessions.map((s, i) => { const hits = newly.filter((h) => holder(h) === i); return { hits, plans: s.plans, text: togetherMendPrompt(mine((x) => x.by === i), changed, true, hits) }; }) : fresh()));
+          l.open = numbered(await readAll(2, own ? sessions.map((s, i) => { const hits = newly.filter((h) => holder(h) === i); return { hits, rows: [], plans: s.plans, text: togetherMendPrompt(mine((x) => x.by === i), changed, true, hits) }; }) : fresh()));
           for (const x of l.open) (done[x.group - 1] as Done).open.push({ ...x.f, id: openId(x.f.id, x.group) });
           keep({ done, parts, look: l });
         }
         const flatF = (xs: { group: number; f: Finding }[]): object[] => xs.map((x) => ({ group: x.group, ...x.f }));
-        record.together = { looks: l.found.length > 0 ? 2 : 1, found: flatF(l.found), open: flatF(l.open) };
+        record.together = { looks: l.found.length > 0 ? 2 : 1, found: flatF(l.found), open: flatF(l.open), unanswered: [...unanswered] };
       };
       if (a.replan) await together();
 

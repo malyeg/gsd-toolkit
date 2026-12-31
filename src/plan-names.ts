@@ -56,15 +56,18 @@ export function addressesOf(d: PlanData): { address: string; at: string[] }[] {
   return [...at].map(([address, ids]) => ({ address, at: [...ids] }));
 }
 
+/** A row as the reader sees it. */
+export const rowLine = (r: NameRow): string => `${r.id} ${r.name}: ${r.made.length > 0 ? `made in ${r.made.join(', ')}` : 'no task says it makes it'}; in ${r.at.join(', ')}`;
+
 /** The list for the reader, of at most about `most` characters. What finds no room is the names of the fewest plans, and the text says how many. */
 export function namesList(d: PlanData, most = NAMES_MOST): NamesList {
-  const every = namesOf(d), line = (r: Omit<NameRow, 'id'>, id: string): string => `${id} ${r.name}: ${r.made.length > 0 ? `made in ${r.made.join(', ')}` : 'no task says it makes it'}; in ${r.at.join(', ')}`;
+  const every = namesOf(d);
   const where = addressesOf(d).map((x) => `${x.address}: ${x.at.join(', ')}`), addresses = where.length === 0 ? '' : `\n\nAddresses:\n${where.join('\n')}`;
   const plans = (r: NameRow): number => new Set(r.at.map((x) => x.split('.')[0])).size;
   const order = [...every].sort((a, b) => Number(asked(b.name)) - Number(asked(a.name)) || plans(b) - plans(a)), keep = new Set<NameRow>();
   let room = most - addresses.length;
-  for (const r of order) { const n = line(r, r.id).length + 1; if (!asked(r.name) && n > room) break; room -= n; keep.add(r); }
+  for (const r of order) { const n = rowLine(r).length + 1; if (!asked(r.name) && n > room) break; room -= n; keep.add(r); }
   const rows = every.filter((r) => keep.has(r)).map((r, i) => ({ ...r, id: `N${i + 1}` })), out = every.length - rows.length;
-  const text = `${rows.map((r) => line(r, r.id)).join('\n')}${out > 0 ? `\n(${out} more names stand in two or more plans and are not in this list: it would be too long.)` : ''}${addresses}`.trim();
+  const text = `${rows.map(rowLine).join('\n')}${out > 0 ? `\n(${out} more names stand in two or more plans and are not in this list: it would be too long.)` : ''}${addresses}`.trim();
   return { rows, text, out };
 }

@@ -67,6 +67,10 @@ This file is public: no names of other projects.
   about 10% in real life.
 - **2b. A phase planned in groups, and a limit for the words of a plan** (feature):
   released in 0.48.0. [Plan](plan-big-phases.md), steps 1 and 2.
+- **2b-2. A sharper look at all plans: what does a plan forget to say?** (feature): being built on
+  `task/sharper-look`. [Plan](plan-big-phases.md), "What a plan forgets to say". A list made by
+  code, answered row by row. Next: a last look by two fresh readers, once before the build, that
+  never starts a new round of replans.
 - **2c. A long UI-SPEC, read by page heading** (feature): released in 0.48.0.
   [Plan](plan-big-phases.md), step 3. Words only: a heading for each page, a size line over
   8,000 words, and each plan names the headings its builder reads.

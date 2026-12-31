@@ -911,6 +911,8 @@ const all = JSON.parse(fs.readFileSync(path.join(d, 'answers.json'), 'utf8'));
 let a = all[who][n - 1];
 if (a === undefined && who === 'last') a = { session: 'last-1', cost: 0.1, out: { compared: [{ old: 'x', now: 'x', then: '' }], findings: [] } };
 if (a === undefined && who === 'together') a = { session: 'together-1', cost: 0.1, out: { pairs: [{ name: 'x', made: 'x', used: 'x' }], findings: [] } };
+// the list of names in front of the look at all plans: each row it is asked is answered "nobody is silent", but for a.silent (by name) and a.leave (left out)
+if (who === 'together' && a.out && a.out.rows === undefined) a.out.rows = [...stdin.matchAll(/^(N\\d+) (.+?): (?:made in|no task says)/gm)].filter((m) => !(a.leave || []).includes(m[2])).map((m) => ({ id: m[1], silent: [], goes_wrong: '', ...((a.silent || {})[m[2]] || {}) }));
 if (a === undefined && who !== 'planner') a = { session: who + '-1', cost: 0.1, out: { findings: [] } };
 if (a === undefined) { process.stderr.write('stub: no answer ' + n); process.exit(9); }
 const nap = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -3836,6 +3838,53 @@ const roomForTwo = (): string => {
 };
 const seamWorld = (): World => reviewedGroups({ ...allGood, 'group 2': '- **HIGH**: zero is not said' });
 const text = (w: World, f: string): string => readFileSync(path.join(w.pd, f), 'utf8');
+
+/** plans 2 and 3 say `strict: true` after this replan; plans 1 and 4 say nothing of it */
+const STRICT = [
+  { out: rev({ answers: [{ finding: 'F1', real: true, how: 'it gives 0 for 0', task: '2.1' }], changes: [{ task: '2.1', edits: [{ field: 'action', old: 'never returns less than 0', new: 'gives 0 for 0; each rule says strict: true' }] }] }) },
+  { out: rev({ answers: [{ finding: 'F350', real: true, how: 'it says so', task: '3.1' }], changes: [{ task: '3.1', edits: [{ field: 'action', old: '', new: 'It says strict: true.' }] }] }) },
+  { out: rev({ answers: [{ finding: 'F450', real: false, how: 'nothing of it is used here', task: '' }] }) },
+] as Any[];
+const quietLook = (o: Any = {}): Any => ({ session: 'together-1', cost: 0.1, out: { pairs: clash().out.pairs, findings: [] }, ...o });
+
+test('the look at all plans: code lists what several plans name, and a plan that says nothing of a rule is a finding for its group', () => {
+  const w = seamWorld(), wrong = 'the rule of this plan runs for everybody';
+  const r = w.run(['2', '--replan'], [...STRICT, { readers: { together: [quietLook({ silent: { 'strict: true': { silent: ['4.1', '01.1'], goes_wrong: wrong } } })] } }, mended('F160', 1, 'strict is said'), mended('F460', 4, 'strict is said')], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.together[0].stdin, /^N\d+ strict: true: no task says it makes it; in 02\.1, 03\.1$/m);
+  assert.deepEqual(r.record.together.found.map((x: Any) => [x.group, x.id, /strict: true/.test(x.text), x.text.includes(wrong)]), [[1, 'F160', true, true], [4, 'F460', true, true]], 'one for each group');
+  assert.match(r.record.together.found[0].text, /task 01\.1 says nothing of strict: true/);
+  assert.equal(r.together.length, 2, 'the look, and the look at the mend');
+  assert.doesNotMatch(r.together[1].stdin, /^N\d+ /m, 'the list is not asked twice');
+  assert.deepEqual(r.record.together.unanswered, []);
+});
+
+test('the look at all plans: a row without an answer is asked for once, and what is still left out is said', () => {
+  const w = seamWorld(), first = quietLook({ leave: ['strict: true'] });
+  const r = w.run(['2', '--replan'], [...STRICT, { readers: { together: [first, quietLook({ out: { pairs: [], findings: [] } })] } }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.together.length, 2);
+  assert.match(r.together[1].stdin, /^You left out N\d+\./);
+  assert.match(r.out, /the plans fit together/);
+  assert.deepEqual(r.record.together.unanswered, []);
+  const v = seamWorld(), q = v.run(['2', '--replan'], [...STRICT, { readers: { together: [first, first] } }], LATER);
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.equal(q.together.length, 2, 'once, not for ever');
+  assert.match(q.out, /⚠ nobody said whether every plan that must have it names: strict: true/);
+  assert.doesNotMatch(q.out, /the plans fit together$/m);
+  assert.deepEqual(q.record.together.unanswered, ['strict: true']);
+  // the second answer is broken: the first one counts, and what it left out is said
+  const x = seamWorld(), z = x.run(['2', '--replan'], [...STRICT, { readers: { together: [first, { session: 'together-1', cost: 0.1, out: 'no' }] } }], LATER);
+  assert.equal(z.rc, 0, z.err + z.out);
+  assert.deepEqual(z.record.together.unanswered, ['strict: true']);
+});
+
+test('the look at all plans: a row that names no task of the plans, or gives no reason, is no answer', () => {
+  const w = seamWorld(), odd = quietLook({ silent: { 'strict: true': { silent: ['9.9'], goes_wrong: 'x' } } }), dumb = quietLook({ silent: { 'strict: true': { silent: ['4.1'], goes_wrong: ' ' } } });
+  const r = w.run(['2', '--replan'], [...STRICT, { readers: { together: [odd, dumb] } }], LATER);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual([r.together.length, r.record.together.found, r.record.together.unanswered], [2, [], ['strict: true']]);
+});
 
 test('gsdt-plan --replan in groups: afterwards one reader compares all plans, and only the group it names is asked again', () => {
   const w = seamWorld();
