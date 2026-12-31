@@ -43,9 +43,11 @@ export async function silenceLook(d: PlanData, groupOf: (plan: string) => number
   };
   const found = (its: Fault[], what: (tasks: string, many: boolean) => string): void => {
     const group = (x: Fault): number => groupOf(x.task.split('.')[0] as string);
-    for (const g of [...new Set(its.map(group))].sort((x, y) => x - y)) for (const serious of [true, false]) {
-      const mine = its.filter((x) => group(x) === g && x.serious === serious), many = mine.length > 1;
-      if (mine.length > 0) out.found.push({ tasks: mine.map((x) => x.task), serious, text: oneLine(`${what(mine.map((x) => `task ${x.task}`).join(' and '), many)} ${mine.map((x) => (many ? `${x.task}: ${x.why}` : x.why)).join(' ')}`) });
+    // it is mended everywhere at once: broken seriously in one place, its small places count too
+    const serious = its.some((x) => x.serious);
+    for (const g of [...new Set(its.map(group))].sort((x, y) => x - y)) {
+      const mine = its.filter((x) => group(x) === g), many = mine.length > 1;
+      out.found.push({ tasks: mine.map((x) => x.task), serious, text: oneLine(`${what(mine.map((x) => `task ${x.task}`).join(' and '), many)} ${mine.map((x) => (many ? `${x.task}: ${x.why}` : x.why)).join(' ')}`) });
     }
   };
 

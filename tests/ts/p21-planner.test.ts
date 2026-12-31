@@ -3866,10 +3866,13 @@ test('what a plan forgot to say: the reader names each rule and the words that k
 
 test('what a plan forgot to say: a small one is said and changes nothing; one without its weight counts as serious', () => {
   const w = seamWorld(), why = 'one word stays in the old language', it = (task: string, o: Any): Any => keeps(task, { words: '', fault: true, why, ...o });
-  const r = w.run(['2', '--replan'], [...STRICT, { readers: { silence: [{ rules: [{ ...RULE, tasks: [it('01.1', { weight: 'small' }), it('04.1', { weight: 'serious' })] }] }] } }, mended('F460', 4, 'strict is said')], LATER);
+  const r = w.run(['2', '--replan'], [...STRICT, { readers: { silence: [{ rules: [{ ...RULE, tasks: [it('01.1', { weight: 'small' })] }, { rule: 'each rule rounds up', said_in: '02.1', tasks: [it('04.1', { weight: 'serious' })] }] }] } }, mended('F460', 4, 'strict is said')], LATER);
   assert.equal(r.rc, 0, r.err + r.out);
   assert.match(r.out, /small, not changed: task 01\.1 does not keep this rule/);
   assert.deepEqual(r.record.together.found.map((x: Any) => x.id), ['F460']);
+  // one rule is mended everywhere at once: broken seriously in one place, its small places count too
+  const u = seamWorld(), both = u.run(['2', '--replan'], [...STRICT, { readers: { silence: [{ rules: [{ ...RULE, tasks: [it('01.1', { weight: 'small' }), it('04.1', { weight: 'serious' })] }] }] } }, mended('F160', 1, 'strict is said'), mended('F460', 4, 'strict is said')], LATER);
+  assert.deepEqual(both.record.together.found.map((x: Any) => x.id), ['F160', 'F460'], both.err);
   const v = seamWorld(), q = v.run(['2', '--replan'], [...STRICT, { readers: { silence: [{ rules: [{ ...RULE, tasks: [it('04.1', { weight: 'who knows' })] }] }] } }, mended('F460', 4, 'strict is said')], LATER);
   assert.deepEqual(q.record.together.found.map((x: Any) => x.id), ['F460'], q.err);
 });
