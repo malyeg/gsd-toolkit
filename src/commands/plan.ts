@@ -10,7 +10,7 @@ import path from 'node:path';
 import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, lf, PLAN_OPEN, planOpen, run as sh, SCREENS_NO, screensNo, testCmd, wordCount, workflowFlag } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
 import { planWordsMost, specPages } from '../context.ts';
-import { cutLong } from '../plan-cut.ts';
+import { cutLong, trueHeads } from '../plan-cut.ts';
 import { coreVersion } from '../core.ts';
 import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
@@ -1226,7 +1226,7 @@ async function plan(a: Args): Promise<number> {
       };
       if (a.replan) await together();
 
-      const joined = splitParts(arrange(joinParts(parts)).data, parts) as PlanData[];
+      const joined = keepTrue(splitParts(arrange(joinParts(parts)).data, parts) as PlanData[]);
       const quiet = done.every((d) => d.findings.length === 0);
       const build = (ps: PlanData[]): { files: Map<string, string>; rounds: Record<string, string>; plans: string[][] } => {
         const files = new Map<string, string>(), rounds = { ...whole.meta.oldLedgers }, plans: string[][] = [];
@@ -1254,6 +1254,13 @@ async function plan(a: Args): Promise<number> {
       };
     };
 
+    /** what an earlier cut wrote into the plans stays true after a replan (trueHeads) */
+    const keepTrue = (parts: PlanData[]): PlanData[] => {
+      const t = trueHeads(parts);
+      for (const x of t.said) say(`  ${x}`);
+      return t.parts;
+    };
+
     /** a plan that its builder cannot hold is cut between two tasks, by code; one that no check lets be cut stays whole, and is told below */
     const cutThem = (parts: PlanData[], filesOf: (ps: PlanData[]) => Map<string, string>, wrongOf: (ps: PlanData[]) => string[]): PlanData[] => {
       if (whole.ctx.size === undefined) return parts;
@@ -1273,7 +1280,7 @@ async function plan(a: Args): Promise<number> {
       if (!a.replan && ids > most) say(`  ${ids} ids: the first turn may take longer than its ${a.minutes} minutes (about ${most} ids)`);
       const m = await make(whole);
       const filesOf = ([d]: PlanData[]): Map<string, string> => (d === m.data ? m.files : renderPlans(d as PlanData, whole.items, { ...whole.meta, open: m.open }));
-      const d = cutThem([m.data], filesOf, (ps) => textsOf([...planProblems(ps[0] as PlanData, { ...whole.ctx, size: undefined }), ...fileProblems(whole, filesOf(ps), gsd)]))[0] as PlanData;
+      const d = cutThem(keepTrue([m.data]), filesOf, (ps) => textsOf([...planProblems(ps[0] as PlanData, { ...whole.ctx, size: undefined }), ...fileProblems(whole, filesOf(ps), gsd)]))[0] as PlanData;
       made = { data: d, files: filesOf([d]), open: m.open, rounds: whole.meta.ledger === null ? '' : renderLedgerFile(d, whole.meta), threats: threatIds(d, P), groups: '' };
     } else made = await inGroups(groups);
     const { data, files, open } = made;

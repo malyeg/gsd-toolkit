@@ -10,7 +10,7 @@ export type Cut = { plan: string; into: string; tasks: [string, string][]; words
 /** Old numbers of moved tasks that stand alone in what `task` says ('' = in its plan's own words): code cannot know what they mean. */
 export type Left = { task: string; numbers: string[] };
 const pad = (n: number): string => String(n).padStart(2, '0');
-const byTask = (plan: string, id: string): boolean => Number(id.split('.')[0]) === Number(plan);
+const key = (x: string): string => x.split('.').map(Number).join('.');
 
 /** Every text in `x`, however deep, through `f`. */
 function texts<T>(x: T, f: (s: string) => string): T {
@@ -24,6 +24,24 @@ const RANGE = '\\d+\\.\\d+(?:\\s*(?:[–—-]|\\bto\\b|\\bthrough\\b|\\buntil\\b
 const TASKS = new RegExp(`\\btasks?\\s+${RANGE}(?:(?:\\s*,\\s*(?:and\\s+|or\\s+)?|\\s+(?:and|or)\\s+)${RANGE})*(?!\\.?\\d)`, 'gi');
 const ITEM = /(\d+)\.(\d+)(?:(\s*(?:[–—-]|\bto\b|\bthrough\b|\buntil\b)\s*)(\d+)\.(\d+))?/gi;
 const GOES_ON = /^This plan goes on from plan \d+, which is built before it: [^:]*?\. (?=\D)/;
+
+/** Tasks with new numbers (`to`: the old one as "4.3"): one id, and a text, "task 4.3", "tasks 4.3, 4.4 and 4.5", "tasks 4.2–4.4": only numbers that surely name a task. */
+function renamer(to: Map<string, string>, over: (range: string, from: number, until: number) => void = () => {}): { moved: (id: string) => string; words: (s: string) => string } {
+  const moved = (x: string): string => to.get(key(x)) ?? x;
+  const one = (m: string, a: string, x: string, sep: string | undefined, b: string, y: string): string => {
+    if (sep === undefined) return moved(m);
+    if (Number(a) !== Number(b)) { over(m, Number(a), Number(b)); return m; }
+    const all = Array.from({ length: Math.max(0, Number(y) - Number(x) + 1) }, (_v, i) => `${Number(a)}.${Number(x) + i}`), gone = all.filter((k) => to.has(k)), stay = all.filter((k) => !to.has(k));
+    const span = (ks: string[]): string => (ks.length === 1 ? ks[0] as string : `${ks[0]}${sep}${ks.at(-1)}`);
+    return gone.length === 0 ? m : [...(stay.length > 0 ? [span(stay)] : []), span(gone.map(moved))].join(' and ');
+  };
+  return { moved, words: (s) => s.replace(TASKS, (m) => m.replace(ITEM, one)) };
+}
+/** All of a group but its plans, with the new numbers. */
+function aside(d: PlanData, words: (s: string) => string, moved: (id: string) => string): PlanData {
+  const rest = texts({ ...d, plans: [] }, words), at = <T extends { task: string }>(xs: T[]): T[] => xs.map((x) => ({ ...x, task: moved(x.task) }));
+  return { ...rest, risks: at(rest.risks), threats: at(rest.threats), new_packages: at(rest.new_packages), answers: at(rest.answers), ...(rest.screen_changes === undefined ? {} : { screen_changes: at(rest.screen_changes) }) };
+}
 
 /** What code itself wrote into a plan's head about an older cut: its numbers are right, and are no pointers. */
 const HEAD = /\bOf plan \d+, \d+\.\d+ \(now [^:]*?: "plan \d+" means that one too\.|\bWhere \d+\.\d+(?:(?:, | or )\d+\.\d+)* stands here alone and means a task, read tasks? [\d., or]*\d\./g;
@@ -54,18 +72,9 @@ export function cutPlan(parts: PlanData[], id: string, keep: number): { parts: P
   if (old === undefined || keep < 1 || keep >= old.tasks.length) return 'it is one task';
   const into = pad(1 + Math.max(...all.map((p) => Number(p.id) || 0)));
   const tasks = old.tasks.slice(keep).map((t, i): [string, string] => [t.id, `${into}.${i + 1}`]);
-  const key = (x: string): string => x.split('.').map(Number).join('.'), to = new Map(tasks.map(([a, b]) => [key(a), b]));
-  const moved = (x: string): string => to.get(key(x)) ?? x;
-  // "task 4.3", "tasks 4.3, 4.4 and 4.5", "tasks 4.2–4.4": only numbers that surely name a task
+  const to = new Map(tasks.map(([a, b]) => [key(a), b]));
   let odd = '';
-  const one = (m: string, a: string, x: string, sep: string | undefined, b: string, y: string): string => {
-    if (sep === undefined) return moved(m);
-    if (Number(a) !== Number(b)) { if (Number(a) <= Number(id) && Number(id) <= Number(b)) odd ||= m; return m; }
-    const all = Array.from({ length: Math.max(0, Number(y) - Number(x) + 1) }, (_v, i) => `${Number(a)}.${Number(x) + i}`), gone = all.filter((k) => to.has(k)), stay = all.filter((k) => !to.has(k));
-    const span = (ks: string[]): string => (ks.length === 1 ? ks[0] as string : `${ks[0]}${sep}${ks.at(-1)}`);
-    return gone.length === 0 ? m : [...(stay.length > 0 ? [span(stay)] : []), span(gone.map(moved))].join(' and ');
-  };
-  const words = (s: string): string => s.replace(TASKS, (m) => m.replace(ITEM, one));
+  const { moved, words } = renamer(to, (m, a, b) => { if (a <= Number(id) && Number(id) <= b) odd ||= m; });
   const names = new RegExp(`\\bplans?\\s+(?:\\d+\\s*(?:,|and|or)\\s*)*0*${Number(id)}\\b(?!\\.\\d)`, 'i');
   const told = `Of plan ${id}, ${tasks.map(([a, b]) => `${a} (now ${b})`).join(', ')} stand${tasks.length > 1 ? '' : 's'} in plan ${into}: "plan ${id}" means that one too.`;
   const halves = (p: OnePlan): OnePlan[] => {
@@ -85,8 +94,7 @@ export function cutPlan(parts: PlanData[], id: string, keep: number): { parts: P
       const waits = n.depends_on.includes(id) ? [...n.depends_on, into] : n.depends_on;
       return [{ ...n, depends_on: waits, objective: names.test(JSON.stringify(p)) ? `${n.objective} ${told}` : n.objective }];
     });
-    const rest = texts({ ...d, plans: [], answers: d.answers }, words), at = <T extends { task: string }>(xs: T[]): T[] => xs.map((x) => (byTask(id, x.task) ? { ...x, task: moved(x.task) } : x));
-    return { ...rest, plans, risks: at(rest.risks), threats: at(rest.threats), new_packages: at(rest.new_packages), answers: at(rest.answers), ...(rest.screen_changes === undefined ? {} : { screen_changes: at(rest.screen_changes) }) };
+    return { ...aside(d, words, moved), plans };
   });
   const left = heads(out, (n) => to.has(key(n)), (ns) => tasks.filter(([a]) => ns.some((n) => key(n) === key(a))));
   if (odd !== '') return `"${/^tasks?/i.test(odd) ? odd : `tasks ${odd}`}" would mean something else`;
@@ -95,7 +103,7 @@ export function cutPlan(parts: PlanData[], id: string, keep: number): { parts: P
 
 /** Tells each plan that holds an old number alone, in its own words or in a risk or a threat of its tasks, which task that is now. */
 function heads(parts: PlanData[], is: (n: string) => boolean, moved: (ns: string[]) => [string, string][]): Left[] {
-  const left: Left[] = [], short = (n: string): string => n.split('.').map(Number).join('.'), list = (xs: string[]): string => [xs.slice(0, -1).join(', '), xs.at(-1)].filter(Boolean).join(' or ');
+  const left: Left[] = [], short = key;
   for (const p of parts.flatMap((d) => d.plans)) {
     const its = (t: string): unknown[] => parts.flatMap((d) => [...d.risks, ...d.threats]).filter((r) => r.task !== '' && short(r.task) === short(t)).map((r) => ({ ...r, id: '', task: '' }));
     const places: [string, unknown][] = [['', { ...p, id: '', tasks: [], depends_on: [], links: p.links.map((l) => l.via) }], ...p.tasks.map((t): [string, unknown] => [t.id, [{ ...t, id: '', files: t.files.map((f) => f.what) }, its(t.id)]])];
@@ -103,9 +111,62 @@ function heads(parts: PlanData[], is: (n: string) => boolean, moved: (ns: string
     if (here.length === 0) continue;
     left.push(...here);
     const now = moved(here.flatMap((x) => x.numbers));
-    p.objective += ` Where ${list(now.map(([a]) => short(a)))} stands here alone and means a task, read task ${list(now.map(([, b]) => b))}.`;
+    p.objective += ` Where ${or(now.map(([a]) => short(a)))} stands here alone and means a task, read task ${or(now.map(([, b]) => b))}.`;
   }
   return left;
+}
+
+const NR = '\\d+\\.\\d+', LIST = `${NR}(?:(?:, | or )${NR})*`;
+/** The sentences of a cut in a plan's words: the plan they speak of, the one the rest is in, and the old and new numbers. */
+const ON = new RegExp(`^This plan goes on from plan (\\d+), which is built before it: (${NR} was its task ${NR}(?:, ${NR} was its task ${NR})*)\\. `);
+const TOLD = new RegExp(` ?\\bOf plan (\\d+), (${NR} \\(now ${NR}\\)(?:, ${NR} \\(now ${NR}\\))*) stands? in plan (\\d+): "plan \\1" means that one too\\.`, 'g');
+const WHERE = new RegExp(` ?\\bWhere (${LIST}) stands here alone and means a task, read task (${LIST})\\.`, 'g');
+const GOES = / ?\bThe work goes on in plan (\d+)\./g, FROM = / \(goes on from plan (\d+)\)$/;
+const numbers = (s: string): string[] => s.match(/\d+\.\d+/g) ?? [];
+const or = (xs: string[]): string => [xs.slice(0, -1).join(', '), xs.at(-1)].filter(Boolean).join(' or ');
+const pairs = (s: string): [string, string][] => { const n = numbers(s); return n.flatMap((x, i): [string, string][] => (i % 2 === 0 ? [[x, n[i + 1] as string]] : [])); };
+const swap = ([a, b]: [string, string]): [string, string] => [b, a];
+const zip = (a: string, b: string): [string, string][] => { const to = numbers(b), from = numbers(a); return from.length === to.length ? from.map((x, i) => [x, to[i] as string]) : []; };
+
+/**
+ * After a replan: what earlier cuts wrote into the plans stays true. A new task that took the number of a moved one gets the next number
+ * that its plan never had, for old texts still point at the old one. A sentence that speaks of a task or a plan that is gone goes too.
+ * Nothing to mend = the very same `parts`. `said`: one line for each new number.
+ */
+export function trueHeads(parts: PlanData[]): { parts: PlanData[]; said: string[] } {
+  const plans = parts.flatMap((d) => d.plans), has = new Set(plans.map((p) => Number(p.id))), tasks = new Set(plans.flatMap((p) => p.tasks).map((t) => key(t.id)));
+  const known = plans.flatMap((p) => {
+    const on = ON.exec(p.objective);
+    return [...(on === null ? [] : pairs(on[2] as string).map(swap)), ...[...p.objective.matchAll(TOLD)].flatMap((m) => pairs(m[2] as string)), ...[...p.objective.matchAll(WHERE)].flatMap((m) => zip(m[1] as string, m[2] as string))];
+  });
+  const next = new Map(known.map(([a, b]) => [key(a), key(b)]));
+  // a half that was cut again: its number is an old one too, and leads on
+  const there = (n: string, seen: string[] = []): boolean => { const on = next.get(n); return on !== undefined && !seen.includes(n) ? there(on, [...seen, n]) : tasks.has(n); };
+  const real = ([, b]: [string, string]): boolean => there(key(b));
+  const said: string[] = [], to = new Map<string, string>(), last = new Map<string, number>();
+  for (const n of [...tasks, ...next.keys()]) { const [p, i] = n.split('.') as [string, string]; last.set(p, Math.max(last.get(p) ?? 0, Number(i))); }
+  for (const t of plans.flatMap((p) => p.tasks)) {
+    const k = key(t.id), now = next.get(k), [p] = k.split('.') as [string];
+    if (now === undefined || !there(now, [k])) continue;
+    last.set(p, (last.get(p) as number) + 1);
+    to.set(k, `${t.id.split('.')[0]}.${last.get(p)}`);
+    said.push(`the new task ${t.id} is task ${to.get(k)} now: ${t.id} was the number of what is task ${known.find(([a]) => key(a) === k)?.[1]}`);
+  }
+  const { moved, words } = renamer(to), whole = (p: OnePlan): OnePlan => {
+    const on = ON.exec(p.objective), kept = on === null || !has.has(Number(on[1])) ? [] : pairs(on[2] as string).map(swap).filter(real);
+    // the sentences of a cut speak of the old numbers: they are taken out before the new ones go in
+    const cut: string[] = [], hold = (s: string): string => (s === '' ? '' : `\u0000${cut.push(s) - 1}\u0000`);
+    const rest = (on === null ? p.objective : p.objective.slice(on[0].length))
+      .replace(TOLD, (m, id: string, ps: string, into: string) => { const ns = pairs(ps).filter(real); return hold(ns.length === 0 ? '' : ns.length === pairs(ps).length ? m : `${m.startsWith(' ') ? ' ' : ''}Of plan ${id}, ${ns.map(([a, b]) => `${a} (now ${b})`).join(', ')} stand${ns.length > 1 ? '' : 's'} in plan ${into}: "plan ${id}" means that one too.`); })
+      .replace(WHERE, (m, a: string, b: string) => { const all = zip(a, b), ns = all.filter(real); return hold(ns.length === all.length ? m : ns.length === 0 ? '' : `${m.startsWith(' ') ? ' ' : ''}Where ${or(ns.map(([x]) => x))} stands here alone and means a task, read task ${or(ns.map(([, x]) => x))}.`); })
+      .replace(GOES, (m, into: string) => (has.has(Number(into)) ? m : ''));
+    const head = kept.length === 0 ? '' : `This plan goes on from plan ${on?.[1]}, which is built before it: ${kept.map(([a, b]) => `${b} was its task ${a}`).join(', ')}. `;
+    const title = p.title.replace(FROM, (m, id: string) => (has.has(Number(id)) ? m : ''));
+    const n = texts({ ...p, objective: rest, title }, words) as OnePlan;
+    return { ...n, objective: head + n.objective.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => cut[Number(i)] as string), tasks: n.tasks.map((t) => ({ ...t, id: moved(t.id) })) };
+  };
+  const out = parts.map((d): PlanData => ({ ...aside(d, words, moved), plans: d.plans.map(whole) }));
+  return JSON.stringify(out.map((d) => [d.plans, d.risks])) === JSON.stringify(parts.map((d) => [d.plans, d.risks])) ? { parts, said: [] } : { parts: out, said };
 }
 
 /** Two groups whose plans stand in the waves among each other: [earlier, later]. A cut must not make a new one, for "mend it before group N" counts on it. */

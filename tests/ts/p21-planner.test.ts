@@ -14,7 +14,7 @@ import { test } from 'node:test';
 import { PKG, sh, tmp, write } from './helpers.ts';
 import { changedFor, findingsMost, firstMinutes, planNamed, plansTogether, planProblems, CHANGE_SCHEMA, HARD, MAX, PLAN_SCHEMA, withPages, groupsAhead, phaseItemsOn, answerEffort, answerPrompt, arrange, bothWays, changeHidden, changedText, checkPlan, forCritic, lastCommit, ledgerOf, ledgerRounds, longFiles, mergePlan, oldLedger, overWords, packFiles, phaseItems, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, reviewFindings, roadmapWithPlans, samePlan, secondLook, usageOf, usesChanged, reviewRead } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
-import { cutLong, cutPlan } from '../../src/plan-cut.ts';
+import { cutLong, cutPlan, trueHeads } from '../../src/plan-cut.ts';
 import { joinParts, bigGroups, checkGroups, groupLimits, groupsPrompt, groupsFrom, oneAnswer, openId, idsIn, madeWhere, plannedGroups, readGroups, renderGroups, goneHits, goneNames } from '../../src/plan-groups.ts';
 import { groupReview, readRounds, roundMark, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
@@ -2055,6 +2055,58 @@ test('cutPlan: a bare number in a risk belongs to the plan of its task', () => {
   assert.deepEqual(c.left, [{ task: '06.1', numbers: ['4.2'] }]);
 });
 
+/** plan 4 cut before its second task, and what a later replan makes of it */
+const later = (change: (d: Any, by: (id: string) => Any) => void): { parts: PlanData[]; by: (id: string) => Any; said: string[] } => {
+  const cut = cutPlan([bare('As in 4.2, until 4.3.', 'Makes a.', 'Calls it.')], '04', 1) as Any, d = structuredClone(cut.parts[0]);
+  change(d, (id) => d.plans.find((p: Any) => p.id === id));
+  const t = trueHeads([d]);
+  return { ...t, by: (id) => t.parts[0]!.plans.find((p) => p.id === id) };
+};
+
+test('trueHeads: a new task never takes the number of one that moved', () => {
+  const t = later((d, by) => {
+    by('04').tasks.push(task({ id: '04.2', files: [{ path: 'app/n.py', change: 'create', what: 'n' }], action: 'New. Runs after task 4.1.' }));
+    by('05').tasks[0].action = 'Calls task 4.2 and tasks 4.1 and 4.2, then task 07.1.';
+    d.risks.push({ ...good().risks[0]!, id: 'R9', task: '04.2' });
+    d.answers = [{ finding: 'F9', real: true, how: 'see task 4.2', task: '04.2' }];
+  });
+  assert.deepEqual(t.by('04').tasks.map((x: Any) => x.id), ['04.1', '04.4'], 'after the last number that plan 4 ever had');
+  assert.equal(t.by('05').tasks[0].action, 'Calls task 04.4 and tasks 4.1 and 04.4, then task 07.1.');
+  assert.equal(t.parts[0]!.risks.find((r) => r.id === 'R9')!.task, '04.4');
+  assert.deepEqual(t.parts[0]!.answers.map((a) => [a.task, a.how]), [['04.4', 'see task 04.4']]);
+  // so every sentence of the cut is as true as before
+  assert.equal(t.by('06').objective, 'Its own. Where 4.2 or 4.3 stands here alone and means a task, read task 07.1 or 07.2.');
+  assert.match(t.by('05').objective, /04\.2 \(now 07\.1\), 04\.3 \(now 07\.2\) stand in plan 07/);
+  assert.deepEqual(t.said, ['the new task 04.2 is task 04.4 now: 04.2 was the number of what is task 07.1']);
+  assert.equal(trueHeads(t.parts).parts, t.parts, 'the next replan finds nothing to do');
+});
+
+test('trueHeads: the second half goes away: no sentence speaks of it, and its numbers are free', () => {
+  const t = later((d, by) => {
+    d.plans = d.plans.filter((p: Any) => p.id !== '07');
+    by('05').depends_on = ['04'];
+    by('04').tasks.push(task({ id: '04.2', files: [{ path: 'app/b.py', change: 'create', what: 'b' }] }));
+  });
+  assert.deepEqual(t.by('04').tasks.map((x: Any) => x.id), ['04.1', '04.2'], 'nothing else has that number');
+  assert.deepEqual([t.by('04').objective.includes('plan 07'), t.by('05').objective, t.by('06').objective], [false, 'Goes on from plan 4.', 'Its own.']);
+  const one = later((_d, by) => { by('07').tasks.shift(); });
+  assert.equal(one.by('06').objective, 'Its own. Where 4.3 stands here alone and means a task, read task 07.2.');
+  assert.match(one.by('05').objective, /^Goes on from plan 4\. Of plan 04, 04\.3 \(now 07\.2\) stands in plan 07: "plan 04" means that one too\.$/);
+  assert.match(one.by('07').objective, /^This plan goes on from plan 04, which is built before it: 07\.2 was its task 04\.3\. /);
+  // the first half goes away: the second is a plan like others
+  const lone = later((d) => { d.plans = d.plans.filter((p: Any) => p.id !== '04'); });
+  assert.deepEqual([lone.by('07').title, /goes on from plan 04/.test(lone.by('07').objective)], ['Prices', false]);
+  assert.match(lone.by('06').objective, /read task 07\.1 or 07\.2\.$/, 'the old numbers still stand there');
+});
+
+test('trueHeads: nothing to mend: the very same plans, and the words of a planner are not touched', () => {
+  const same = [toCut()], cut = (cutPlan([bare('As in 4.3.')], '04', 1) as Any).parts;
+  assert.equal(trueHeads(same).parts, same);
+  assert.equal(trueHeads(cut).parts, cut);
+  const own = later((_d, by) => { by('06').objective = 'Where 4.9 stands, read task 9.9. Of plan 08 nothing is used.'; });
+  assert.equal(own.by('06').objective, 'Where 4.9 stands, read task 9.9. Of plan 08 nothing is used.');
+});
+
 test('cutLong: the longer half is as short as it can be; what a check does not like stays whole', () => {
   const d = toCut(), words = (ps: PlanData[]): Map<string, number> => new Map(ps.flatMap((x) => x.plans).map((p) => [p.id, p.tasks.reduce((n, t) => n + ({ a: 50, b: 20, c: 60 }[t.files[0]!.what] ?? 10), 0)]));
   const c = cutLong([d], 100, words, () => []);
@@ -2126,6 +2178,30 @@ test('gsdt-plan --replan in groups: a cut in the last replan makes no review old
   assert.equal(q.rc, 0, q.err + q.out);
   assert.deepEqual(rows(v), was);
   assert.match(q.out, /⚠ 02-VALIDATION\.md was worked in[^\n]*old numbers/);
+});
+
+test('gsdt-plan --replan after a cut: a new task gets a number of its own; a phase that is being built is left alone', () => {
+  const w = world(), first = w.run(['2'], [wordy(9_200).whole, noFinding], AT()), file = (n: number): string => path.join(w.pd, `02-0${n}-PLAN.md`);
+  assert.equal(first.rc, 0, first.err + first.out);
+  write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: zero is not tested\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+  sh(w.wt, 'git', ['add', '-A']);
+  spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'review'], { cwd: w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+  // plan 01 has the tasks 01.1 and 01.2 now, so the planner takes 1.3, the old number of 02.1
+  const extra = task({ id: '1.3', name: 'Zero', files: [{ path: 'app/prices.py', change: 'modify', what: 'zero' }], creates: [], test_first: 'none: the first task tests it' });
+  const r = w.run(['2', '--replan'], [{ out: rev({ answers: [{ finding: 'F1', real: true, how: 'see task 1.3', task: '1.3' }], tasks: [extra] }) }, noFinding, noFinding, noFinding], { ...LATER, ...AT() });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out, /the new task 01\.3 is task 01\.5 now: 01\.3 was the number of what is task 02\.1/);
+  assert.deepEqual(r.record.plan.plans.map((p: Any) => p.tasks.map((t: Any) => t.id)), [['01.1', '01.2', '01.5'], ['02.1', '02.2']]);
+  assert.match(readFileSync(file(2), 'utf8'), /02\.1 was its task 01\.3, 02\.2 was its task 01\.4/, 'still true');
+  assert.deepEqual(r.record.answers.map((x: Any) => [x.task, x.how]).at(-1), ['01.5', 'see task 01.5']);
+  // one plan is built: no replan, no cut, no new head
+  write(path.join(w.pd, '02-01-SUMMARY.md'), '# built\n');
+  const was = [file(1), file(2)].map((f) => readFileSync(f, 'utf8'));
+  for (const args of [['2', '--replan'], ['2']]) {
+    const no = w.run(args, [], AT());
+    assert.deepEqual([no.rc === 0, no.calls.length], [false, 0], no.out);
+  }
+  assert.deepEqual([file(1), file(2)].map((f) => readFileSync(f, 'utf8')), was);
 });
 
 test('gsdt-plan: a plan of one task over the limit is saved whole with a warning', () => {

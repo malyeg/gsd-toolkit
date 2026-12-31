@@ -105,7 +105,9 @@ worktrees and recovery are ours too. Only if the trial still shows squeezes.
   Each task stays word for word; only "task 4.3" becomes the new number where that task moved. The second half is a new plan of the same
   group ("goes on from plan 04"), waits for the first, and who waited for the first waits for both. A plan that speaks of
   "plan 04" gets one sentence that says where the rest is now. A number that stands alone ("as in 4.3", "until 4.3") is never changed, for it may be
-  a version, a price or a time: the head of its plan says which task it is now, a line warns with the place, and the run record keeps it (`left`). The rows of `<P>-VALIDATION.md` follow while it is an untouched draft; else a line warns. The must-haves of the whole plan go to the second half; the first has the
+  a version, a price or a time: the head of its plan says which task it is now, a line warns with the place, and the run record keeps it (`left`). After each replan code goes over the
+  sentences that cuts wrote (`trueHeads`): a new task with the number of a moved one gets the next number its plan never had, and what speaks of a task or a plan that is gone is taken out.
+  A plan that is built is never cut: `gsdt-plan` does not run once a plan of the phase has a SUMMARY. The rows of `<P>-VALIDATION.md` follow while it is an untouched draft; else a line warns. The must-haves of the whole plan go to the second half; the first has the
   first done line of each of its tasks. All checks run on the result; when one does not like it, or a plan of a later group would then be
   built before the second half, or the group has as many plans as a group may have, the plan stays whole, with the warning. The run record says it (`cut`). On the 13 plans of the second whole run:
   six over the limit became two each, the longest half about 6,100 words. There is no limit, so no cut, where the
