@@ -410,6 +410,38 @@ and the plans before. When each group says "another group", nobody has it, and i
 question ("is each one closed?"). Code reads it in the session's log (`src/compactions.ts`) and asks a fresh reader with the whole text, the findings and the
 answers. A second time: "not looked at as a whole". It does not stop there, or a big phase would never get further. No log is "not known", not "never".
 
+### The last look before the build
+
+`gsdt-plan <N> --last-look` (step `last-look`; `src/last-look.ts`, `src/plan-rules.ts`) runs once, after the last replan and before the first plan is built.
+
+1. Two readers, one after the other, neither told of the other. Each gets all plans. When they are too long, the shorter text still has what each test
+   expects: a test of one plan can forbid what another one changes.
+2. Then each is asked, in a fresh session with the whole text, for the rules that a plan sets for each one of a kind, and for each task the words that
+   keep it. Code looks for these words in the task. No words and no reason: asked once more, then said, and never counted as looked at.
+3. A fault is serious or small. A small one is said and changes nothing. A rule broken seriously in one task is mended in all of them.
+4. The same finding of both readers is one. One mend for each group, one fresh look at it, one last small mend. Nobody looks at that last one, so what
+   was open before it is a must-have of its plan: a test that is red first, or a check by hand.
+5. A mend may not change an agreed screen. When nothing else helps the owner is asked, once and before the build.
+
+These readers get more room (600,000 tokens before Claude compacts; the models hold 1,000,000), and may not open the records of other sessions or the
+kept older plans. The review stays good after such a mend: the commit brings `<P>-LAST-LOOK.md`, which names just these plans by their hash.
+A change by hand after it is seen as before.
+
+**What we know of it.** It failed the pass line we had set, in both tries. Second try, four looks at two real sets of plans with faults hidden on purpose,
+against four of the look after a replan:
+
+| | this look | the look after a replan |
+|---|---|---|
+| the known switch that four tasks forgot | all four, in both runs | none |
+| known clashes, of 7 | 6 and 5 | 4 and 4 |
+| hidden faults | one found in both runs, one in one run and only as small, one never | the first of them never |
+| false alarms (2 allowed) | 1, 0, 1 and 4 | |
+| price and time of one look | $4.82, 9 minutes | $1.82, 3 minutes |
+
+So it finds more, it misses things, and it has false alarms. In all four the reader's memory was cut down on the way; the bigger room is new since then,
+and nobody has tried whether it finds more with it. A third part, questions that code made from names that most tasks of a kind have, brought nothing
+serious in any run and is not built. The toolkit's owner keeps the look as an extra check. The look after a replan stays as it was.
+
 ### More than one mend at the end of a replan
 
 In the same two runs the last look of a replan found something serious again and again, and one more replan cost far more than the mend itself: a mend with

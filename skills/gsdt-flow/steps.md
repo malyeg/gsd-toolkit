@@ -94,6 +94,12 @@ Leave out gsd-review's steps `write_reviews` and `present_results`. Put no summa
 
 Before the replan the user sees the findings of `<P>-REVIEWS.md`, each checked against the plans (real, partly real, wrong). If this session has not shown them (a new or cleared session), check them and show them now, and **stop** for the user. Then invoke/follow the `run=` command. When it is `gsdt-plan`, that program does not see this chat: hand it the user's own answers with `--decline` and `--owner` as `note=` says, never one the user did not give. In a phase planned in groups `gsdt-plan` gives each group its own round, and the seams to every group. A plan with a part "Open: not ready to build" keeps this step open: show the user what stands there and treat it as findings. Never fold a finding in on trust. In a job of `gsdt-foreman` (its prompt says so) the findings are settled there, by the owner's answers or, in a brave phase, by the foreman: do not show them again, do not stop, and fold in only what the prompt says. What the foreman settled is never written as the user's word.
 
+## `last-look`
+
+Only a phase planned in groups, once, right before the build. Run the `run=` command and wait for it (10 to 30 minutes): two fresh readers hold all plans beside each other, and what they find is mended there. It is an extra check that misses things: never say that the plans fit because of it. Say what it printed as small or as not looked at.
+
+With no `run=` it is over and asks about agreed screens: ask the user everything in `note=` in one question (what a person loses, the smallest change), recommend adding it, and **stop**. Then `gsdt-plan <N> --last-look` with `--add "L1: <their words>"` or `--as-is "L1: <their words>"` for each. After an `--add` the user still sees the new words of the screens (`ui-agree`).
+
 ## `verifier` / `execute`
 
 Invoke `gsd-execute-phase <N>` in the phase worktree. With all plans complete, resume verification or the pending roadmap update. If a later fix invalidated the report, regenerate it against the current code. As each SUMMARY is written, run `gsd_run query uat.classify-coverage --summary <file>` and repair schema errors while the verification details are at hand.
