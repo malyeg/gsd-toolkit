@@ -3,12 +3,15 @@
 // Runs as tests/node/ui-browser.test.ts does (GSD_PLAYWRIGHT_ROOT) and skips without it.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { acceptStep } from '../../src/accept.ts';
-import { uiApprovalState, uiCheckState, uiFm, uiGate, uiLookState, uiNewSinceYes } from '../../src/ui.ts';
+import { comparedFile } from '../../src/capture.ts';
+import { approvedPictures } from '../../src/gallery.ts';
+import { readPng } from '../../src/png.ts';
+import { uiApprovalState, uiCheckState, uiFm, uiLookState, uiNewSinceYes } from '../../src/ui.ts';
 import { baseEnv, gitOk, gsdt, initRepo, mkWork, pathWith, read, STUB_SANDBOX_JS, stubSh, w } from './g4-env.ts';
 
 const PWROOT = process.env.GSD_PLAYWRIGHT_ROOT ?? '';
@@ -51,6 +54,19 @@ const review = (): void => w(f('UI-REVIEW'), `---\ncapture: ${uiFm(f('UI-CHECK')
 const yes = (): void => { cmd('gsdt-ui', 'sheet', '7'); cmd('gsdt-ui', 'approve', '7'); };
 const all = (): void => { cmd('gsdt-ui', 'check', '7'); look(); cmd('gsdt-accept', 'run', '7'); review(); yes(); commit('evidence'); };
 const again = (): void => { cmd('gsdt-ui', 'check', '7'); if (uiLookState(R, PD, '07') !== 'complete') look(); cmd('gsdt-accept', 'run', '7'); };
+/** for a red test: which pictures are others than those of the yes, and where */
+const differs = (): string => {
+  const was = approvedPictures(R, PD, '07'), now = path.join(PD, '07-SHOTS');
+  if (was === '') return 'the pictures of the yes are not there';
+  return readdirSync(now, { recursive: true }).map(String).filter((x) => x.endsWith('.png') && !x.includes('compare')).map((x) => {
+    const [a, b] = [was, now].map((d) => (existsSync(path.join(d, x)) ? readPng(readFileSync(comparedFile(d, x))) : null));
+    if (!a || !b) return `${x}: not in both`;
+    if (a.width !== b.width || a.height !== b.height) return `${x}: ${a.width}x${a.height} → ${b.width}x${b.height}`;
+    let n = 0, max = 0, x0 = a.width, x1 = 0, y0 = a.height, y1 = 0;
+    for (let i = 0; i < a.data.length; i++) { const d = Math.abs(a.data[i]! - b.data[i]!); if (d === 0) continue; const at = Math.floor(i / a.dot), cx = at % a.width, cy = Math.floor(at / a.width); n++; max = Math.max(max, d); x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy); }
+    return n === 0 ? '' : `${x}: ${n} values, at most ${max}, x ${x0}-${x1}, y ${y0}-${y1}, twin ${existsSync(path.join(was, path.dirname(x), 'compare', path.basename(x)))} ${existsSync(path.join(now, path.dirname(x), 'compare', path.basename(x)))}`;
+  }).filter(Boolean).join('\n');
+};
 const states = (): string => [uiCheckState(R, PD, '07'), uiLookState(R, PD, '07'), acceptStep(R, PD, '07').state, uiApprovalState(PD, '07')].join(' ');
 
 test('setup: the shop, the phase, the first yes', { skip }, async () => {
@@ -102,7 +118,7 @@ test('a new time, number and id: nothing is judged again and the yes stays', { s
   assert.ok(!real.equals(readFileSync(path.join(PD, '07-SHOTS/accept/a2-0.png'))), 'the real picture is the new one');
   set({ when: 'just now' });
   again();
-  assert.equal(states(), 'passed complete ok ok', 'the relative form is the same spot');
+  assert.equal(states(), 'passed complete ok ok', `the relative form is the same spot\n${differs()}`);
 });
 
 test('a price, a word, a color or another shape makes the yes old', { skip }, () => {
@@ -163,4 +179,3 @@ test('a right-to-left page with Arabic digits', { skip }, () => {
   cmd('gsdt-ui', 'check', '7');
   assert.equal(uiApprovalState(PD, '07'), 'stale');
 });
-void uiGate;

@@ -65,6 +65,8 @@ test('nothing visible keeps the yes; a change that a user sees goes to the owner
   p.yes();
   assert.equal(p.gate(), '');
   assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+  p.save('src/app.js', '2\n');
+  assert.match(p.gate(), /no line/, 'the line from before this yes is about another change');
 });
 
 test('a picture that did not change shows nothing, and only pictures of the check count', () => {
@@ -93,6 +95,10 @@ test('what was not committed at the yes was seen by it', () => {
   p.ui('look'); p.answer('nothing visible: only a name in the code'); p.yes();
   assert.match(read(p.file('UI-APPROVAL')), /^loose: \[.*src\/app\.js@.*src\/new\.js@/m);
   p.check();
+  assert.equal(p.gate(), '');
+  write(`${p.repo}/src/later.js`, '1\n'); p.check();
+  assert.match(p.gate(), /src\/later\.js \(no line\)/, 'a new file that nobody committed');
+  rmSync(`${p.repo}/src/later.js`); p.check();
   assert.equal(p.gate(), '');
   p.save('src/new.js', '2\n');
   assert.match(p.gate(), /src\/new\.js \(no line\)/);

@@ -22,11 +22,12 @@ test('a bare number: only its digits go, and only with its words and its count o
   for (const t of ['Order: 471', 'Order: 47110', 'Older: 4711', 'Reorder: 4711', 'Order 4711', '4711', 'Order: 4711.50', 'Order: 4711,5', 'Order: 4711 %', 'Order: 4711 €', 'Order: $4711', 'Order: 4711 EGP', 'Order: 4711 kg', 'Order: 4711x']) assert.equal(out(what, t), null, t);
   assert.equal(out(what, '4711', { before: 'Order:', after: '.50' }), null);
   assert.equal(out(what, '4711', { before: 'Order:', after: 'EGP' }), null);
+  assert.equal(out('4 digits after "order"', 'Reorder 4711'), null, 'the end of another word');
   assert.equal(out('4 digits after "Order"', 'Order 4711, sent by Ann'), 'Order 0000, sent by Ann');
 });
 
 test('a price, an amount, a count or a word is refused when the line is read', () => {
-  for (const what of ['4 digits', '4 digits after "Total:"', '2 digits after "Guests"', '4 digits after "Number of orders"', '4 digits after "المجموع:"', '4 digits after "Price $"', 'number', 'text', 'date', 'date and time', 'time after ""',
+  for (const what of ['4 digits', '4 digits after "Total:"', '2 digits after "Guests"', '4 digits after "Number of orders"', '4 digits after "Number of rooms"', '4 digits after "Room $"', '4 digits after "Room %"', '4 digits after "المجموع:"', '4 digits after "Price $"', 'number', 'text', 'date', 'date and time', 'time after ""',
     'date after "Sent" also "Paid"', 'date after "Sent" also "Paid now"', 'date after "Sent" also "5 minutes ago"', '4 digits after "Order" also "just now"', '4 digits after Order']) {
     assert.equal(typeof readSpot(`/ | .v | ${what}`), 'string', what);
   }
