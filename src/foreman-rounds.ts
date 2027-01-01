@@ -17,8 +17,8 @@ export const partOf = (label: string): string => label.replace(/, round [12] of 
 /** 0 = a round that stands alone; 1 or 2 = one of two that may not see each other */
 export const nthOf = (label: string): number => Number(/, round ([12]) of 2$/.exec(label)?.[1] ?? 0);
 const read = (f: string): string => (isFile(f) ? lf(readFileSync(f, 'utf8')) : '');
-/** a heading of the reviewer that looks like one of a round would cut its answer in two */
-const tame = (body: string): string => lf(body).trim().replace(/^## (?=.*? Review \((?:group \d+|seams)(?:, round [12] of 2)?\)[ \t]*$)/gim, '### ');
+/** a heading of the reviewer that looks like one of a round, or like the table that a session puts at the end (`## … checked`), would cut its answer in two */
+const tame = (body: string): string => lf(body).trim().replace(/^## (?=.*? Review \((?:group \d+|seams)(?:, round [12] of 2)?\)[ \t]*$|.*\bchecked\b)/gim, '### ');
 const roundText = (who: string, r: MadeRound): string => `## ${who} Review (${r.label})\n\n${r.mark}\n\n${tame(r.body)}\n`;
 
 // ── what a round is asked ───────────────────────────────────────────────────
@@ -82,6 +82,8 @@ function stays(was: GroupReview, r: RoundText): boolean {
 export function roundsSoFar(pd: string, P: string, who: string, made: MadeRound[], old = read(`${pd}/${P}-REVIEWS.md`)): { next: string | null; text: string } {
   const was = groupReview(pd, P, old);
   if (was === null) throw new Error(`phase ${P} is not planned in groups`);
+  // a good review is never written anew, not even to tidy it: whatever this code cannot place would be lost
+  if (was.rounds.every((r) => r.state === 'good')) return { next: null, text: old };
   const kept = readRounds(old).filter((r) => r.part !== '' && stays(was, r)).map((r) => ({ part: r.part, nth: r.nth, text: `## ${r.head}\n\n${r.mark === '' ? '' : `Plans read: ${r.mark}\n\n`}${r.text.trim()}\n` }));
   const asked = was.rounds.flatMap((r) => r.asks), fresh = new Map<string, MadeRound>();
   for (const r of [...made].sort((a, b) => a.at - b.at)) if (asked.includes(r.label) && roundFault(pd, P, who, r) === '') fresh.set(r.label, r);

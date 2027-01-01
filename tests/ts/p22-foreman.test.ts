@@ -23,7 +23,7 @@ import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
 import { handChecksChanged } from '../../src/uat.ts';
 import type { Facts } from '../../src/foreman.ts';
-import { darkRests, groupReview, roundMark } from '../../src/group-review.ts';
+import { darkRests, groupReview, readRounds, roundMark } from '../../src/group-review.ts';
 import { roundsSoFar } from '../../src/foreman-rounds.ts';
 import type { MadeRound } from '../../src/foreman-rounds.ts';
 import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
@@ -934,6 +934,23 @@ test('rounds: a section may begin with a heading of its own; an empty one is non
   try {
     assert.equal(next(SAYS('01-01').replace('Read it', '### Summary\n\nRead it')), 'group 2');
     assert.equal(next(`## 01-01\n\n## Across plans\n\n- **HIGH**: no test for a, src/a.ts:3.\n`), 'group 1');
+  } finally { w.end(); }
+});
+
+test('rounds: what goes in comes out: a finished review is given back as it is, also with awkward headings, and no heading cuts an answer', () => {
+  const w = inTwoGroups(3), file = `${w.pd}/01-REVIEWS.md`, told = ['## What I checked', '## Files checked', '## Consensus', '## Codex Review (group 2)', '---\n\n## Overall'];
+  try {
+    for (const h of told) {
+      const body = `- **LOW**: a name, src/a.ts:1.\n\n${h}\n\n- **HIGH**: the names differ, src/a.ts:4.\n`;
+      const all = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1', `${SAYS('01-01')}\n${body}`), made(w, 'group 2', `${SAYS('01-02', 'b')}\n${body}`), made(w, 'seams', body)], '');
+      assert.equal(all.next, null, h);
+      assert.equal(readRounds(all.text).filter((r) => r.part !== '' && r.findings.some((f) => f.text.includes('the names differ'))).length, 3, `${h}: each round keeps it`);
+      assert.deepEqual(roundsSoFar(w.pd, '01', 'Codex', [], all.text), all, `${h}: the second time`);
+    }
+    // a review that somebody else wrote and that is good: not a letter of it is changed
+    const mine = `# Mine\n\nby hand\n\n${['group 1', 'group 2', 'seams'].map((x) => `## Codex Review (${x})\n\n${w.mark(x)}\n\n\n- **LOW**: a name\n\n`).join('')}## What was checked\n\n- **HIGH**: my own\n`;
+    writeFileSync(file, mine);
+    assert.equal(roundsSoFar(w.pd, '01', 'Codex', []).text, mine);
   } finally { w.end(); }
 });
 
