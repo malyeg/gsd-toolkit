@@ -1,6 +1,6 @@
 # Plan: the foreman takes a phase in groups through its review
 
-Status: **building**, 2027-01-01: points 1 to 5 are built, with one real round of Codex tried; the brave rule for open faults in point 4 is not. No whole phase has run with it. [Roadmap](ROADMAP.md) 1e. For a made-up project only, as the foreman itself.
+Status: **on main**, 2027-01-01, comes with the next release: points 1 to 5 are built, with single real rounds of Codex tried; the brave rule for open faults in point 4 is not. No whole phase has run with it. [Roadmap](ROADMAP.md) 1e. For a made-up project only, as the foreman itself.
 
 **1. Why it stops today** (`groupsStop`, commit bfe62fe9; the reasons stand in [big phases](plan-big-phases.md), "Later: the foreman").
 

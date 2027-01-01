@@ -53,8 +53,8 @@ This file is public: no names of other projects.
   the owner's yes. [Plan](plan-foreman.md). Open, for the owner: the
   [plan of number 4](plan-proof-before-merge.md) says that the foreman may merge only
   once number 4 is in. Does this step wait for it?
-- **1e. The foreman reviews the plan of a phase in groups** (feature): building. [Plan](plan-foreman-groups.md). First piece built,
-  not released and not tried on a whole phase: it makes each round itself, and goes on after a kill or a usage limit without paying twice. Next: a brave
+- **1e. The foreman reviews the plan of a phase in groups** (feature): the first piece is on main, comes with the next release.
+  [Plan](plan-foreman-groups.md). Not tried on a whole phase yet: it makes each round itself, and goes on after a kill or a usage limit without paying twice. Next: a brave
   phase sends a fault that stayed open back to the planner by itself. A big phase of a real project needs this.
 
 ### 2. Big phases, fewer tokens, guards against big files
