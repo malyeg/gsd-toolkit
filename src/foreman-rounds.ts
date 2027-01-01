@@ -30,7 +30,8 @@ ${plans.map((f) => `- \`${readLine(f)}\``).join('\n')}
 A plan that you have not read to its end: leave its line out and say why. Never write the line for a plan that you only saw a part of.
 
 Write each concern as its own line that begins with its severity: \`- **HIGH**: what is wrong, path:line, the smallest change\`. ${seams ? 'With nothing to say, write the line "No findings."' : 'A plan with nothing to say gets its own line "No findings."'}
-A risk stands alone on its line, with no word more: \`Risk: HIGH\`. Why it is so stands in the line below it.`;
+A risk stands alone on its line, with no word more: \`Risk: HIGH\`. Why it is so stands in the line below it.
+End with your last finding: no closing line that says what comes next, or who acts.`;
 /** `together` = all plans in one text (plansInOne), '' = the reviewer opens the files */
 export function roundPrompt(repo: string, pd: string, n: string, P: string, label: string, together = ''): string {
   const part = partOf(label), groups = groupReview(pd, P)?.groups ?? [], g = groups.find((x) => part === `group ${x.nr}`), all = groups.flatMap((x) => x.plans);

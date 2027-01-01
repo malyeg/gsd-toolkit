@@ -1013,6 +1013,7 @@ test('rounds: the reviewer is asked for one exact line for each plan that it rea
     assert.match(seams, /^- `Read in full: 01-02-PLAN\.md`$/m);
     assert.match(one, /A plan with nothing to say gets its own line "No findings\."/);
     for (const t of [one, seams]) assert.match(t, /^A risk stands alone on its line, with no word more: `Risk: HIGH`\./m);
+    for (const t of [one, seams]) assert.match(t, /^End with your last finding: no closing line that says what comes next, or who acts\.$/m);
   } finally { w.end(); }
 });
 
@@ -1034,7 +1035,7 @@ test('rounds: one that does not say of each plan that it was read, or says nothi
       [`${sec('01-01', no) + sec('01-02', '### Summary\n\nFine.\n')}\n## Cross-plan findings\n\n${lost}`, /neither a finding nor "No findings\." for 01-02$/],
     ] as const) assert.match(fault('group 1', t), why, t);
     // other words than a summary are said, in a form that code does not know: the round counts, and they are a part to answer
-    for (const x of ['**HIGH**: rows lost, a.ts:1.', 'The rows are lost.', '### Rows lost', '| 1 | rows lost |']) {
+    for (const x of ['**HIGH**: rows lost, a.ts:1.', 'The rows are lost.', '### Rows lost', '### Verification', '| 1 | rows lost |']) {
       assert.equal(fault('group 1', sec('01-01', no) + sec('01-02', `${x}\n`)), '', x);
       assert.ok(readRounds(`## Codex Review (group 1)\n\n${sec('01-01', no) + sec('01-02', `${x}\n`)}`)[0]?.dark[0]?.text.includes(x), x);
     }
@@ -1090,7 +1091,7 @@ test('rounds: two clean first rounds of a group with many plans say the same wor
     assert.ok(clean.length > 300);
     assert.equal(next(clean, clean), null);
     assert.equal(next(clean), 'group 1, round 2 of 2', 'one job is never both');
-    for (const x of ['- **LOW**: one is lost, a.ts:1.', 'One is lost.', '### One is lost']) assert.equal(next(`${clean}\n${x}\n`, `${clean}\n${x}\n`), 'group 1, round 2 of 2', x);
+    for (const x of ['- **LOW**: one is lost, a.ts:1.', 'One is lost.', '### One is lost', '### Verification']) assert.equal(next(`${clean}\n${x}\n`, `${clean}\n${x}\n`), 'group 1, round 2 of 2', x);
   } finally { w.end(); }
 });
 
@@ -2433,6 +2434,31 @@ test('a part of a review: a severity is a rating only in three forms, and only w
     at('01-01', 'HIGH', `### Risk Assessment\n\n${calm}\n\n**HIGH.** The copy runs last.`), at('01-01', 'HIGH', `The risk is HIGH that the copy runs last.`), at('01-01', 'HIGH', `**Risk assessment — HIGH.** And HIGH is the cost of the copy.`),
     at('01-01', 'HIGH', '| Plan | Risk | Why |\n|---|---|---|\n| 01-01 | HIGH | CRITICAL: customer emails are deleted |'), at('01-01', 'HIGH', '| Plan | Risk | Why |\n|---|---|---|\n| the emails | HIGH | they are deleted |'),
   ]) assert.equal(settled(body), 0, body);
+});
+test('a part of a review: four forms of known words pass beside numbered findings, whole and exactly so, and never beside "nothing found"', () => {
+  const calm = 'The order of the tasks holds up well here.', two = '- **HIGH**: no test for zero, src/a.ts:3.\n- **HIGH**: no test for ten, src/a.ts:4.\n- **MEDIUM**: one is lost, src/a.ts:5.\n';
+  const settled = (body: string, found = two): number => {
+    const [part] = darkRests(`## Codex Review (seams)\n\n${found}\n${body}\n`), rest = part?.rest ?? [], id = part!.id;
+    assert.ok(rest.length > 0, body);
+    return sortFindings([FQ(id, 2)], [{ finding: id, verdict: 'wrong', reason: 'a summary', adds: false, changes: false, sure: true, owner: 'none', rest: { read: rest.map((x) => x.replace(/^#{1,6} .*\n+(?=\S)/, '').slice(0, 60)), other: 'no', cut: false } }], { [id]: PART }, { [id]: rest }).decided.length;
+  };
+  const next = '**Next — Owner to review the findings and authorize the corrections.**', tests = 'The existing tests demonstrate several cases, but they do not verify the shared contract across all groups.', count = 'The phase has **two HIGH and one MEDIUM** cross-group concerns.';
+  for (const x of [
+    next, 'Next - the owner to review the findings and authorize the corrections', tests, `${calm} ${tests} ${calm}`, 'The existing tests do not check that.', 'I read both plans to the end. The existing tests do not verify the contract.', '- I read both plans to the end\n- The existing tests do not verify the contract', 'The existing tests show some cases,\nbut they do not verify the contract.',
+    `## Cross-group verification\n\nRisk: HIGH\n\n${calm}`, `## Verification\n\n${calm}\n\nRisk: MEDIUM`, count, `${calm} The phase has 2 HIGH, 1 MEDIUM findings. ${calm}`, 'The phase has one MEDIUM cross-plan concern.',
+  ]) assert.equal(settled(x), 1, x);
+  for (const x of [
+    'The route does not authorize the corrections a clerk makes.', '**Next — Owner to review the findings and authorize the corrections of all members.**', '**Next — Owner to review the findings and authorize the corrections; any member can authorize a refund.**', `${calm} Next — Owner to review the findings and authorize the corrections.`, `${next} Any member can authorize a refund.`,
+    'The existing tests demonstrate several cases, but I did not verify the shared contract.', 'The existing tests do not verify the contract, and the second plan was not read.', 'The tests do not run here.', 'The tests of plan 2 were not checked.', 'We saw that the tests do not verify the contract.', 'I think the tests do not verify the contract.', 'The tests are there, and the plans do not check the refund.', 'The tests are there; the plan is long, but they do not check it.', 'The tests do not verify what this review says.', 'The tests are there. They do not check the second plan.',
+    'The tests do not verify it; they do not check the other one.', `## Cross-group refund paid twice\n\nRisk: HIGH\n\n${calm}`, `## Cross-group verification of the refund\n\nRisk: HIGH\n\n${calm}`, '## Cross-group verification\n\nRisk: HIGH, the refund is paid twice',
+    'The phase has three HIGH concerns.', 'The phase has two HIGH, two MEDIUM concerns.', 'The phase has one HIGH concern.', 'The phase has two further HIGH concerns.', 'The phase has two HIGH and one MEDIUM concerns; one HIGH is not listed.', 'The phase has two HIGH and one MEDIUM concerns in the refund.', 'The phase has two HIGH and one CRITICAL concerns.', `${count} One more is HIGH.`, 'The second group has two HIGH concerns.', 'Not so: The phase has two HIGH concerns.',
+  ]) assert.equal(settled(x), 0, x);
+  assert.equal(settled(`## Cross-group verification\n\nRisk: HIGH\n\n${calm}`, '- **MEDIUM**: one is lost, src/a.ts:5.\n'), 0, 'no finding bears it out');
+  // what the job and the planner read is not cut
+  assert.deepEqual(darkRests(`## Codex Review (seams)\n\n${two}\n${next}\n\n${tests}\n`)[0]?.rest, [`${next}\n\n${tests}`]);
+  assert.deepEqual(darkRests(`## Codex Review (seams)\n\n${two}\n${calm}\n\n## Cross-group verification\n`)[0]?.rest, [calm], 'a heading alone is no word to read back');
+  // beside "nothing found" each of them is a part to answer, as before
+  for (const x of [next, tests, '## Cross-group verification\n\nRisk: HIGH', 'The phase has one HIGH concern.', '## Cross-group verification']) assert.equal(readRounds(`## Codex Review (seams)\n\nNo findings.\n\n${x}\n`)[0]?.dark.length, 1, x);
 });
 test('a part of a review: "inject" beside clock, seed or fixture is no word of security, and only there', () => {
   const settled = (line: string): number => { const [part] = darkRests(`## Codex Review (group 1)\n\n- **HIGH**: no test for zero, src/a.ts:3.\n\n${line}\n`); return sortFindings([FQ('F2', 2)], [{ finding: 'F2', verdict: 'wrong', reason: 'a summary', adds: false, changes: false, sure: true, owner: 'none', rest: { read: [line.slice(0, 50)], other: 'no', cut: false } }], { F2: PART }, { F2: part!.rest }).decided.length; };

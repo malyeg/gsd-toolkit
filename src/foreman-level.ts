@@ -119,6 +119,12 @@ export const secure = (t: string): boolean => t.split(/(?<=[.!?])\s+|\n/).some((
 /** a section without its heading */
 const bodyOf = (t: string): string => t.replace(/^#{1,6} .*$/m, '').trim();
 const plainText = (t: string): string => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/**
+ * A section without the two forms that say nothing of the review, each whole and exactly so; what stands beside them is still looked at.
+ * One line that only hands over to the owner; and "the tests … do not verify|check", which speaks of the tests, in a sentence where no reviewer speaks of itself.
+ */
+const known = (t: string): string => t.replace(/^[\s*_]*Next [—–-] (?:the )?owner to review the findings and authorize the corrections[\s*_.]*$/gim, '').split(/((?<=[.!?])\s+|\n\s*\n|\n(?=\s*(?:[-*+]|\d+\.)\s))/)
+  .map((s) => (/\b(?:I|we|review\w*)\b/i.test(s) ? s : s.replace(/\btests\s+(?:[^.;]*,\s+but\s+(?:they\s+)?)?do\s+not\s+(?=(?:verify|check)\b)/i, 'tests '))).join('');
 /** `rest` = what stands in that part beside its findings, by section. The job settles it only with words out of each section (its heading is none of them), and a clear no to all else;
     and never where code itself reads a severity, a word of security, or that the reviewer did not see all. */
 function restRoute(v: unknown, rest: string[]): Route {
@@ -126,7 +132,7 @@ function restRoute(v: unknown, rest: string[]): Route {
   const read = (Array.isArray(r.read) ? r.read : []).filter((y): y is string => typeof y === 'string').map(plainText), all = rest.map((t) => plainText(bodyOf(t) || t));
   const seen = all.length > 0 && all.every((t) => read.some((w) => t.includes(w) && w.length >= Math.min(20, t.length)));
   const no = r.other === 'no' && r.cut === false && x.owner === 'none' && x.changes === false && x.adds === false && x.sure === true && typeof x.reason === 'string' && x.reason.trim() !== '';
-  return no && seen && !rest.some((t) => LIMITED.test(t) || GRAVE.test(t) || secure(t)) && !SECURE.test(x.reason as string) ? 'rest' : 'ask';
+  return no && seen && !rest.map(known).some((t) => LIMITED.test(t) || GRAVE.test(t) || secure(t)) && !SECURE.test(x.reason as string) ? 'rest' : 'ask';
 }
 /** one finding the foreman settled: what, by which rule, why, and the question as it would have been asked */
 export type Decided = { id: string; route: Exclude<Route, 'ask'>; reason: string; question: Ask; /** the planner said the finding the foreman mends is wrong: nothing was done. Of a `rest`: what the planner answered to it */ planner?: string };

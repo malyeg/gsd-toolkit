@@ -69,6 +69,8 @@ const TITLED = new RegExp([
 /** a heading or a label with no word of its own */
 const bare = (l: string): boolean => { const t = title(l); return t === '' || TITLED.test(t) || LOW.test(t); };
 const headed = (l: string): boolean => /^#{1,6} /.test(l) || LABEL(l);
+/** beside numbered findings only: one more heading that says nothing by itself. Beside "nothing found" it stays a part to answer */
+const bareBeside = (l: string): boolean => bare(l) || /^(?:(?:overall|cross-(?:plan|group)) )?verification$/i.test(title(l));
 /** a line that says nothing by itself, wherever it stands */
 const silent = (l: string): boolean => l.trim() === '' || /^---\s*$/.test(l) || READ.test(l) || (headed(l) && bare(l));
 const PRAISE = /^(?:summary|strengths?)$/i, /** "**Summary.** It covers all." on one line */ PRAISED = /^[\s*_-]*(?:summary|strengths?)[\s*_]*[:.—–][\s*_]*[^\s*_]/i;
@@ -154,7 +156,7 @@ function ratedSmall(ls: string[], found: { severity: string; at: number; end: nu
     if (found.some((f) => i >= f.at && i < f.end) || !(/^#{1,6} /.test(l) || /^\*\*[^*]*\*\*:?\s*$/.test(l))) return plan;
     const ids = [...new Set(l.match(/\d[\d.]*-\d+/g) ?? [])];
     if (ids.length === 1) plan = ids[0] as string;
-    else if (ids.length > 1 || !(bare(l) || RATED.test(l) || FIRST.test(l))) plan = `? ${i}`;
+    else if (ids.length > 1 || !(bareBeside(l) || RATED.test(l) || FIRST.test(l))) plan = `? ${i}`;
     else if (/^#{1,2} /.test(l)) plan = '';
     return plan;
   });
@@ -174,13 +176,20 @@ function ratedSmall(ls: string[], found: { severity: string; at: number; end: nu
     return m === null || !held(m[2] as string, plans[i] as string) ? l : `${m[1]}${(m[2] as string).toLowerCase()}${l.slice(m[0].length)}`;
   });
 }
+const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'], COUNTED = `(?:\\d+|${NUMBERS.join('|')}) (?:BLOCKER|CRITICAL|HIGH|MEDIUM|LOW)`;
+const COUNT = new RegExp(`(?<=^[\\s*_-]*|[.!?][*_]* +)The phase has [*_]*${COUNTED}(?:,? (?:and )?${COUNTED})*[*_]* (?:cross-(?:plan|group) )?(?:concern|finding)s?(?=[*_]*(?:\\.[*_]*(?: |$)|$))`, 'g');
+/** A whole sentence that only counts the findings of this round, each severity as often as it was numbered: its severities are written small, so that GRAVE does not read them. With any other number it speaks of a finding that is not in the list. */
+const countedSmall = (l: string, found: { severity: string }[]): string => l.replace(COUNT, (s) => {
+  const said = [...s.matchAll(new RegExp(COUNTED, 'g'))].map(([x]) => x.split(' ') as [string, string]);
+  return said.every(([n, sev]) => (/^\d/.test(n) ? Number(n) : NUMBERS.indexOf(n)) === found.filter((f) => f.severity === sev).length) ? s.replace(new RegExp(COUNTED, 'g'), (x) => x.toLowerCase()) : s;
+});
 /** What a round says beside its findings, section by section, each with its heading (one that only names a plan is left out), for each one that has findings too; `id` = the number of that whole part (RoundText.dark). */
 export function darkRests(text: string): { id: string; rest: string[] }[] {
   return readRounds(text).filter((p) => p.dark.length > 0 && p.findings.length > 0).map((p) => {
     const ls = p.text.split('\n'), found = severityLines(ls).filter((f) => f.text.length < 3000);
-    const rest = ratedSmall(ls, found).map((l, i) => (READ.test(l) || found.some((f) => i >= f.at && i < f.end) ? '' : l)).join('\n').split(/^(?=#{1,6} )/m).flatMap((x) => {
+    const rest = ratedSmall(ls, found).map((l, i) => (READ.test(l) || found.some((f) => i >= f.at && i < f.end) ? '' : countedSmall(l, p.findings))).join('\n').split(/^(?=#{1,6} )/m).flatMap((x) => {
       const [head = '', ...more] = x.split('\n'), body = more.join('\n').trim();
-      return !/^#{1,6} /.test(head) ? [x.trim()] : body === '' ? (bare(head) ? [] : [head]) : [PLAN_HEAD.test(head) ? body : `${head}\n\n${body}`];
+      return !/^#{1,6} /.test(head) ? [x.trim()] : body === '' ? (bareBeside(head) ? [] : [head]) : [PLAN_HEAD.test(head) ? body : `${head}\n\n${body}`];
     }).filter((x) => x !== '');
     return { id: (p.dark[0] as Finding).id, rest };
   });
