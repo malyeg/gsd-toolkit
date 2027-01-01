@@ -1,7 +1,8 @@
 # Plan: big phases, and fewer tokens for each build
 
 Status: **released in 0.48.0: the first small piece of the size guards, steps 1, 2 and 4, step 3 as words only, the side files and the
-list of files.** The code that cuts a UI-SPEC into files is parked. [Roadmap](ROADMAP.md) number 2.
+list of files. Released in 0.49.0: bigger groups, two first reviews for a big group, the cut of a plan that is too long, a repair that keeps
+the agreed screens, and the two looks at all plans together.** The code that cuts a UI-SPEC into files is parked. [Roadmap](ROADMAP.md) number 2.
 Measured on saved builds of a made-up project, on made-up plans and on the logs of three real phases; no paid run.
 
 ## What it must solve

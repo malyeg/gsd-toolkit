@@ -1,6 +1,6 @@
 # Plan: full test runs are counted
 
-Status: **built, not merged** (2026-12-27). [Roadmap](ROADMAP.md) 2h.
+Status: **released in 0.48.0**; one count for all worktrees in 0.49.0. [Roadmap](ROADMAP.md) 2h.
 
 ## Why
 

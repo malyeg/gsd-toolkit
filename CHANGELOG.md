@@ -7,11 +7,39 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Next
+## 0.49.0
 
-- **One more look at all plans, right before the build.** A phase planned in groups has a new step `last-look`: `gsdt-plan <N> --last-look`. Two fresh readers hold all plans beside each other, once, and neither knows of the other. Each looks for plans that contradict each other, also for a test that forbids what another plan changes, and in a second, fresh session for what a plan forgot to say: a rule that one plan sets for each of a kind and another does not keep. What they find is mended once by its group and looked at once more; what is still open gets one last small mend and is a must-have of its plan, with a test that is written first. It never leads back to the review or a replan. When only a change of an agreed screen helps, you are asked before the build (`--add "L1: …"`, `--as-is "L1: …"`); `gsdt-foreman` asks it too. **It is an extra check and no promise:** in our trial with faults hidden on purpose it failed its own pass line twice. It found more than the look after a replan, it missed one hidden fault in both runs, and one of four runs had four false alarms. One run of the whole command on 16 real plans took 30 minutes and $19. A finding whose mend was not taken, for whatever reason, stays open even when the next reader says nothing of it. What the look did not see is written into `<P>-LAST-LOOK.md` (`whole: not looked at` or `not known`): the build goes on, and the proof of the phase never shows it as passed; nor when plans changed after it. Plans that are not kept as data on this computer are not looked at, and the proof says so; `--add` cannot add anything there: then every entry stays, and you are asked what to do. Each entry that you add is tried alone: when one cannot be added, none of that command is, and the questions stay open.
-- **What a reader found before its memory was cut down is no longer lost.** The look at all plans asks a fresh reader then, and only that one's answer counted, also after a replan. Now both count.
-- **A reader that forgot the plans no longer says that they fit.** After a replan in groups one reader holds all plans beside each other. When its memory was full, Claude cut it down to a short summary (it "compacts"), and the reader answered without the plans in front of it. `gsdt-plan` now sees that in the session's log and asks a fresh reader with the whole text, once. If that happens to this one too, it says "not looked at as a whole", keeps what was found, and goes on. When the log cannot be read it says "not known".
+**Not proven yet.** Each of these fixes was tested by itself; they have not run together in a whole phase. Nothing has been built yet from a plan that was cut, or from a
+big group. The last look before the build ran once on real plans, with an older state of this code. `gsdt-foreman` is still for a made-up project only, and it
+stops at a phase in groups until you have had its plan reviewed by hand.
+
+**In short**
+
+- The planner keeps the screens you agreed to, and can no longer refuse a serious finding by itself.
+- A big phase gets fewer, bigger groups, a second first review for each big group, and two new looks at all plans together: after a replan and right before the build.
+- A plan that is too long for its builder is cut in two by code.
+- A finding about a later screen can wait for its group; the groups before it are built meanwhile.
+- Builders read less before they start, and full test runs are counted over all worktrees.
+- `gsdt-foreman` has late mends reviewed, asks less, and no longer loses time to sleep or helpers that were cut off.
+
+**What every project will notice**
+
+- **A builder reads gsd-core's long text about checkpoints only when its plan has one.** Every builder was told
+  to read `checkpoints.md` (about 36,000 characters). `gsdt-rules builder <plan file>` now gives that part of its
+  prompt: why it is left out and where it is, when the plan is autonomous and has no checkpoint and no tracer
+  task; else, or when the plan cannot be read, its path and the words to read it in full before the start.
+- **Full test runs are counted over all worktrees.** A builder in its own worktree had its own count, gone with it.
+  Now one session has one count, with all its helpers. The run of another session in another worktree asks for a reason at most.
+- **A full test run is counted when a setting in front of it holds a quote or a `$( … )`.** `X="$(npm root -g)/y" npm test`
+  went by unseen: no count, no question to you. The same with backticks, a `$NAME`, two settings, or `env` in front.
+  A full run inside a `$( … )` or backticks counts too: `OUT="$(npm test | tail -5)"`. What cannot be read for sure
+  still runs without a question.
+- **The proof page no longer says "nothing names it" about promises that were checked.** It now reads
+  `1. By month` as requirement 1 when the title fits, and `EX-1, 2, 3` as three examples. A row that names a test
+  but no result is shown as that, and never as proved. The flow now asks the verifier for one row with a status for each promise.
+
+**A phase planned with `gsdt-plan`**
+
 - **A repair of the plan adds nothing new to a screen you said yes to.** When `gsdt-plan` answers its readers or a review, and the answer changes an
   agreed screen though nobody asked for it, the change goes back to the planner once. It takes the change out, or keeps it because something you
   saved would get lost or a screen would say something untrue. One that stays is marked "nobody asked for it" in your question about the screens.
@@ -22,16 +50,18 @@ becomes its release notes.
   `gsdt-foreman` tells it before the build and in the question before the merge. It needs no answer. To have one added: `gsdt-ui agree <N> --no "<who: add L1>"`.
 - **The planner alone can no longer refuse a serious finding.** When it said "not real" and the plan stayed as it was, nobody looked. Now the reader who found it, or a fresh
   one, judges that answer; what it does not accept is an open fault. Only you (or, for a finding of the review, the foreman) can decline one without that. It may cost one more look in a replan that changes nothing.
-- **A replan may mend up to two times more at its end.** When the last look at a replan still found something serious after the one mend, `gsdt-plan --replan` stopped
+- **A replan may mend up to two times more at its end.** When the reader at the end of a replan still found something serious after the one mend, `gsdt-plan --replan` stopped
   and asked for a whole new replan. Now it goes on by itself while the serious faults get fewer, three mends at most, each with a look by the same reader.
-  When they do not get fewer it stops as before: the plan is not ready to build. A first plan keeps its one mend, for a review comes after it.
-- **A big group is reviewed twice before its replan.** In a trial with a group of 80 promises two rounds of the plan review named 14 findings
-  each, and only 7 were the same. In a later run with three groups of 58 to 69 the first round alone named about three quarters of the weighty ones. So a group over 40 promises now gets two first rounds, each by a fresh reviewer that does not see the other one. Both go into one replan, and a
-  finding that both name is answered once. The flow names the two headings (`round 1 of 2`, `round 2 of 2`) and says "second round missing" until
-  both are good. After the replan it is one round again. A phase planned before this version keeps the one round it has.
-- **The second of these two reviewers does not find the first one's answer in the reviews file.** In the practice runs a reviewer opened that file in 3 of the 5 rounds
-  where it could. So the flow says to start both rounds at the same time, and to add neither before both are good. When only one has to be made again,
-  the good one is taken out of the file meanwhile. It stays in its run folder and in git, also when the session is stopped in between.
+  When they do not get fewer it stops as before: the plan is not ready to build. In a phase in groups this holds for each group. A first plan keeps its one mend, for a
+  review comes after it, and so does the look at all plans together.
+- **The three readers of a replan share what they read.** `gsdt-plan <N> --replan` gave each reader its own copy of the findings,
+  the answers and all that changed. Now that stands once, in the start that they share, with each changed task whole, so that they
+  need not open the old plan files for it. Nothing is left out and no look is dropped.
+  The plans of earlier groups they read as this run left them, no longer the old files in the repo.
+  They get the old words beside the new ones, and those plans whole as files in a folder of the run. A reader that
+  could not open one of them did not look: it is asked once more, then the run stops.
+- **The readers of a first plan share their start too.** The agreement, the code that the plan names (at most 220,000 characters)
+  and the plan itself stand there once; before, each of the three opened them by itself. They may still open whatever they want.
 - **A plan that is too long for its builder is cut in two, by code.** `gsdt-plan` only warned ("its build may be squeezed").
   Now it cuts such a plan between two of its tasks, word for word, before it saves: no Claude, no new review. The second
   half says "goes on from plan 04", and what waited for the plan waits for both. A plan of one task, or one whose halves a check does not like, stays whole with the
@@ -41,6 +71,45 @@ becomes its release notes.
   ("Where 4.3 stands here alone and means a task, read task 07.2."), and `gsdt-plan` warns with the places. The run record keeps them (`left`).
   A later replan keeps such sentences true: a new task never takes the number of a task that moved (it gets the next one that its plan never had, and a line
   says so), and a sentence about a task or a plan that is gone goes too.
+- **`gsdt-plan` run from a session no longer keeps the worktree for that session.** It asked for the
+  next step, and the review session after it was refused until you used `--take-over`.
+
+**A big phase, planned in groups**
+
+- **After a replan in groups one reader holds all plans beside each other.** `gsdt-plan <N> --replan` changes one group
+  after the other, and nobody read them together afterwards: in a practice run four plans said opposite
+  things about one function. Now a fresh reader looks for places where two plans cannot both be right, or where a
+  plan uses what no plan makes any more: those names code looks for itself, and the reader answers each place. The group that is wrong is asked once, the same reader looks at that mend,
+  and what is still left keeps the plan "not ready to build". It costs one or two reads for each replan that changed
+  something; long plans are given without their proofs and tests, and only what is still too long goes to several. It finds about half of such places.
+  The question to a later group ("does it still fit?") was cut off after
+  8,000 characters; now it says every change that this group uses, and names the others.
+- **One more look at all plans, right before the build.** A phase planned in groups has a new step `last-look`: `gsdt-plan <N> --last-look`. It comes once,
+  also in a phase that is planned already and not built yet. Two fresh readers hold all plans beside each other, and neither knows of the other. Each looks for plans
+  that contradict each other, also for a test that forbids what another plan changes. Then, in a second, fresh session, it looks for what a plan forgot to say: a rule
+  that one plan sets for each of a kind and another does not keep.
+  - **It is an extra check and no promise.** In our trial with faults hidden on purpose it failed its own pass line twice. It found more than the look after a
+    replan, it missed one hidden fault in both runs, and one of four runs had four false alarms. One run of the whole command on 16 real plans took 30 minutes and $19;
+    it was an older state of this code.
+  - What they find is mended once by its group and looked at once more. What is still open gets one last small mend and is a must-have of its plan: a test that is
+    written first, or a check by hand. A finding whose mend was not taken, for whatever reason, stays open even when the next reader says nothing of it. Nothing
+    leads back to the review or a replan.
+  - When only a change of an agreed screen helps, you are asked before the build: `--add "L1: …"` or `--as-is "L1: …"`. `gsdt-foreman` asks it too. Each entry that
+    you add is tried alone: when one cannot be added, none of that command is, and the questions stay open. While a question is open, no new look starts.
+  - What the look did not see is written into `<P>-LAST-LOOK.md` (`whole: not looked at` or `not known`). The build goes on, and the proof of the phase never
+    shows it as passed; nor when plans changed after it. Plans that are not kept as data on this computer are not looked at, and the proof says so; `--add`
+    cannot add anything there: then every entry stays, and you are asked what to do.
+- **A reader that forgot the plans no longer says that they fit.** When the memory of the reader of all plans is full, Claude cuts it down to a short summary (it
+  "compacts"), and the reader would answer without the plans in front of it. `gsdt-plan` sees that in the session's log and asks a fresh reader with the whole text, once.
+  What the first one found counts too. If it happens to the fresh one as well, it says "not looked at as a whole", keeps what was found, and goes on.
+  When the log cannot be read it says "not known".
+- **A big group is reviewed twice before its replan.** In a trial with a group of 80 promises two rounds of the plan review named 14 findings
+  each, and only 7 were the same. In a later run with three groups of 58 to 69 the first round alone named about three quarters of the weighty ones. So a group over 40 promises now gets two first rounds, each by a fresh reviewer that does not see the other one. Both go into one replan, and a
+  finding that both name is answered once. The flow names the two headings (`round 1 of 2`, `round 2 of 2`) and says "second round missing" until
+  both are good. After the replan it is one round again. A phase planned before this version keeps the one round it has.
+- **The second of these two reviewers does not find the first one's answer in the reviews file.** In the practice runs a reviewer opened that file in 3 of the 5 rounds
+  where it could. So the flow says to start both rounds at the same time, and to add neither before both are good. When only one has to be made again,
+  the good one is taken out of the file meanwhile. It stays in its run folder and in git, also when the session is stopped in between.
 - **Bigger groups for a big phase.** `gsdt-plan` split a phase of 192 promises into 7 groups of about 27, and each group paid for its own
   readers. Now it asks for 50 to 70 promises in a group and as few groups as that allows. A group over 80 goes back once; after
   that the plan goes on with a warning. When nobody answers (out of time, a usage limit), it stops and the next run asks again. In one trial 80 promises as one group cost $18 to $23, where three groups had cost $40,
@@ -50,28 +119,6 @@ becomes its release notes.
   uses them all, `gsdt-plan` says "there may be more", there and at the end, and the run record keeps it (`at_the_limit`).
   In the second look a reader may name 3, as before, and one that uses all 3 is named too. A run that goes on where another one
   stopped says it also for the groups that were done.
-- **`gsdt-foreman` no longer stops a healthy job when the computer sleeps while the job starts.** That sleep counted as "the job says nothing".
-- **The three readers of a replan share what they read.** `gsdt-plan <N> --replan` gave each reader its own copy of the findings,
-  the answers and all that changed. Now that stands once, in the start that they share, with each changed task whole, so that they
-  need not open the old plan files for it. Nothing is left out and no look is dropped.
-  The plans of earlier groups they read as this run left them, no longer the old files in the repo.
-  They get the old words beside the new ones, and those plans whole as files in a folder of the run. A reader that
-  could not open one of them did not look: it is asked once more, then the run stops.
-- **The readers of a first plan share their start too.** The agreement, the code that the plan names (at most 220,000 characters)
-  and the plan itself stand there once; before, each of the three opened them by itself. They may still open whatever they want.
-- **After a replan in groups one reader holds all plans beside each other.** `gsdt-plan <N> --replan` changes one group
-  after the other, and nobody read them together afterwards: in our second whole run four plans said opposite
-  things about one function. Now a fresh reader looks for places where two plans cannot both be right, or where a
-  plan uses what no plan makes any more: those names code looks for itself, and the reader answers each place. The group that is wrong is asked once, the same reader looks at that mend,
-  and what is still left keeps the plan "not ready to build". It costs one or two reads for each replan that changed
-  something; long plans are given without their proofs and tests, and only what is still too long goes to several. It finds about half of such places. The question to a later group ("does it still fit?") was cut off after
-  8,000 characters; now it says every change that this group uses, and names the others.
-- **`<P>-GROUPS.md` says what a group really makes.** When a planner makes something earlier than the split said, the
-  entry of that earlier group gets it, with the group that had it. The next planner and the reviewers read that file.
-- **A builder reads gsd-core's long text about checkpoints only when its plan has one.** Every builder was told
-  to read `checkpoints.md` (about 36,000 characters). `gsdt-rules builder <plan file>` now gives that part of its
-  prompt: why it is left out and where it is, when the plan is autonomous and has no checkpoint and no tracer
-  task; else, or when the plan cannot be read, its path and the words to read it in full before the start.
 - **"Mend it before group N": a finding about later screens no longer holds up the whole phase.** In a phase
   planned in groups, a medium finding of the design review stopped every group, also those it did not touch.
   Now you can say that it is mended before group N: its row in `<P>-DESIGN-REVIEW.md` gets the state
@@ -79,24 +126,25 @@ becomes its release notes.
   hold group N until the planner took the finding up and a retest closed it. A mend that is
   forgotten stops the build and `gsdt-finish`, also with `ui_gates = warn`, and so does a row that
   nobody can read. When the groups are cut anew and group N has another title, you are asked again.
-- **`gsdt-foreman` offers "Mend it before group N is built" as a third choice** at a finding of the design
-  review, and recommends it. The choice is there only when code sees in `<P>-GROUPS.md` that every page and
-  plan the finding names is first built by group 2 or later. Your answer is written into the row by code.
-  At the turn of that group the foreman goes on by itself: the mend goes to the planner, a retest closes the
-  finding, then the group is built. With no mend it stops there and says why. Before, it took the
-  build for finished as soon as one plan was done.
 - **A finding that waits for a group is not lost when the review goes back.** `gsdt-ui agree --no` and
   `--review-no` bring back the older design review; they take such a row along. When a job of the foreman makes the
   review anew and leaves the row out, code puts it back. A gap plan no longer calls the turn of a later group early.
-- **The jobs of `gsdt-foreman` keep to your compact point.** `compact_at` in
-  `.gsd.conf` says at how many tokens a session is squeezed (300,000 when you say
-  nothing). `gsdt-start` obeyed it, but the jobs of the foreman never heard of it and
-  were squeezed later. Now each of its Claude jobs and Codex reviews gets it, and so
-  does each Claude that `gsdt-plan` starts, also when you run it yourself. A value that
-  is not allowed stops both commands before anything is paid, as it stops `gsdt-start`.
+- **`<P>-GROUPS.md` says what a group really makes.** When a planner makes something earlier than the split said, the
+  entry of that earlier group gets it, with the group that had it. The next planner and the reviewers read that file.
 - **`gsdt-plan <N> --groups` no longer fails at its end over its own groups file.** When
   a risk in a plan named `<P>-GROUPS.md`, which the same run had just written, the last
   check said there is no such file. A file that is really not there still fails.
+
+**`gsdt-foreman` (for a made-up project only)**
+
+- **`gsdt-foreman` has late mends reviewed.** When code changed after the code review, what
+  changed is reviewed again before you are asked about the screens or the merge. Until now the
+  merge question only said that the review was old.
+- **`gsdt-foreman` asks less in a "brave" phase.** Small technical findings that stay as agreed,
+  could not be tried, or only make a sentence true are settled and listed before the merge.
+  Findings with one cause are one question. "One more round?" is not asked when you left everything as it is.
+  Product, money, privacy, law, stored data, rights, screens, the merge, and leaving a
+  security finding open are still yours.
 - **`gsdt-foreman`: "mend it after all" can change a screen you agreed to.** Until now the run stopped there:
   the foreman told the mending job to ask for your yes, and then refused the question, and never told it to
   leave the mark of the design review alone. Now the job only mends. The design review looks at the change in
@@ -106,32 +154,26 @@ becomes its release notes.
     may not do, or when the old mark cannot be put back for sure.
   - A job that asks for your yes to the screens too early no longer counts as failed: that question waits for its
     step, its words go along, and the job's other questions are asked at once.
-- **A full test run is counted when a setting in front of it holds a quote or a `$( … )`.** `X="$(npm root -g)/y" npm test`
-  went by unseen: no count, no question to you. The same with backticks, a `$NAME`, two settings, or `env` in front.
-  A full run inside a `$( … )` or backticks counts too: `OUT="$(npm test | tail -5)"`. What cannot be read for sure
-  still runs without a question.
+- **`gsdt-foreman` offers "Mend it before group N is built" as a third choice** at a finding of the design
+  review, and recommends it. The choice is there only when code sees in `<P>-GROUPS.md` that every page and
+  plan the finding names is first built by group 2 or later. Your answer is written into the row by code.
+  At the turn of that group the foreman goes on by itself: the mend goes to the planner, a retest closes the
+  finding, then the group is built. With no mend it stops there and says why. Before, it took the
+  build for finished as soon as one plan was done.
+- **The jobs of `gsdt-foreman` keep to your compact point.** `compact_at` in
+  `.gsd.conf` says at how many tokens a session is squeezed (300,000 when you say
+  nothing). `gsdt-start` obeyed it, but the jobs of the foreman never heard of it and
+  were squeezed later. Now each of its Claude jobs and Codex reviews gets it, and so
+  does each Claude that `gsdt-plan` starts, also when you run it yourself. A value that
+  is not allowed stops both commands before anything is paid, as it stops `gsdt-start`.
+- **A foreman job waits for its helpers.** Claude ended a helper in the background after
+  10 minutes, without a word that its work was missing. Now only the job's own time limit does.
 - **Sleep no longer eats a job's time.** The time limits of `gsdt-foreman` and `gsdt-plan`
   went on while the Mac slept, so a job of a few minutes could be stopped as too slow.
   Now they count only the time awake.
-- **A foreman job waits for its helpers.** Claude ended a helper in the background after
-  10 minutes, without a word that its work was missing. Now only the job's own time limit does.
-- **`gsdt-plan` run from a session no longer keeps the worktree for that session.** It asked for the
-  next step, and the review session after it was refused until you used `--take-over`.
-- **`gsdt-foreman` has late mends reviewed.** When code changed after the code review, what
-  changed is reviewed again before you are asked about the screens or the merge. Until now the
-  merge question only said that the review was old.
-- **`gsdt-foreman` asks less in a "brave" phase.** Small technical findings that stay as agreed,
-  could not be tried, or only make a sentence true are settled and listed before the merge.
-  Findings with one cause are one question. "One more round?" is not asked when you left everything as it is.
-  Product, money, privacy, law, stored data, rights, screens, the merge, and leaving a
-  security finding open are still yours.
+- **`gsdt-foreman` no longer stops a healthy job when the computer sleeps while the job starts.** That sleep counted as "the job says nothing".
 - **A big build is no longer called stuck while it goes well.** `gsdt-foreman` asked you after eight build jobs,
   also when each one had finished a plan. Now only jobs that finish no plan count.
-- **Full test runs are counted over all worktrees.** A builder in its own worktree had its own count, gone with it.
-  Now one session has one count, with all its helpers. The run of another session in another worktree asks for a reason at most.
-- **The proof page no longer says "nothing names it" about promises that were checked.** It now reads
-  `1. By month` as requirement 1 when the title fits, and `EX-1, 2, 3` as three examples. A row that names a test
-  but no result is shown as that, and never as proved. The flow now asks the verifier for one row with a status for each promise.
 
 ## 0.48.0
 
