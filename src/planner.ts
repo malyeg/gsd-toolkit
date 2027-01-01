@@ -54,8 +54,10 @@ export type PlanData = {
 };
 export type Finding = { id: string; severity: string; text: string };
 /** what the owner said to a finding of the review: leave it out, or how to do it */
+/** how the planner begins an answer to such words when they hold something that it may not decide: it stands open in the plan then, and is asked before the build */
+export const OWNERS = /^\W*the owner decides\b[:,.]?\s*/i;
 /** `by`: gsdt-foreman settled it itself (brave). Never written as the owner's word; `declined` then means left out, `later` put to the end and not judged wrong. */
-export type OwnerWord = { finding: string; declined: boolean; words: string; by?: 'foreman'; later?: boolean };
+export type OwnerWord = { finding: string; declined: boolean; words: string; by?: 'foreman'; later?: boolean; /** the words of a review beside its numbered findings: a job saw no concern there, the planner reads and answers them all the same */ rest?: boolean };
 
 const S = { type: 'string' } as const;
 const list = (items: unknown): object => ({ type: 'array', items });
@@ -1790,7 +1792,7 @@ const ownerPart = (all: OwnerWord[], said: string[] = []): string => {
   const loose = said.length === 0 ? '' : `\nThe owner said this about no finding in particular. It holds for how you plan, and takes back nothing above or below:\n${said.map((x) => `"${x}"`).join('\n')}\n`;
   const ws = all.filter((w) => w.by === undefined), its = all.filter((w) => w.by !== undefined);
   return loose + (ws.length === 0 ? '' : `\nThe owner decided these. That wins over the review, over the rule above and over your own view:\n${ws.map((w) => (w.declined ? `${w.finding}: no, leave it out. "${w.words}" Answer it with real false and change nothing for it.` : `${w.finding}: "${w.words}"`)).join('\n')}\n`)
-    + (its.length === 0 ? '' : `\nThe foreman, a program, settled these without asking the owner; none of it is the owner's word, never write it as theirs:\n${its.map((w) => (w.declined ? `${w.finding}: leave it out of this plan, answer it with real false and change nothing for it. ${w.words}` : `${w.finding}: ${w.words}`)).join('\n')}\n`);
+    + (its.length === 0 ? '' : `\nThe foreman, a program, settled these without asking the owner; none of it is the owner's word, never write it as theirs:\n${its.map((w) => (w.rest ? `${w.finding}: these are the reviewer's words beside its numbered findings, and it is not sure that nothing is in them. So read all of it and answer it like a finding: mend what is real in it, inside what was agreed. What is about money, privacy, law, data or rights, or what you are not sure of, is the owner's to decide: change nothing for that, and begin "how" with "THE OWNER DECIDES:" and one plain sentence that says what they have to decide. ${w.words}` : w.declined ? `${w.finding}: leave it out of this plan, answer it with real false and change nothing for it. ${w.words}` : `${w.finding}: ${w.words}`)).join('\n')}\n`);
 };
 export const findingList = (fs: Finding[]): string => fs.map((f) => `${f.id}${f.severity !== '' ? ` (${f.severity})` : ''}: ${f.text}`).join('\n');
 

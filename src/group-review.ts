@@ -9,7 +9,7 @@ import { leftText, leftWords } from './foreman-open.ts'; // import cycle: call-t
 import { LAST_LOOK_SUFFIX, lookHead } from './last-look.ts'; // import cycle: call-time only
 import { answeredRounds, GROUP_IDS, GROUPS_SUFFIX, plannedGroups, readGroups, readTwice } from './plan-groups.ts';
 import type { Group } from './plan-groups.ts';
-import { LEDGER_SUFFIX, reviewRead, severityLines } from './planner.ts'; // import cycle too: call-time only
+import { LEDGER_SUFFIX, reviewRead, saysNothing, severityLines } from './planner.ts'; // import cycle too: call-time only
 import type { Finding, ReviewRead } from './planner.ts';
 import { isGapPlan } from './planning.ts';
 import { matchingSummaries } from './roadmap.ts';
@@ -38,7 +38,18 @@ export type RoundText = {
 /** no word of a reviewer: the title of the file, and what gsd-core puts under it */
 const TITLES = /^# .*$|^<!-- gsd:.*-->$|^## Plan-Revision Conflicts$/gm;
 /** a severity as reviewers write it. In a part that says "nothing found" it is a concern in a form that the reader does not know. */
-const GRAVE = /(?<![\p{L}\d])(?:BLOCKERS?|Blockers?|CRITICAL|Critical|HIGH|High|MEDIUM|Medium|[Ss]everity\W{1,6}(?:blocker|critical|high|medium))(?![\p{L}\d])/u;
+export const GRAVE = /(?<![\p{L}\d])(?:BLOCKERS?|Blockers?|CRITICAL|Critical|HIGH|High|MEDIUM|Medium|[Ss]everity\W{1,6}(?:blocker|critical|high|medium))(?![\p{L}\d])/u;
+/** a reviewer that did not see all: that is a concern, whatever it or anybody else says about it */
+export const LIMITED = /\b(?:could|can|was|were|did|do|does|is|are)(?: ?not|n['’]t)\b[^.\n]{0,60}\b(?:open|read|look|access|see|reach|load|inspect|review|check|verif|run)|\bunable to\b|\bno access\b|\btruncated\b|\bcut (?:short|off)\b|\b(?:incomplete|partial) (?:review|read|answer)|\bran out\b|\btimed out\b|\b(?:only|just) (?:read|opened|looked|saw|checked|reviewed|got)\b|\b(?:read|opened|looked at|saw|checked|reviewed|got) only\b|\bun(?:reviewed|read|verified|examined)\b|\bdid(?: not|n['’]t) (?:get|finish|complete)\b/i;
+/** a heading that only names a plan */
+const PLAN_HEAD = /^#{1,6} +(?:plan )?\d[\d.]*-\d+(?:-PLAN(?:\.md)?)?:?[ \t]*$/i;
+/** a heading that says something by itself: a whole thought, and not the title of the text */
+const telling = (h: string): boolean => /^#{2,6} /.test(h) && (h.replace(/\d[\d.]*-\d+(?:-PLAN(?:\.md)?)?/g, ' ').match(/[\p{L}\d]+/gu) ?? []).length > 4;
+/** Does each section say that it found nothing? One is about a plan or stands under a big heading; what it is made of (Summary, Concerns …) goes with it. */
+function allNothing(text: string): boolean {
+  const own = text.split(/^(?=#{1,2} |#{3,6} .*\d-\d|\*\*[^*\n]*\d-\d[^*\n]*\*\*:?[ \t]*$)/m).filter((s) => s.split('\n').some((l) => (/^#{1,6} /.test(l) ? telling(l) : l.trim() !== '' && !/^\*\*[^*\n]*\d-\d[^*\n]*\*\*:?[ \t]*$/.test(l) && !/^---\s*$/.test(l))));
+  return own.every((s) => saysNothing(s));
+}
 /**
  * The parts of a review by group, in the order of the text. Each is read by itself, by the reader of any review. What does
  * not say there that it found nothing, or names a severity all the same, is something to answer: nobody sorts its words. The
@@ -59,9 +70,9 @@ export function readRounds(text: string): RoundText[] {
   for (const p of out) {
     if (p.part === '' && p.text.replace(TITLES, '').trim() === '') continue;
     const said = reviewRead(p.head === '' ? p.text : `## ${p.head}\n${p.text}`), ls = p.text.split('\n'), found = severityLines(ls);
-    if (said.state === 'nothing' && !GRAVE.test(p.text)) continue;
+    if (said.state === 'nothing' && !GRAVE.test(p.text) && !LIMITED.test(p.text) && allNothing(p.text.replace(TITLES, ''))) continue;
     p.findings = said.findings;
-    if (ls.some((l, i) => l.trim() !== '' && !found.some((f) => i >= f.at && i < f.end && f.text.length < 3000))) p.dark = [{ id: '', severity: '', text: `(${p.head || 'outside the rounds'}, word for word: answer what has no number of its own)\n${p.text}` }];
+    if (ls.some((l, i) => l.trim() !== '' && !PLAN_HEAD.test(l) && !found.some((f) => i >= f.at && i < f.end && f.text.length < 3000))) p.dark = [{ id: '', severity: '', text: `(${p.head || 'outside the rounds'}, word for word: answer what has no number of its own)\n${p.text}` }];
   }
   [...out.flatMap((p) => p.findings), ...out.flatMap((p) => p.dark)].forEach((f, i) => { f.id = `F${i + 1}`; });
   return out;
@@ -73,11 +84,14 @@ export function roundsRead(text: string): ReviewRead {
   return { state: findings.length > 0 ? 'findings' : unread.length > 0 ? 'unread' : 'nothing', findings, unread, parts: all.flatMap((p) => p.dark.map((f) => f.id)) };
 }
 
-/** What a round says beside its findings, section by section, for each one that has findings too; `id` = the number of that whole part (RoundText.dark). */
+/** What a round says beside its findings, section by section, each with its heading (one that only names a plan is left out), for each one that has findings too; `id` = the number of that whole part (RoundText.dark). */
 export function darkRests(text: string): { id: string; rest: string[] }[] {
   return readRounds(text).filter((p) => p.dark.length > 0 && p.findings.length > 0).map((p) => {
     const ls = p.text.split('\n'), found = severityLines(ls).filter((f) => f.text.length < 3000);
-    const rest = ls.map((l, i) => (found.some((f) => i >= f.at && i < f.end) ? '' : l)).join('\n').split(/^#{1,6} .*$/m).map((x) => x.trim()).filter((x) => x !== '');
+    const rest = ls.map((l, i) => (found.some((f) => i >= f.at && i < f.end) ? '' : l)).join('\n').split(/^(?=#{1,6} )/m).flatMap((x) => {
+      const [head = '', ...more] = x.split('\n'), body = more.join('\n').trim();
+      return !/^#{1,6} /.test(head) ? [x.trim()] : body === '' ? (telling(head) ? [head] : []) : [PLAN_HEAD.test(head) ? body : `${head}\n\n${body}`];
+    }).filter((x) => x !== '');
     return { id: (p.dark[0] as Finding).id, rest };
   });
 }

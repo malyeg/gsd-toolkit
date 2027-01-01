@@ -1,6 +1,7 @@
 // src/foreman-level.ts — brave or careful: how many questions gsdt-foreman may answer itself. Pure functions, so that each rule can be
 // tried alone and replayed on saved questions. docs/plan-fewer-questions.md §4. Tests: tests/ts/p22-foreman.test.ts.
 import { lf } from './common.ts';
+import { GRAVE, LIMITED } from './group-review.ts'; // import cycle: call-time only
 import type { Ask } from './questions.ts';
 
 export type Level = 'brave' | 'careful';
@@ -112,19 +113,20 @@ export function findingRoute(v: unknown, bad: boolean, out = false): Route {
   // a mend that adds scope waits for the end, but not one of a serious finding: after the build it costs far more
   return x.verdict === 'partly' && !bad ? 'later' : 'ask';
 }
-/** a reviewer that did not see all: that is a concern, whatever the job says about it */
-const LIMITED = /\b(?:could|can|was|were|did|do|does|is|are)(?: ?not|n['’]t)\b[^.\n]{0,60}\b(?:open|read|look|access|see|reach|load|inspect|review|check|verif|run)|\bunable to\b|\bno access\b|\btruncated\b|\bcut (?:short|off)\b|\b(?:incomplete|partial) (?:review|read|answer)|\bran out\b|\btimed out\b/i;
+/** a section without its heading */
+const bodyOf = (t: string): string => t.replace(/^#{1,6} .*$/m, '').trim();
 const plainText = (t: string): string => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-/** `rest` = what stands in that part beside its findings, by section. The job settles it only with words out of each section, and a clear no to all else. */
+/** `rest` = what stands in that part beside its findings, by section. The job settles it only with words out of each section (its heading is none of them), and a clear no to all else;
+    and never where code itself reads a severity, a word of security, or that the reviewer did not see all. */
 function restRoute(v: unknown, rest: string[]): Route {
   const x = (typeof v === 'object' && v !== null ? v : {}) as Partial<Verdict>, r = x.rest ?? {};
-  const read = (Array.isArray(r.read) ? r.read : []).filter((y): y is string => typeof y === 'string').map(plainText), all = rest.map(plainText);
+  const read = (Array.isArray(r.read) ? r.read : []).filter((y): y is string => typeof y === 'string').map(plainText), all = rest.map((t) => plainText(bodyOf(t) || t));
   const seen = all.length > 0 && all.every((t) => read.some((w) => t.includes(w) && w.length >= Math.min(20, t.length)));
   const no = r.other === 'no' && r.cut === false && x.owner === 'none' && x.changes === false && x.adds === false && x.sure === true && typeof x.reason === 'string' && x.reason.trim() !== '';
-  return no && seen && !rest.some((t) => LIMITED.test(t)) && !SECURE.test(x.reason as string) ? 'rest' : 'ask';
+  return no && seen && !rest.some((t) => [LIMITED, GRAVE, SECURE].some((w) => w.test(t))) && !SECURE.test(x.reason as string) ? 'rest' : 'ask';
 }
 /** one finding the foreman settled: what, by which rule, why, and the question as it would have been asked */
-export type Decided = { id: string; route: Exclude<Route, 'ask'>; reason: string; question: Ask; /** the planner said the finding the foreman mends is wrong: nothing was done */ planner?: string };
+export type Decided = { id: string; route: Exclude<Route, 'ask'>; reason: string; question: Ask; /** the planner said the finding the foreman mends is wrong: nothing was done. Of a `rest`: what the planner answered to it */ planner?: string };
 /** a job's words must never read as the owner's where code looks for those (`owner: …`) */
 export const notOwner = (t: string): string => t.replace(/\s+/g, ' ').replace(/\b(owner\s*):/gi, '$1 -').trim();
 const leaves = (o: Ask['options'][number] | undefined, id: string): boolean => o?.leaves_out?.includes(id) === true;
@@ -183,11 +185,11 @@ function joinCauses(ask: Ask[], verdicts: unknown[], severities: Record<string, 
 }
 /** what the foreman did, in words for the planner, the job and the owner */
 export function didWords(d: Decided): string {
+  if (d.route === 'rest') return `a job saw no concern in it beside its numbered findings: ${d.reason}${d.planner === undefined ? '' : `; the planner read it too: ${notOwner(d.planner)}`}`;
   if (d.planner !== undefined) return `the foreman said to mend it, but the plan says it is wrong and changes nothing for it: ${notOwner(d.planner)}`;
   const o = d.question.options[d.question.recommended - 1];
   if (d.route === 'mend') return `mend it: ${notOwner(`${o?.label} (${o?.effect})`)}; ${d.reason}`;
   if (d.route === 'keep') return `it stays as agreed, nothing changes; ${d.reason}`;
-  if (d.route === 'rest') return `no concern in it beside its numbered findings; ${d.reason}`;
   return d.route === 'later' ? `not mended now, it adds what nobody asked for; ${d.reason}` : `wrong, nothing changes; ${d.reason}`;
 }
 

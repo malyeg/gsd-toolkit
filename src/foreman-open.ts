@@ -5,14 +5,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { PLAN_OPEN, git, isFile, lf } from './common.ts';
 import { foldedIn } from './group-review.ts';
-import { flat, lastCommit, ledgerOf } from './planner.ts';
+import { flat, lastCommit, ledgerOf, OWNERS } from './planner.ts';
 import type { Ask } from './questions.ts';
 
 export type Fault = { file: string; id: string; text: string };
 export const LEFT = '## Left as it is: the owner said so';
 /** one question for each fault, with its own words; they hold for these plan files only, so a number that is given anew takes no answer along */
 export const openAsks = (n: string, faults: Fault[]): Ask[] => faults.map((f, i) => ({
-  text: `The plan of phase ${n} is written, but not ready to build${faults.length > 1 ? ` (${i + 1} of ${faults.length})` : ''}. Its last look found this and could not close it:\n${f.id}: ${f.text}`,
+  text: `The plan of phase ${n} is written, but not ready to build${faults.length > 1 ? ` (${i + 1} of ${faults.length})` : ''}. ${OWNERS.test(f.text) ? 'The planner says that this is yours to decide:' : 'Its last look found this and could not close it:'}\n${f.id}: ${f.text}`,
   findings: [f.id], recommended: 1,
   options: [{ label: 'Mend it', effect: 'the planner changes the plan for this before anything is built' }, { label: 'Leave it as it is', effect: 'the phase is built with this fault, and the plan says that you chose it', leaves_out: [f.id] }],
 }));

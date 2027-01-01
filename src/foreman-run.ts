@@ -81,7 +81,7 @@ const keyOf = (d: Item): string => `${d.job}.${d.id}`;
 const WRONG = 'Something here is wrong';
 /** told with the owner's own words about the screens, when the question does not hold any more */
 const SINCE = '\n  The screens or a report of them changed since they said this: look at both as they are now.';
-const FLAG = { mend: '--foreman', skip: '--foreman-wrong', later: '--foreman-later', keep: '--foreman-later', rest: '--foreman-wrong' } as const;
+const FLAG = { mend: '--foreman', skip: '--foreman-wrong', later: '--foreman-later', keep: '--foreman-later', rest: '--foreman-rest' } as const;
 const minutes = (key: string, main: string, d: number): number => { const n = Number(confGet(main, key)); return (Number.isFinite(n) && n > 0 ? n : d) * 60_000; };
 const words = (v: string): string[] => v.split(',').map((x) => x.trim()).filter((x) => x !== '');
 
@@ -635,10 +635,10 @@ async function runPhase(o: RunAsk): Promise<number> {
   function applied(): Item[] {
     const all = existsSync(`${dir}/decided`) ? readdirSync(`${dir}/decided`).filter((x) => x.endsWith('.json')).sort().flatMap((x) => readJson<Settled>(`${dir}/decided/${x}`) ?? []) : [];
     return all.flatMap((x) => {
-      const note = readJson<{ ids?: string[]; no?: Record<string, string> }>(`${dir}/applied/${x.job}.json`);
+      const note = readJson<{ ids?: string[]; no?: Record<string, string>; /** the planner's answers to what a job saw no concern in */ rests?: Record<string, string> }>(`${dir}/applied/${x.job}.json`);
       // as it was really done: what the planner refused changed nothing
       // a point the owner decided themselves before the replan did not go as the foreman's: it is not the foreman's to list
-      return note === null ? [] : x.items.filter((d) => note.ids?.includes(d.id) !== false).map((d): Item => (note.no?.[d.id] === undefined ? d : { ...d, route: 'skip', planner: note.no[d.id] as string }));
+      return note === null ? [] : x.items.filter((d) => note.ids?.includes(d.id) !== false).map((d): Item => (d.route === 'rest' ? { ...d, ...(note.rests?.[d.id] === undefined ? {} : { planner: note.rests[d.id] as string }) } : note.no?.[d.id] === undefined ? d : { ...d, route: 'skip', planner: note.no[d.id] as string }));
     });
   }
   /** what a job changed after the owner's answer: it wrote something, only the owner can say whether it is the right thing */
@@ -1569,11 +1569,13 @@ async function runPhase(o: RunAsk): Promise<number> {
     const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(was.done === undefined ? {} : { plans: Math.max(0, builtPlans(pd, p).done - was.done) }), ...(refused === '' ? {} : { refused }), ...(goodRound === '' ? {} : { round: goodRound }), ...(further ? { further } : {}), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
     // applied = a replan ran with them and changed or finished something: from here they are listed before the merge. Before the
     // record: cut off in between, the end of the job is read again
+    const rests: Record<string, string> = {};
+    for (const x of plan === null ? [] : readJson<{ rests?: { id: string; how: string }[] }>(was.run)?.rests ?? []) if (rests[x.id]?.split(' / ').includes(x.how) !== true) rests[x.id] = [rests[x.id] ?? [], x.how].flat().join(' / ');
     if (ran && (went || replanned || treeState(top) !== was.tree)) for (const [j, ids] of Object.entries(was.decided ?? {})) {
       // only gsdt-plan's answers can be read by code (`plan`): with gsd-core the words of the foreman stay
       const answers = plan === null || !isFile(`${pd}/${p}-FINDINGS.md`) ? [] : findingsAnswers('plan', savedBy(top, `${pd}/${p}-REVIEWS.md`), readFileSync(`${pd}/${p}-FINDINGS.md`, 'utf8'));
       mkdirSync(`${dir}/applied`, { recursive: true, mode: 0o700 });
-      write(`${dir}/applied/${j}.json`, { ids, no: plannerNo(readJson<Settled>(`${dir}/decided/${j}.json`)?.items ?? [], answers) });
+      write(`${dir}/applied/${j}.json`, { ids, no: plannerNo(readJson<Settled>(`${dir}/decided/${j}.json`)?.items ?? [], answers), rests });
     }
     keepHolds(was);
     publish(`${jd}/record.json`, rec);
@@ -1754,7 +1756,7 @@ const LEVEL_WORDS: Record<Level, string> = {
   careful: 'Careful: you are asked about every finding of the plan review.',
 };
 /** a part of a review that says more than its findings: usually a summary. What the job has to say so that nobody is asked about it */
-const partWords = (ids: string[]): string => `\n\n${ids.join(', ')} ${ids.length > 1 ? 'are each' : 'is'} a whole part of the review, word for word: its numbered findings have ids of their own. Judge there only what stands beside them, and add "rest" to its verdict: read (words copied exactly from each section of that part that is not one of its findings, 20 characters or more from each); other (yes when any concern, doubt or wish stands there that no numbered finding has; no only when you read all of it and there is none; else not sure); cut (true when the reviewer says it could not open, read or check something, or its text breaks off). With no and false: verdict wrong, and recommend the option that leaves it out.`;
+const partWords = (ids: string[]): string => `\n\n${ids.join(', ')} ${ids.length > 1 ? 'are each' : 'is'} a whole part of the review, word for word: its numbered findings have ids of their own. Judge there only what stands beside them, and add "rest" to its verdict: read (words copied exactly from each section of that part that is not one of its findings, 20 characters or more from each; a heading with nothing under it is such a section too); other (yes when any concern, doubt or wish stands there that no numbered finding has; no only when you read all of it and there is none; else not sure); cut (true when the reviewer says it could not open, read or check something, or its text breaks off). With no and false: verdict wrong, and recommend the option that leaves it out.`;
 const BRAVE_WORDS = '\n\nThis phase is brave: the foreman settles routine findings by itself and asks the owner only about the rest. So make one question for each id, never one for several, the recommended option being what you would do, and return in "verdicts" one entry for each id: finding; verdict (real, partly or wrong); reason (one plain line); adds (true when the mend adds something that nobody asked for); changes (true when it changes what was agreed, a screen or words on one, costs money, deletes data, or is about law or privacy beyond keeping what was agreed); sure (false whenever you are not sure whether it is real; not sure about adds or changes: say true there); owner (what makes it the owner\'s to decide, whatever you recommend: product, when people could do or lose something in ordinary use that the plan does not say; money; privacy; law; data, when what is stored could be lost, doubled or wrong; rights, who may do or see what; security, when somebody could get in, get more than they may, or read a secret; none, only when it is a technical point or a case that nobody meets in an ordinary week; not sure: product); corrects (true when all the mend does on a screen is to make a sentence true that would not be; a new sentence is no correction); same (the id of the finding with the very same cause and the same mend, whose question then stands for both; else empty).';
 /** only the questions about the review sort findings into the plan */
 const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined, mends: undefined })) });

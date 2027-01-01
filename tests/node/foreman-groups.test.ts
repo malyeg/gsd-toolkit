@@ -285,6 +285,8 @@ test('with the real gsdt-plan: a review that was worked in by hand before the fo
   try {
     const round = (part: string, body: string): string => `## Codex Review (${part})\n\n${roundMark(w.pd, '02', part)}\n\n${body}\n`;
     writeFileSync(`${w.pd}/02-REVIEWS.md`, `# Review\n\n${[1, 2, 3, 4].map((k) => round(`group ${k}`, `- **HIGH**: no test for case ${k}`)).join('\n')}\n${round('seams', 'No findings.')}`);
+    // a review of the same second as the plans counts as worked in: git keeps whole seconds
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1100);
     for (const c of [['add', '-A'], ['commit', '-qm', 'review']]) assert.equal(spawnSync('git', c, { cwd: w.wt }).status, 0);
     const r = w.run(['2', '--replan'], [1, 2, 3, 4].map((k) => notMine(`F${k}`)));
     assert.equal(r.rc, 0, r.err + r.out);
@@ -304,6 +306,28 @@ test('with the real gsdt-plan, brave: nobody is asked about the words around the
     const first = JSON.parse(readFileSync(`${p.w.stub}/call-planner-1.json`, 'utf8')) as { stdin: string };
     assert.match(first.stdin, /Call 1 held the plans against the code, file by file\./);
     const f = `${path.dirname(p.w.wt)}/config/gsd/foreman`, applied = `${f}/${readdirSync(f)[0]}/phase-2/applied`;
-    assert.ok(readdirSync(applied).some((x) => (JSON.parse(readFileSync(`${applied}/${x}`, 'utf8')) as { ids: string[] }).ids.includes('F5')));
+    const note = readdirSync(applied).map((x) => JSON.parse(readFileSync(`${applied}/${x}`, 'utf8')) as { ids: string[]; rests?: Record<string, string> })[0];
+    assert.ok(note?.ids.includes('F5'));
+    // the planner was asked to read them, never told that they are wrong, and its answer is what the list says
+    assert.match(first.stdin, /F5: these are the reviewer's words beside its numbered findings/);
+    assert.doesNotMatch(first.stdin, /F5: leave it out/);
+    assert.equal(note?.rests?.F5, 'the plans of this group cover it already');
+  } finally { p.end(); }
+});
+
+test('with the real gsdt-plan, brave: what the planner says only the owner decides is asked before the build, once, and "leave it" pays no planner', { skip }, () => {
+  const say = 'THE OWNER DECIDES: how long a total may be kept is a question of law', one = notMine('F1', 'F5') as { out: { answers: { finding: string; how: string }[] } };
+  one.out.answers[1]!.how = say;
+  const p = plannedWorld([one, ...[2, 3, 4].map((k) => notMine(`F${k}`, `F${k + 4}`))], true), planned = (): number => readdirSync(p.w.stub).filter((f) => f.startsWith('call-planner-')).length;
+  try {
+    const first = p.run('2', '--no-wait');
+    assert.equal(first.rc, 3, first.out);
+    assert.match(first.out, /The planner says that this is yours to decide/);
+    assert.ok(first.out.includes(say), first.out);
+    assert.deepEqual([p.jobs(), planned(), first.out.match(/gsdt-foreman answer/g)?.length], [['prepare'], 4, 1]);
+    assert.equal(p.run('answer', ID.exec(first.out)?.[1] ?? '', '2').rc, 0);
+    const two = p.run('2', '--no-wait');
+    assert.equal(two.rc, 0, two.out);
+    assert.deepEqual([p.jobs(), planned(), p.codex()], [['prepare', 'execute'], 4, 5], 'nothing is paid twice');
   } finally { p.end(); }
 });

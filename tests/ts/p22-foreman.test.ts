@@ -2181,7 +2181,8 @@ test('a part of a review that says more than its findings: settled only with its
   const words = ['its order holds up well', 'Risk is low once the test for zero is there.'];
   const P2 = { finding: 'F2', verdict: 'wrong', reason: 'a summary of its one finding', adds: false, changes: false, sure: true, owner: 'none', corrects: false, same: '', rest: { read: words, other: 'no', cut: false } };
   const settled = (v: object | null, parts: Record<string, string[]> = { F2: rest }, q = FQ('F2', 2)): string => sortFindings([q], v === null ? [] : [v], { F2: PART }, parts).decided.map((d) => `${d.route}: ${didWords(d)}`).join();
-  assert.equal(settled(P2), 'rest: no concern in it beside its numbered findings; a summary of its one finding');
+  assert.equal(settled(P2), 'rest: a job saw no concern in it beside its numbered findings: a summary of its one finding');
+  assert.match(didWords({ id: 'F2', route: 'rest', reason: 'a summary', question: FQ('F2', 2), planner: 'the plan covers it' }), /a summary; the planner read it too: the plan covers it$/);
   // each of these alone is enough to ask
   for (const [why, v] of Object.entries({
     'no verdict': null, 'no word about the rest': { ...P2, rest: undefined }, 'another concern': { ...P2, rest: { ...P2.rest, other: 'yes' } }, 'not sure of the rest': { ...P2, rest: { ...P2.rest, other: 'not sure' } },
@@ -2193,6 +2194,22 @@ test('a part of a review that says more than its findings: settled only with its
   assert.equal(settled(P2, {}), '', 'code could not read the part');
   assert.equal(settled(P2, { F2: rest }, FQ('F2', 1)), '', 'the job recommends to mend it');
   for (const x of ['I could not open src/b.ts.', 'The output was truncated here.', 'Plan 01-02 was not reviewed.', 'I was unable to run the tests.']) assert.equal(settled({ ...P2, rest: { ...P2.rest, read: [...words, x] } }, { F2: [...rest, x] }), '', x);
+});
+test('a part of a review that says more than its findings: code looks at its words itself, and at its headings', () => {
+  const settled = (body: string): number => {
+    const [part] = darkRests(`## Codex Review (group 1)\n\n## 01-01\n\n- **HIGH**: no test for zero, src/a.ts:3.\n\n${body}\n`), rest = part?.rest ?? [];
+    assert.ok(rest.length > 0, body);
+    return sortFindings([FQ('F2', 2)], [{ finding: 'F2', verdict: 'wrong', reason: 'a summary', adds: false, changes: false, sure: true, owner: 'none', rest: { read: rest.map((x) => x.replace(/^#{1,6} .*\n+(?=\S)/, '').slice(0, 60)), other: 'no', cut: false } }], { F2: PART }, { F2: rest }).decided.length;
+  };
+  const calm = 'The order of the tasks holds up well here.';
+  for (const body of [calm, `### Strengths\n\n${calm}`, `### The order of the tasks and their tests\n\n${calm}`, `### The order of the tasks and their tests holds\n\n## 01-02\n\n${calm}`]) assert.equal(settled(body), 1, body);
+  for (const body of [
+    'Any signed-in user can read the passwords and card data of others, and the refund is charged twice.', '| 1 | CRITICAL | customer emails are deleted for good |', '**HIGH** – the export leaks what others wrote.', 'One blocker is left here. BLOCKER: the copy runs last.',
+    'I only read the first half of it; the remainder comes later.', 'The rest of the plan is unreviewed for now.', `### 01-02-PLAN.md could not be opened, its payment rules were not reviewed\n\n${calm}`, `### The tokens of others can be read\n\n${calm}`,
+  ]) assert.equal(settled(body), 0, body);
+  // a heading with nothing under it is read back like any other words
+  const [part] = darkRests('## Codex Review (group 1)\n\n# The plan review of this group of the phase\n\n- **HIGH**: no test for zero, src/a.ts:3.\n\n### The copy of the table runs after the drop\n\n## 01-02\n\nAll is well in this one, as far as it goes.\n');
+  assert.deepEqual(part?.rest, ['### The copy of the table runs after the drop', 'All is well in this one, as far as it goes.']);
 });
 test('routine findings: what is left to ask, and what the foreman decides, with the question as it would have been asked', () => {
   const extra: Ask = { text: 'and one more thing?', options: [], recommended: 1 };
