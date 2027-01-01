@@ -9,6 +9,24 @@ becomes its release notes.
 
 ## Next
 
+- `gsdt-foreman` no longer stops at a phase that is planned in groups. It makes the review itself, one round after the other: each group, a big group twice, and then
+  where the groups meet. A good round is kept when the foreman is stopped or Codex reaches its usage limit, and it is not paid again. `<P>-REVIEWS.md` is written once, when all rounds are good.
+- The second reader of a big group cannot see what the first one found: git, the review file and the foreman's own records are shut for both, and that is tried before each round.
+- In a brave phase the foreman asks less about a review: the words around the numbered findings (often only a summary) are asked about only when they may hold another concern.
+  The planner still reads those words and answers them. When it says that something in them is yours to decide (money, privacy, law, data, rights), you are asked
+  before the build. Both stand in the list before the merge.
+- The reviewer now has to write for each plan that it read it in full, and a finding or "No findings." under each. A round with no such line, or with only a summary
+  for a plan, is made once more, then you are asked. It is the reviewer's own word, not a proof. A review that you make by hand is not held to this.
+- What you write below a round of the review stays word for word, also when that round is made anew. A line in the file shows where each round ends.
+- "No findings" under one plan no longer hides what a reviewer wrote about another plan, or that it could not open one.
+- A phase in groups whose review found nothing goes straight on: no check job, no planner, no question. What the reviewer wrote under "Summary" or "Strengths" stands in
+  the list before the merge, and so does a line that the review found nothing. Nobody else reads it, so look at it there.
+- A review that is good is never written again, and what you wrote in the file yourself stays when a round is made anew. A round of an earlier run is used again only
+  when the code is as it was, and the foreman says so.
+- With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
+- A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.
+- `gsdt-plan --help` now says it as it is: a plan that is too long is cut in two, and only one that cannot be cut is saved whole, with a warning.
+- Still only for a made-up project, and no whole phase in groups has run this way yet.
 - **A clock or a record number no longer cancels the yes to the screens.** `moves: <page> | <css selector> | <what>` in `<P>-LAYOUT.md` marks a spot that
   changes by itself: `4 digits after "Order:"`, `record number`, `date and time after "Sent" also "just now"`. The check takes a second picture with a fixed
   text there, and only that one is compared. The look, the owner test and you see the real one. Each mark stands on the sheet. Prices, amounts, counts and

@@ -178,6 +178,18 @@ test('gsdt-plan: a reader\'s mend that changes an agreed screen goes back once, 
   assert.equal(clean(w), '');
 });
 
+test('gsdt-plan --replan: the foreman\'s "mend it" is a yes to another screen, its "read these words" is none', () => {
+  for (const [flag, back] of [['--foreman', 0], ['--foreman-rest', 1]] as const) {
+    const w = agreedScreens();
+    assert.equal(w.run(['2'], [{ out: agreedPlan() }]).rc, 0);
+    write(path.join(w.pd, '02-REVIEWS.md'), '---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **MEDIUM**: two quick presses save twice\n');
+    commit(w, '2030-01-01T00:00:00Z');
+    const r = w.run(['2', '--replan', flag, 'F1: as the review says'], [newRow('F1', { screen_changes: [change({ for: 'F1' })] }), leftIt('F1')], LATER);
+    assert.equal(r.rc, 0, r.err + r.out);
+    assert.equal(r.calls.filter((c: Any) => /nobody asked for this change/.test(c.stdin)).length, back, flag);
+  }
+});
+
 test('gsdt-plan: a serious finding can never be left for the owner', () => {
   const w = agreedScreens();
   const r = w.run(['2'], [{ out: agreedPlan() }, { readers: { promises: [found('promises', 'a saved price is lost')] } }, newRow('F1'), leftIt('F1'), newRow('F1')]);

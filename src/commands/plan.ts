@@ -16,7 +16,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { flat, LAST_MENDS, LEFT, keepScreensPrompt, leftList, leftNote, newScreens, otherScreens, screensNote, planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, LAST_TOGETHER_SCHEMA, RULES_SCHEMA, rulesPrompt, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt } from '../planner.ts';
+import { flat, LAST_MENDS, LEFT, keepScreensPrompt, leftList, leftNote, newScreens, otherScreens, screensNote, planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, LAST_TOGETHER_SCHEMA, RULES_SCHEMA, rulesPrompt, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt, OWNERS, ownersAsk, sameAsk } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, Left, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { answeredRounds, readTwice, GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, bigGroups, biggest, GROUP_IDS, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts, goneHits, goneNames } from '../plan-groups.ts';
 import type { GoneHit, Group, InGroups, Problem } from '../plan-groups.ts';
@@ -49,7 +49,8 @@ Code runs the steps; the AI does small bounded jobs with short prompts:
      every task has a check, every risk is handled, no plan has far more words
      than one builder can hold (8,000 at a compact point of 300,000; no limit
      below 260,000); problems go back to the same session, at most twice. Up to
-     a quarter over the limit, or still over it after that: saved with a warning
+     a quarter over the limit, or still over it after that: code cuts the plan in
+     two between two tasks; one that cannot be cut is saved whole, with a warning
   4. three fresh readers look for what would break; their findings go back once,
      and they look once more at what the answers changed
   5. when the planner's last answer changed the plan, one fresh reader looks at
@@ -88,6 +89,9 @@ Usage:
   --foreman, --foreman-wrong, --foreman-later "F4: <why>"
                     (--replan) what gsdt-foreman settled itself; never written
                     as the owner's word
+  --foreman-rest "F5: <why>"   (--replan) the words of a review by group beside
+                    its findings, in which a job saw no concern: the planner
+                    reads and answers them, and says what only the owner decides
   --said "<words>"  (--replan) what the owner said about no finding in
                     particular
   --groups          plan it in groups, whatever its size; --no-groups: in one run.
@@ -138,13 +142,13 @@ function parse(argv: string[]): Args {
     else if (x === '--findings') a.list = true;
     else if (x === '--ui' || x === '--no-ui') a.ui = [x];
     else if (x === '--groups' || x === '--no-groups') a.groups = x === '--groups' ? 'yes' : 'no';
-    else if (['--decline', '--owner', '--foreman', '--foreman-wrong', '--foreman-later'].includes(x)) {
+    else if (['--decline', '--owner', '--foreman', '--foreman-wrong', '--foreman-later', '--foreman-rest'].includes(x)) {
       const v = val();
       const m = /^\s*(F\d+)\s*:\s*(\S[\s\S]*)$/i.exec(v) ?? usage(`${x} ${v}: write it as "${/^\s*F\d+/i.exec(v)?.[0].trim() ?? 'F1'}: <their words>" (gsdt-plan <N> --findings lists the ids)`);
       const finding = (m[1] as string).toUpperCase();
       if (a.owner.some((o) => o.finding === finding)) usage(`${finding} is answered twice (--owner, --decline)`);
       // --foreman*: what gsdt-foreman settled itself; never written as the owner's word
-      const by = x.startsWith('--foreman') ? { by: 'foreman' as const, ...(x === '--foreman-later' ? { later: true } : {}) } : {};
+      const by = x.startsWith('--foreman') ? { by: 'foreman' as const, ...(x === '--foreman-later' ? { later: true } : {}), ...(x === '--foreman-rest' ? { rest: true } : {}) } : {};
       a.owner.push({ finding, declined: ['--decline', '--foreman-wrong', '--foreman-later'].includes(x), words: (m[2] as string).trim().replace(/\s+/g, ' '), ...by });
     }
     else if (x === '--said') a.said.push(val().trim().replace(/\s+/g, ' '));
@@ -279,6 +283,13 @@ function keptParts(top: string, pd: string, P: string, gs: Group[], /** null = a
   } catch {
     return none;
   }
+}
+/** All plans of a phase in groups in one text that a reviewer can hold, without what is only for their builder; '' = it is too long, or they are not here as data as they stand in the phase. */
+export function plansInOne(top: string, pd: string, P: string, gs: Group[]): string {
+  const parts = keptParts(top, pd, P, gs, null).map((k) => k.part);
+  if (gs.length === 0 || parts.includes(null)) return '';
+  const all = plansTogether(joinParts(parts), (id) => parts.findIndex((d) => d?.plans.some((x) => Number(x.id) === Number(id))) + 1);
+  return typeof all !== 'string' && all.length === 1 ? all[0]?.text ?? '' : '';
 }
 /** every group's plans are here as data, byte for byte the ones that the program wrote */
 const allKept = (top: string, pd: string, P: string, gs: Group[]): boolean => gs.length > 0 && keptParts(top, pd, P, gs, null).every((k) => k.part !== null);
@@ -588,6 +599,11 @@ type Hold = { test: string; hand: string; change: string; lost: string };
 type Said = { group: number; serious: boolean; text: string; by: number; plans: number[]; hold?: Hold };
 type Heard = { said: Said[]; unsure: Unsure };
 type Progress = { done: Done[]; parts: (PlanData | null)[]; look?: Look; /** the last look: what each reader said that is through, null = it gave no good answer twice */ readers?: (Heard | null)[] };
+/** How far a run over groups came that did not end: each group, each reader and each turn after the look at all plans is one step. 0 = nothing is kept. */
+export function planSteps(top: string, P: string): number {
+  const p = readProgress(keptFile(top, P).replace(/-plan\.json$/, '-groups.json'));
+  return p === null ? 0 : p.done.length + (p.readers ?? []).filter((x) => x !== null).length + (p.look === undefined ? 0 : 1 + p.look.next + (p.look.open === null ? 0 : 1));
+}
 const progressSum = (p: Progress): string => hashOf(JSON.stringify([p.done, p.parts, ...(p.look === undefined ? [] : [p.look]), ...(p.readers === undefined ? [] : [p.readers])]));
 function readProgress(file: string): Progress | null {
   try {
@@ -605,7 +621,10 @@ const TRIES = 2;
 const LAST_ROOM = 600_000;
 /** where older words of these plans stand: the records of Claude's sessions, and the plans kept as data */
 const OLD_WORDS = (top: string): string[] => [path.join(claudeHome(), 'projects'), path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan')].map((x) => normalizePath(path.resolve(x)));
-const notReady = (open: Finding[]): string => `NOT ready to build: the last look found what the mends after it did not close:\n${open.map((f) => `  - ${f.text}`).join('\n')}`;
+const notReady = (open: Finding[]): string => {
+  const list = (fs: Finding[]): string => fs.map((f) => `\n  - ${f.text}`).join(''), yours = open.filter((f) => OWNERS.test(f.text)), faults = open.filter((f) => !yours.includes(f));
+  return `NOT ready to build: ${[...(faults.length > 0 ? [`the last look found what the mends after it did not close:${list(faults)}`] : []), ...(yours.length > 0 ? [`the planner says that this is yours to decide:${list(yours)}`] : [])].join('\n')}`;
+};
 
 async function plan(a: Args): Promise<number> {
   const pl = phasePlace(C, a.repo, a.n, '<N>');
@@ -853,7 +872,7 @@ async function plan(a: Args): Promise<number> {
       let seen: Seen | null = null;
       const named = new Set<string>();
       // the changes of the agreed screens (by their `was`) that somebody asked for, as the planner names who (`for`) and as the program knows it; and those that nobody did
-      const yes = new Set([...(inp.meta.ledger?.owner ?? []).filter((o) => !o.declined).map((o) => o.finding), ...(inp.ctx.must ?? []), ...(inp.ctx.wanted ?? []), ...(a.said.length > 0 ? ['OWNER'] : [])]);
+      const yes = new Set([...(inp.meta.ledger?.owner ?? []).filter((o) => !o.declined && !o.rest).map((o) => o.finding), ...(inp.ctx.must ?? []), ...(inp.ctx.wanted ?? []), ...(a.said.length > 0 ? ['OWNER'] : [])]);
       const askedFor = new Set<string>(), namedNow = new Set<string>(), unasked = new Set((prev?.screen_changes ?? []).filter((x) => x.unasked).map((x) => x.was));
       const turn = async (role: AiRun['role'], prompt: string, effort = ''): Promise<{ data: PlanData; run: AiRun }> => {
         const form = prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA;
@@ -992,11 +1011,18 @@ async function plan(a: Args): Promise<number> {
       const declined = (f: Finding): boolean => a.owner.some((o) => o.declined && o.finding === f.id && (o.by === undefined || !inp.leftOpen.includes(f)));
       /** every group that got it says that another one has to mend it: then nobody does. A serious one, or one that an earlier run left open, no reader's silence closes; a small one is only said */
       const nobodys = (f: Finding): boolean => job !== null && !mending && inp.findings.includes(f) && [...(job.others?.get(f.id) ?? []).map((x) => x.how), done.data.answers.find((x) => x.finding === f.id)?.how ?? ''].every((x) => /^another group\b/i.test(x));
+      /** the planner says that words of the review hold something for the owner: nobody else judges that. Said by an earlier group in the same words, it is asked once; in others it may be another matter, so both are asked */
+      const askOf = (f: Finding): string => ownersAsk(done.data.answers.find((x) => x.finding === f.id)?.how ?? '');
+      const owners = (f: Finding): '' | 'said' | 'new' => {
+        if (!a.owner.some((o) => o.rest === true && o.finding === f.id)) return '';
+        const ask = askOf(f);
+        return ask === '' ? '' : (job?.parts ?? []).slice(0, job?.at ?? 0).some((p) => (p?.answers ?? []).some((x) => x.finding === f.id && sameAsk(ownersAsk(x.how), ask))) ? 'said' : 'new';
+      };
       const unsettled = (): Finding[] => {
         const holes = left.map((x) => x.finding), against = raised.filter((f) => !isReal(f) && holes.some((id) => names(f, id)) && judged.get(f.id) !== answerOf(f));
         // the findings of the look at all plans together are judged by that look itself; one of several groups, in the last of them, when none mended it
         return [...(mending ? [] : inp.findings), ...raised].filter((f) => {
-          if (isReal(f) || job?.elsewhere?.has(f.id) === true || declined(f)) return false;
+          if (isReal(f) || job?.elsewhere?.has(f.id) === true || declined(f) || owners(f) !== '') return false;
           if (against.some((x) => names(x, f.id))) return true;
           const heavy = serious(f) || inp.leftOpen.includes(f);
           if (heavy && nobodys(f)) return true;
@@ -1131,11 +1157,12 @@ async function plan(a: Args): Promise<number> {
         }
         open = [...new Set([...bad, ...unsettled()])].map((f) => ({ ...f, id: openId(f.id, (job?.at ?? 0) + 1) }));
         record.last_look = { looks, open };
-        if (open.length > 0) {
-          done = { ...done, files: renderPlans(done.data, inp.items, { ...inp.meta, open }) };
-          const wrong = textsOf(fileProblems(inp, done.files, gsd, job === null ? null : inp.items));
-          if (wrong.length > 0) fail(`the plan does not pass the checks with what is left open written into it:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
-        }
+      }
+      if (!mending) open.push(...inp.findings.filter((f) => owners(f) === 'new').map((f) => ({ id: openId(f.id, (job?.at ?? 0) + 1), severity: 'high', text: askOf(f) })));
+      if (open.length > 0) {
+        done = { ...done, files: renderPlans(done.data, inp.items, { ...inp.meta, open }) };
+        const wrong = textsOf(fileProblems(inp, done.files, gsd, job === null ? null : inp.items));
+        if (wrong.length > 0) fail(`the plan does not pass the checks with what is left open written into it:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
       }
       // a hole that a later finding names (leftNote) is mended now, or stands as an open fault: no longer on the list
       left = left.filter((x) => done.data.answers.some((y) => y.finding === x.finding && !y.real && LEFT.test(y.how))
@@ -1637,6 +1664,9 @@ async function plan(a: Args): Promise<number> {
       if (wrong.length > 0 && look !== undefined && look.found.length > 0) keep(look.first);
       if (wrong.length > 0) fail(`the groups do not fit together:\n${wrong.map((x) => `  - ${x}`).join('\n')}`);
       const all = cutThem(joined, (ps) => build(ps).files, wrongOf), data = joinParts(all), { files, rounds, plans } = build(all);
+      // how each group answered the words that a job saw no concern in: the foreman's list before the merge says it
+      const rests = a.owner.filter((o) => o.rest).map((o) => o.finding);
+      if (rests.length > 0) record.rests = parts.flatMap((p, i) => (p?.answers ?? []).filter((x) => rests.includes(x.finding)).map((x) => ({ id: x.finding, group: i + 1, real: x.real, how: x.how })));
       const listed = topOfLedger(done.flatMap((d) => d.left ?? []), data);
       return {
         data: { ...data, answers: oneAnswer(all) }, files, parts: all, // a cut may have moved the task: the plan that holds the duty now

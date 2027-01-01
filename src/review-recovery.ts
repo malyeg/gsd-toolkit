@@ -6,7 +6,8 @@ import { chomp, reviewHasLoginPrompt, git, lf, REVIEW_LOGIN_HELP } from './commo
 /** the reviewer's name in its heading, `## Codex Review`, as gsd-core writes it */
 export const headings = new Map([['claude', 'Claude'], ['codex', 'Codex'], ['agy', 'Antigravity']]);
 
-function reviewRoot(repo: string): string {
+/** where review runs are kept: in the git directory of this worktree, never in it */
+export function reviewRoot(repo: string): string {
   const gitDir = git(repo, ['rev-parse', '--absolute-git-dir']);
   if (gitDir.status !== 0) throw new Error('could not locate the worktree Git directory');
   return path.join(chomp(gitDir.stdout), 'gsdt-plan-reviews');

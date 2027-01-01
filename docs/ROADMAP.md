@@ -18,7 +18,7 @@ This file is public: no names of other projects.
 | Nr | Job | Importance | Status |
 |---|---|---|---|
 | | **Now** | | |
-| 1 | [The foreman ready for a real project](#1-the-foreman-ready-for-a-real-project) | high | 1a to 1c released; 1e is not built; 1d waits |
+| 1 | [The foreman ready for a real project](#1-the-foreman-ready-for-a-real-project) | high | 1a to 1c released; 1e is being built; 1d waits |
 | 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | released in 0.48.0 and 0.49.0, but for the tests 2f and 2g; 2c-2 is parked |
 | 9 | [What the second whole run showed](#9-what-the-second-whole-run-showed) | high | released in 0.49.0; what is open stands at each step |
 | | **Next** | | |
@@ -53,9 +53,9 @@ This file is public: no names of other projects.
   the owner's yes. [Plan](plan-foreman.md). Open, for the owner: the
   [plan of number 4](plan-proof-before-merge.md) says that the foreman may merge only
   once number 4 is in. Does this step wait for it?
-- **1e. The foreman reviews the plan of a phase in groups** (feature): not built. Today it stops at such a
-  phase (from 150 promises on, or with a `<P>-GROUPS.md`): before the plan is paid, and before the review. A person plans and reviews it by hand;
-  from the last look on the foreman goes on. A big phase of a real project needs this.
+- **1e. The foreman reviews the plan of a phase in groups** (feature): building. [Plan](plan-foreman-groups.md). First piece built,
+  not released and not tried on a whole phase: it makes each round itself, and goes on after a kill or a usage limit without paying twice. Next: a brave
+  phase sends a fault that stayed open back to the planner by itself. A big phase of a real project needs this.
 
 ### 2. Big phases, fewer tokens, guards against big files
 
