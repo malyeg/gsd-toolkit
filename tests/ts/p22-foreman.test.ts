@@ -17,8 +17,8 @@ import { renderGroups, type Group } from '../../src/plan-groups.ts';
 import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf, yesesOf } from '../../src/foreman.ts';
 import { beforeGroup, withGroup, leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
-import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice } from '../../src/foreman-open.ts';
-import { PLAN_OPEN } from '../../src/common.ts';
+import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice, reopened } from '../../src/foreman-open.ts';
+import { PLAN_OPEN, planOpen } from '../../src/common.ts';
 import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
 import { handChecksChanged } from '../../src/uat.ts';
@@ -1126,6 +1126,45 @@ test('rounds: a good round that stands in the file stays word for word, a failed
     assert.doesNotMatch(all.text, /usage limit/);
     assert.equal(all.text.match(/^## .*Review \(group 1\)/gm)?.length, 1);
   } finally { w.end(); }
+});
+
+// ── an open fault goes only when a planner closed it or the owner left it (src/foreman-open.ts reopened) ──
+test('reopened: an open fault that a job took out of a plan goes back; one that stands open anywhere, or that the owner left, does not', () => {
+  const pd = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-reopened-'))), put = (f: string, t: string): void => writeFileSync(`${pd}/${f}`, t), open = '## Open: not ready to build\n\n- F104: one bill is lost\n- F105: the old table is read\n', tail = '## Ledger\n\nx\n';
+  try {
+    put('01-01-PLAN.md', `# one\n\n${open}\n${tail}`);
+    put('01-02-PLAN.md', '# two\n');
+    const was = planOpen(pd, '01'), now = (): ReturnType<typeof reopened> => reopened(pd, was);
+    assert.equal(was.length, 2);
+    assert.deepEqual(now(), { files: [], gone: [] }, 'nobody touched it');
+    // the whole part is gone, one line of it, or its words are others
+    put('01-01-PLAN.md', `# one anew\n\n${tail}`);
+    const all = now();
+    assert.deepEqual([all.gone, all.files.map((x) => [x.file, x.left, x.ids])], [[], [['01-01-PLAN.md', `# one anew\n\n${tail}`, ['F104', 'F105']]]]);
+    put('01-01-PLAN.md', all.files[0]!.now);
+    assert.deepEqual(planOpen(pd, '01'), was, 'open again, word for word');
+    assert.ok(all.files[0]!.now.startsWith(`# one anew\n\n${tail.trimEnd()}`), 'and nothing else of the job is lost');
+    assert.deepEqual(now(), { files: [], gone: [] }, 'the second time there is nothing to do');
+    put('01-01-PLAN.md', `# one\n\n${open.replace('- F104: one bill is lost\n', '')}\n${tail}`);
+    assert.deepEqual(now().files.map((x) => x.ids), [['F104']]);
+    put('01-01-PLAN.md', now().files[0]!.now);
+    assert.deepEqual([...planOpen(pd, '01')].sort((a, b) => a.id.localeCompare(b.id)), was);
+    put('01-01-PLAN.md', `# one\n\n${open.replace('one bill is lost', 'all is well')}\n${tail}`);
+    assert.deepEqual(now().files.map((x) => x.ids), [['F104']], 'its words are others');
+    assert.match(now().files[0]!.now, /^- F106: one bill is lost$/m, 'and the number is another one, for that one is taken');
+    // still open in another plan, and left by the owner
+    put('01-01-PLAN.md', `# one\n\n${tail}`);
+    put('01-02-PLAN.md', `# two\n\n${open}`);
+    assert.deepEqual(now(), { files: [], gone: [] });
+    put('01-02-PLAN.md', '# two\n');
+    put('01-01-PLAN.md', leftText(`# one\n\n${open}\n${tail}`, new Map([['F104', 'fine'], ['F105', 'fine too']])));
+    assert.deepEqual(now(), { files: [], gone: [] });
+    // with Windows line ends, and a plan that is no more
+    put('01-01-PLAN.md', '# one\r\n\r\nx\r\n');
+    assert.doesNotMatch(now().files[0]!.now, /[^\r]\n/);
+    rmSync(`${pd}/01-01-PLAN.md`);
+    assert.deepEqual(now(), { files: [], gone: ['01-01-PLAN.md: F104, F105'] });
+  } finally { rmSync(pd, { recursive: true, force: true }); }
 });
 
 // ── what the foreman does next (src/foreman.ts decide) ──────────────────────
