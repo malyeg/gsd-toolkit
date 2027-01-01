@@ -281,6 +281,13 @@ function keptParts(top: string, pd: string, P: string, gs: Group[], /** null = a
     return none;
   }
 }
+/** All plans of a phase in groups in one text that a reviewer can hold, without what is only for their builder; '' = it is too long, or they are not here as data as they stand in the phase. */
+export function plansInOne(top: string, pd: string, P: string, gs: Group[]): string {
+  const parts = keptParts(top, pd, P, gs, null).map((k) => k.part);
+  if (gs.length === 0 || parts.includes(null)) return '';
+  const all = plansTogether(joinParts(parts), (id) => parts.findIndex((d) => d?.plans.some((x) => Number(x.id) === Number(id))) + 1);
+  return typeof all !== 'string' && all.length === 1 ? all[0]?.text ?? '' : '';
+}
 /** every group's plans are here as data, byte for byte the ones that the program wrote */
 const allKept = (top: string, pd: string, P: string, gs: Group[]): boolean => gs.length > 0 && keptParts(top, pd, P, gs, null).every((k) => k.part !== null);
 /** The kept plan, only when nobody edited it, the plan files are byte for byte the ones it wrote, and the agreement (`basis`) says what it said then; else null, and the plan is made whole. */

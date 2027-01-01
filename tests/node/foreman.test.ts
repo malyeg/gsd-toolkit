@@ -9,7 +9,6 @@ import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { reviewPrompt, saveReview } from '../../src/foreman-review.ts';
 import { reviewRunDirectory } from '../../src/review-recovery.ts';
-import { renderGroups } from '../../src/plan-groups.ts';
 import type { Group } from '../../src/plan-groups.ts';
 import { plansHash } from '../../src/common.ts';
 import { lastLookText } from '../../src/last-look.ts';
@@ -198,13 +197,12 @@ function unplanned(w: World, add: (pd: string) => void): void {
 const specOf = (n: number) => (pd: string): void => writeFileSync(`${pd}/01-SPEC.md`, `# Spec\n\n## Examples\n\n${Array.from({ length: n }, (_x, i) => `- EX-${i + 1}: Ada takes ${i + 1} off 200.00 and sees ${199 - i}.00 — not: 200.00`).join('\n')}\n`);
 const paid = (w: World): string[] => kinds(w).filter((k) => k !== 'probe');
 
-it('a phase that gsdt-plan would plan in groups stops before the plan is paid, and says what to do instead', async (w) => {
+it('a phase that gsdt-plan plans in groups is planned: no stop before it', async (w) => {
   w.conf('planner = gsdt');
   unplanned(w, specOf(150));
   const r = await w.run('1', '--no-wait');
-  assert.notEqual(r.rc, 0);
-  assert.match(r.out + r.err, /This phase has 150 promises\. From 150 on gsdt-plan plans a phase in groups, and the foreman cannot review one yet\. You can plan and review it yourself \(gsdt-plan 1, then follow gsdt-flow-next 1\) and start me again when that says step=last-look or step=execute, or first move a part into a phase of its own with gsdt-start --insert 1\./);
-  assert.deepEqual(paid(w), []);
+  assert.ok(paid(w).includes('?'), `gsdt-plan asked the AI: ${r.out}${r.err}`);
+  assert.doesNotMatch(r.out + r.err, /cannot review one yet/);
 });
 
 /** where each AI that the foreman started is squeezed: Claude by its environment, Codex by its arguments */
@@ -251,20 +249,6 @@ it('one promise fewer: planned as ever', async (w) => {
   unplanned(w, specOf(149));
   await w.run('1', '--no-wait');
   assert.ok(paid(w).length > 0, 'gsdt-plan asked the AI');
-});
-
-it('a phase planned in groups by hand stops before the review', async (w) => {
-  w.conf('planner = gsdt');
-  const g = (nr: number, plan: string): Group => ({ nr, title: `Part ${nr}`, delivers: 'A part.', uses: [], creates: [], pages: [], ids: [`EX-${nr}`], plans: [plan] });
-  const pd = `${w.wt}/.planning/phases/01-x`;
-  writeFileSync(`${pd}/01-02-PLAN.md`, readFileSync(`${pd}/01-01-PLAN.md`, 'utf8').replace('plan: 01', 'plan: 02'));
-  writeFileSync(`${pd}/01-GROUPS.md`, renderGroups('01', 'X', [g(1, '01-01-PLAN.md'), g(2, '01-02-PLAN.md')], ''));
-  w.git(w.wt, 'add', '-A');
-  w.git(w.wt, 'commit', '-qm', 'in groups');
-  const r = await w.run('1', '--no-wait');
-  assert.notEqual(r.rc, 0);
-  assert.match(r.out + r.err, /This phase is planned in groups \(01-GROUPS\.md\), and the foreman cannot review one yet\. You can review it yourself \(follow gsdt-flow-next 1\) and start me again when that says step=last-look or step=execute\./);
-  assert.deepEqual(paid(w), []);
 });
 
 it('planner = gsdt, brave: what the foreman settled reaches gsdt-plan by finding, never as --owner or --decline', async (w) => {

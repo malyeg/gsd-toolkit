@@ -1,26 +1,72 @@
 // src/foreman-rounds.ts — the plan review of a phase in groups, made by gsdt-foreman: one round after the other, each waiting outside the
 // worktree until all are good, then the file in one piece. Which rounds are wanted and whether one counts says only groupReview
-// (src/group-review.ts). docs/plan-foreman-groups.md. Tests: tests/ts/p22-foreman.test.ts.
-import { readFileSync } from 'node:fs';
+// (src/group-review.ts). docs/plan-foreman-groups.md. Tests: tests/ts/p22-foreman.test.ts, tests/node/foreman-groups.test.ts.
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { isFile, lf } from './common.ts';
+import { reviewPrompt } from './foreman-review.ts';
 import { groupReview, readRounds, roundMark } from './group-review.ts';
 import type { GroupReview, RoundText } from './group-review.ts';
+import { GROUPS_SUFFIX } from './plan-groups.ts';
+import { LEDGER_SUFFIX } from './planner.ts';
+import { reviewRoot } from './review-recovery.ts';
 
 /** A round that Codex ended: its name as groupReview asks for it (`group 1, round 2 of 2`, `seams`), the line that says which plans it read, its words, when. */
 export type MadeRound = { label: string; mark: string; body: string; at: number };
 export const partOf = (label: string): string => label.replace(/, round [12] of 2$/, '');
-const nthOf = (label: string): number => Number(/, round ([12]) of 2$/.exec(label)?.[1] ?? 0);
+/** 0 = a round that stands alone; 1 or 2 = one of two that may not see each other */
+export const nthOf = (label: string): number => Number(/, round ([12]) of 2$/.exec(label)?.[1] ?? 0);
+const read = (f: string): string => (isFile(f) ? lf(readFileSync(f, 'utf8')) : '');
 /** a heading of the reviewer that looks like one of a round would cut its answer in two */
 const tame = (body: string): string => lf(body).trim().replace(/^## (?=.*? Review \((?:group \d+|seams)(?:, round [12] of 2)?\)[ \t]*$)/gim, '### ');
 const roundText = (who: string, r: MadeRound): string => `## ${who} Review (${r.label})\n\n${r.mark}\n\n${tame(r.body)}\n`;
 
-/** Is it a review at all? Of the plans as they are now, no failure in its words, and each plan of its group has a section. */
-function counts(pd: string, P: string, who: string, r: MadeRound): boolean {
+// ── what a round is asked ───────────────────────────────────────────────────
+
+const FORM = 'Write each concern as its own line that begins with its severity: `- **HIGH**: what is wrong, path:line, the smallest change`. With nothing to say, write "No findings."';
+/** `together` = all plans in one text (plansInOne), '' = the reviewer opens the files */
+export function roundPrompt(repo: string, pd: string, n: string, P: string, label: string, together = ''): string {
+  const part = partOf(label), groups = groupReview(pd, P)?.groups ?? [], g = groups.find((x) => part === `group ${x.nr}`), all = groups.flatMap((x) => x.plans);
+  const split = `### How the phase is split (${P}${GROUPS_SUFFIX})\n\n${read(`${pd}/${P}${GROUPS_SUFFIX}`).trim()}\n`;
+  // what was answered before is for who may see it: one of two first rounds reads nothing of an earlier review
+  const before = nthOf(label) === 0 && isFile(`${pd}/${P}${LEDGER_SUFFIX}`) ? `\n\n${P}${LEDGER_SUFFIX} beside the plans says how the findings of earlier reviews were answered: one that was turned down there is not new.` : '';
+  const alone = nthOf(label) === 0 ? '' : ` Git does not work here and ${P}-REVIEWS.md is shut: leave both, the plans and the code are all you need.`;
+  if (g !== undefined) return reviewPrompt(repo, pd, n, P, { plans: g.plans, about: `${split}\nOnly group ${g.nr} is reviewed here; what another group does is no gap.${alone}${before}\n\n${FORM}` });
+  const plans = together !== '' ? `### All plans\n\n${together}` : `### All plans\n\nOpen each of these files, all of them, before you say anything:\n${all.map((f) => `- ${f}`).join('\n')}`;
+  return reviewPrompt(repo, pd, n, P, { plans: [], about: `${split}\n${plans}\n\nOnly where the groups meet is reviewed here: each group has a review of its own. Hold beside each other what one plan makes and another one uses, calls, changes or explains: names, fields, order, who may, what is kept, what a test of one expects and another one changes. What one plan does wrong by itself is not for here.${before}\n\n${FORM}` });
+}
+
+// ── where a round waits ─────────────────────────────────────────────────────
+
+/** by all that it was given to read: what was asked with other words, plans or requirements is another round */
+const rootOf = (repo: string, label: string, prompt: string): string => `${reviewRoot(repo)}/rounds-${createHash('sha256').update(JSON.stringify([label, prompt])).digest('hex').slice(0, 24)}`;
+/** a folder for this round, outside the worktree; `report.md` in it = Codex ended and said something */
+export function roundRun(repo: string, label: string, mark: string, prompt: string): string {
+  const root = rootOf(repo, label, prompt);
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  const run = mkdtempSync(`${root}/run-`);
+  writeFileSync(`${run}/prompt.md`, prompt, { mode: 0o600 });
+  writeFileSync(`${run}/round.json`, JSON.stringify({ label, mark }), { mode: 0o600 });
+  return run;
+}
+export function madeRounds(repo: string, label: string, prompt: string): MadeRound[] {
+  const root = rootOf(repo, label, prompt);
+  let runs: string[];
+  try { runs = readdirSync(root); } catch { return []; }
+  return runs.filter((x) => isFile(`${root}/${x}/report.md`)).map((x) => ({ label, mark: (JSON.parse(readFileSync(`${root}/${x}/round.json`, 'utf8')) as { mark: string }).mark, body: read(`${root}/${x}/report.md`), at: statSync(`${root}/${x}/report.md`).mtimeMs }));
+}
+
+// ── whether it counts, and the file ─────────────────────────────────────────
+
+/** Why it is no review ('' = it is one): not of the plans as they are now, a failure in its words, or a plan of its group without a section. */
+export function roundFault(pd: string, P: string, who: string, r: MadeRound): string {
   const part = partOf(r.label);
-  if (r.mark !== roundMark(pd, P, part)) return false;
-  const said = groupReview(pd, P, roundText(who, r)), plans = said?.groups.find((g) => part === `group ${g.nr}`)?.plans ?? [];
-  const sections = new Set(tame(r.body).split(/^## /m).slice(1).flatMap((x) => { const [head = '', ...rest] = x.split('\n'); return rest.join('').trim() === '' ? [] : [head.trimEnd()]; }));
-  return said?.rounds.find((x) => x.part === part)?.state !== 'failed' && plans.every((f) => sections.has(f.slice(0, -'-PLAN.md'.length)));
+  if (r.mark !== roundMark(pd, P, part)) return 'the plans changed while it was made';
+  const said = groupReview(pd, P, roundText(who, r)), x = said?.rounds.find((y) => y.part === part), plans = said?.groups.find((g) => part === `group ${g.nr}`)?.plans ?? [];
+  if (x?.state === 'failed') return x.why;
+  const sections = new Set(tame(r.body).split(/^## /m).slice(1).flatMap((y) => { const [head = '', ...rest] = y.split('\n'); return rest.join('').trim() === '' ? [] : [head.trimEnd()]; }));
+  const none = plans.map((f) => f.slice(0, -'-PLAN.md'.length)).filter((id) => !sections.has(id));
+  return none.length === 0 ? '' : `it has no section for ${none.join(', ')}`;
 }
 
 /** of the file only what is good stays: a round that is asked for again goes, and the other one of two stays */
@@ -31,14 +77,14 @@ function stays(was: GroupReview, r: RoundText): boolean {
 
 /**
  * The next round to make, or (null) none, and then the whole file. Before that there is no text: half a review never stands in the phase.
- * Of two that were made under one name the later good one counts.
+ * Of two that were made under one name the later good one counts. `old` = the review that is there.
  */
-export function roundsSoFar(pd: string, P: string, who: string, made: MadeRound[]): { next: string | null; text: string } {
-  const file = `${pd}/${P}-REVIEWS.md`, old = isFile(file) ? lf(readFileSync(file, 'utf8')) : '', was = groupReview(pd, P, old);
+export function roundsSoFar(pd: string, P: string, who: string, made: MadeRound[], old = read(`${pd}/${P}-REVIEWS.md`)): { next: string | null; text: string } {
+  const was = groupReview(pd, P, old);
   if (was === null) throw new Error(`phase ${P} is not planned in groups`);
   const kept = readRounds(old).filter((r) => r.part !== '' && stays(was, r)).map((r) => ({ part: r.part, nth: r.nth, text: `## ${r.head}\n\n${r.mark === '' ? '' : `Plans read: ${r.mark}\n\n`}${r.text.trim()}\n` }));
   const asked = was.rounds.flatMap((r) => r.asks), fresh = new Map<string, MadeRound>();
-  for (const r of [...made].sort((a, b) => a.at - b.at)) if (asked.includes(r.label) && counts(pd, P, who, r)) fresh.set(r.label, r);
+  for (const r of [...made].sort((a, b) => a.at - b.at)) if (asked.includes(r.label) && roundFault(pd, P, who, r) === '') fresh.set(r.label, r);
   const all = [...kept, ...[...fresh.values()].map((r) => ({ part: partOf(r.label), nth: nthOf(r.label), text: roundText(who, r) }))];
   const order = was.rounds.map((r) => r.part);
   all.sort((a, b) => order.indexOf(a.part) - order.indexOf(b.part) || a.nth - b.nth);

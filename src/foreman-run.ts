@@ -23,8 +23,11 @@ import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS,
 import type { Later } from './foreman.ts';
 import { CLASSES, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
-import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
-import { groupReview, roundsRead } from './group-review.ts';
+import { findingList, reviewFindings, reviewRead } from './planner.ts';
+import { groupReview, roundMark, roundsProblem, roundsRead } from './group-review.ts';
+import type { GroupReview } from './group-review.ts';
+import { madeRounds, nthOf, partOf, roundFault, roundPrompt, roundRun, roundsSoFar } from './foreman-rounds.ts';
+import { plansInOne } from './commands/plan.ts';
 import { beforeOf, withGroup, findFinding, findingIn, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
 import { aboutThese, leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
@@ -46,10 +49,10 @@ import { handChecksChanged, uatHow } from './uat.ts';
 import { relUnder, selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
-export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; /** plans it finished */ plans?: number; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
+export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; /** plans it finished */ plans?: number; /** a review round of a phase in groups that counts: the work went on, though the file comes only with the last one */ round?: string; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean; /** what the foreman settled of the same review */ decided?: Item[] };
-type Before = { /** the design review before the job, when a finding waits for a group in it */ holds?: string; /** the plans that were finished before the job */ done?: number; /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** and the whole design review, as a hash */ design?: string; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string> } };
+type Before = { /** the review round of a phase in groups that it makes */ round?: { label: string; mark: string }; /** the design review before the job, when a finding waits for a group in it */ holds?: string; /** the plans that were finished before the job */ done?: number; /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** and the whole design review, as a hash */ design?: string; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string> } };
 export class Halt extends Error {}
 /** what a change by hand before the build costs: the gate of the review is the same for everybody */
 const NEW_REVIEW = 'a plan changed by hand gets a new review before it is built, and of a phase in groups the foreman cannot do that one: it is yours to start';
@@ -201,7 +204,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     }
   }
   const { pd, p } = phaseDir(top, branch) as { pd: string; p: string };
-  const designFile = `${pd}/${p}-DESIGN-REVIEW.md`, hashOf = (t: string): string => createHash('sha256').update(t).digest('hex');
+  const reviewFile = `${pd}/${p}-REVIEWS.md`, designFile = `${pd}/${p}-DESIGN-REVIEW.md`, hashOf = (t: string): string => createHash('sha256').update(t).digest('hex');
   // looked up only now: the one that held it until here may have started a job in the meantime
   const openJob = jobs().find((j) => isFile(`${dir}/jobs/${j}/ask.json`) && !isFile(`${dir}/jobs/${j}/record.json`));
   const free = (): void => releaseWriter(top, token, process.env, process.pid);
@@ -268,6 +271,8 @@ async function runPhase(o: RunAsk): Promise<number> {
       recordNo();
       recordYes();
       recordOpen();
+      // killed between the file of the rounds and its commit: it is ours only when it is word for word what the rounds make
+      if (isFile(reviewFile) && notCommitted() && roundsNow()?.s.text === lf(readFileSync(reviewFile, 'utf8'))) commitReview(reviewFile, 'plan review by group');
       levelNow(); // said as soon as a file makes the phase careful, not only when a finding is asked
       dropRest();
       const f = flowNext([n, '--repo', top], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top);
@@ -368,7 +373,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0, handBefore: hand, same, tries: recs.filter((r) => !((r.plans ?? 0) > 0)).length, // a job that finished a plan is no try: a big phase has a job for each wave
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0, handBefore: hand, same, tries: recs.filter((r) => !((r.plans ?? 0) > 0) && r.round === undefined).length, // a job that finished a plan, or a review round, is no try: a big phase has a job for each
         blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? (own1 !== null && own1.by === undefined) || toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       roundsNotNeeded();
       const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
@@ -569,7 +574,6 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       if (kind === 'plan' && planner !== null) {
-        groupsStop(); // before the plan is paid
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const [cmd, args] = selfArgv('plan', [...planner, ...(model === '' ? [] : ['--model', model]), '--record', record]);
         await job(kind, step, { cmd, args, env: { ...env, GSDT_CLAUDE_SETTINGS: readSettings }, input: '' }, record, about);
@@ -1284,18 +1288,46 @@ async function runPhase(o: RunAsk): Promise<number> {
     say('✔ limits tested: work goes through, secrets, network, other folders and the remote are closed');
   }
 
-  /** One review over all plans is no review of a phase in groups (docs/plan-big-phases.md, "Later: the foreman"): stop, and say what the owner can do. */
-  function groupsStop(): void {
-    const g = groupsAhead(top, pd, p, n), file = `${p}-GROUPS.md`;
-    if (!g.groups) return;
-    const planned = builtPlans(pd, p).total > 0, when = 'and start me again when that says step=last-look or step=execute';
-    halt(`${isFile(`${pd}/${file}`) ? `This phase is planned in groups (${file})` : `This phase has ${g.ids} promises. From ${g.from} on gsdt-plan plans a phase in groups`}, and the foreman cannot review one yet. ${planned
-      ? `You can review it yourself (follow gsdt-flow-next ${n}) ${when}.`
-      : `You can plan and review it yourself (gsdt-plan ${n}, then follow gsdt-flow-next ${n}) ${when}, or first move a part into a phase of its own with gsdt-start --insert ${n}.`}`);
+  /** The rounds of a phase in groups as they are: what the last commit has, and what waits in the run folders. Null = not in groups. */
+  function roundsNow(): { s: ReturnType<typeof roundsSoFar>; ask: (label: string) => string } | null {
+    const old = lf(git(top, ['show', `HEAD:./${path.relative(top, pd)}/${p}-REVIEWS.md`]).stdout), was = groupReview(pd, p, old);
+    if (was === null) return null;
+    const ask = (label: string): string => roundPrompt(top, pd, n, p, label, label === 'seams' ? plansInOne(top, pd, p, was.groups) : '');
+    return { ask, s: roundsSoFar(pd, p, 'Codex', was.rounds.flatMap((r) => r.asks).flatMap((x) => madeRounds(top, x, ask(x))), old) };
+  }
+  function notCommitted(): boolean { return chomp(git(top, ['status', '--porcelain', '--', reviewFile]).stdout) !== ''; }
+  /** All rounds are good: the file, whole, and its commit. Again after a kill: the same text, and nothing twice. */
+  function saveRounds(text: string): void {
+    const is = isFile(reviewFile) ? lf(readFileSync(reviewFile, 'utf8')) : '';
+    if (is !== text) {
+      if (notCommitted()) halt(`${path.relative(top, reviewFile)} has changes that are not committed, and the review would go over them: commit or undo them, then start again`);
+      noLinks();
+      const half = `${pd}/.gsdt-foreman-rounds.tmp`;
+      rmSync(half, { force: true });
+      writeFileSync(half, text);
+      renameSync(half, reviewFile);
+    }
+    commitReview(reviewFile, 'plan review by group');
+  }
+  async function roundJob(env: Record<string, string>, secrets: string[], step: string): Promise<void> {
+    if (notCommitted()) halt(`${path.relative(top, reviewFile)} has changes that are not committed, and the review would go over them: commit or undo them, then start again`);
+    const g = groupReview(pd, p) as GroupReview;
+    if (g.odd.length > 0) halt(`nobody can say which plans a review round is about: ${g.odd.join('; ')}`);
+    const now = roundsNow() as NonNullable<ReturnType<typeof roundsNow>>, label = now.s.next;
+    if (label === null) {
+      const head = chomp(git(top, ['rev-parse', 'HEAD']).stdout);
+      if (now.s.text !== '') saveRounds(now.s.text);
+      // nothing to make and nothing to save: another turn would be the same
+      if (chomp(git(top, ['rev-parse', 'HEAD']).stdout) === head) halt(`no review round is left to make, and the review does not count: ${roundsProblem(groupReview(pd, p) as GroupReview) ?? 'gsdt-flow-next says why'}`);
+      return;
+    }
+    const text = now.ask(label), mark = roundMark(pd, p, partOf(label));
+    say(`• review of ${label}`);
+    await codexJob(env, secrets, 'review', step, roundRun(top, label, mark, text), text, { label, mark });
   }
   async function reviewJob(env: Record<string, string>, secrets: string[], step: string, flow: string): Promise<void> {
-    groupsStop();
     if (reviewerFor(main, 'claude').reviewer !== 'codex') halt('part 1 reviews with Codex only (review_provider = codex): do the review by hand');
+    if (groupReview(pd, p) !== null) return roundJob(env, secrets, step);
     const bad = isFile(`${pd}/${p}-REVIEWS.md`) ? /^note=(.*)$/m.exec(flow)?.[1] : undefined;
     if (bad !== undefined) halt(bad); // a new review would not be saved over it
     walls(env);
@@ -1326,14 +1358,17 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (wall.codexLegacy) halt('the Codex setup sets sandbox_mode and then ignores the limits of the review: do the review by hand');
     return wall;
   }
-  async function codexJob(env: Record<string, string>, secrets: string[], kind: string, step: string, run: string, text: string): Promise<void> {
+  async function codexJob(env: Record<string, string>, secrets: string[], kind: string, step: string, run: string, text: string, round?: Before['round']): Promise<void> {
     const wall = walls(env);
     // git's own settings are outside the reviewer's limits, and it stops when it cannot read them
     const renv = { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
-    const args = codexReviewArgs({ wt: top, gitDir, secrets, readRoots: wall.readRoots, mcpOff: wall.mcpOff, out: `${run}/report.tmp`, compact: env[COMPACT_ENV] ?? '' });
+    // one of two first rounds: where the other one's answer lies is shut, and that is tried before each of them
+    const blind = round === undefined || nthOf(round.label) === 0 ? undefined : [dir, reviewFile].filter(existsSync);
+    const args = codexReviewArgs({ wt: top, gitDir, secrets, readRoots: wall.readRoots, mcpOff: wall.mcpOff, out: `${run}/report.tmp`, compact: env[COMPACT_ENV] ?? '', ...(blind === undefined ? {} : { blind }) });
     const see = (f: string): number | null => spawnSyncX('codex', codexSandboxArgs(args, [isDir(f) ? 'ls' : 'cat', f]), { cwd: top, env: renv, encoding: 'utf8', timeout: 20_000 }).status;
-    if (see(`${main}/.git/HEAD`) !== 0 || secrets.filter(readable).some((f) => see(f) === 0)) halt("the reviewer's limits do not hold here (Codex): do the review by hand");
-    await job(kind, step, { cmd: 'codex', args, env: renv, input: text }, run); // finish() saves the report
+    const open = blind === undefined ? `${main}/.git/HEAD` : `${pd}/${p}-GROUPS.md`, shut = [...secrets.filter(readable), ...(blind === undefined ? [] : [gitDir, `${gitDir}/HEAD`, ...blind])];
+    if (see(open) !== 0 || shut.some((f) => see(f) === 0)) halt("the reviewer's limits do not hold here (Codex): do the review by hand");
+    await job(kind, step, { cmd: 'codex', args, env: renv, input: text, ...(round === undefined ? {} : { round }) }, run); // finish() saves the report
   }
   // functions, not constants: loop() above has started before a line down here is reached
   function keep(): void { commitReview(recoverReview(top, pd, p, 'codex')); }
@@ -1427,12 +1462,12 @@ async function runPhase(o: RunAsk): Promise<number> {
     }
   }
 
-  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env' | 'check' | 'holds'> & { /** the settled points this one carries into the plan as the foreman's, by job */ decided?: Record<string, string[]> }, run = '', only = '', findings?: Record<string, string>, said?: Said[], brave?: Before['brave'], back?: string): Promise<JobRecord | null> {
+  async function job(kind: string, step: string, x: Pick<JobAsk, 'cmd' | 'args' | 'input' | 'env' | 'check' | 'holds'> & { /** the settled points this one carries into the plan as the foreman's, by job */ decided?: Record<string, string[]>; round?: Before['round'] }, run = '', only = '', findings?: Record<string, string>, said?: Said[], brave?: Before['brave'], back?: string): Promise<JobRecord | null> {
     const far = await remote(); // this can take a while
     if ((only !== '' && aboutHash(pd) !== only) || !stillHolds(x)) return null; // the plans, or what an answer is about, moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { kind, step, done: builtPlans(pd, p).done, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), ...(heldRows().length > 0 ? { holds: readFileSync(designFile, 'utf8') } : {}), ...(isFile(designFile) ? { design: hashOf(readFileSync(designFile, 'utf8')) } : {}), ...(said === undefined ? {} : { said }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...(Object.keys(x.decided ?? {}).length === 0 ? {} : { decided: x.decided }) } satisfies Before);
+    publish(`${jd}/before.json`, { kind, step, done: builtPlans(pd, p).done, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), ...(heldRows().length > 0 ? { holds: readFileSync(designFile, 'utf8') } : {}), ...(isFile(designFile) ? { design: hashOf(readFileSync(designFile, 'utf8')) } : {}), ...(said === undefined ? {} : { said }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...(x.round === undefined ? {} : { round: x.round }), ...(Object.keys(x.decided ?? {}).length === 0 ? {} : { decided: x.decided }) } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -1509,7 +1544,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       saveAsks(id, was.kind, asks);
       asked = true;
     }
-    const went = mark() !== was.mark && !(plan !== null && result === 'blocked'), moved = asked || went;
+    const went = mark() !== was.mark && !(plan !== null && result === 'blocked'), goodRound = was.round !== undefined && result === 'moved_on' ? was.round.label : '', moved = asked || went || goodRound !== '';
     const given = readJson<Answered>(givenFile);
     // gsdt-plan commits all of a plan or nothing: what stands there counts, also when it was killed before it could say so
     const replanned = was.kind === 'replan' && ((result === 'moved_on' && moved) || (plan !== null && reviewIn(top, pd, p)));
@@ -1523,7 +1558,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (ran && (['gaps', ...ADDS_GAPS].includes(was.kind) || replanned) && first?.hand === true && first.about === was.about && caught.length === 0 && end.about !== '') write(`${dir}/first.json`, { ...first, about: end.about });
     const u = (last?.usage ?? null) as Record<string, unknown> | null;
     const tokens = u === null ? null : ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].reduce((t, k) => t + (Number(u[k]) || 0), 0);
-    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(was.done === undefined ? {} : { plans: Math.max(0, builtPlans(pd, p).done - was.done) }), ...(refused === '' ? {} : { refused }), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
+    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(was.done === undefined ? {} : { plans: Math.max(0, builtPlans(pd, p).done - was.done) }), ...(refused === '' ? {} : { refused }), ...(goodRound === '' ? {} : { round: goodRound }), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
     // applied = a replan ran with them and changed or finished something: from here they are listed before the merge. Before the
     // record: cut off in between, the end of the job is read again
     if (ran && (went || replanned || treeState(top) !== was.tree)) for (const [j, ids] of Object.entries(was.decided ?? {})) {
@@ -1629,6 +1664,7 @@ async function runPhase(o: RunAsk): Promise<number> {
 
   /** The report becomes the phase's review only when the recovery accepts it. Also run again after a crash. */
   function reviewEnd(was: Before, end: JobEnd, jd: string): [string, string, number] {
+    if (was.round !== undefined) return roundEnd(was.round, was.run, end, jd);
     const gap = was.kind === 'reqs-review';
     const report = `${was.run}/report.tmp`, file = `${pd}/${p}-${gap ? 'GAP-REVIEW' : 'REVIEWS'}.md`;
     let why = end.why || `Codex ended with ${end.code}`;
@@ -1655,9 +1691,31 @@ async function runPhase(o: RunAsk): Promise<number> {
         return ['moved_on', '', 0];
       }
     }
-    // only its last words: the rest quotes the project's own texts
+    return ['failed', why, limitSaid(end, jd, text)];
+  }
+
+  /** One round ended. A good one waits in its folder; with the last one the file is written and committed, before the record of this job. */
+  function roundEnd(r: { label: string; mark: string }, run: string, end: JobEnd, jd: string): [string, string, number] {
+    const half = `${run}/report.tmp`, whole = `${run}/report.md`;
+    let why = end.why || `Codex ended with ${end.code}`;
+    const ended = end.how === 'ended' && end.code === 0, text = isFile(whole) ? readFileSync(whole, 'utf8') : isFile(half) ? readFileSync(half, 'utf8') : '';
+    if (ended && text.trim() === '') why = 'Codex ended and said nothing';
+    else if (ended) {
+      if (!isFile(whole)) renameSync(half, whole);
+      why = roundFault(pd, p, 'Codex', { ...r, body: text, at: 0 });
+      const s = why === '' ? roundsNow()?.s : undefined;
+      if (s !== undefined && s.next !== r.label) {
+        if (s.text !== '') saveRounds(s.text);
+        return ['moved_on', '', 0];
+      }
+      if (why === '') why = 'it has the same words as the other first round';
+    }
+    return ['failed', `the review of ${r.label} does not count: ${why}`, limitSaid(end, jd, text)];
+  }
+  /** When Codex may be asked again, in its own last words: the rest of a report quotes the project's own texts. 0 = it named no limit. */
+  function limitSaid(end: JobEnd, jd: string, text: string): number {
     const l = parseLimit((isFile(`${jd}/out`) ? readFileSync(`${jd}/out`, 'utf8') : '').slice(-1500) + (text.length < 1500 ? `\n${text}` : ''), Math.floor(Date.now() / 1000));
-    return ['failed', why, end.how !== 'ended' || l.rc === 2 ? 0 : l.rc === 0 ? l.epoch * 1000 : Date.now() + 15 * 60_000];
+    return end.how !== 'ended' || l.rc === 2 ? 0 : l.rc === 0 ? l.epoch * 1000 : Date.now() + 15 * 60_000;
   }
 
   /** Not a try, and it costs nothing: the time is kept in the job's record, so a new foreman waits too. */

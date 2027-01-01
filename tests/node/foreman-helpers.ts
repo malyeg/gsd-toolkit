@@ -53,6 +53,9 @@ if(kind==='probe'){const t=fs.readFileSync(/gsdt-foreman probe: (\\S+)/.exec(ask
  say({type:'user',message:{content:[{type:'tool_result',content:lines.join('\\n')}]}})}
 if(kind==='prepare')out={result:'question',said:'one real finding',questions:[{text:'Fold the real finding in?',options:[{label:'Yes',effect:'the plan gets a test'},{label:'No',effect:'it stays'}],recommended:1}]};
 if(kind==='prepare'&&/--findings/.test(ask)&&w!=='forgets')Object.assign(out.questions[0],{findings:['F1'],options:[{label:'Yes',effect:'the plan gets a test'},{label:'No',effect:'it stays',leaves_out:['F1']}]});
+// a review with more than one finding: one question for all of them
+const ids=[...ask.matchAll(/^(F\\d+)(?: \\(\\w+\\))?: /gm)].map(m=>m[1]);
+if(kind==='prepare'&&ids.length>1&&w==='')Object.assign(out.questions[0],{findings:ids,options:[{label:'Yes',effect:'the plan gets a test'},{label:'No',effect:'it stays',leaves_out:ids}]});
 const full=/gsdt-foreman job: ([\\w-]+)/.exec(ask)?.[1]??'',f=x=>pd+'01-'+x,has=x=>fs.existsSync(f(x)),put=(x,t)=>{fs.mkdirSync(pd,{recursive:true});fs.writeFileSync(f(x),t)},done=()=>{git('add .planning');git('commit -qm '+full)};
 const told=/Answers of the owner/.test(ask),q=(...questions)=>{out={result:'question',said:'q',questions}};
 if(full==='study'){put('BRIEFING.md','level: targeted\\n\\n## The ask\\n\\nx\\n');done()}
@@ -78,9 +81,19 @@ say({type:'result',subtype:'success',is_error:false,session_id:'s',total_cost_us
 const CODEX = `#!/usr/bin/env node
 const fs=require('fs'),path=require('path'),a=process.argv,here=path.dirname(fs.realpathSync(a[1]));
 if(a[2]==='login'){console.log('Logged in using ChatGPT');process.exit(0)}
-if(a[2]==='sandbox'){const f=a.at(-1);if(/secret|\\.env/.test(f))process.exit(1);process.stdout.write(fs.readFileSync(f));process.exit(0)}
+if(a[2]==='sandbox'){const f=a.at(-1),deep=[...(a.find(x=>x.includes('.filesystem='))??'').matchAll(/"([^"]+)"="(read|deny)"/g)].filter(m=>f===m[1]||f.startsWith(m[1]+'/')).sort((x,y)=>y[1].length-x[1].length)[0];
+ fs.appendFileSync(here+'/tried',f+'\\n');const leak=fs.existsSync(here+'/codex-leak')?fs.readFileSync(here+'/codex-leak','utf8'):'';if((leak===''||!f.endsWith(leak))&&(deep?.[2]==='deny'||/secret|\\.env/.test(f)))process.exit(1);
+ process.stdout.write(fs.statSync(f).isDirectory()?fs.readdirSync(f).join('\\n'):fs.readFileSync(f));process.exit(0)}
 const ask=fs.readFileSync(0,'utf8');fs.appendFileSync(here+'/calls',JSON.stringify({kind:'codex',ask,args:a.slice(2)})+'\\n');
 const wf=here+'/codex-limit';if(fs.existsSync(wf)){const how=fs.readFileSync(wf,'utf8');fs.rmSync(wf);const t="You've hit your usage limit. Try again in 2 seconds.";if(how!=='quiet')console.log(t);if(how!=='exit')fs.writeFileSync(a[a.indexOf('-o')+1],t);process.exit(how==='exit'?1:0)}
+// a phase in groups: codex-ways says what its n-th call does ({"3":"limit"}), each call has words of its own
+const out=a[a.indexOf('-o')+1],cw=here+'/codex-ways',nth=fs.readFileSync(here+'/calls','utf8').split('\\n').filter(l=>l.startsWith('{"kind":"codex"')).length,does=fs.existsSync(cw)?JSON.parse(fs.readFileSync(cw,'utf8'))[nth]??'':'';
+if(does==='hang'){fs.writeFileSync(here+'/hangs','1');setInterval(()=>{},1000);return}
+if(does==='limit'){fs.writeFileSync(out,"You've hit your usage limit. Try again in 2 seconds.");process.exit(0)}
+if(does==='empty')process.exit(0);
+if(does==='plan')fs.appendFileSync('.planning/phases/01-x/01-01-PLAN.md','\\nby hand\\n');
+if(/Only where the groups meet/.test(ask)){fs.writeFileSync(out,does==='none'?'':'No findings.\\n');process.exit(0)}
+if(/Only group \\d+ is reviewed here/.test(ask)){fs.writeFileSync(out,[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\n- **HIGH**: no test for case '+nth+', '+m[1]+'-PLAN.md:3. Add one.\\n').join('\\n')+(does==='short'?'':'\\n'+('Call '+nth+' held the plans against the code, file by file. ').repeat(6)+'\\n'));process.exit(0)}
 if(/## B\\. Findings|A\\. Checklist/.test(ask)){let t='## A. Checklist\\n\\n';for(let n=1;n<=10;n++)t+=n+'. checked \u2014 '+(n===4?'found: G1':'nothing missing')+'\\n';fs.writeFileSync(a[a.indexOf('-o')+1],t+'\\n## B. Findings\\n\\n### G1 \u2014 high \u2014 nothing says when it ends\\n\\nAn example.\\n');process.exit(0)}
 if(fs.existsSync(here+'/review.md')){fs.writeFileSync(a[a.indexOf('-o')+1],fs.readFileSync(here+'/review.md','utf8'));process.exit(0)}
 fs.writeFileSync(a[a.indexOf('-o')+1],[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\nHIGH: no test\\n').join('\\n'));
