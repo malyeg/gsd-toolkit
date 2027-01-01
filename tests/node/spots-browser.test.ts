@@ -114,13 +114,16 @@ test('each mark is a point on the sheet, and the pictures shown are the real one
   assert.match(sheet, /Not compared, because it changes by itself \(4\)/);
   assert.ok(!sheet.includes('compare/'), 'the sheet links the real pictures');
   assert.ok(existsSync(path.join(PD, '07-SHOTS/compare')) && existsSync(path.join(PD, '07-SHOTS/accept/compare')));
+  for (const d of ['07-SHOTS', '07-SHOTS/accept']) for (const x of readdirSync(path.join(PD, d, 'compare'))) assert.ok(!readFileSync(path.join(PD, d, x)).equals(readFileSync(path.join(PD, d, 'compare', x))), `${d}/${x}: the real value is back before the next picture`);
 });
 
 test('a new time, number and id: nothing is judged again and the yes stays', { skip }, () => {
   const cap = uiFm(f('UI-CHECK'), 'capture'), calls = judged();
+  const hashes = (): string => read(f('UI-CHECK')).split('## Picture hashes')[1]!.split('\n## ')[0]!, seen = hashes();
   const real = readFileSync(path.join(PD, '07-SHOTS/accept/a2-0.png'));
   for (let i = 0; i < 2; i++) { later(); w(path.join(R, 'tests/a.test.js'), `${i + 2}\n`); commit('t'); again(); holds(); }
   assert.equal(uiFm(f('UI-CHECK'), 'capture'), cap);
+  assert.equal(hashes(), seen, 'the look has nothing new to answer');
   assert.equal(judged(), calls, 'the reviewer was not asked again');
   assert.ok(!real.equals(readFileSync(path.join(PD, '07-SHOTS/accept/a2-0.png'))), 'the real picture is the new one');
   set({ when: 'just now' });
