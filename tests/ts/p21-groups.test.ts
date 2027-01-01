@@ -475,7 +475,7 @@ test('a review by group: "No findings." under one plan says nothing about anothe
 });
 
 test('gsdt-plan --replan --foreman-rest: the planner reads the words around the findings and answers them; what is the owner\'s stands open before the build', () => {
-  const part = `${row1('zero is lost')}\nThe total is kept for ten years.`, w = reviewedGroups({ ...allGood, 'group 2': part }), say = 'THE OWNER DECIDES: how long a total may be kept is a question of law';
+  const part = '- **LOW**: zero is lost\n\nThe total is kept for ten years.', w = reviewedGroups({ ...allGood, 'group 2': part }), say = 'THE OWNER DECIDES: how long a total may be kept is a question of law';
   const rest = ['2', '--replan', '--foreman-rest', 'F2: a summary of the finding'], two = (how: string): Any => ({ out: rev({ answers: [{ finding: 'F1', real: false, how: 'the plan covers it', task: '' }, { finding: 'F2', real: false, how, task: '' }] }) });
   const r = w.run(rest, [two(say)], LATER);
   assert.equal(r.rc, 3, r.err + r.out);
