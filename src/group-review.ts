@@ -45,10 +45,17 @@ export const LIMITED = /\b(?:could|can|was|were|did|do|does|is|are)(?: ?not|n['�
 const PLAN_HEAD = /^#{1,6} +(?:plan )?\d[\d.]*-\d+(?:-PLAN(?:\.md)?)?:?[ \t]*$/i;
 /** a heading that says something by itself: a whole thought, and not the title of the text */
 const telling = (h: string): boolean => /^#{2,6} /.test(h) && (h.replace(/\d[\d.]*-\d+(?:-PLAN(?:\.md)?)?/g, ' ').match(/[\p{L}\d]+/gu) ?? []).length > 4;
-/** Does each section say that it found nothing? One is about a plan or stands under a big heading; what it is made of (Summary, Concerns …) goes with it. */
+/** a risk that is only named, with no word more */
+const BARE = /^[\s*_-]*(?:(?:overall )?risk(?: (?:assessment|level))?[\s*_:.—–-]*)?(?:low|medium|high|critical|blocker)[\s*_.]*$/i;
+/** a line in bold that is only a label: "**Concerns**" */
+const LABEL = (l: string): boolean => /^\*\*[^*\n]+\*\*:?[ \t]*$/.test(l) && (l.replace(/\d[\d.]*-\d+/g, ' ').match(/[\p{L}\d]+/gu) ?? []).length < 5;
+/** Is "nothing found" all that it says? Headings, labels and a bare rating may stand beside it; any other word is something to answer, under whichever heading. */
 function allNothing(text: string): boolean {
-  const own = text.split(/^(?=#{1,2} |#{3,6} .*\d-\d|\*\*[^*\n]*\d-\d[^*\n]*\*\*:?[ \t]*$)/m).filter((s) => s.split('\n').some((l) => (/^#{1,6} /.test(l) ? telling(l) : l.trim() !== '' && !/^\*\*[^*\n]*\d-\d[^*\n]*\*\*:?[ \t]*$/.test(l) && !/^---\s*$/.test(l))));
-  return own.every((s) => saysNothing(s));
+  let head = '';
+  return text.split('\n').every((l) => {
+    if (/^#{1,6} /.test(l)) head = l;
+    return /^#{1,6} /.test(l) ? !telling(l) : l.trim() === '' || /^---\s*$/.test(l) || LABEL(l) || BARE.test(l) || saysNothing(`${head}\n${l}`);
+  });
 }
 /**
  * The parts of a review by group, in the order of the text. Each is read by itself, by the reader of any review. What does

@@ -16,7 +16,7 @@ Status: **building**, 2027-01-01: points 1 to 5 are built, with one real round o
 limit wait, `prepare`, brave or careful, `<P>-FINDINGS.md`, `gsdt-plan --replan`, "mend it before group N" and the last look with its question stay as they are. New is one small file,
 `src/foreman-rounds.ts`: the prompt of a round, its run folder, and putting the rounds together. The seams get `<P>-GROUPS.md` and all plans without their proofs (`plansTogether`); what is too long for that is named as files to open.
 
-**3. Where it can break.** A finished round waits in its run folder (in the git directory, by the hash of all that it was given to read, the code too). `<P>-REVIEWS.md` is written once, in one commit, when all rounds are good.
+**3. Where it can break.** A finished round waits in its run folder (in the git directory, by the hash of all that it was given to read, the code too). `<P>-REVIEWS.md` is written once, in one commit, when all rounds are good. What somebody wrote there before the first round or after the last one stays word for word. A line written inside a round goes when that round is made anew: code cannot tell it from the reviewer's words, and git keeps it. A round found nothing only when "No findings." is all it says, beside headings and a bare rating; any other word is a part to answer.
 
 | What happens | The next start |
 |---|---|
