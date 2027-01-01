@@ -1544,6 +1544,84 @@ it('planner = gsdt: open faults, and a review that no plan has worked in: the ow
   assert.ok(!kinds(w).includes('execute'));
 });
 
+/** a plan with two open faults, a changed screen, and a job at the screens that runs `js` on the plan (P) and commits */
+async function screensJob(w: World, js: string): Promise<{ r: Awaited<ReturnType<World['run']>>; pd: string; plan: () => string }> {
+  const pd = `${w.wt}/.planning/phases/01-x`;
+  w.conf('planner = gsdt');
+  await w.run('1', '--no-wait'); // the review is there now
+  for (const [x, t] of [['SCREENS', 'screens: yes\nby: test\n'], ['UI-SPEC', '# screens, changed\n'], ['UI-AGREED', `spec: ${OLD_SPEC}\nby: the owner: yes\ndate: 2026-01-01\n`]] as const) writeFileSync(`${pd}/01-${x}.md`, t);
+  w.git(w.wt, 'add', '.planning');
+  notReady(w, false);
+  w.ways({ ui: w.does('plans', `const P=pd+'01-01-PLAN.md';${js};git('commit -qam brought')`) });
+  return { r: await w.run('1', '--no-wait'), pd, plan: () => readFileSync(`${pd}/01-01-PLAN.md`, 'utf8') };
+}
+const SHUTS = "fs.writeFileSync(P,fs.readFileSync(P,'utf8').replace(/## Open: not ready to build[\\s\\S]*?(?=## Review)/,'Save waits\\n\\n'))", FAULTS = /## Open: not ready to build\n\n- F104: Two people saving at once lose one bill\n- F105: The old table is still read\n/;
+
+it('a job at the screens takes the open faults out of a plan: the stop names them, "seen" puts them back once, and the owner is asked about them', async (w) => {
+  const { r, plan } = await screensJob(w, `${SHUTS};q({text:'Do you agree that Save waits?',options:[{label:'Yes',effect:'agreed',records:'screens_agreed'},{label:'No',effect:'say what'}],recommended:1},{text:'Which colour?',options:[{label:'Red',effect:'red'},{label:'Blue',effect:'blue'}],recommended:1})`), screens = (): number => kinds(w).filter((k) => k === 'ui').length;
+  assert.equal(r.rc, 1, r.out + r.err);
+  assert.match(r.err, /it changed 01-01-PLAN\.md: only the planner changes a plan; 01-01-PLAN\.md was not ready to build, and F104, F105 are gone from it; when you go on they go back in/);
+  assert.doesNotMatch(plan(), /F104/, 'nothing is undone before the owner looked');
+  const id = /--seen (\S+)/.exec(r.err)?.[1] ?? '', two = await w.run('1', '--no-wait', '--seen', id);
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.match(two.out, /F104, F105 stand open again in 01-01-PLAN\.md: only a planner that mended them, or you, may take them out/);
+  assert.match(plan(), FAULTS);
+  assert.match(plan(), /Save waits/, 'what else the job wrote stays');
+  assert.equal(w.git(w.wt, 'status', '--porcelain'), '');
+  // both of its questions are still asked, one after the other, also the one that is about the plans
+  assert.match(two.out, /Which colour\?/, 'its question is still asked');
+  assert.equal((await w.run('answer', ID.exec(two.out)?.[1] ?? '', '1')).rc, 0);
+  const next = await w.run('1', '--no-wait');
+  assert.match(next.out, /Do you agree that Save waits\?/, next.out + next.err);
+  assert.equal((await w.run('answer', ID.exec(next.out)?.[1] ?? '', '1')).rc, 0);
+  const three = await w.run('1', '--no-wait');
+  assert.match(three.out, /not ready to build[\s\S]*F104[\s\S]*lose one bill[\s\S]*F105/, three.out + three.err);
+  assert.equal(new Set([...three.out.matchAll(/answer (1-plan-open-\S+)/g)].map((m) => m[1])).size, 2, three.out);
+  assert.equal(w.git(w.wt, 'log', '--format=%s').split('\n').filter((l) => /F104, F105 stand open again/.test(l)).length, 1);
+  assert.equal(screens(), 1, 'no job is paid twice');
+  assert.ok(!kinds(w).includes('execute'));
+});
+
+it('a job at the screens takes the open faults out of a plan, and somebody changes that plan before "seen": it stays as they left it, and that is said', async (w) => {
+  const { r, pd, plan } = await screensJob(w, SHUTS);
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${plan()}\nmine\n`);
+  w.git(w.wt, 'commit', '-qam', 'mine');
+  const two = await w.run('1', '--no-wait', '--seen', /--seen (\S+)/.exec(r.err)?.[1] ?? '');
+  assert.match(two.out, /F104, F105 are not put back into 01-01-PLAN\.md: it was changed since that job/, two.out + two.err);
+  assert.doesNotMatch(plan(), /F104/);
+  assert.match(plan(), /\nmine\n$/);
+});
+
+it('a job at the screens changes a plan and leaves its open faults: nothing is put back', async (w) => {
+  const { r, plan } = await screensJob(w, "fs.appendFileSync(P,'\\nmended by hand\\n')");
+  assert.match(r.err, /it changed 01-01-PLAN\.md: only the planner changes a plan\. Nothing was undone/);
+  const was = plan(), two = await w.run('1', '--no-wait', '--seen', /--seen (\S+)/.exec(r.err)?.[1] ?? '');
+  assert.doesNotMatch(two.out, /put back|stand open again/);
+  assert.equal(plan(), was);
+});
+
+it('a job at the screens removes a plan with open faults: the stop says what was open in it', async (w) => {
+  const { r } = await screensJob(w, "fs.copyFileSync(P,pd+'01-02-PLAN.md');fs.writeFileSync(pd+'01-02-PLAN.md',fs.readFileSync(P,'utf8').replace(/## Open[\\s\\S]*?(?=## Review)/,'').replace('plan: 01','plan: 02'));fs.rmSync(P);git('add -A')");
+  assert.match(r.err, /01-01-PLAN\.md is gone, and F104, F105 were open in it/);
+});
+
+it('kill -9 after the open faults are back and before their commit: the next "seen" commits them once', async (w) => {
+  const { r, plan } = await screensJob(w, SHUTS), id = /--seen (\S+)/.exec(r.err)?.[1] ?? '';
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), cut = `${w.root}/cut`;
+  writeFileSync(`${w.root}/bin/git`, `#!/bin/sh\ncase "$*" in *commit*"stand open again"*) if [ ! -f '${cut}' ]; then : > '${cut}'; kill -9 $PPID; exit 1; fi;; esac\nexec '${real}' "$@"\n`);
+  chmodSync(`${w.root}/bin/git`, 0o755);
+  await w.run('1', '--no-wait', '--seen', id);
+  assert.ok(existsSync(cut), 'it was killed there');
+  assert.match(plan(), FAULTS);
+  assert.notEqual(w.git(w.wt, 'status', '--porcelain'), '');
+  const two = await w.run('1', '--no-wait', '--seen', id);
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.equal(plan().split('- F104: ').length, 2, 'once');
+  assert.equal(w.git(w.wt, 'status', '--porcelain'), '');
+  assert.equal(w.git(w.wt, 'log', '--format=%s').split('\n').filter((l) => /F104, F105 stand open again/.test(l)).length, 1);
+  assert.match(two.out, /Do you agree that Save waits\?/);
+});
+
 it('planner = gsdt: a planner that was cut off in the middle of its files: a stop with the reason, and nothing is built on it', async (w) => {
   w.conf('planner = gsdt');
   await answered(w);

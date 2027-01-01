@@ -25,6 +25,8 @@ becomes its release notes.
   the list before the merge, and so does a line that the review found nothing. Nobody else reads it, so look at it there.
 - A review that is good is never written again, and what you wrote in the file yourself stays when a round is made anew. A round of an earlier run is used again only
   when the code is as it was, and the foreman says so.
+- A fault that stands open in a plan ("not ready to build") goes only when a planner mended it or you left it. When another job takes it out, the stop names it, and
+  after `--seen` it stands open in the plan again. If you changed that plan yourself in between, nothing is put back, and the foreman says so.
 - With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
 - A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.
 - `gsdt-plan --help` now says it as it is: a plan that is too long is cut in two, and only one that cannot be cut is saved whole, with a warning.

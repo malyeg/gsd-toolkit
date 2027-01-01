@@ -28,9 +28,10 @@ import { darkRests, foldedIn, groupReview, readRounds, roundMark, roundsProblem,
 import type { GroupReview } from './group-review.ts';
 import { madeRounds, nothingFound, nthOf, partOf, roundFault, roundPrompt, roundRun, roundsSoFar, unsaid } from './foreman-rounds.ts';
 import { planSteps, plansInOne } from './commands/plan.ts';
-import { beforeOf, withGroup, findFinding, findingIn, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
+import { beforeOf, withGroup, findFinding, findingIn, halfOf, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
-import { aboutThese, leftText, openAsks, planFile, reviewIn, sinceAsked, twice } from './foreman-open.ts';
+import { aboutThese, leftText, openAsks, planFile, reopened, reviewIn, sinceAsked, twice } from './foreman-open.ts';
+import type { Fault } from './foreman-open.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, baseNow, clashes, tipOf, untidy } from './foreman-finish.ts';
@@ -54,7 +55,7 @@ export type JobRecord = { id: string; kind: string; step: string; started: strin
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean; /** what the foreman settled of the same review */ decided?: Item[] };
 /** the steps that gsdt-plan does, when it is the planner */
 const PLANNERS = ['replan', 'plan', 'last-look'];
-type Before = { /** how far gsdt-plan had come with the groups (planSteps) */ steps?: number; /** the review round of a phase in groups that it makes */ round?: { label: string; mark: string }; /** the design review before the job, when a finding waits for a group in it */ holds?: string; /** the plans that were finished before the job */ done?: number; /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** and the whole design review, as a hash */ design?: string; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string>; /** darkRests, by id */ parts?: Record<string, string[]> } };
+type Before = { /** how far gsdt-plan had come with the groups (planSteps) */ steps?: number; /** the review round of a phase in groups that it makes */ round?: { label: string; mark: string }; /** the design review before the job, when a finding waits for a group in it */ holds?: string; /** the plans that were finished before the job */ done?: number; /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** the open faults of the plans before the job */ open?: Fault[]; /** and the whole design review, as a hash */ design?: string; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string>; /** darkRests, by id */ parts?: Record<string, string[]> } };
 export class Halt extends Error {}
 /** what a change by hand before the build costs: the gate of the review is the same for everybody */
 const NEW_REVIEW = 'a plan changed by hand gets a new review before it is built';
@@ -1491,7 +1492,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     // gsdt-plan over groups: the first turn of a big one may be silent for half an hour, and what it finished is kept outside the worktree
     const inGroups = PLANNERS.includes(kind) && run !== '' && groupsAhead(top, pd, p, n).groups;
     mkdirSync(jd, { mode: 0o700 });
-    publish(`${jd}/before.json`, { ...(inGroups ? { steps: planSteps(top, p) } : {}), kind, step, done: builtPlans(pd, p).done, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), ...(heldRows().length > 0 ? { holds: readFileSync(designFile, 'utf8') } : {}), ...(isFile(designFile) ? { design: hashOf(readFileSync(designFile, 'utf8')) } : {}), ...(said === undefined ? {} : { said }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...(x.round === undefined ? {} : { round: x.round }), ...(Object.keys(x.decided ?? {}).length === 0 ? {} : { decided: x.decided }) } satisfies Before);
+    publish(`${jd}/before.json`, { ...(inGroups ? { steps: planSteps(top, p) } : {}), kind, step, done: builtPlans(pd, p).done, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), open: planOpen(pd, p).filter((x) => planFile(p, x.file)), ...(heldRows().length > 0 ? { holds: readFileSync(designFile, 'utf8') } : {}), ...(isFile(designFile) ? { design: hashOf(readFileSync(designFile, 'utf8')) } : {}), ...(said === undefined ? {} : { said }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...(x.round === undefined ? {} : { round: x.round }), ...(Object.keys(x.decided ?? {}).length === 0 ? {} : { decided: x.decided }) } satisfies Before);
     say(`▶ ${kind}…`);
     await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, inGroups ? 40 : 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
@@ -1522,6 +1523,12 @@ async function runPhase(o: RunAsk): Promise<number> {
     const far = movedRemote(top, own, B, mine, was.remote, await remote());
     const kept = was.kept === undefined ? [] : keptChanged(was.kept, plansAndStamp(pd, p, was.kind), was.kind);
     let caught = [...ownerFilesChanged(was.owner, ownerFiles(top, was.said)).map((f) => `it wrote the owner's yes in ${f}, and the owner gave none`), ...(smaller ? [`${p}-BRIEFING.md said level: ${was.level}, and now ${level === '' ? 'it is gone' : level}: a yes of the owner hangs on it`] : []), ...(was.agreed === true && builtPlans(pd, p).total > 0 && !approvedSpec() ? [`it changed ${p}-SPEC.md, which the owner approved, and made a plan at once: with a plan there nobody asks them again`] : []), ...kept, ...past.map((f) => `it made ${f}, which comes only after the owner's yes to the requirements`), ...(was.env === undefined ? [] : envFiles(top).filter((f) => was.env?.includes(f) === false).map((f) => `it made the env file ${f}`)), ...(was.kind === 'prepare' && treeState(top) !== was.tree ? ['it changed files before the owner answered'] : []), ...refs.stop, ...far.stop, ...(/nobody could look/.test(end.why) ? ['nobody could look for helpers it may have left running'] : [])];
+    // An open fault goes only when a planner closed it or the owner left it. Any other job that took one out: the stop says so, and it goes back once the owner has looked (openAgain).
+    const lost = (was.open ?? []).length === 0 ? null : reopened(pd, was.open as Fault[]);
+    if (lost !== null && kept.some((x) => /-PLAN\.md: /.test(x))) { // never of a planner: plansAndStamp
+      caught.push(...lost.files.map((x) => `${x.file} was not ready to build, and ${x.ids.join(', ')} ${x.ids.length > 1 ? 'are' : 'is'} gone from it; when you go on ${x.ids.length > 1 ? 'they go' : 'it goes'} back in`), ...lost.gone.map((x) => `${x.file} is gone, and ${x.ids.join(', ')} ${x.ids.length > 1 ? 'were' : 'was'} open in it`));
+      if (lost.files.length > 0 && !isFile(`${jd}/open.json`)) publish(`${jd}/open.json`, lost.files);
+    }
     // Only the stamp of the design review, and the old one is sure: it goes back, so the flow sends the work to the review. All else halts.
     if (back === null && still && caught.length === 1 && stampOnly(kept, p) && was.design !== undefined) {
       const old = git(top, ['show', `${was.refs[own] ?? ''}:${path.relative(top, designFile)}`]), now = old.status === 0 && hashOf(old.stdout) === was.design ? stampBack(designNow, old.stdout) : null;
@@ -1666,6 +1673,23 @@ async function runPhase(o: RunAsk): Promise<number> {
     return files === undefined ? undefined : [...files.map((x) => `${p}-${x}`), ...(['layout', 'design-system'].includes(kind) ? [`dir:${path.relative(pd, `${top}/.planning/sketches`)}`] : []), ...(kind === 'stack-context' ? ['../../STACK-CHOICE.md'] : [])];
   }
 
+  /** The open faults that this job took out of a plan go back into it, when nobody changed the plan since. Killed at any place: the next "seen" does what is missing. */
+  function openAgain(id: string): void {
+    for (const x of readJson<ReturnType<typeof reopened>['files']>(`${dir}/jobs/${id}/open.json`) ?? []) {
+      const file = `${pd}/${x.file}`, words = `${x.ids.join(', ')} ${x.ids.length > 1 ? 'stand' : 'stands'} open again in ${x.file}`;
+      rmSync(`${pd}/${halfOf(x.file)}`, { force: true });
+      const text = isFile(file) ? readFileSync(file, 'utf8') : '';
+      if (text !== x.now) {
+        noLinks();
+        if (!putText(file, x.left, x.now, (f, half) => ownEdit(dir, f, half))) {
+          say(`• ${x.ids.join(', ')} ${x.ids.length > 1 ? 'are' : 'is'} not put back into ${x.file}: it was changed since that job. When nobody mended ${x.ids.length > 1 ? 'them' : 'it'}, the plan is not ready to build`);
+          continue;
+        }
+      }
+      commitOwn([file], `docs(${p}): ${words} (gsdt-foreman ${id})`);
+      say(`• ${words}: only a planner that mended ${x.ids.length > 1 ? 'them' : 'it'}, or you, may take ${x.ids.length > 1 ? 'them' : 'it'} out`);
+    }
+  }
   /** A job that went too far, or left something running, stays open over every restart until the owner has looked. */
   function unresolved(): void {
     for (const r of records()) {
@@ -1679,9 +1703,12 @@ async function runPhase(o: RunAsk): Promise<number> {
         // the owner has looked: what the job asked is still a question, and paying the job again would only ask it again
         const form = events(isFile(`${dir}/jobs/${r.id}/out`) ? readFileSync(`${dir}/jobs/${r.id}/out`, 'utf8') : '').findLast((e) => e.type === 'result')?.structured_output as { result?: string; questions?: Ask[] } | null | undefined;
         const asks = r.kind !== 'prepare' && form?.result === 'question' ? putOffYes(r.id, form.questions ?? [], r.step, true).map(plainAsk) : [];
+        const held = readJson<Record<string, string>>(`${dir}/jobs/${r.id}/asked.json`) ?? {}, then = aboutHash(pd);
+        openAgain(r.id);
+        for (const k of Object.keys(held)) if (held[k] === then) held[k] = aboutHash(pd); // a question about the plans: the open faults are no change of ours to what it asks
         const no = asksProblem(asks, r.step);
         if (no !== '') say(`• its question is not asked: ${no}`);
-        else saveAsks(r.id, r.kind, asks, readJson<Record<string, string>>(`${dir}/jobs/${r.id}/asked.json`) ?? {});
+        else saveAsks(r.id, r.kind, asks, held);
         publish(`${dir}/seen/${r.id}.json`, { at: new Date().toISOString(), what });
       }
       else halt(`job ${r.id}: ${what.join('; ')}. Nothing was undone. Look at it, put right what is wrong, then: gsdt-foreman ${n} --seen ${r.id}`);

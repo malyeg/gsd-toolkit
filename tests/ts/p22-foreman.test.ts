@@ -1164,7 +1164,7 @@ test('reopened: an open fault that a job took out of a plan goes back; one that 
     put('01-01-PLAN.md', '# one\r\n\r\nx\r\n');
     assert.doesNotMatch(now().files[0]!.now, /[^\r]\n/);
     rmSync(`${pd}/01-01-PLAN.md`);
-    assert.deepEqual(now(), { files: [], gone: ['01-01-PLAN.md: F104, F105'] });
+    assert.deepEqual(now(), { files: [], gone: [{ file: '01-01-PLAN.md', ids: ['F104', 'F105'] }] });
   } finally { rmSync(pd, { recursive: true, force: true }); }
 });
 

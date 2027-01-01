@@ -91,13 +91,13 @@ export function leftText(text: string, words: Map<string, string>): string {
  * An open fault may only go when a planner closed it or the owner left it. `was` = the open ones before a job that is no planner: each that is open in
  * no plan any more, in its own words, and that the owner did not leave, goes back into its plan (`now`). `gone` = plans that are no more, with what was open in them.
  */
-export function reopened(pd: string, was: Fault[]): { files: { file: string; left: string; now: string; ids: string[] }[]; gone: string[] } {
+export function reopened(pd: string, was: Fault[]): { files: { file: string; left: string; now: string; ids: string[] }[]; gone: { file: string; ids: string[] }[] } {
   const texts = new Map(readdirSync(pd).filter((f) => f.endsWith('-PLAN.md')).map((f) => [f, readFileSync(`${pd}/${f}`, 'utf8')])), files = [...new Set(was.map((x) => x.file))].sort();
   const open = [...texts.values()].flatMap(openLines), left = [...texts.values()].flatMap(leftLines), taken = new Set(open.map((l) => /^- (F\d+): /.exec(l)?.[1]));
   const lost = was.filter((x) => !open.some((l) => l.replace(/^- F\d+: /, '') === x.text) && !left.some((l) => l.startsWith(`- ${x.id}: ${x.text} — owner: `)));
   const of = (file: string): Fault[] => lost.filter((x) => x.file === file);
   return {
-    gone: files.filter((f) => of(f).length > 0 && !texts.has(f)).map((f) => `${f}: ${of(f).map((x) => x.id).join(', ')}`),
+    gone: files.filter((f) => of(f).length > 0 && !texts.has(f)).map((f) => ({ file: f, ids: of(f).map((x) => x.id) })),
     files: files.filter((f) => of(f).length > 0 && texts.has(f)).map((file) => {
       const text = texts.get(file) as string, eol = text.includes('\r\n') ? '\r\n' : '\n', ls = text.split(/\r?\n/), at = ls.indexOf(PLAN_OPEN);
       // a job may have given the number to other words: the planner takes one answer for each
