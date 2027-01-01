@@ -37,7 +37,7 @@ import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
 import type { Said } from './foreman-limits.ts';
 import { allRefs, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState, keptChanged, ADDS_GAPS, PLANS_CHANGE, plansAndStamp, STAMPS, stampBack, stampOnly } from './foreman-limits.ts';
-import { codexReviewArgs, reviewPrompt, saveReview } from './foreman-review.ts';
+import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, finishInto, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
@@ -1331,7 +1331,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     // git's own settings are outside the reviewer's limits, and it stops when it cannot read them
     const renv = { ...env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' };
     const args = codexReviewArgs({ wt: top, gitDir, secrets, readRoots: wall.readRoots, mcpOff: wall.mcpOff, out: `${run}/report.tmp`, compact: env[COMPACT_ENV] ?? '' });
-    const see = (f: string): number | null => spawnSyncX('codex', ['sandbox', '-P', 'gsdt_review', ...args.slice(args.indexOf('-c') + 2, args.indexOf('-C')), '-C', top, '--', isDir(f) ? 'ls' : 'cat', f], { cwd: top, env: renv, encoding: 'utf8', timeout: 20_000 }).status;
+    const see = (f: string): number | null => spawnSyncX('codex', codexSandboxArgs(args, [isDir(f) ? 'ls' : 'cat', f]), { cwd: top, env: renv, encoding: 'utf8', timeout: 20_000 }).status;
     if (see(`${main}/.git/HEAD`) !== 0 || secrets.filter(readable).some((f) => see(f) === 0)) halt("the reviewer's limits do not hold here (Codex): do the review by hand");
     await job(kind, step, { cmd: 'codex', args, env: renv, input: text }, run); // finish() saves the report
   }

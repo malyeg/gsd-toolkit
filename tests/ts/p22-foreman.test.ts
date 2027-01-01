@@ -23,7 +23,7 @@ import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
 import { handChecksChanged } from '../../src/uat.ts';
 import type { Facts } from '../../src/foreman.ts';
-import { codexReviewArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
+import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
 import { pidAlive } from '../../src/sessions.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
@@ -850,6 +850,23 @@ test('the reviewer reads the worktree and not the secrets, has no network and no
   const a = codexReviewArgs({ wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env'], readRoots: ['/opt'], mcpOff: ['one'], out: '/s/report.md', compact: '' }).join('\n');
   for (const re of [/"\/w"="read"/, /"\/m\/\.git"="read"/, /"\/w\/\.env"="deny"/, /network\.enabled=false/, /"one"=\{enabled=false\}/, /default_permissions="gsdt_review"/, /--ephemeral/]) assert.match(a, re);
   assert.doesNotMatch(a, /="write"/);
+});
+
+test('one of two first rounds: no git directory and none of the files that could hold the other answer; the other rounds as ever', () => {
+  const o = { wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env'], readRoots: ['/opt'], mcpOff: [], out: '/s/report.md', compact: '' };
+  const a = codexReviewArgs({ ...o, blind: ['/w/p/01-REVIEWS.md', '/s'] }).join('\n');
+  for (const re of [/"\/w"="read"/, /"\/m\/\.git"="deny"/, /"\/w\/p\/01-REVIEWS\.md"="deny"/, /"\/s"="deny"/, /"\/w\/\.env"="deny"/]) assert.match(a, re);
+  assert.doesNotMatch(a, /"\/m\/\.git"="read"/);
+  assert.match(codexReviewArgs(o).join('\n'), /"\/m\/\.git"="read"/);
+});
+
+test('the free try of the wall has the very settings of the review that is paid', () => {
+  const a = codexReviewArgs({ wt: '/w', gitDir: '/m/.git', secrets: ['/w/.env'], readRoots: ['/opt'], mcpOff: ['one'], out: '/s/report.md', compact: '300000', blind: ['/s'] });
+  const t = codexSandboxArgs(a, ['cat', '/s/x']), set = (x: string[]): string[] => x.filter((v, i) => x[i - 1] === '-c');
+  assert.deepEqual(t.slice(0, 3), ['sandbox', '-P', 'gsdt_review']);
+  assert.deepEqual(t.slice(-5), ['-C', '/w', '--', 'cat', '/s/x']);
+  // the name of the profile is its own flag there, all other settings are the same
+  assert.deepEqual(set(t), set(a).filter((x) => !x.startsWith('default_permissions=')));
 });
 
 // ── what the foreman does next (src/foreman.ts decide) ──────────────────────
