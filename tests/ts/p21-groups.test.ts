@@ -2263,3 +2263,61 @@ test('gsdt-plan: a first plan has the one mend it had, for a review comes after 
   const r = w.run(['2'], [{ out: good() }, { readers: { rules: [found('rules', 'one'), found('rules', 'two')], last: [two, lastSays('fault', 'still one')] } }, done(['F1'], 'a'), done(['F2'], 'b'), done(['F3', 'F4'], 'c')]);
   assert.deepEqual(atTheEnd(r), { rc: 0, looks: 2, mends: 1, final: [true], open: 1 });
 });
+
+const ADDS = (w: World): void => {
+  write(path.join(w.pd, '02-LAST-LOOK.md'), lastLookText('02', 'done', plansHash(w.pd, '02'), [ASKED, { ...ASKED, id: 'L2', what: 'a failed save closes the window' }]));
+  commit(w, '2030-01-04T00:00:00Z');
+};
+// what the planner sends for the second one, after the first one wrote its change: [what it is, its answer, added?]
+const SECOND: [string, (row: (f: string, o?: Any) => Any, top: Any) => Any, boolean][] = [
+  ['no change, and a word about it', () => mended('F361', 3, 'the save'), false],
+  ['the first one\'s change again, still for the first one', (row) => { const m = mended('F361', 3, 'the save'); return { out: { ...m.out, screen_changes: row('F360', { for: 'F360' }).out.screen_changes } }; }, false],
+  ['the first one\'s change taken back', (row) => { const m = mended('F361', 3, 'the save'); return { out: { ...m.out, screen_changes: row('F361', { for: 'F361', now: '' }).out.screen_changes } }; }, false],
+  ['the first one\'s change again, for itself', (_row, top) => ({ out: rev({ screen_changes: [{ ...top, for: 'F361' }], answers: [{ finding: 'F361', real: true, how: 'the plan has it', task: '3.1' }] }) }), true],
+];
+for (const [what, second, added] of SECOND) test(`gsdt-plan --last-look: two --add in one group, each alone; the second sends ${what}: ${added ? 'added' : 'not added'}`, () => {
+  const { w, row, top } = screensWorld();
+  ADDS(w);
+  const plans = (): string => plansHash(w.pd, '02');
+  const before = lookText(w), was = plans(), r = w.run(['2', '--last-look', '--add', 'L1: yes', '--add', 'L2: yes'], [row('F360', { for: 'F360' }), second(row, top)], logs(w));
+  assert.equal(r.calls.length, 2, 'each alone');
+  if (added) {
+    assert.equal(r.rc, 0, r.err + r.out);
+    return assert.doesNotMatch(lookText(w), /^## L/m);
+  }
+  assert.notEqual(r.rc, 0);
+  assert.match(r.err, /L2 is not added/);
+  assert.equal(lookText(w), before);
+  assert.equal(plans(), was, 'nothing of the first one is written either');
+});
+test('gsdt-plan --last-look: a screen that was sent back, and then "not real": the owner is asked, whatever the reader says', () => {
+  const { w, row } = screensWorld(), no = (f: string, o: Any = {}): Any => ({ out: rev({ answers: [{ finding: f, real: false, how: 'it cannot be mended here', task: '' }], ...o }) });
+  const back = no('F360', { screen_changes: [{ task: '3.1', was: 'The total stands below', now: '' }] });
+  const r = w.run(['2', '--last-look'], [{ readers: { together: [...two([HOLE]), SILENT] } }, row('F360'), back, no('F361')], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(lookText(w), /^what: on a phone[^\n]*\nscreen: [^\n]*stands on top/m);
+  assert.match(w.flow(), /^step=last-look$/m);
+});
+test('gsdt-plan --last-look: the same --add and --as-is once more after a stop: what is written down already is no fault, other words are', () => {
+  const { w, row } = screensWorld();
+  ADDS(w);
+  const again = (asIs: string, ...out: Any[]): Any => w.run(['2', '--last-look', '--add', 'L1: yes', '--as-is', `L2: ${asIs}`], out, logs(w));
+  const stop = again('fine for now', mended('F360', 3, 'the total'));
+  assert.notEqual(stop.rc, 0);
+  assert.match(stop.err, /L1 is not added/);
+  const other = again('something else', row('F360', { for: 'F360' }));
+  assert.notEqual(other.rc, 0);
+  assert.match(other.err, /asks nothing about L2/);
+  const r = again('fine for now', row('F360', { for: 'F360' }));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(lookText(w), /as it is: "fine for now"/);
+  assert.doesNotMatch(lookText(w), /^## L1/m);
+});
+test('gsdt-plan --last-look: two --add in one group: another change of a screen that is not named for the second one does not close it', () => {
+  const { w, row, top } = screensWorld(), m = mended('F361', 3, 'the save'), other = { out: { ...m.out, screen_changes: [{ ...top, now: 'The total stands in the middle', for: '' }] } };
+  ADDS(w);
+  const before = lookText(w), r = w.run(['2', '--last-look', '--add', 'L1: yes', '--add', 'L2: yes'], [row('F360', { for: 'F360' }), other, other, other], logs(w));
+  assert.notEqual(r.rc, 0, r.out);
+  assert.match(r.err, /L2 is not added/);
+  assert.equal(lookText(w), before);
+});

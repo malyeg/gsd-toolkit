@@ -453,7 +453,9 @@ answers. A second time: "not looked at as a whole". It does not stop there, or a
 6. A finding is closed only when its mend was taken. A mend that gave no usable answer, was cut off, failed the checks, changed an agreed screen or left
    plans that do not fit together is not taken, and code keeps its findings open whatever the next reader says (`unmended`). They go to the last small
    mend; where a screen was in the way, each finding alone. Not taken there either: a must-have, or the owner's question when even alone it came only
-   with another screen. A usage limit is no such answer: the run stops and goes on later.
+   with another screen. What happened decides, not the planner's words: a screen that was sent back, and then "not real", is such a question too.
+   `--add` takes its entries one by one, and each needs a change of a screen that the planner named for it (one change may do for two). One that
+   has none is not added, nothing of that `--add` is written, and the questions stay open. A usage limit is no such answer: the run stops and goes on later.
 7. What was not seen is written down: a reader without a good answer, a memory cut down twice, a rule without an answer, a session log that cannot be
    read. The build goes on, and the proof of the phase does not show the look as passed. The first answer of a reader whose memory was cut down counts
    beside the one of the fresh reader.

@@ -992,6 +992,8 @@ export type PlanCtx = Omit<RepoFacts, 'files'> & {
   must?: string[];
   /** changes of an agreed screen that the owner wants after the last look: real too */
   wanted?: string[];
+  /** of those: the plan held the change before, and the planner named it for this finding: no task has to change */
+  held?: string[];
   /** the hash of the agreed UI-SPEC; '' or not given = no agreed screens */
   agreed?: string;
   replan?: boolean;
@@ -1326,7 +1328,7 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
     else if (a.real && !known(a.task)) {
       if (before === null ? c.before === undefined : !before.plans.some((p) => p.tasks.some((t) => t.id === a.task))) bad(`finding ${f} is real: name the task that handles it`);
     } else if (wrong !== '') bad(`finding ${f}: ${wrong}`);
-    else if (a.real && before !== null && print(before, a.task) === print(d, a.task)) bad(`finding ${f} is real, but task ${a.task} is as it was: change the task (or its risk or threat), or say why the finding is not real`);
+    else if (a.real && before !== null && c.held?.includes(f) !== true && print(before, a.task) === print(d, a.task)) bad(`finding ${f} is real, but task ${a.task} is as it was: change the task (or its risk or threat), or say why the finding is not real`);
     const at = same(a), other = d.answers.find((x) => x.finding === at);
     if (at === '') continue;
     if (other === undefined || at === f) bad(`finding ${f} points to ${at}, which is no finding you answered`);

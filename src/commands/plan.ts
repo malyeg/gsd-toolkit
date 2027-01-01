@@ -634,6 +634,8 @@ async function plan(a: Args): Promise<number> {
   if (f0.step !== want) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
   const lookFile = `${pd}/${P}${LAST_LOOK_SUFFIX}`, asked = a.last && lastLook(pd, P).state === 'ask' ? lastLeft(pd, P).left : [], openLooks = toAsk(asked).map((x) => x.id);
   if (openLooks.length > 0 && a.looks.length === 0) die(`the last look is over, and nobody looks again: the owner has to answer ${openLooks.join(', ')} of ${P}${LAST_LOOK_SUFFIX} (--add "${openLooks[0]}: <their words>" or --as-is "${openLooks[0]}: <their words>")`);
+  // written down by a run that stopped after it
+  a.looks = a.looks.filter((o) => o.add || openLooks.includes(o.id) || asked.find((x) => x.id === o.id)?.screen?.owner !== `as it is: "${o.words}"`);
   for (const o of a.looks) if (!openLooks.includes(o.id)) usage(`${P}${LAST_LOOK_SUFFIX} asks nothing about ${o.id}${openLooks.length > 0 ? `: ${openLooks.join(', ')}` : ''}`);
   const said1 = asked.map((x) => { const o = a.looks.find((y) => y.id === x.id && !y.add); return o === undefined || x.screen === undefined ? x : { ...x, screen: { ...x.screen, owner: `as it is: "${o.words}"` } }; });
   const adds = a.looks.filter((o) => o.add), leftNow = said1.filter((x) => !adds.some((o) => o.id === x.id));
@@ -827,7 +829,8 @@ async function plan(a: Args): Promise<number> {
     const reviewed = whole.findings.filter((f) => !whole.leftOpen.includes(f));
 
     /** One run: the planner, the checks, the readers. In groups: for one group, and `parts` comes back with what the order of the plans changed in the others. */
-    const make = async (inp: Inputs): Promise<{ data: PlanData; files: Map<string, string>; open: Finding[]; left: Left[]; parts: (PlanData | null)[] }> => {
+    const make = async (inp: Inputs): Promise<{ data: PlanData; files: Map<string, string>; open: Finding[]; left: Left[]; parts: (PlanData | null)[]; /** the changes of screens (by their `was`) that the planner named for one of these findings */ named: string[]; /** those that were sent back and are gone */ sentBack: string[] }> => {
+      const sentBack: string[] = [];
       const job = inp.job;
       /** a reader of one group is told what the others do */
       const note = `${job === null ? '' : groupNote(job.groups, job.at, job.parts)}${(inp.ctx.agreed ?? '') === '' ? '' : screensNote(inp.meta.ledgerHead ?? '')}`;
@@ -841,7 +844,7 @@ async function plan(a: Args): Promise<number> {
       const named = new Set<string>();
       // the changes of the agreed screens (by their `was`) that somebody asked for, as the planner names who (`for`) and as the program knows it; and those that nobody did
       const yes = new Set([...(inp.meta.ledger?.owner ?? []).filter((o) => !o.declined).map((o) => o.finding), ...(inp.ctx.must ?? []), ...(inp.ctx.wanted ?? []), ...(a.said.length > 0 ? ['OWNER'] : [])]);
-      const askedFor = new Set<string>(), unasked = new Set((prev?.screen_changes ?? []).filter((x) => x.unasked).map((x) => x.was));
+      const askedFor = new Set<string>(), namedNow = new Set<string>(), unasked = new Set((prev?.screen_changes ?? []).filter((x) => x.unasked).map((x) => x.was));
       const turn = async (role: AiRun['role'], prompt: string, effort = ''): Promise<{ data: PlanData; run: AiRun }> => {
         const form = prev === null ? PLAN_SCHEMA : CHANGE_SCHEMA;
         const r = await ask({ role, prompt, schema: inp.meta.uiPages === undefined ? form : withPages(form), resume: session, seen, effort, ...(role === 'planner' ? { minutes: firstMinutes(groupIds, a.timed ? a.minutes : 0) } : {}) }); // a failed one goes on as 'fix', at the normal effort
@@ -849,6 +852,13 @@ async function plan(a: Args): Promise<number> {
         if (r.run.session !== 'unknown') session = r.run.session;
         const d = arrange(r.data as PlanData).data, rows: unknown = (r.data as Json | null)?.screen_changes;
         for (const x of Array.isArray(rows) ? rows as (Json | null)[] : []) if (String(x?.for ?? '').toUpperCase().split(/[^A-Z0-9]+/).some((w) => yes.has(w))) askedFor.add(flat(String(x?.was ?? '')));
+        if (a.last) for (const x of Array.isArray(rows) ? rows as (Json | null)[] : []) {
+          const was = flat(String(x?.was ?? '')), now = flat(String(x?.now ?? '')), ids = String(x?.for ?? '').toUpperCase().split(/[^A-Z0-9]+/);
+          const mine = inp.findings.map((f) => f.id).filter((id) => ids.includes(id));
+          if (mine.length === 0 || now === '') continue;
+          namedNow.add(was);
+          if (prev?.screen_changes?.some((y) => y.was === was && y.now === now) === true) inp.ctx.held = [...(inp.ctx.held ?? []), ...mine];
+        }
         for (const id of [...(d.changes ?? []).map((c) => c.task), ...(d.tasks ?? []).map((t) => t.id), ...d.plans.flatMap((p) => p.tasks.map((t) => t.id))]) named.add(id);
         return { data: r.data as PlanData, run: r.run };
       };
@@ -949,6 +959,7 @@ async function plan(a: Args): Promise<number> {
             const a = done.data.answers.find((y) => y.finding === x.id);
             if (a !== undefined && !a.real && LEFT.test(a.how)) left.push({ finding: x.id, how: a.how.replace(LEFT, ''), rows, ...(x.reader === undefined ? {} : { reader: x.reader }) });
           }
+          sentBack.push(...rows.filter((x) => !(done.data.screen_changes ?? []).some((y) => y.was === x.was)).map((x) => `"${x.was}" to "${x.now}"`));
           record.screens_sent_back = [...((record.screens_sent_back as Json[] | undefined) ?? []), ...rows.map((x) => ({ was: x.was, now: x.now, kept: (done.data.screen_changes ?? []).some((y) => y.was === x.was) }))];
           save();
         }
@@ -1133,7 +1144,7 @@ async function plan(a: Args): Promise<number> {
       }
       if (startDir !== '') rmSync(startDir, { recursive: true, force: true });
       startDir = startAgain = '';
-      return { ...done, open, left, parts };
+      return { ...done, open, left, parts, named: [...namedNow], sentBack };
     };
 
     const tooBig = (gs: Group[]): void => { for (const x of bigGroups(gs)) say(`  ⚠ ${x.split(':')[0]}: it goes on, but a turn for it may run out of time, and its readers see less of each`); };
@@ -1440,7 +1451,7 @@ async function plan(a: Args): Promise<number> {
         };
         if (look === undefined && adds.length > 0) {
           const its = adds.map((o) => { const x = asked.find((y) => y.id === o.id) as Open; return { by: 0, plans: [Number(x.plan)], group: groupOf(x.plan), serious: true, text: oneLine(`${x.what} Without it a person loses: ${x.screen?.lost}. Wanted: ${x.screen?.change}. Their words: "${o.words}"`) }; });
-          look = { first: start1, found: numbered(its).map((x) => ({ ...x, f: { ...x.f, text: `${WANTED} ${x.f.text}. Name this finding in the \`for\` of that screen change, and change no other screen.` } })), answers: [], next: 0, open: null };
+          look = { first: start1, found: numbered(its).map((x) => ({ ...x, f: { ...x.f, text: `${WANTED} ${x.f.text}. Name this finding in the \`for\` of that screen change, and change no other screen. When a change that the plan already has does it, send that one again word for word, with this finding in its \`for\`, and answer real true with the task that does it.` } })), answers: [], next: 0, open: null };
         }
         if (look === undefined) {
           if (!a.last) say('▶ a fresh reader holds all plans beside each other…');
@@ -1467,7 +1478,7 @@ async function plan(a: Args): Promise<number> {
             const its = [...found.filter((x) => x.group === i + 1), ...asks].filter((x) => !(state.tried ?? []).includes(x.f.id));
             // the mend of this group came with another screen: now each finding alone, so that one that needs the screen holds up no other
             const before = state === l.end ? l.screens?.[`group ${g.nr}`] : undefined;
-            for (const batch of before === undefined ? [its] : its.map((x) => [x])) {
+            for (const batch of before === undefined && adds.length === 0 ? [its] : its.map((x) => [x])) {
               if (batch.length === 0) continue;
               const was = parts[i] as PlanData, told = batch.map(({ f }) => (before === undefined ? f : { ...f, text: `${f.text} (The first mend was not taken: it came with ${before}. Mend it without a change of an agreed screen.)` }));
               say(`Group ${g.nr} of ${of}: ${g.title} — ${told.length} finding(s) after that look`);
@@ -1487,10 +1498,20 @@ async function plan(a: Args): Promise<number> {
                 why = oneLine(e.message);
                 if (adds.length === 0) say(`  the mend of group ${g.nr} is not taken: ${why.slice(0, 300)}`);
               }
-              if (adds.length > 0 && m !== null && otherScreens(was, m.data).length === 0) why = `the planner changed no screen: ${m.data.answers.map((x) => oneLine(x.how)).join('; ')}`;
+              // an entry is added only by a change of a screen that the planner named for it, a new one or one that the plan has (one change may do for two)
+              const covered = (d: NonNullable<typeof m>): boolean => (d.data.screen_changes ?? []).some((x) => d.named.includes(x.was));
+              const back = adds.length === 0 || m === null ? [] : (was.screen_changes ?? []).filter((x) => !(state.first.parts[i]?.screen_changes ?? []).some((y) => y.was === x.was) && !(m?.data.screen_changes ?? []).some((y) => y.was === x.was));
+              if (adds.length > 0 && m !== null && batch.some((x) => !asks.includes(x)) && !covered(m)) why = `the planner named no change of a screen for it: ${m.data.answers.map((x) => oneLine(x.how)).join('; ')}`;
+              else if (back.length > 0) why = `it takes back what was just added: ${back.map((x) => `"${x.was}" to "${x.now}"`).join('; ')}`;
+              // by what happened, not by its words: this mend had another screen, which was sent back, and without it the planner mends nothing
+              const gone = a.last && adds.length === 0 && why === '' && m !== null && m.data.answers.some((x) => !x.real && batch.some((y) => y.f.id === x.finding)) ? m.sentBack.join('; ') || (before ?? '') : '';
+              if (gone !== '') {
+                why = `it came only with a change of an agreed screen (${gone})`;
+                l.screens = { ...l.screens, [`group ${g.nr}`]: gone, ...Object.fromEntries(batch.map((x) => [x.f.id, gone])) };
+              }
               if (adds.length > 0 && why !== '') {
                 keep(l.first); // the next try begins anew
-                fail(`${adds.map((o) => o.id).join(', ')} ${NOT_ADDED}: ${why}. ${P}${LAST_LOOK_SUFFIX} keeps the entry, and the question stays open`);
+                fail(`${adds[l.found.findIndex((x) => x.f.id === batch[0]?.f.id)]?.id ?? adds.map((o) => o.id).join(', ')} ${NOT_ADDED}: ${why}. Nothing of this --add is written. ${P}${LAST_LOOK_SUFFIX} keeps the entry, and the question stays open`);
               }
               nowGroup = 0;
               if (m === null || why !== '') l.answers.push(...told.map((f) => ({ finding: f.id, real: false, how: `not mended: ${why}`, task: '' })));
