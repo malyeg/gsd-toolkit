@@ -40,7 +40,7 @@ import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
 import type { Said } from './foreman-limits.ts';
 import { allRefs, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedPlaces, managedProblem, movedRefs, movedRemote, ownEnv, ownerFiles, ownerFilesChanged, probeProblem, probeScript, projectSettingsProblem, remoteRefs, secretFiles, settingsProblem, treeState, keptChanged, ADDS_GAPS, PLANS_CHANGE, plansAndStamp, STAMPS, stampBack, stampOnly } from './foreman-limits.ts';
-import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview } from './foreman-review.ts';
+import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, wallHolds } from './foreman-review.ts';
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, finishInto, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
@@ -207,6 +207,8 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
   const { pd, p } = phaseDir(top, branch) as { pd: string; p: string };
   const reviewFile = `${pd}/${p}-REVIEWS.md`, designFile = `${pd}/${p}-DESIGN-REVIEW.md`, hashOf = (t: string): string => createHash('sha256').update(t).digest('hex');
+  /** when this run began, and the waiting rounds of an earlier one that it named already */
+  const began = Date.now(), told = new Set<string>();
   // looked up only now: the one that held it until here may have started a job in the meantime
   const openJob = jobs().find((j) => isFile(`${dir}/jobs/${j}/ask.json`) && !isFile(`${dir}/jobs/${j}/record.json`));
   const free = (): void => releaseWriter(top, token, process.env, process.pid);
@@ -1320,6 +1322,10 @@ async function runPhase(o: RunAsk): Promise<number> {
     const g = groupReview(pd, p) as GroupReview;
     if (g.odd.length > 0) halt(`nobody can say which plans a review round is about: ${g.odd.join('; ')}`);
     const now = roundsNow() as NonNullable<ReturnType<typeof roundsNow>>, label = now.s.next;
+    for (const r of now.s.used.filter((x) => x.at < began && !told.has(x.label))) {
+      told.add(r.label);
+      say(`• review of ${r.label}: taken from an earlier run, made on ${new Date(r.at).toISOString().slice(0, 16).replace('T', ' ')} UTC; the plans and the code are as they were`);
+    }
     if (label === null) {
       const head = chomp(git(top, ['rev-parse', 'HEAD']).stdout);
       if (now.s.text !== '') saveRounds(now.s.text);
@@ -1373,7 +1379,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     const args = codexReviewArgs({ wt: top, gitDir, secrets, readRoots: wall.readRoots, mcpOff: wall.mcpOff, out: `${run}/report.tmp`, compact: env[COMPACT_ENV] ?? '', ...(blind === undefined ? {} : { blind }) });
     const see = (f: string): number | null => spawnSyncX('codex', codexSandboxArgs(args, [isDir(f) ? 'ls' : 'cat', f]), { cwd: top, env: renv, encoding: 'utf8', timeout: 20_000 }).status;
     const open = blind === undefined ? `${main}/.git/HEAD` : `${pd}/${p}-GROUPS.md`, shut = [...secrets.filter(readable), ...(blind === undefined ? [] : [gitDir, `${gitDir}/HEAD`, ...blind])];
-    if (see(open) !== 0 || shut.some((f) => see(f) === 0)) halt("the reviewer's limits do not hold here (Codex): do the review by hand");
+    if (!wallHolds(see(open), shut.map(see))) halt("the reviewer's limits do not hold here (Codex), or nobody can say so: do the review by hand");
     await job(kind, step, { cmd: 'codex', args, env: renv, input: text, ...(round === undefined ? {} : { round }) }, run); // finish() saves the report
   }
   // functions, not constants: loop() above has started before a line down here is reached
@@ -1473,7 +1479,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if ((only !== '' && aboutHash(pd) !== only) || !stillHolds(x)) return null; // the plans, or what an answer is about, moved meanwhile: the answers in the prompt are about others
     const id = `${String(jobs().length + 1).padStart(3, '0')}-${kind}`, jd = `${dir}/jobs/${id}`;
     // gsdt-plan over groups: the first turn of a big one may be silent for half an hour, and what it finished is kept outside the worktree
-    const inGroups = PLANNERS.includes(kind) && groupsAhead(top, pd, p, n).groups;
+    const inGroups = PLANNERS.includes(kind) && run !== '' && groupsAhead(top, pd, p, n).groups;
     mkdirSync(jd, { mode: 0o700 });
     publish(`${jd}/before.json`, { ...(inGroups ? { steps: planSteps(top, p) } : {}), kind, step, done: builtPlans(pd, p).done, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), ...(heldRows().length > 0 ? { holds: readFileSync(designFile, 'utf8') } : {}), ...(isFile(designFile) ? { design: hashOf(readFileSync(designFile, 'utf8')) } : {}), ...(said === undefined ? {} : { said }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...(x.round === undefined ? {} : { round: x.round }), ...(Object.keys(x.decided ?? {}).length === 0 ? {} : { decided: x.decided }) } satisfies Before);
     say(`▶ ${kind}…`);
@@ -1718,7 +1724,8 @@ async function runPhase(o: RunAsk): Promise<number> {
         if (s.text !== '') saveRounds(s.text);
         return ['moved_on', '', 0];
       }
-      if (why === '') why = 'it has the same words as the other first round';
+      const ask = roundsNow()?.ask(r.label);
+      if (why === '') why = ask !== undefined && !madeRounds(top, r.label, ask).some((x) => x.body === lf(text)) ? 'what it was given to read changed while it was made' : 'it has the same words as the other first round';
     }
     return ['failed', `the review of ${r.label} does not count: ${why}`, limitSaid(end, jd, text)];
   }

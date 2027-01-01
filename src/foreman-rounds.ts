@@ -3,7 +3,7 @@
 // (src/group-review.ts). docs/plan-foreman-groups.md. Tests: tests/ts/p22-foreman.test.ts, tests/node/foreman-groups.test.ts.
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { isFile, lf } from './common.ts';
+import { git, isFile, lf } from './common.ts';
 import { reviewPrompt } from './foreman-review.ts';
 import { groupReview, readRounds, roundMark } from './group-review.ts';
 import type { GroupReview, RoundText } from './group-review.ts';
@@ -38,8 +38,16 @@ export function roundPrompt(repo: string, pd: string, n: string, P: string, labe
 
 // ── where a round waits ─────────────────────────────────────────────────────
 
-/** by all that it was given to read: what was asked with other words, plans or requirements is another round */
-const rootOf = (repo: string, label: string, prompt: string): string => `${reviewRoot(repo)}/rounds-${createHash('sha256').update(JSON.stringify([label, prompt])).digest('hex').slice(0, 24)}`;
+/** the code as it stands, committed or not; of the planning files a round gets what it needs in its question, and they change between two rounds */
+function codeNow(repo: string): string {
+  const h = createHash('sha256'), not = ['--', '.', ':(exclude,top).planning'];
+  h.update(git(repo, ['ls-tree', 'HEAD']).stdout.split('\n').filter((l) => !l.endsWith('\t.planning')).join('\n'));
+  h.update(git(repo, ['diff', '--binary', 'HEAD', ...not]).stdout);
+  for (const f of git(repo, ['ls-files', '-z', '--others', '--exclude-standard', ...not]).stdout.split('\0')) if (f !== '' && isFile(`${repo}/${f}`)) h.update(`\0${f}\0`).update(readFileSync(`${repo}/${f}`));
+  return h.digest('hex');
+}
+/** by all that it was given to read: what was asked with other words, plans or requirements, or about other code, is another round */
+const rootOf = (repo: string, label: string, prompt: string): string => `${reviewRoot(repo)}/rounds-${createHash('sha256').update(JSON.stringify([label, prompt, codeNow(repo)])).digest('hex').slice(0, 24)}`;
 /** a folder for this round, outside the worktree; `report.md` in it = Codex ended and said something */
 export function roundRun(repo: string, label: string, mark: string, prompt: string): string {
   const root = rootOf(repo, label, prompt);
@@ -75,22 +83,30 @@ function stays(was: GroupReview, r: RoundText): boolean {
   return x?.state === 'good' || (asks.length > 0 && asks.every((a) => nthOf(a) > 0 && nthOf(a) !== (r.nth || 1)));
 }
 
+/** the title that this code writes: no word of anybody */
+const OURS = /^# Cross-AI Plan Review — Phase \S+, by group[ \t]*\n*/m;
 /**
  * The next round to make, or (null) none, and then the whole file. Before that there is no text: half a review never stands in the phase.
- * Of two that were made under one name the later good one counts. `old` = the review that is there.
+ * Of two that were made under one name the later good one counts. `old` = the review that is there: what stands in it outside the rounds stays, and
+ * its front matter. `used` = the made rounds that are in it.
  */
-export function roundsSoFar(pd: string, P: string, who: string, made: MadeRound[], old = read(`${pd}/${P}-REVIEWS.md`)): { next: string | null; text: string } {
+export function roundsSoFar(pd: string, P: string, who: string, made: MadeRound[], old = read(`${pd}/${P}-REVIEWS.md`)): { next: string | null; text: string; used: MadeRound[] } {
   const was = groupReview(pd, P, old);
   if (was === null) throw new Error(`phase ${P} is not planned in groups`);
   // a good review is never written anew, not even to tidy it: whatever this code cannot place would be lost
-  if (was.rounds.every((r) => r.state === 'good')) return { next: null, text: old };
+  if (was.rounds.every((r) => r.state === 'good')) return { next: null, text: old, used: [] };
   const kept = readRounds(old).filter((r) => r.part !== '' && stays(was, r)).map((r) => ({ part: r.part, nth: r.nth, text: `## ${r.head}\n\n${r.mark === '' ? '' : `Plans read: ${r.mark}\n\n`}${r.text.trim()}\n` }));
   const asked = was.rounds.flatMap((r) => r.asks), fresh = new Map<string, MadeRound>();
   for (const r of [...made].sort((a, b) => a.at - b.at)) if (asked.includes(r.label) && roundFault(pd, P, who, r) === '') fresh.set(r.label, r);
   const all = [...kept, ...[...fresh.values()].map((r) => ({ part: partOf(r.label), nth: nthOf(r.label), text: roundText(who, r) }))];
   const order = was.rounds.map((r) => r.part);
   all.sort((a, b) => order.indexOf(a.part) - order.indexOf(b.part) || a.nth - b.nth);
-  const text = `---\nphase: ${JSON.stringify(P)}\nreviewers: [${who.toLowerCase()}]\n---\n\n# Cross-AI Plan Review — Phase ${P}, by group\n\n${all.map((x) => x.text).join('\n')}`;
+  // what somebody wrote outside the rounds, and who reviewed before: word for word, where it stood
+  const parts = readRounds(old), before = (parts[0]?.part === '' ? parts[0].text : '').replace(OURS, '').trim(), after = (parts.length > 1 && parts.at(-1)?.part === '' ? parts.at(-1)?.text ?? '' : '').trim();
+  const top = /^---\n([\s\S]*?)\n---\n/.exec(old)?.[1]?.split('\n') ?? [], named = top.map((l) => /^reviewers:[ \t]*\[(.*)\][ \t]*$/.exec(l)?.[1]).find((x) => x !== undefined), other = named === undefined && top.some((l) => /^reviewers:/.test(l));
+  const reviewers = [...new Set([...(named ?? '').split(',').map((x) => x.trim()).filter((x) => x !== ''), who.toLowerCase()])];
+  const head = [`phase: ${JSON.stringify(P)}`, ...(other ? [] : [`reviewers: [${reviewers.join(', ')}]`]), ...top.filter((l) => !/^phase:/.test(l) && (other || !/^reviewers:/.test(l)))];
+  const text = `---\n${head.join('\n')}\n---\n\n# Cross-AI Plan Review — Phase ${P}, by group\n\n${before === '' ? '' : `${before}\n\n`}${all.map((x) => x.text).join('\n')}${after === '' ? '' : `\n${after}\n`}`;
   const now = groupReview(pd, P, text) as GroupReview, next = now.rounds.flatMap((r) => r.asks)[0] ?? null;
-  return { next, text: next === null && now.rounds.every((r) => r.state === 'good') ? text : '' };
+  return { next, text: next === null && now.rounds.every((r) => r.state === 'good') ? text : '', used: [...fresh.values()] };
 }

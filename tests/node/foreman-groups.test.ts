@@ -176,6 +176,45 @@ it('a good round that stands in the file is not paid again, a failed one is', as
   assert.ok(readFileSync(`${pd}/01-REVIEWS.md`, 'utf8').includes(text.slice(text.indexOf('## Codex Review (group 1)'), at).trim()));
 });
 
+it('the owner takes a review out: it comes back from the rounds that wait, and that is said; after a change of the code it is made anew', async (w) => {
+  const pd = inGroups(w, 3, 3), gone = (): void => { w.git(w.wt, 'rm', '-q', '.planning/phases/01-x/01-REVIEWS.md'); w.git(w.wt, 'commit', '-qm', 'no review'); };
+  const first = await begin(w);
+  assert.equal(parts(w).length, 3, first.out + first.err);
+  gone();
+  const back = await begin(w);
+  assert.equal(parts(w).length, 3, 'nothing that it could read has changed');
+  assert.match(back.out, /review of group 1: taken from an earlier run, made on \d{4}-\d\d-\d\d/);
+  gone();
+  writeFileSync(`${w.wt}/prices.ts`, 'export const zero = 0;\n');
+  w.git(w.wt, 'add', '-A');
+  w.git(w.wt, 'commit', '-qm', 'code');
+  const r = await begin(w);
+  assert.deepEqual(parts(w).slice(3), ['1', '2', 'seams'], r.out + r.err);
+  assert.doesNotMatch(r.out, /taken from an earlier run/);
+  assert.deepEqual(states(pd), ['good', 'good', 'good']);
+});
+
+it('what a round was given to read changed while it was made: it does not count, and the reason is the true one', async (w) => {
+  inGroups(w, 3, 3);
+  codexWays(w, { 1: 'context' });
+  const r = await begin(w);
+  const jobs = `${w.state()}/jobs`, said = (JSON.parse(readFileSync(`${jobs}/${readdirSync(jobs).sort()[0]}/record.json`, 'utf8')) as { said: string }).said;
+  assert.equal(said, 'the review of group 1 does not count: what it was given to read changed while it was made');
+  assert.deepEqual(parts(w), ['1', '1', '2', 'seams'], r.out + r.err);
+});
+
+it('gsd-core plans a phase of many promises: its job has the silent minutes of every other job', async (w) => {
+  const pd = inGroups(w, 41, 41);
+  for (const f of ['01-01-PLAN.md', '01-02-PLAN.md']) w.git(w.wt, 'rm', '-q', `.planning/phases/01-x/${f}`);
+  writeFileSync(`${pd}/01-GROUPS.md`, '# a list of somebody\n');
+  w.git(w.wt, 'add', '-A');
+  w.git(w.wt, 'commit', '-qm', 'no plans yet');
+  await begin(w);
+  const jobs = `${w.state()}/jobs`, plan = readdirSync(jobs).find((x) => /-plan$/.test(x));
+  assert.ok(plan !== undefined, readdirSync(jobs).join());
+  assert.equal((JSON.parse(readFileSync(`${jobs}/${plan}/ask.json`, 'utf8')) as { idleMs: number }).idleMs / 60_000, 30);
+});
+
 it('a review that somebody changed and did not commit is not written over', async (w) => {
   const pd = inGroups(w, 3, 3);
   writeFileSync(`${pd}/01-REVIEWS.md`, '# mine\n');

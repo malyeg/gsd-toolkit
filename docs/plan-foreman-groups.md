@@ -16,7 +16,7 @@ Status: **building**, 2027-01-01: points 1 to 5 are built, with one real round o
 limit wait, `prepare`, brave or careful, `<P>-FINDINGS.md`, `gsdt-plan --replan`, "mend it before group N" and the last look with its question stay as they are. New is one small file,
 `src/foreman-rounds.ts`: the prompt of a round, its run folder, and putting the rounds together. The seams get `<P>-GROUPS.md` and all plans without their proofs (`plansTogether`); what is too long for that is named as files to open.
 
-**3. Where it can break.** A finished round waits in its run folder (in the git directory, by the hash of all that it was given to read). `<P>-REVIEWS.md` is written once, in one commit, when all rounds are good.
+**3. Where it can break.** A finished round waits in its run folder (in the git directory, by the hash of all that it was given to read, the code too). `<P>-REVIEWS.md` is written once, in one commit, when all rounds are good.
 
 | What happens | The next start |
 |---|---|
@@ -42,7 +42,7 @@ A replan by `gsdt-plan` makes no round old. Only plans that a person changed by 
 
 **5. The owner's, always:** product, money, privacy, law, stored data, rights, screens, leaving a security finding open, the merge. **One needless question goes:** a round that says more than
 its numbered findings (a summary is enough) gives one extra "part that code cannot read", and brave asks about each: seven for three groups. New: when code did read findings in that part, the job that checks
-them says whether the rest holds another concern, with words copied from each section of that part, which code looks up there. Yes, or not sure: asked. No: settled, listed before the merge, and the planner still gets the part word for word. A part with no finding that code can read is asked, as today. "No" counts only with the words that the job read; no answer is not sure. That the
+them says whether the rest holds another concern, with words copied from each section of that part, which code looks up there. Yes, or not sure: asked. No: settled, but never where code itself reads in that rest (its headings too) a severity, a word of security, or that the reviewer did not see all. A settled rest is listed before the merge, and the planner gets it as words to read and answer like a finding (`--foreman-rest`), never as "wrong": so a wrong no costs a look and not a fault. What it finds there that only the owner decides (money, privacy, law, data, rights, or not sure) it says so, and that stands open in the plan and is asked before the build. There is no list of such words: in the seven kept rounds of a big practice phase it would have asked about all 7 parts. A part with no finding that code can read is asked, as today. "No" counts only with the words that the job read; no answer is not sure. That the
 reviewer could not look at something, or was cut short, is a concern, and code looks for such words itself. What touches the list above is asked, also when the job calls it small.
 
 **6. Red first.** `tests/ts/p22-foreman.test.ts`: the prompt of a round, what is made next, a bad round never counts, the walls of the two first rounds. `tests/ts/p21-planner.test.ts`: "leave it" keeps a round good.

@@ -91,6 +91,7 @@ const out=a[a.indexOf('-o')+1],cw=here+'/codex-ways',nth=fs.readFileSync(here+'/
 if(does==='hang'){fs.writeFileSync(here+'/hangs','1');setInterval(()=>{},1000);return}
 if(does==='limit'){fs.writeFileSync(out,"You've hit your usage limit. Try again in 2 seconds.");process.exit(0)}
 if(does==='empty')process.exit(0);
+if(does==='context')fs.appendFileSync('.planning/phases/01-x/01-CONTEXT.md','\\nmore\\n');
 if(does==='plan')fs.appendFileSync('.planning/phases/01-x/01-01-PLAN.md','\\nby hand\\n');
 if(/Only where the groups meet/.test(ask)){fs.writeFileSync(out,does==='none'?'':'No findings.\\n');process.exit(0)}
 if(/Only group \\d+ is reviewed here/.test(ask)){fs.writeFileSync(out,[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\n- **HIGH**: no test for case '+nth+', '+m[1]+'-PLAN.md:3. Add one.\\n').join('\\n')+(does==='short'?'':'\\n'+('Call '+nth+' held the plans against the code, file by file. ').repeat(6)+'\\n'));process.exit(0)}

@@ -16,6 +16,9 @@ const read = (f: string): string => {
   }
 };
 
+/** From the codes that `codexSandboxArgs` gave back: what has to be open is, and all the rest is shut. null = it ran out of time or never started: nobody knows, so it is not shut. */
+export const wallHolds = (open: number | null, shut: (number | null)[]): boolean => open === 0 && shut.every((x) => x !== 0 && x !== null);
+
 /** `round`: one round of a phase in groups: only these plans, and what this round is for (src/foreman-rounds.ts) */
 export function reviewPrompt(repo: string, pd: string, n: string, p: string, round?: { plans: string[]; about: string }): string {
   const plans = round?.plans ?? readdirSync(pd).filter((f) => f.endsWith('-PLAN.md')).sort();

@@ -13,7 +13,11 @@ becomes its release notes.
   where the groups meet. A good round is kept when the foreman is stopped or Codex reaches its usage limit, and it is not paid again. `<P>-REVIEWS.md` is written once, when all rounds are good.
 - The second reader of a big group cannot see what the first one found: git, the review file and the foreman's own records are shut for both, and that is tried before each round.
 - In a brave phase the foreman asks less about a review: the words around the numbered findings (often only a summary) are asked about only when they may hold another concern.
-  What it settled there stands in the list before the merge.
+  The planner still reads those words and answers them. When it says that something in them is yours to decide (money, privacy, law, data, rights), you are asked
+  before the build. Both stand in the list before the merge.
+- "No findings" under one plan no longer hides what a reviewer wrote about another plan, or that it could not open one.
+- A review that is good is never written again, and what you wrote in the file yourself stays when a round is made anew. A round of an earlier run is used again only
+  when the code is as it was, and the foreman says so.
 - With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
 - A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.
 - `gsdt-plan --help` now says it as it is: a plan that is too long is cut in two, and only one that cannot be cut is saved whole, with a warning.

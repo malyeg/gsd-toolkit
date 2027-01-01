@@ -24,9 +24,9 @@ import { uiLookState } from '../../src/ui.ts';
 import { handChecksChanged } from '../../src/uat.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { darkRests, groupReview, readRounds, roundMark } from '../../src/group-review.ts';
-import { roundsSoFar } from '../../src/foreman-rounds.ts';
+import { madeRounds, roundRun, roundsSoFar } from '../../src/foreman-rounds.ts';
 import type { MadeRound } from '../../src/foreman-rounds.ts';
-import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
+import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, toolDirs, wallHolds } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
 import { pidAlive } from '../../src/sessions.ts';
 import { startJob, waitJob } from '../../src/foreman-job.ts';
@@ -945,13 +945,57 @@ test('rounds: what goes in comes out: a finished review is given back as it is, 
       const all = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1', `${SAYS('01-01')}\n${body}`), made(w, 'group 2', `${SAYS('01-02', 'b')}\n${body}`), made(w, 'seams', body)], '');
       assert.equal(all.next, null, h);
       assert.equal(readRounds(all.text).filter((r) => r.part !== '' && r.findings.some((f) => f.text.includes('the names differ'))).length, 3, `${h}: each round keeps it`);
-      assert.deepEqual(roundsSoFar(w.pd, '01', 'Codex', [], all.text), all, `${h}: the second time`);
+      assert.deepEqual(roundsSoFar(w.pd, '01', 'Codex', [], all.text), { ...all, used: [] }, `${h}: the second time`);
     }
     // a review that somebody else wrote and that is good: not a letter of it is changed
     const mine = `# Mine\n\nby hand\n\n${['group 1', 'group 2', 'seams'].map((x) => `## Codex Review (${x})\n\n${w.mark(x)}\n\n\n- **LOW**: a name\n\n`).join('')}## What was checked\n\n- **HIGH**: my own\n`;
     writeFileSync(file, mine);
     assert.equal(roundsSoFar(w.pd, '01', 'Codex', []).text, mine);
   } finally { w.end(); }
+});
+
+test('rounds: what stands outside of them in the file stays, whoever wrote it, and so do the reviewers at its top', () => {
+  const w = inTwoGroups(3);
+  try {
+    const good = (part: string, body: string): string => `## Gemini Review (${part})\n\n${w.mark(part)}\n\n${body}\n\n`, limit = "You've hit your usage limit.";
+    const old = `---\nphase: 1\nreviewers: [gemini]\nplans_reviewed: [01-01-PLAN.md]\n---\n\n# Cross-AI Plan Review — Phase 01, by group\n\n# Mine\n\n- **HIGH**: my own finding\n\nAnd a word of mine.\n\n${good('group 1', SAYS('01-01'))}${good('group 2', limit)}${good('seams', 'No findings.')}## Findings checked against the code\n\n- **LOW**: a table of mine\n`;
+    const s = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 2', SAYS('01-02', 'b'))], old);
+    assert.equal(s.next, null);
+    for (const x of ['reviewers: [gemini, codex]', 'plans_reviewed: [01-01-PLAN.md]', '# Mine\n\n- **HIGH**: my own finding\n\nAnd a word of mine.', '## Findings checked against the code\n\n- **LOW**: a table of mine']) assert.ok(s.text.includes(x), `${x}\n----\n${s.text}`);
+    assert.ok(!s.text.includes(limit));
+    assert.equal(s.text.match(/^# Cross-AI Plan Review/gm)?.length, 1);
+    // they are asked and answered like any other finding
+    const out = readRounds(s.text).filter((r) => r.part === '');
+    assert.deepEqual(out.flatMap((r) => r.findings.map((f) => /my own finding|a table of mine/.exec(f.text)?.[0])), ['my own finding', 'a table of mine']);
+    assert.deepEqual(readRounds(s.text).map((r) => r.part), ['', 'group 1', 'group 2', 'seams', '']);
+  } finally { w.end(); }
+});
+
+test('rounds: one that waits is for the code as it was; the planning files are in its question', () => {
+  const w = inTwoGroups(3), g = (...a: string[]): void => { spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: w.pd }); };
+  try {
+    writeFileSync(`${w.pd}/a.ts`, 'one\n');
+    g('add', '-A'); g('commit', '-qm', 'x');
+    const keep = (): void => writeFileSync(`${roundRun(w.pd, 'seams', w.mark('seams'), 'ask')}/report.md`, 'No findings.'), there = (): number => madeRounds(w.pd, 'seams', 'ask').length;
+    keep();
+    assert.equal(there(), 1);
+    mkdirSync(`${w.pd}/.planning`);
+    writeFileSync(`${w.pd}/.planning/STATE.md`, 'x');
+    assert.equal(there(), 1, 'not committed');
+    g('add', '-A'); g('commit', '-qm', 'planning');
+    assert.equal(there(), 1, 'and committed');
+    for (const change of [() => writeFileSync(`${w.pd}/a.ts`, 'two\n'), () => writeFileSync(`${w.pd}/b.ts`, 'new\n'), () => { g('add', '-A'); g('commit', '-qm', 'code'); writeFileSync(`${w.pd}/a.ts`, 'three\n'); g('commit', '-qam', 'code again'); }]) {
+      change();
+      assert.equal(there(), 0);
+      keep();
+      assert.equal(there(), 1);
+    }
+  } finally { w.end(); }
+});
+
+test('the wall of a review: what ran out of time or never started is not shut', () => {
+  assert.equal(wallHolds(0, [1, 2]), true);
+  for (const [open, shut] of [[0, [1, null]], [0, [1, 0]], [null, [1]], [1, [1]]] as const) assert.equal(wallHolds(open, [...shut]), false, JSON.stringify([open, shut]));
 });
 
 test('rounds: a second first round with the very words of the other one is asked for again', () => {
