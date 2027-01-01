@@ -863,6 +863,15 @@ function layoutHash(pdir: string, p: string, env?: NodeJS.ProcessEnv): string {
   return (r.status === 0 ? r.stdout.replace(/\n+$/, '') : '') || 'none';
 }
 
+/** The `code:` line of a check for the audit: a `moves:` line in the LAYOUT says nothing about the design, so it counts as if it were not there. */
+export function codeForReview(pdir: string, p: string, code: string): string {
+  let t = '';
+  try { t = readFileSync(`${pdir}/${p}-LAYOUT.md`, 'utf8'); } catch { return code; }
+  const bare = t.split('\n').filter((l) => !/^moves:/.test(l)).join('\n');
+  if (bare === t || !code.includes('+')) return code;
+  return `${code.slice(0, code.indexOf('+'))}+${run('git', ['hash-object', '--stdin'], { input: bare }).stdout.trim()}`;
+}
+
 /** Is `had` (a check's or a film's `code:` line) about the code and the LAYOUT of now? true also when git cannot tell. */
 export function uiInputsSame(checkout: string, pdir: string, p: string, had: string, env?: NodeJS.ProcessEnv, exclude: readonly string[] = []): boolean {
   const now = codeTrees(checkout, env, exclude);

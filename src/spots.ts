@@ -251,6 +251,17 @@ export function readSpots(sel: string): SpotText[] | null {
     };
   });
 }
+/** All the text that is seen, without what the marks name. Another one after the second picture: a message came or went meanwhile, so that picture is not used. */
+export function textOutside(sels: string[]): string {
+  const out: string[] = [], walker = document.createTreeWalker(document.body ?? document.documentElement, 4);
+  const marked = (e: any): boolean => sels.some((s) => { try { return e.closest(s) !== null; } catch { return false; } });
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const e = n.parentElement;
+    if (!e || !/\S/.test(n.nodeValue) || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(e.tagName) || marked(e)) continue;
+    if (e.checkVisibility ? e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : e.getClientRects().length > 0) out.push(n.nodeValue);
+  }
+  return out.join('\n');
+}
 /** Put the fixed texts in: into the first text node of the value, the rest of the value goes. Returns how many elements were changed. */
 export function putSpots(hits: ({ own: string; from: number; to: number; put: string } | null)[]): number {
   const w = window;

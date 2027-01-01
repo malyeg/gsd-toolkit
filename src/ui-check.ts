@@ -21,7 +21,7 @@
 // `task` and `signin` hold one JSON object each (src/ui.ts TaskDef).
 import { captureDigest, COMPARE, comparedFile } from './capture.ts';
 import { onlyNoise } from './png.ts';
-import { backSpots, putSpots, readSpot, readSpots, spotHit, spotOnPage, wipeSpots } from './spots.ts';
+import { backSpots, putSpots, readSpot, readSpots, spotHit, spotOnPage, textOutside, wipeSpots } from './spots.ts';
 import type { Spot, SpotText } from './spots.ts';
 import { createStateObserver } from './ui-state-probes.ts';
 import { inspectLayout, rememberAction } from './ui-probes.ts';
@@ -544,6 +544,8 @@ async function mainButton(page: PwPage, want: string, width: number, height: num
  */
 async function snap(page: PwPage, job: Job, conf: Conf, file: string, fullPage: boolean): Promise<void> {
   const real = path.join(job.out, file), twin = path.join(job.out, COMPARE, file);
+  const sels = (conf.spots ?? []).map((s) => s.sel), text = async (): Promise<string | null> => (sels.length === 0 ? '' : page.evaluate(textOutside, sels).catch(() => null));
+  const then = await text();
   await page.screenshot({ path: real, fullPage, animations: 'disabled' });
   fs.rmSync(twin, { force: true });
   for (let round = 0; conf.spots?.length && round < 3; round++) {
@@ -563,7 +565,10 @@ async function snap(page: PwPage, job: Job, conf: Conf, file: string, fullPage: 
     } catch { n = -1; } finally { held = await page.evaluate(backSpots).catch(() => false); }
     await page.evaluate(wipeSpots).catch(() => {}); // and the next real picture holds nothing of the fixed text
     if (n === 0) break;
-    if (n > 0 && held) break;
+    if (n > 0 && held) {
+      if (then === null || await text() !== then) fs.rmSync(twin, { force: true }); // a message came or went between the two pictures: the real one is compared
+      break;
+    }
     fs.rmSync(twin, { force: true }); // the page changed a spot meanwhile (a clock that ticks): once more
   }
   // only drawing noise away from the picture of the yes: that one is compared, so small steps never add up. Not there, or not readable: byte for byte

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { test } from 'node:test';
 import { gsdt, git, tmp, write } from './g1-helpers.ts';
 import { uiFixCheck, uiFixLook } from './ui-fixture.ts';
-import { uiCheckState, uiCodeState, uiGate } from '../../src/ui.ts';
+import { uiCheckState, uiCodeState, uiGate, uiInputsState } from '../../src/ui.ts';
 
 function setup() {
   const repo = tmp('design');
@@ -436,6 +436,18 @@ test('a moves: line in the layout says nothing about the design: no review is ma
   assert.equal(call('validate').status, 0);
   write(file('LAYOUT'), layout + 'pages: /other\n');
   assert.equal(call('validate').status, 1);
+});
+
+test('a moves: line does not make the audit old by itself', () => {
+  const { repo, dir, file, call } = setup();
+  const check = (): void => { uiFixCheck(dir, '05', 'passed', 'cap1', uiInputsState(repo, dir, '05')); uiFixLook(dir, '05'); };
+  check(); call('audit'); complete(file('UX-AUDIT'));
+  assert.equal(inspectReview(repo, dir, '05', 'audit').problem, '');
+  const layout = readFileSync(file('LAYOUT'), 'utf8');
+  write(file('LAYOUT'), layout + 'moves: /rooms | .when | time after "Saved"\n'); check();
+  assert.equal(inspectReview(repo, dir, '05', 'audit').problem, '');
+  write(file('LAYOUT'), layout + 'main_button: none\n'); check();
+  assert.match(inspectReview(repo, dir, '05', 'audit').problem, /changed: layout, code/);
 });
 
 test('the audit names capture, code and probes; the command prints the record to copy', () => {

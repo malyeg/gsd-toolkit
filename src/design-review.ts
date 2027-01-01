@@ -7,7 +7,7 @@ import { domainHash, domainHashFile, gitIgnored } from './domain.ts';
 import { GROUPS_SUFFIX, plannedGroups } from './plan-groups.ts';
 import { isGapPlan } from './planning.ts';
 import { matchingSummaries } from './roadmap.ts';
-import { uiField, uiFm, uiProbeDigest } from './ui.ts';
+import { codeForReview, uiField, uiFm, uiProbeDigest } from './ui.ts';
 
 export type ReviewKind = 'validate' | 'audit';
 export interface Review {
@@ -351,7 +351,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
     value: [path.relative(repo, f).split(path.sep).join('/'), i === 0 ? layoutHash(f) : domainHashFile(f)],
   }));
   if (!pre) {
-    snapshot.push({ label: 'capture', value: capture }, { label: 'code', value: uiFm(check, 'code') });
+    snapshot.push({ label: 'capture', value: capture }, { label: 'code', value: codeForReview(dir, p, uiFm(check, 'code')) });
     if (probes) snapshot.push({ label: 'probes', value: probes });
   }
   const inputs = digest(snapshot);

@@ -29,8 +29,8 @@ becomes its release notes.
 - Still only for a made-up project, and no whole phase in groups has run this way yet.
 - **A clock or a record number no longer cancels the yes to the screens.** `moves: <page> | <css selector> | <what>` in `<P>-LAYOUT.md` marks a spot that
   changes by itself: `4 digits after "Order:"`, `record number`, `date and time after "Sent" also "just now"`. The check takes a second picture with a fixed
-  text there, and only that one is compared. The look, the owner test and you see the real one. Each mark stands on the sheet. Prices, amounts, counts and
-  words are refused.
+  text there, and only that one is compared. The look, the owner test and you see the real one. Each mark stands on the sheet. Only what is known to be
+  good counts: the whole label, a word that names a record, a date close before the check. All else is compared as it is.
 - **Drawing noise does not count.** A picture that differs by at most 2 of 255 in each colour from the one you said yes to is the same picture.
 - **A change that no picture shows is said in words.** After a yes, each changed file needs one line in `<P>-UI-CHANGES.md`, and a fresh reviewer checks
   it. What a user would see goes on the sheet and asks you; "nothing visible" stands on the proof page.

@@ -125,22 +125,30 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
 
 **Spots** (`src/spots.ts`, `src/png.ts`, the runner `src/ui-check.ts`):
 
-- `<P>-LAYOUT.md` has `moves: <page> | <css selector> | <what>` lines. What: `4 digits after "Order:" or "Bestellung:"`, `record number` (a sign of
-  its own: #4711, AB-0042), `date`, `time` or `date and time after "Sent"`, with `also "just now" or "{n} minutes ago"`. Page: `/orders`, `/orders/*` or `*`.
-- Only the value goes; its words stay compared. No words, other words, another count of digits, a currency, a decimal part, a percent or a unit beside it:
-  compared as it is. A line that names a price, an amount, a count or a word stops the check.
+- `<P>-LAYOUT.md` has `moves: <page> | <css selector> | <what>` lines. What: `4 digits after "Order:" or "Bestellung:"`, `record number` (#4711),
+  `record number after "Ref"` (AB-0042, a9x3k2), `date`, `time` or `date and time after "Sent"`, with `also "just now" or "{n} minutes ago"`. Page: `/orders`,
+  `/orders/*` or `*`.
+- **A spot counts only when it is known to be good; all else is compared as it is.** A word nobody thought of costs one needless question, never a hidden price.
+  Good is: the words of the mark are the whole label before the value, not its end ("Price per order: 1200" is none); the label of a number is made of words that
+  name one record (English, Arabic, German, French, Spanish), any other word stops the check with a message; nothing stands right after a number, no
+  currency, unit or word; a date or a time can be read and lies close before the check, in the zone of this computer or in UTC: a day and a half back, a time
+  alone one hour. A due date, a date to come, "in 3 days": compared.
+- Only the value goes; its words stay compared. A message that came or went between the two pictures: the second one is not used.
 - The second picture is `<P>-SHOTS/compare/<same name>` (the owner test's: `accept/compare/`), only where it differs from the real one. The capture id,
   `Picture hashes`, `WALK.md` and the yes are about it; the sheet, the look and the reviewer's room have the real one.
 - Noise, in every phase: a picture that differs by at most 2 of 255 in each colour from the one of the yes takes that one's bytes for comparing. Always
   held against the yes, so small steps never add up. No yes, or its picture cannot be read: byte for byte.
-- `UI-CHECK.md` lists the marks under `## Not compared`; each is a point on the sheet, so a new one asks. `moves:` lines do not make the design review or
-  the audit old: they say nothing about the design.
+- `UI-CHECK.md` lists the marks under `## Not compared`; each is a point on the sheet, so a new one asks. A `moves:` line in the LAYOUT does not by itself
+  make the design review or the audit old. A new mark does change the picture for comparing once, and then the audit gets one retest.
 
 **Changes that no picture shows** (`src/ui-changes.ts`, a new file `<P>-UI-CHANGES.md`):
 
 - The yes records the commit it saw (`built:`) and what was not committed then (`loose:`). A yes without it, a waiver and a skipped check: as before.
 - `gsdt-ui look` lists each file that changed since, one line each: `- <file>@<blob> | <shown: picture / no picture: what is different / nothing visible: why>
-  | checked by <a fresh reviewer>: <what the change does>`. The base's own commits, `.planning/` and files named as tests need none.
+  | checked by <a fresh reviewer>: <what the change does>`. The base's own commits, `.planning/` and files named as tests
+  (`x.test.ts`, `x_test.go`) need none, and neither do lines of `.gsd.conf` that say nothing about the app.
+- The commit of the yes is gone (a rebase, another clone): git cannot tell what changed, so the step is a new yes.
+- **Known limit**, as with the other reviews: one job can write a line and also sign it as the fresh reviewer. Code sees that somebody signed, not who.
 - `uiGate` names `ui-look|changes` while a line is missing, and no yes holds. `shown:` has to name a picture that did change.
 - "no picture" is a point on the sheet; "nothing visible" stands on the proof page. When git cannot tell, the step stays open.
 

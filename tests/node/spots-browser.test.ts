@@ -26,11 +26,13 @@ const R = path.join(W, 'app'), PD = path.join(R, '.planning/phases/07-shop');
 const f = (n: string): string => path.join(PD, `07-${n}.md`);
 const git = (...a: string[]): void => void gitOk(ENV, R, a);
 const commit = (m: string): void => { git('add', '-A'); git('commit', '-qm', m, '--allow-empty'); };
-let mode: Record<string, string> = { no: '4711', when: '30 December 2026 18:43', id: 'a9x3k2', price: '10.00', word: 'Buy now', color: '#1a7f37' };
+/** a time of the server, this many minutes ago */
+const ago = (min: number, l = 'en-GB'): string => { const d = new Date(Date.now() - min * 60_000), p = (o: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat(l, { ...o, timeZone: 'UTC' }).format(d); return `${p({ day: 'numeric' })} ${p({ month: 'long' })} ${p({ year: 'numeric' })} ${p({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`; };
+let mode: Record<string, string> = { no: '4711', when: ago(600), id: 'a9x3k2', price: '10.00', word: 'Buy now', color: '#1a7f37' };
 const set = (o: Record<string, string>): void => { mode = { ...mode, ...o }; writeFileSync(MODE, JSON.stringify(mode)); };
 let n = 0;
 /** another number, time and id, as each visit makes them */
-const later = (): void => { n++; set({ no: String(4711 + n), when: `${n} May 2027 9:0${n}`, id: `q${n}z8b7${n}` }); };
+const later = (): void => { n++; set({ no: String(4711 + n), when: ago(300 - n * 20), id: `q${n}z8b7${n}` }); };
 
 const SERVER = `
 const http = require('node:http'), fs = require('node:fs'), f = process.argv[2];
@@ -38,12 +40,12 @@ http.createServer((q, r) => {
   const m = JSON.parse(fs.readFileSync(f, 'utf8')), p = new URL(q.url, 'http://x').pathname;
   const head = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Shop</title><style>body{font:16px sans-serif;margin:20px;color:#111;background:#fff}button{font:16px sans-serif;padding:12px;color:#fff;background:' + m.color + '}</style>';
   r.setHeader('content-type', 'text/html');
-  if (p === '/shop') r.end(head + '<h1>Shop</h1><p class="no">Order: ' + m.no + '</p><p>Sent</p><p class="when">' + m.when + '</p><p>Price ' + m.price + '</p><button onclick="o.textContent=\\'Bought\\'">' + m.word + '</button><p id="o"></p>');
+  if (p === '/shop') r.end(head + '<h1>Shop</h1><p class="no">Order: ' + m.no + '</p><p>Sent</p><p class="when">' + m.when + '</p><p>Price ' + m.price + '</p>' + (m.toast ? '<p class="toast">Saved</p><script>new MutationObserver(() => { document.querySelector(".toast").textContent = ""; }).observe(document.querySelector(".no"), { subtree: true, characterData: true })</script>' : '') + '<button onclick="o.textContent=\\'Bought\\'">' + m.word + '</button><p id="o"></p>');
   else if (p === '/ar') r.end(head.replace('lang="en"', 'lang="ar" dir="rtl"') + '<h1>المتجر</h1><p class="no">الطلب: ' + m.arNo + '</p><dl><dt>أُرسل</dt><dd class="when">' + m.arWhen + '</dd></dl><p>السعر ' + m.arPrice + '</p>');
-  else if (p === '/orders') r.end(head + '<h1>Orders</h1><p class="ref">' + m.id + '</p>');
+  else if (p === '/orders') r.end(head + '<h1>Orders</h1><p class="ref">Ref ' + m.id + '</p>');
   else { r.statusCode = p === '/favicon.ico' ? 204 : 404; r.end(); }
 }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`;
-const MARKS = ['moves: /shop | .no | 4 digits after "Order:" or "Bestellung:"', 'moves: * | .when | date and time after "Sent" also "just now"', 'moves: /orders | .ref | record number'];
+const MARKS = ['moves: /shop | .no | 4 digits after "Order:" or "Bestellung:"', 'moves: * | .when | date and time after "Sent" also "just now"', 'moves: /orders | .ref | record number after "Ref"'];
 let PORT = '', kill = (): void => {};
 after(() => kill());
 const layout = (marks: string[] = MARKS): void => w(f('LAYOUT'), ['sketch: skip a test', `url: http://127.0.0.1:${PORT}`, 'user: a buyer', 'pages: /shop', 'main_button: none', ...marks, '', '## Tasks', '', '### T1: Buy', 'start: /shop', 'budget: 4', 'at: 375', `- click: ${mode.word}`, '- see: Bought', ''].join('\n'));
@@ -128,7 +130,7 @@ test('a new time, number and id: nothing is judged again and the yes stays', { s
 
 test('a price, a word, a color or another shape makes the yes old', { skip }, () => {
   const good = { ...mode };
-  for (const [o, why] of [[{ price: '10.01' }, 'price'], [{ word: 'Buy  n0w' }, 'word'], [{ color: '#1a7f3f' }, 'color'], [{ no: '471' }, 'three digits'], [{ when: 'tomorrow' }, 'another word']] as [Record<string, string>, string][]) {
+  for (const [o, why] of [[{ price: '10.01' }, 'price'], [{ word: 'Buy  n0w' }, 'word'], [{ color: '#1a7f3f' }, 'color'], [{ no: '471' }, 'three digits'], [{ when: 'tomorrow' }, 'another word'], [{ when: ago(-3000) }, 'a date to come']] as [Record<string, string>, string][]) {
     set(o);
     if (o.word === undefined) cmd('gsdt-ui', 'check', '7');
     else gsdt(ENV, 'gsdt-ui', ['check', '7'], { cwd: R }); // the job does not find its button: failed, and its pictures are others
@@ -172,10 +174,23 @@ test('a new mark asks the owner; a mark that cannot be read stops the check; wit
   assert.equal(uiApprovalState(PD, '07'), 'stale');
 });
 
+test('a message that goes away between the two pictures: the second one is not used', { skip }, () => {
+  const twins = (): number => readdirSync(path.join(PD, '07-SHOTS/compare')).filter((x) => /shop|t1/i.test(x)).length;
+  layout();
+  cmd('gsdt-ui', 'check', '7');
+  assert.ok(twins() > 0);
+  set({ toast: '1' });
+  cmd('gsdt-ui', 'check', '7');
+  const shop = existsSync(path.join(PD, '07-SHOTS/compare')) ? twins() : 0;
+  assert.equal(shop, 0);
+  set({ toast: '' });
+  layout([]);
+});
+
 test('a right-to-left page with Arabic digits', { skip }, () => {
   const ar = ['moves: /ar | .no | 4 digits after "Order:" or "الطلب:"', 'moves: /ar | .when | date and time after "أُرسل" also "الآن" or "منذ {n} دقائق"'];
   w(f('LAYOUT'), read(f('LAYOUT')).replace('pages: /shop', `pages: /ar\n${ar.join('\n')}`));
-  set({ arNo: '٤٧١١', arWhen: '٣٠ ديسمبر ٢٠٢٦ ١٨:٤٣', arPrice: '١٠٫٠٠' });
+  set({ arNo: '٤٧١١', arWhen: ago(200, 'ar-EG'), arPrice: '١٠٫٠٠' });
   all();
   set({ arNo: '٤٧١٢', arWhen: 'منذ ٥ دقائق' });
   again();
