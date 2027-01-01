@@ -1494,6 +1494,8 @@ export function uiLayoutTemplate(file: string, n: string): void {
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 

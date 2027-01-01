@@ -7,6 +7,16 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Next
+
+- **A clock or a record number no longer cancels the yes to the screens.** `moves: <page> | <css selector> | <what>` in `<P>-LAYOUT.md` marks a spot that
+  changes by itself: `4 digits after "Order:"`, `record number`, `date and time after "Sent" also "just now"`. The check takes a second picture with a fixed
+  text there, and only that one is compared. The look, the owner test and you see the real one. Each mark stands on the sheet. Prices, amounts, counts and
+  words are refused.
+- **Drawing noise does not count.** A picture that differs by at most 2 of 255 in each colour from the one you said yes to is the same picture.
+- **A change that no picture shows is said in words.** After a yes, each changed file needs one line in `<P>-UI-CHANGES.md`, and a fresh reviewer checks
+  it. What a user would see goes on the sheet and asks you; "nothing visible" stands on the proof page.
+
 ## 0.49.0
 
 **Not proven yet.** Each of these fixes was tested by itself; they have not run together in a whole phase. Nothing has been built yet from a plan that was cut, or from a
