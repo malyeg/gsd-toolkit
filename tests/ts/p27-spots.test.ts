@@ -50,6 +50,7 @@ test('a label is good only when it names a record: a price, a count, or a word n
   for (const l of ['Order', 'Your order:', 'Order number', 'Booking no.', 'Invoice Nr.', 'Ticket ID', 'Reference code', 'Ihre Bestellung:', 'Rechnungsnummer', 'Votre commande', 'Número de pedido', 'رقم الطلب']) assert.equal(typeof readSpot(`/ | .v | 4 digits after "${l}"`), 'object', l);
   for (const l of ['Total:', 'Guests', 'Number of orders', 'Orders', 'Tickets sold', 'Revenue:', 'Salary:', 'Kosten:', 'Saldo:', 'Users:', 'Sales:', 'Deposit', 'Budget:', 'Shipping:', 'Gesamtbetrag:', 'Umsatz:', 'In cart:', 'Order total', 'Price $', 'Room %',
     'المجموع:', 'Заказ:', 'Beställning:', 'Order 1', 'Paid']) { refused(`4 digits after "${l}"`); refused(`record number after "${l}"`); }
+  refused('4 digits after "Your:"'); // small words alone name nothing
   refused('4 digits after "Order:" or "Total:"');
   assert.match(String(readSpot('/ | .v | 4 digits after "Kosten:"')), /"Kosten:" is no name of a record that gsdt knows .* compared as it is/);
   for (const what of ['4 digits', 'number', 'text', 'date', 'date and time', '0 digits after "Order"', '4 digits after "Order" also "just now"', '4 digits after Order']) refused(what);
@@ -59,6 +60,7 @@ test('a label is good only when it names a record: a price, a count, or a word n
 test('a record number: with a # it needs no words, without one it does', () => {
   const w = 'record number', r = 'record number after "Ref"';
   assert.equal(out(w, 'Sent as #4711'), 'Sent as #0000');
+  assert.equal(out(w, '#4711; #4712'), null, 'two of them: nobody knows which');
   assert.equal(out(r, 'Ref AB-0042'), 'Ref AB-0000');
   assert.equal(out(r, 'Ref a9x3k2'), out(r, 'Ref q1z8bb7'));
   assert.equal(out(r, 'a9x3k2', { above: 'Ref' }), 'xxxxxxxx');
@@ -80,9 +82,10 @@ test('a date or a time is a clock only when it lies close before the check, in t
   const t = 'time after "Updated" or "Opens at" or "Duration"';
   assert.equal(out(t, 'Updated 19:42'), 'Updated 00:00');
   assert.equal(out(t, 'Updated 7:42 PM'), 'Updated 00:00 ##');
-  for (const x of ['Updated 7:42 AM', 'Updated 20:30', 'Updated 19.42', 'Updated 25:10', 'Updated 19:75', 'Updated soon', 'Opens at 08:15', 'Duration 01:25']) assert.equal(out(t, x), null, x);
+  for (const x of ['Updated 7:42 AM', 'Updated 20:30', 'Updated 19.42', 'Updated 25:10', 'Updated 19:75', 'Updated 18:75', 'Updated soon', 'Opens at 08:15', 'Duration 01:25']) assert.equal(out(t, x), null, x);
   assert.equal(out('time after "Updated"', 'Updated 23:50', {}, new Date('2026-12-31T00:10:00Z')), 'Updated 00:00', 'over midnight');
-  assert.equal(out(t, `${'Updated '.repeat(20)}19:42`), null, 'a row or a card is no spot');
+  assert.equal(out(d, 'Sent 31 February 2027', {}, new Date('2027-03-03T12:00:00Z')), null, 'no such day');
+  assert.equal(out(t, `Updated 19:42 ${'and more '.repeat(14)}`), null, 'a row or a card is no spot');
 });
 
 test('the relative form in the words of the app, and the date it becomes later, are one', () => {

@@ -87,6 +87,7 @@ test('a yes from before, and a yes whose commit is gone', () => {
   assert.ok(!existsSync(p.file('UI-CHANGES')));
   write(p.file('UI-APPROVAL'), yes.replace(/^built:.*$/m, `built: ${'a'.repeat(40)}`));
   assert.match(p.gate(), /^ui-approve\|stale\|git cannot tell/, 'a new yes is the way out, so that is the step');
+  assert.equal(uiGate(p.repo, p.dir, '05', 'landed'), '', 'a phase that landed is not asked');
   p.yes();
   assert.equal(p.gate(), '');
 });
