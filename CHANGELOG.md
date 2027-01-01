@@ -15,8 +15,8 @@ becomes its release notes.
 - In a brave phase the foreman asks less about a review: the words around the numbered findings (often only a summary) are asked about only when they may hold another concern.
   The planner still reads those words and answers them. When it says that something in them is yours to decide (money, privacy, law, data, rights), you are asked
   before the build. Both stand in the list before the merge.
-- The reviewer now has to write for each plan that it read it in full, and a finding or "No findings." under each. A round that does not is made once more, then you are
-  asked. It is the reviewer's own word, not a proof. A review that you make by hand is not held to this.
+- The reviewer now has to write for each plan that it read it in full, and a finding or "No findings." under each. A round with no such line, or with only a summary
+  for a plan, is made once more, then you are asked. It is the reviewer's own word, not a proof. A review that you make by hand is not held to this.
 - What you write below a round of the review stays word for word, also when that round is made anew. A line in the file shows where each round ends.
 - "No findings" under one plan no longer hides what a reviewer wrote about another plan, or that it could not open one.
 - A phase in groups whose review found nothing goes straight on: no check job, no planner, no question. What the reviewer wrote under "Summary" or "Strengths" stands in

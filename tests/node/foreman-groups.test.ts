@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { groupReview, roundMark } from '../../src/group-review.ts';
 import { renderGroups } from '../../src/plan-groups.ts';
 import type { Group } from '../../src/plan-groups.ts';
-import { partOf, split4, wide } from '../ts/p21-helpers.ts';
+import { EXAMPLES, FIRST, grp, partOf, split4, wide } from '../ts/p21-helpers.ts';
 import type { World as PlanWorld } from '../ts/p21-helpers.ts';
 import { CODEX, ID, PKG, commitsOf, it, kinds, skip, until } from './foreman-helpers.ts';
 import type { World } from './foreman-helpers.ts';
@@ -266,9 +266,9 @@ it('a list of groups that is wrong: it stops before a round is paid, and says wh
 // ── with the real gsdt-plan ─────────────────────────────────────────────────
 
 /** A phase that gsdt-plan planned in four groups, and a `claude` that is the planner's stub for gsdt-plan and a small one for the foreman's jobs. */
-function plannedWorld(replan: unknown[], brave = false): { w: PlanWorld; run: (...a: string[]) => { rc: number | null; out: string }; jobs: () => string[]; codex: () => number; end: () => void } {
+function plannedWorld(replan: unknown[], brave = false, groups: unknown[] = [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]): { w: PlanWorld; run: (...a: string[]) => { rc: number | null; out: string }; jobs: () => string[]; codex: () => number; end: () => void } {
   const w = wide(), root = path.dirname(w.wt), bin = `${root}/bin`, main = `${root}/main`;
-  const r = w.run(['2', '--groups'], [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]);
+  const r = w.run(['2', '--groups'], groups);
   assert.equal(r.rc, 0, r.err + r.out);
   const g = (cwd: string, ...a: string[]): void => { const x = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }); assert.equal(x.status, 0, x.stderr); };
   for (const [k, v] of [['user.name', 't'], ['user.email', 't@t']] as const) g(main, 'config', k, v);
@@ -310,6 +310,18 @@ say({type:'result',subtype:'success',is_error:false,session_id:'s',total_cost_us
     codex: () => (existsSync(`${bin}/calls`) ? readFileSync(`${bin}/calls`, 'utf8') : '').split('\n').filter((l) => l.startsWith('{"kind":"codex"')).length,
     end: () => { spawnSync('pkill', ['-9', '-f', root]); rmSync(root, { recursive: true, force: true }); },
   };
+}
+/** every late step is done: only the finish is open */
+function lateDone(w: PlanWorld): void {
+  const main = `${path.dirname(w.wt)}/main`;
+  const g = (cwd: string, ...a: string[]): void => { const x = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }); assert.equal(x.status, 0, x.stderr); };
+  writeFileSync(`${main}/.gsd.conf`, readFileSync(`${main}/.gsd.conf`, 'utf8').replace('foreman_until = execute\n', 'acceptance = off\nfilm = off\ntest = true\n'));
+  g(main, 'commit', '-qam', 'conf');
+  g(main, 'push', '-q', 'origin', 'main');
+  g(w.wt, 'merge', '-q', '--no-edit', 'main');
+  for (const [f, t] of [['VERIFICATION', 'status: passed'], ['UAT', 'status: complete'], ['REVIEW', 'status: clean'], ['SECURITY', 'status: verified\nthreats_open: 0'], ['VALIDATION', 'status: complete\nnyquist_compliant: true']] as const) writeFileSync(`${w.pd}/02-${f}.md`, `---\n${t}\n---\n`);
+  g(w.wt, 'add', '.');
+  g(w.wt, 'commit', '-qm', 'checked');
 }
 const notMine = (...ids: string[]): unknown => ({ session: 'plan-9', cost: 0.1, out: { plans: [], risks: [], threats: [], new_packages: [], assumptions: [], out_of_scope: [], tasks: [], drop_plans: [], drop_tasks: [], answers: ids.map((finding) => ({ finding, real: false, how: 'the plans of this group cover it already', task: '' })) } });
 
@@ -392,9 +404,30 @@ test('a clean review of a phase in groups hides no open fault of a plan: the que
   } finally { p.end(); }
 });
 
+/** two groups of 50 promises, over the 40 from which on a group is read twice; the first one in five plans */
+const bigPlanned = (): unknown[] => {
+  const all = [...FIRST, ...EXAMPLES], of = (k: number): string[] => (k > 5 ? all.slice(50) : all.slice(k * 10 - 10, k * 10));
+  const part = (k: number): PartOut => partOf(k, {}, { proves: [{ ids: of(k), by: `test_g${k}`, start: 'a price of 5000 cents', expect: `g${k}() returns 4500` }] }) as PartOut;
+  const [one, ...more] = [1, 2, 3, 4, 5].map(part) as [PartOut, ...PartOut[]];
+  for (const x of more) for (const k of ['plans', 'risks', 'threats'] as const) one.out[k].push(...x.out[k]);
+  return [split4([grp(1, all.slice(0, 50), { creates: [1, 2, 3, 4, 5].map((k) => `g${k}(cents) in app/g${k}.py`) }), grp(2, all.slice(50), { creates: ['g6(cents) in app/g6.py'] })]), one, part(6)];
+};
+type PartOut = { out: Record<'plans' | 'risks' | 'threats', unknown[]> };
+
+test('with the real gsdt-plan: two big groups, one with many plans, clean in all rounds: each is read twice, no round is paid again, and it goes straight on to the build', { skip }, () => {
+  const p = plannedWorld([], false, bigPlanned()), root = path.dirname(p.w.wt), planned = (): number => readdirSync(p.w.stub).filter((f) => f.startsWith('call-planner-')).length;
+  try {
+    writeFileSync(`${root}/bin/codex-ways`, JSON.stringify({ 1: 'clean', 2: 'clean', 3: 'clean', 4: 'clean', 5: 'clean' }));
+    const one = p.run('2', '--no-wait');
+    assert.equal(one.rc, 0, one.out);
+    assert.doesNotMatch(one.out, /stuck|gsdt-foreman answer/);
+    assert.deepEqual([p.jobs(), planned(), p.codex()], [['execute'], 0, 5]);
+    assert.deepEqual(groupReview(p.w.pd, '02')?.rounds.map((r) => r.state), ['good', 'good', 'good']);
+  } finally { p.end(); }
+});
+
 for (const brave of [true, false]) test(`with the real gsdt-plan, ${brave ? 'brave' : 'careful'}: clean rounds with praise pay no planner and no new review, ask nobody, and the praise is on the list before the merge`, { skip }, () => {
-  const p = plannedWorld([], brave), root = path.dirname(p.w.wt), main = `${root}/main`;
-  const g = (cwd: string, ...a: string[]): void => { const x = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }); assert.equal(x.status, 0, x.stderr); };
+  const p = plannedWorld([], brave), root = path.dirname(p.w.wt);
   const planned = (): number => readdirSync(p.w.stub).filter((f) => f.startsWith('call-planner-')).length;
   try {
     writeFileSync(`${root}/bin/codex-ways`, JSON.stringify({ 1: 'praise', 2: 'praise', 3: 'praise', 4: 'praise', 5: 'praise-long' }));
@@ -402,14 +435,7 @@ for (const brave of [true, false]) test(`with the real gsdt-plan, ${brave ? 'bra
     assert.equal(one.rc, 0, one.out);
     assert.doesNotMatch(one.out, /gsdt-foreman answer/);
     assert.deepEqual([p.jobs(), planned(), p.codex()], [['execute'], 0, 5]);
-    // every late step is done: only the finish is open
-    writeFileSync(`${main}/.gsd.conf`, readFileSync(`${main}/.gsd.conf`, 'utf8').replace('foreman_until = execute\n', 'acceptance = off\nfilm = off\ntest = true\n'));
-    g(main, 'commit', '-qam', 'conf');
-    g(main, 'push', '-q', 'origin', 'main');
-    g(p.w.wt, 'merge', '-q', '--no-edit', 'main');
-    for (const [f, t] of [['VERIFICATION', 'status: passed'], ['UAT', 'status: complete'], ['REVIEW', 'status: clean'], ['SECURITY', 'status: verified\nthreats_open: 0'], ['VALIDATION', 'status: complete\nnyquist_compliant: true']] as const) writeFileSync(`${p.w.pd}/02-${f}.md`, `---\n${t}\n---\n`);
-    g(p.w.wt, 'add', '.');
-    g(p.w.wt, 'commit', '-qm', 'checked');
+    lateDone(p.w);
     const two = p.run('2', '--no-wait');
     assert.equal(two.rc, 3, two.out);
     assert.match(two.out, /Merge [\s\S]*beside "nothing found"[^\n]*\n\s+- group 1: Sound: call \d read it all\. - Good names\.[^\n]*\n\s+- group 2: [\s\S]*- seams: Sound[\s\S]*1\. Yes, merge it/);

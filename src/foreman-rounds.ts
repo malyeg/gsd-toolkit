@@ -110,14 +110,15 @@ export function roundsSoFar(pd: string, P: string, who: string, made: MadeRound[
   if (was === null) throw new Error(`phase ${P} is not planned in groups`);
   // a good review is never written anew, not even to tidy it: whatever this code cannot place would be lost
   if (was.rounds.every((r) => r.state === 'good')) return { next: null, text: old, used: [] };
-  const kept = readRounds(old).filter((r) => r.part !== '' && stays(was, r)).map((r) => ({ part: r.part, nth: r.nth, text: `## ${r.head}\n\n${r.mark === '' ? '' : `Plans read: ${r.mark}\n\n`}${r.text.trim()}\n\n${ROUND_END}\n` }));
+  const parts = readRounds(old), kept = parts.filter((r) => r.part !== '' && stays(was, r)).map((r) => ({ from: r as RoundText | null, part: r.part, nth: r.nth, text: `## ${r.head}\n\n${r.mark === '' ? '' : `Plans read: ${r.mark}\n\n`}${r.text.trim()}\n\n${ROUND_END}\n` }));
   const asked = was.rounds.flatMap((r) => r.asks), fresh = new Map<string, MadeRound>();
   for (const r of [...made].sort((a, b) => a.at - b.at)) if (asked.includes(r.label) && roundFault(pd, P, who, r) === '') fresh.set(r.label, r);
-  const all = [...kept, ...[...fresh.values()].map((r) => ({ part: partOf(r.label), nth: nthOf(r.label), text: roundText(who, r) }))];
+  const all = [...kept, ...[...fresh.values()].map((r) => ({ from: null, part: partOf(r.label), nth: nthOf(r.label), text: roundText(who, r) }))];
   const order = was.rounds.map((r) => r.part);
   // what the owner wrote below a round goes with that round, also when it is made anew
-  const parts = readRounds(old), last = parts.length > 1 && parts.at(-1)?.part === '' ? parts.length - 1 : -1, own = parts.flatMap((x, i) => (x.part === '' && i > 0 && i !== last ? [{ of: parts[i - 1] as RoundText, text: x.text.trim() }] : []));
-  const below = (x: { part: string; nth: number }): string[] => own.filter((o) => o.of.part === x.part && o.of.nth === x.nth).map((o) => o.text), lost = own.filter((o) => !all.some((x) => x.part === o.of.part && x.nth === o.of.nth)).map((o) => o.text);
+  const last = parts.length > 1 && parts.at(-1)?.part === '' ? parts.length - 1 : -1, own = parts.flatMap((x, i) => (x.part === '' && i > 0 && i !== last ? [{ of: parts[i - 1] as RoundText, text: x.text.trim() }] : []));
+  const at = (o: { of: RoundText }): (typeof all)[number] | undefined => all.find((x) => x.from === o.of) ?? all.find((x) => x.part === o.of.part && x.nth === o.of.nth);
+  const below = (x: (typeof all)[number]): string[] => own.filter((o) => at(o) === x).map((o) => o.text), lost = own.filter((o) => at(o) === undefined).map((o) => o.text);
   all.sort((a, b) => order.indexOf(a.part) - order.indexOf(b.part) || a.nth - b.nth);
   // what somebody wrote outside the rounds, and who reviewed before: word for word, where it stood
   const before = (parts[0]?.part === '' ? parts[0].text : '').replace(OURS, '').trim(), after = [...lost, last < 0 ? '' : (parts[last] as RoundText).text.trim()].filter((x) => x !== '').join('\n\n');
@@ -128,3 +129,7 @@ export function roundsSoFar(pd: string, P: string, who: string, made: MadeRound[
   const now = groupReview(pd, P, text) as GroupReview, next = now.rounds.flatMap((r) => r.asks)[0] ?? null;
   return { next, text: next === null && now.rounds.every((r) => r.state === 'good') ? text : '', used: [...fresh.values()] };
 }
+
+/** The line of the list before the merge for a plan review without a finding. An open fault of a plan may still have paid a check job or a planner: a replan that only notes the review costs 0. */
+export const nothingFound = (n: number, jobs: { kind: string; cost: number | null }[]): string =>
+  `The plan review found nothing, in each of its ${n} parts${jobs.some((r) => r.kind === 'prepare' || (r.kind === 'replan' && r.cost !== 0)) ? '' : ': no job checked that, and no planner was asked'}.`;

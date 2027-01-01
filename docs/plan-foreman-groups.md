@@ -25,7 +25,7 @@ limit wait, `prepare`, brave or careful, `<P>-FINDINGS.md`, `gsdt-plan --replan`
 | Killed while Codex runs | the watcher goes on; its end is read, as today |
 | Killed after a round, or before the file is written or committed | the good rounds are taken from their folders, only the others are made; the same text is written once |
 | Usage limit | that round is no review; it waits for the time Codex named and makes this one again |
-| A plan that the reviewer does not say it read, or with neither a finding nor "No findings." of its own | not good: made once more; the second time the owner is asked |
+| A plan that the reviewer does not say it read, or with only a summary below it (no finding, no "No findings.", no other words) | not good: made once more; the second time the owner is asked |
 | Empty, a plan without its own section, a login text, or the same long text as the other first round | not good: made again. Three in a row with no new good round: the owner is asked, as at any stuck step |
 | A plan changes meanwhile | another hash: that round does not count |
 | Killed in the check of the findings, the replan or the last look | as today; `gsdt-plan` goes on with the first group that is not done |

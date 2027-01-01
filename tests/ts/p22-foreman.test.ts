@@ -24,7 +24,7 @@ import { uiLookState } from '../../src/ui.ts';
 import { handChecksChanged } from '../../src/uat.ts';
 import type { Facts } from '../../src/foreman.ts';
 import { darkRests, groupReview, readRounds, ROUND_END, roundMark } from '../../src/group-review.ts';
-import { madeRounds, roundFault, roundPrompt, roundRun, roundsSoFar } from '../../src/foreman-rounds.ts';
+import { madeRounds, nothingFound, roundFault, roundPrompt, roundRun, roundsSoFar } from '../../src/foreman-rounds.ts';
 import type { MadeRound } from '../../src/foreman-rounds.ts';
 import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, toolDirs, wallHolds } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -1031,8 +1031,13 @@ test('rounds: one that does not say of each plan that it was read, or says nothi
       [sec('01-01', no) + sec('01-02', `I have not opened it.\n\n${no}`, ''), /does not say/], [sec('01-01', no) + sec('01-02', no, 'Not Read in full: 01-02-PLAN.md\n'), /does not say/], [sec('01-01', no) + sec('01-02', no, 'Read in full: 01-02-PLAN.md, but for its end\n'), /does not say/],
       // what one plan says is no answer for another one
       ...['### Summary', '### Concerns', '### Summary\n\nThe plan adds the discount column and then it', '---', 'Risk: LOW', ''].map((x) => [sec('01-01', no) + sec('01-02', `${x}\n`), /neither a finding nor "No findings\." for 01-02$/] as const),
-      [`${sec('01-01', no) + sec('01-02', 'Fine.\n')}\n## Cross-plan findings\n\n${lost}`, /neither a finding nor "No findings\." for 01-02$/],
+      [`${sec('01-01', no) + sec('01-02', '### Summary\n\nFine.\n')}\n## Cross-plan findings\n\n${lost}`, /neither a finding nor "No findings\." for 01-02$/],
     ] as const) assert.match(fault('group 1', t), why, t);
+    // other words than a summary are said, in a form that code does not know: the round counts, and they are a part to answer
+    for (const x of ['**HIGH**: rows lost, a.ts:1.', 'The rows are lost.', '### Rows lost', '| 1 | rows lost |']) {
+      assert.equal(fault('group 1', sec('01-01', no) + sec('01-02', `${x}\n`)), '', x);
+      assert.ok(readRounds(`## Codex Review (group 1)\n\n${sec('01-01', no) + sec('01-02', `${x}\n`)}`)[0]?.dark[0]?.text.includes(x), x);
+    }
     const all = READ('01-01', '01-02', '01-03');
     assert.deepEqual([fault('seams', `${all}\n${no}`), fault('seams', `${all}\n## Cross-group findings\n\n${lost}`)], ['', '']);
     assert.match(fault('seams', `${READ('01-01', '01-02')}\n${no}`), /"Read in full: 01-03-PLAN\.md"$/);
@@ -1076,6 +1081,37 @@ test('rounds: a second first round with the very words of the other one is asked
     assert.equal(roundsSoFar(w.pd, '01', 'Codex', both).next, 'group 1, round 2 of 2');
     assert.equal(roundsSoFar(w.pd, '01', 'Codex', [...both, made(w, 'group 1, round 2 of 2', SAYS('01-01', 'b'), 2)]).next, 'group 2');
   } finally { w.end(); }
+});
+
+test('rounds: two clean first rounds of a group with many plans say the same words, and both count; a copy with a word of its own does not', () => {
+  const w = inTwoGroups(41), plans = ['01-01', '01-03', '01-04', '01-05', '01-06'], rest = [made(w, 'group 2', SAYS('01-02')), made(w, 'seams', SEAMS)];
+  const clean = plans.map((x) => `## ${x}\n\n${READ(x)}\n### Concerns\n\nNo findings.\n\nRisk: LOW\n`).join('\n'), next = (one: string, two?: string): string | null => roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1, round 1 of 2', one), ...(two === undefined ? [] : [made(w, 'group 1, round 2 of 2', two)]), ...rest]).next;
+  try {
+    assert.ok(clean.length > 300);
+    assert.equal(next(clean, clean), null);
+    assert.equal(next(clean), 'group 1, round 2 of 2', 'one job is never both');
+    for (const x of ['- **LOW**: one is lost, a.ts:1.', 'One is lost.', '### One is lost']) assert.equal(next(`${clean}\n${x}\n`, `${clean}\n${x}\n`), 'group 1, round 2 of 2', x);
+  } finally { w.end(); }
+});
+
+test('rounds: with two reviewers of one group, what the owner wrote below one of them stands once, below that one', () => {
+  const w = inTwoGroups(3), of = (who: string, x: string, own = ''): string => `## ${who} Review (group 1)\n\n${w.mark('group 1')}\n\n${SAYS('01-01', x)}\n${ROUND_END}\n${own}\n`;
+  try {
+    const t = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 2', SAYS('01-02')), made(w, 'seams', SEAMS)], of('Claude', 'a', '\nowner: mine.\n') + of('Codex', 'b')).text;
+    assert.equal(t.split('owner: mine.').length, 2, t);
+    assert.ok(t.indexOf('Claude Review') < t.indexOf('owner: mine.') && t.indexOf('owner: mine.') < t.indexOf('Codex Review (group 1)'));
+    // a round that failed is made anew: the words below it stand below the new one, not at the end
+    const old = `## Claude Review (group 1)\n\n${w.mark('group 1')}\n\nERROR: You've hit your usage limit.\n\n${ROUND_END}\n\nowner: mine.\n\n## Codex Review (group 2)\n\n${w.mark('group 2')}\n\n${SAYS('01-02')}\n${ROUND_END}\n`;
+    const anew = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1', SAYS('01-01', 'new')), made(w, 'seams', SEAMS)], old).text, at = ['new', 'owner: mine.', 'Review (group 2)'].map((x) => anew.indexOf(x));
+    assert.ok(at.every((x, i) => x > (at[i - 1] ?? -1)) && anew.split('owner: mine.').length === 2 && !anew.includes('usage limit'), anew);
+  } finally { w.end(); }
+});
+
+test('rounds: the list says that no job checked a clean review only when none did', () => {
+  const none = 'The plan review found nothing, in each of its 5 parts: no job checked that, and no planner was asked.', some = 'The plan review found nothing, in each of its 5 parts.';
+  for (const [want, ...jobs] of [[none], [none, ['codex', 0.4], ['execute', 2], ['replan', 0]], [some, ['prepare', 0.5]], [some, ['prepare', 0]], [some, ['replan', 0.1]], [some, ['replan', null]]] as [string, ...[string, number | null][]][]) {
+    assert.equal(nothingFound(5, jobs.map(([kind, cost]) => ({ kind, cost }))), want, JSON.stringify(jobs));
+  }
 });
 
 test('rounds: a good round that stands in the file stays word for word, a failed one goes; a heading of the reviewer makes no round', () => {

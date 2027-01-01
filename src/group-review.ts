@@ -128,8 +128,8 @@ export function readRounds(text: string): RoundText[] {
   return out;
 }
 
-/** Does it hold a finding that code can read, or say itself that there is none? */
-export const answers = (text: string): boolean => reviewRead(plainNone(lf(text))).state !== 'unread';
+/** Does it hold a finding, say itself that there is none, or say anything else but a summary and praise? Such other words are a part to answer (readRounds). */
+export const answers = (text: string): boolean => { const plain = plainNone(lf(text)); return reviewRead(plain).state !== 'unread' || besideNothing(plain) === null; };
 
 /** reviewRead for a phase in groups: for who counts the findings and their answers. */
 export function roundsRead(text: string): ReviewRead {
@@ -228,8 +228,8 @@ function secondMissing(mine: RoundText[], since: boolean): string {
   if (!since && mine.some((r) => r.nth === 0)) return '';
   const one = mine.find((r) => r.nth !== 2), two = mine.find((r) => r.nth === 2);
   if (one === undefined || two === undefined) return `round ${two === undefined ? 2 : 1} of 2`;
-  // two fresh readers never write one long text; a short "No findings." says nothing
-  return one.text.trim() === two.text.trim() && one.text.trim().length > 200 ? 'round 2 of 2 has the same words as the other one' : '';
+  // two fresh readers never write one long text, but two that find nothing write the same form: then only the two runs of gsdt-foreman tell them apart (roundRun, by the name of the round)
+  return one.text.trim() === two.text.trim() && one.text.trim().length > 200 && one.text.split('\n').some((l) => !silent(l) && !LOW.test(l) && !saysNothing(l)) ? 'round 2 of 2 has the same words as the other one' : '';
 }
 
 /** null = the phase was not planned in groups. `text`: a review that is not saved yet, in the place of the file. */

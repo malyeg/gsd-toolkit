@@ -26,7 +26,7 @@ import type { Decided, Level } from './foreman-level.ts';
 import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
 import { darkRests, foldedIn, groupReview, readRounds, roundMark, roundsProblem, roundsRead } from './group-review.ts';
 import type { GroupReview } from './group-review.ts';
-import { madeRounds, nthOf, partOf, roundFault, roundPrompt, roundRun, roundsSoFar, unsaid } from './foreman-rounds.ts';
+import { madeRounds, nothingFound, nthOf, partOf, roundFault, roundPrompt, roundRun, roundsSoFar, unsaid } from './foreman-rounds.ts';
 import { planSteps, plansInOne } from './commands/plan.ts';
 import { beforeOf, withGroup, findFinding, findingIn, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
@@ -798,7 +798,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (uiYesKept(pd, p)) proof += '\nYour yes to the screens still holds, you were not asked again: not one picture changed since, and nothing new is on the sheet (code, reviews or audits changed after it).';
     const settledHere = listed(), left = holes().map(line), praise = praised();
     const rounds = groupReview(pd, p)?.rounds ?? [];
-    if (rounds.length > 0 && isFile(`${pd}/${p}-REVIEWS.md`) && roundsRead(readFileSync(`${pd}/${p}-REVIEWS.md`, 'utf8')).state === 'nothing') proof += `\nThe plan review found nothing, in each of its ${rounds.length} parts: no job checked that, and no planner was asked.`;
+    if (rounds.length > 0 && isFile(`${pd}/${p}-REVIEWS.md`) && roundsRead(readFileSync(`${pd}/${p}-REVIEWS.md`, 'utf8')).state === 'nothing') proof += `\n${nothingFound(rounds.length, records())}`;
     if (praise.length > 0) proof += `\nWhat a reviewer wrote beside "nothing found" (no planner read it; whole in ${p}-REVIEWS.md):\n${praise.join('\n')}`;
     if (left.length > 0) proof += `\nLeft as the agreed screens say, found while planning, and nobody asked for more:\n${left.join('\n')}`;
     proof += unseenWords();
