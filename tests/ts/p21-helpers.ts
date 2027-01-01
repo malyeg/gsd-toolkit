@@ -1,4 +1,4 @@
-// What tests/ts/p21-planner.test.ts and tests/ts/p21-groups.test.ts share: the small project, the plans made
+// What the four files of the planner's tests (p21-planner, p21-groups, p21-together, p21-big-groups) share: the small project, the plans made
 // by hand, the stub `claude` and `gsd_run`, and the worktree they run in. No test stands here.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -8,6 +8,8 @@ import path from 'node:path';
 import { PKG, sh, tmp, write } from './helpers.ts';
 import { HARD, arrange, checkPlan, phaseItems } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
+import { groupReview } from '../../src/group-review.ts';
+import type { Left } from '../../src/last-look.ts';
 import { cutPlan, trueHeads } from '../../src/plan-cut.ts';
 
 // ── a small project in no particular language ───────────────────────────────
@@ -479,3 +481,38 @@ export const reviewedScreens = (say = '- **MEDIUM**: two quick presses save twic
 // ── a serious finding ends as mended, or refused by somebody who is not the planner ──
 
 export const refuses = (f: string, how = 'the agreed screens say otherwise', o: Any = {}): Any => ({ cost: 0.1, out: smallFix({ assumptions: [], answers: [{ finding: f, real: false, how, task: '' }], ...o }) });
+
+// ── what the files of a phase in groups share ───────────────────────────────
+
+export const groupsText = (w: World): string => readFileSync(path.join(w.pd, '02-GROUPS.md'), 'utf8');
+/** an answer of a group that has nothing to mend */
+export const notMine = (...ids: string[]): Any => ({ out: rev({ answers: ids.map((finding) => ({ finding, real: false, how: 'the plans of this group cover it already', task: '' })) }) });
+/** four groups with agreed screens, reviewed and folded in: the last look is next */
+export const screensWorld = (changed = false): { w: World; top: Any; row: (finding: string, o?: Any) => Any } => {
+  const w = wide(EXAMPLES, agreedScreens()), groups = [1, 2, 3, 4].map((k) => grp(k, [...cut(k), ...(k === 1 ? [...UI_IDS, 'UI#4', 'T1'] : [])], { pages: k === 1 ? ['/prices'] : [] }));
+  const one = partOf(1, {}, { proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] }), { ids: cut(1).slice(FIRST.length), by: 'test_g1', start: 'a price of 5000 cents', expect: 'g1() returns 4500' }], hard: [screen(), stored()] });
+  const r = w.run(['2', '--groups'], [split4(groups), one, partOf(2), partOf(3), partOf(4)]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  reviewIt(w, { 'group 1': none, 'group 2': none, 'group 3': none, 'group 4': none, seams: '- **HIGH**: plan 02-04 calls g3 with a price' });
+  const top = { task: '3.1', was: 'The total stands below', now: 'The total stands on top' };
+  const q = w.run(['2', '--replan', ...(changed ? ['--owner', 'F1: yes, the total on top'] : [])], [1, 2, 3, 4].map((k) => (changed && k === 3 ? { out: rev({ screen_changes: [{ ...top, for: 'F1' }], answers: [{ finding: 'F1', real: true, how: 'on top', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['it stands on top'] }] }) } : notMine('F1'))), logs(w));
+  assert.equal(q.rc, 0, q.err + q.out);
+  if (changed) {
+    const spec = path.join(w.pd, '02-UI-SPEC.md');
+    write(spec, `${readFileSync(spec, 'utf8')}\nThe total stands on top.\n`);
+    const yes = spawnSync('node', [path.join(PKG, 'src/launch.mjs'), 'ui', 'agree', '2', '--by', 'the owner: yes'], { cwd: w.wt, encoding: 'utf8' });
+    assert.equal(yes.status, 0, yes.stdout + yes.stderr);
+    commit(w, '2030-01-05T00:00:00Z');
+  }
+  assert.match(w.flow(), /^step=last-look$/m);
+  return { w, top, row: (finding, o = {}) => ({ out: rev({ screen_changes: [{ ...top, ...o }], answers: [{ finding, real: true, how: 'it stands on top', task: '3.1' }], changes: [{ task: '3.1', edits: [], done: ['it stands on top'] }] }) }) };
+};
+export const lastLooks = (more: Any[], found: Any[][] = [[seam()]]): Any => ({ readers: { together: [...two(...found), ...more] } });
+export const logs = (w: World): Record<string, string> => ({ ...LATER, CLAUDE_CONFIG_DIR: path.join(w.stub, 'claude') });
+export const lookText = (w: World): string => text(w, '02-LAST-LOOK.md');
+export const shown = { rules: [{ rule: 'every price is whole cents', said_in: '1.1', tasks: [{ task: '2.1', words: '', why: '', fault: false }] }] };
+export const HOLE = seam({ change: '3', one: '3: below', other: '4: on top', what: 'on a phone the total is out of sight' });
+export const SILENT = looked('look-3', 0);
+export const ASKED: Left = { id: 'L1', plan: '03', task: '', what: 'on a phone the total is out of sight', test: '', hand: '', screen: { lost: 'they do not see what they pay', change: 'the total stands on top', owner: '' } };
+export const states = (w: World): string => groupReview(w.pd, '02')!.rounds.map((r) => `${r.part} ${r.state}`).join(', ');
+export const mild = (reader: string, what: string, severity = 'medium'): Any => { const f = found(reader, what); f.out.findings[0].severity = severity; return f; };
