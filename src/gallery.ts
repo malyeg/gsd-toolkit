@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { acceptSheetApply, acceptSheetBlock } from './accept.ts';
-import { captureDigest } from './capture.ts';
+import { captureDigest, COMPARE, comparedFile } from './capture.ts';
 import { chomp, findMain, git } from './common.ts';
 import { uiFm, uiCheckList } from './ui.ts';
 
@@ -24,12 +24,12 @@ function archiveRoot(p: string, cap: string): string {
 function galleryFiles(dir: string): string[] {
   if (!lstatSync(dir).isDirectory()) throw new Error(`expected a gallery directory at ${dir}`);
   const files: string[] = [];
-  for (const sub of ['', 'accept/']) {
+  for (const sub of ['', 'accept/', `${COMPARE}/`, `accept/${COMPARE}/`]) {
     const folder = path.join(dir, sub);
     if (sub && !existsSync(folder)) continue;
     if (!lstatSync(folder).isDirectory()) throw new Error(`expected a directory at ${folder}`);
     for (const f of readdirSync(folder, { withFileTypes: true })) {
-      if (!f.name.endsWith('.png') && f.name !== 'index.html' && !(sub && f.name === 'WALK.md')) continue;
+      if (!f.name.endsWith('.png') && f.name !== 'index.html' && !(sub === 'accept/' && f.name === 'WALK.md')) continue;
       if (!f.isFile()) throw new Error(`expected a regular file at ${path.join(folder, f.name)}`);
       files.push(sub + f.name);
     }
@@ -81,19 +81,30 @@ export function galleryIsCurrent(pd: string, p: string, cap: string, record: str
 }
 
 /**
- * Not one picture changed since the owner saw the saved sheet: the ones here are those, byte for byte, none more and
- * none less. And the owner test on the sheet says what it said then: that is no review a yes may outlive.
+ * Not one picture changed since the owner saw the saved sheet: the ones here are those, none more and none less, byte for
+ * byte as they are compared (without the spots that change by themselves, each of them a point on the sheet). And the owner test on the sheet says what it said then: that is no review a yes may outlive.
  */
 export function galleryPicturesSame(pd: string, p: string, cap: string, record: string): boolean {
   const repo = path.resolve(pd, '../../..');
   const archive = path.dirname(savedGallery(repo, p, cap, record));
   const source = path.join(pd, p + '-SHOTS');
   if (!existsSync(path.join(source, 'index.html'))) return false; // no pictures here: nothing says they are the same
-  const pictures = (dir: string): string[] => galleryFiles(dir).filter((f) => f.endsWith('.png'));
+  const pictures = (dir: string): string[] => galleryFiles(dir).filter((f) => f.endsWith('.png') && path.basename(path.dirname(f)) !== COMPARE);
   const now = pictures(source), then = pictures(archive);
   const sheet = readFileSync(path.join(archive, 'index.html'), 'utf8');
-  return now.join() === then.join() && now.every((f) => readFileSync(path.join(source, f)).equals(readFileSync(path.join(archive, f))))
+  return now.join() === then.join() && now.every((f) => readFileSync(comparedFile(source, f)).equals(readFileSync(comparedFile(archive, f))))
     && acceptSheetApply(sheet, acceptSheetBlock(pd, p, path.join(source, 'accept'))) === sheet;
+}
+
+/** The folder with the pictures the owner said yes to, as they were kept; '' = no yes, or they are not there as they were. */
+export function approvedPictures(repo: string, pd: string, p: string): string {
+  const f = path.join(pd, p + '-UI-APPROVAL.md'), record = uiFm(f, 'gallery');
+  if (uiFm(f, 'status') !== 'approved' || !record) return '';
+  try {
+    return path.dirname(savedGallery(repo, p, uiFm(f, 'capture'), record));
+  } catch {
+    return '';
+  }
 }
 
 export function saveGallery(repo: string, pd: string, p: string, cap: string): { sheet: string; record: string } {
@@ -112,7 +123,7 @@ export function saveGallery(repo: string, pd: string, p: string, cap: string): {
     const check = path.join(pd, p + '-UI-CHECK.md');
     if (/^[0-9a-f]{12}$/.test(cap) && uiFm(check, 'runner')) {
       const names = [...uiCheckList(check, 'Shots'), ...uiCheckList(check, 'Walk shots')].map(line => line.split(' | ').at(-1) ?? '');
-      if (names.some(name => !files.includes(name)) || captureDigest(stage, names).slice(0, 12) !== cap) {
+      if (names.some(name => !files.includes(name)) || captureDigest(stage, names, undefined, true).slice(0, 12) !== cap) {
         throw new Error(`the gallery pictures do not match capture ${cap}`);
       }
     }

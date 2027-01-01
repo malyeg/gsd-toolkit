@@ -19,7 +19,10 @@
 // The job file is `key<TAB>value` lines; page, main_button, expect, waive and
 // task may repeat (bin/gsdt-ui writes it from <P>-LAYOUT.md and .gsd.conf).
 // `task` and `signin` hold one JSON object each (src/ui.ts TaskDef).
-import { captureDigest } from './capture.ts';
+import { captureDigest, COMPARE, comparedFile } from './capture.ts';
+import { onlyNoise } from './png.ts';
+import { backSpots, putSpots, readSpot, readSpots, spotHit, spotOnPage } from './spots.ts';
+import type { Spot, SpotText } from './spots.ts';
 import { createStateObserver } from './ui-state-probes.ts';
 import { inspectLayout, rememberAction } from './ui-probes.ts';
 import { createRequire } from 'node:module';
@@ -102,6 +105,8 @@ export const gitHash = (s: string): string =>
 export interface Job {
   repo: string; out: string; url: string; phase: string; prefix: string;
   page: string[]; main_button: string[]; expect: string[]; waive: string[];
+  /** `moves:` lines: spots that change by themselves (src/spots.ts); `before`: folders with earlier pictures, the one of the yes first */
+  moves: string[]; before: string[];
   pages: string[]; minfont: number; budget: number; strict: boolean;
   publish?: string; layout?: string; shots?: string; code?: string; sketch?: string;
   globalroot?: string; approot?: string; approot_from?: string;
@@ -121,7 +126,7 @@ export interface Task { id: string; name: string; start: string; budget: number 
 export interface Waiver { check: string; page: string; size: string; target: string; reason: string; used?: boolean }
 /** what a page paints: each color (#rrggbb) and each font (the first family asked for), with one element that uses it */
 export interface Palette { colors: Record<string, { target: string; count: number }>; fonts: Record<string, { target: string; count: number }> }
-export interface Conf { button: Record<string, string>; expect: Record<string, string>; waivers: Waiver[]; state?: unknown; secrets?: Array<[string, string]>; style?: Palette }
+export interface Conf { button: Record<string, string>; expect: Record<string, string>; waivers: Waiver[]; state?: unknown; secrets?: Array<[string, string]>; style?: Palette; spots?: Spot[] }
 interface Finding { check: string; target: string; msg: string }
 interface Note { check: string; msg: string }
 export interface Shot { checks: string[]; page: string; width: number; file: string; found: Finding[]; asked: Note[]; listed: Note[]; unchecked: Note[] }
@@ -134,7 +139,7 @@ export interface Playwright {
 }
 
 export function readJob(file: string): Job {
-  const j: Record<string, any> = { page: [], main_button: [], expect: [], waive: [], task: [] };
+  const j: Record<string, any> = { page: [], main_button: [], expect: [], waive: [], moves: [], before: [], task: [] };
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     const i = line.indexOf('\t');
     if (i < 1) continue;
@@ -533,6 +538,47 @@ async function mainButton(page: PwPage, want: string, width: number, height: num
 }
 
 // ── one picture ─────────────────────────────────────────────────────────────
+/**
+ * Take the picture. With marks (`moves:`) also the one for comparing: the same page with a fixed text in the spots that change by themselves, put
+ * back at once. It is written only when it differs. An error, a spot that is not there or looks otherwise: there is none, and the real one is compared.
+ */
+async function snap(page: PwPage, job: Job, conf: Conf, file: string, fullPage: boolean): Promise<void> {
+  const real = path.join(job.out, file), twin = path.join(job.out, COMPARE, file);
+  await page.screenshot({ path: real, fullPage, animations: 'disabled' });
+  fs.rmSync(twin, { force: true });
+  if (!conf.spots?.length) return;
+  for (let round = 0; round < 3; round++) {
+    let n = 0, held = false;
+    try {
+      const at = new URL(page.url()).pathname;
+      for (const s of conf.spots.filter((x) => spotOnPage(x, at))) {
+        const texts: SpotText[] | null = await page.evaluate(readSpots, s.sel);
+        const hits = (texts ?? []).map((t) => { const h = spotHit(s, t); return h === null ? null : { ...h, own: t.own }; });
+        if (hits.some((h) => h !== null)) n += await page.evaluate(putSpots, hits);
+      }
+      if (n > 0) {
+        fs.mkdirSync(path.dirname(twin), { recursive: true });
+        await page.screenshot({ path: twin, fullPage, animations: 'disabled' });
+      }
+    } catch { n = -1; } finally { held = await page.evaluate(backSpots).catch(() => false); }
+    if (n === 0) break;
+    if (n > 0 && held) break;
+    fs.rmSync(twin, { force: true }); // the page changed a spot meanwhile (a clock that ticks): once more
+  }
+  // only drawing noise away from an earlier picture: that one is compared, the one of the yes before the last check's
+  const now = fs.readFileSync(comparedFile(job.out, file));
+  for (const dir of job.before) {
+    const was = comparedFile(dir, file);
+    if (!fs.existsSync(was)) continue;
+    const old = fs.readFileSync(was);
+    if (old.equals(now)) break;
+    if (!onlyNoise(old, now)) continue;
+    fs.mkdirSync(path.dirname(twin), { recursive: true });
+    fs.writeFileSync(twin, old);
+    break;
+  }
+}
+
 function contextOptions(conf: Conf, width: number, height: number): Record<string, unknown> {
   const o: Record<string, unknown> = { viewport: { width, height }, deviceScaleFactor: 1, bypassCSP: true, reducedMotion: 'reduce' };
   if (conf.state !== undefined) o.storageState = conf.state; // signed in (## Sign in)
@@ -627,7 +673,7 @@ async function shoot(browser: PwBrowser, job: Job, conf: Conf, pagePath: string,
   let shot = false;
   try {
     await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
-    await page.screenshot({ path: path.join(job.out, file), fullPage: true, animations: 'disabled' });
+    await snap(page, job, conf, file, true);
     shot = true;
   } catch (e) {
     add('C8', 'picture', `no picture: ${firstLine(e)}`);
@@ -843,9 +889,9 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
     const file = job.mode === 'accept' ? `${t.id.toLowerCase()}-${n}.png` : `task-${t.id.toLowerCase()}-${width}-${n}.png`;
     try {
       await page.addStyleTag({ content: NO_MOTION }).catch(() => {});
-      await page.screenshot({ path: path.join(job.out, file), fullPage: false, animations: 'disabled' });
-      const h = createHash('sha256').update(fs.readFileSync(path.join(job.out, file))).digest('hex');
-      if (dropSame && h === lastHash) { fs.rmSync(path.join(job.out, file), { force: true }); return; }
+      await snap(page, job, conf, file, false);
+      const h = createHash('sha256').update(fs.readFileSync(comparedFile(job.out, file))).digest('hex');
+      if (dropSame && h === lastHash) { for (const x of [file, `${COMPARE}/${file}`]) fs.rmSync(path.join(job.out, x), { force: true }); return; }
       lastHash = h;
       w.steps.push({ n, label: cell(label), file });
       // C11 at every step: a popup, an error or a result shows colors the page did not have when it opened
@@ -943,7 +989,8 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
   for (const w of conf.waivers) if (!w.used) listed.push(`waive | ${w.page} | ${w.size} | matched nothing: ${w.check} ${cell(w.target)}`);
 
   const pictured = [...shots.filter((x) => x.file).map((x) => x.file), ...walks.flatMap((w) => w.steps.map((st) => st.file))];
-  const capture = captureDigest(job.out, pictured).slice(0, 12);
+  const capture = captureDigest(job.out, pictured, undefined, true).slice(0, 12);
+  const moves = (conf.spots ?? []).map((s) => s.text);
   const failed = failures.length > 0 || (job.strict && unchecked.length > 0);
   const status = failed ? 'failed' : 'passed';
   const taken = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -973,7 +1020,9 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
     section('Walks', walkLines, job.tasksnone ? `None: ${cut(job.tasksnone)}` : 'None.'),
     section('Walk shots', walkShots, 'None.'),
     // one for each picture: gsdt-ui look judges again only those that changed
-    section('Picture hashes', pictured.map((f) => `${f} | ${createHash('sha256').update(fs.readFileSync(path.join(job.out, f))).digest('hex').slice(0, 16)}`), 'None.'),
+    section('Picture hashes', pictured.map((f) => `${f} | ${createHash('sha256').update(fs.readFileSync(comparedFile(job.out, f))).digest('hex').slice(0, 16)}`), 'None.'),
+    // no section without a mark: the report of a phase that has none is as it always was
+    ...(moves.length > 0 ? [section('Not compared', moves, 'None.')] : []),
   ].join('\n');
   fs.writeFileSync(path.join(job.out, 'UI-CHECK.md'), md);
 
@@ -1008,7 +1057,7 @@ ul{margin:0;padding-left:20px}li{word-break:break-word}
 <p><span class="status">${esc(status)}</span> <span class="meta">capture ${esc(capture)} · ${esc(taken)} · ${esc(job.url)}</span></p>
 ${job.user ? `<p>For: ${esc(job.user)}</p>` : ''}
 ${sketch}
-${ul('Failures', failures)}${ul('Questions for the look', questions)}${ul('Not checked', unchecked)}${ul('Waived', waived)}
+${ul('Failures', failures)}${ul('Questions for the look', questions)}${ul('Not checked', unchecked)}${ul('Waived', waived)}${ul('Not compared, because it changes by itself', moves)}
 ${jobs ? `<p class="part">The jobs, step by step</p>\n${jobs}` : ''}
 ${jobs && job.pages.length ? '<p class="part">The pages, as they open</p>' : ''}
 ${job.pages.map((p) => `<h2>${esc(p)}</h2><div class="row">${group(p).map((s) => (s.file
@@ -1031,6 +1080,7 @@ export async function runJob(jobFile: string): Promise<number> {
       button: perPage(j.main_button, j.pages, 'main_button'),
       expect: perPage(j.expect, j.pages, 'expect'),
       waivers: readWaivers(j.waive, j.pages),
+      spots: j.moves.map((l) => { const s = readSpot(l); return typeof s === 'string' ? cannot(s) : s; }),
     };
     if (j.axe && fs.existsSync(j.axe)) j.axeSource = fs.readFileSync(j.axe, 'utf8');
     // every {env:NAME} must be set before a browser starts

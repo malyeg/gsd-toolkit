@@ -90,6 +90,7 @@ function sheetPoints(dir: string, p: string): { key: string; text: string }[] {
       return { key: c.length >= 9 ? c.filter((_, i) => i !== 4).join('|') : x.trim(), text: x };
     }),
     ...seriousInReview(dir, p).map((x) => ({ key: `review|${x}`, text: `the visual review: ${x}` })),
+    ...uiCheckList(check, 'Not compared').map((x) => ({ key: `Not compared|${x}`, text: `not compared, because it changes by itself: ${x}` })),
     ...['Waived', 'Not checked'].flatMap((s) => uiCheckList(check, s).map((x) => ({ key: `${s}|${x}`, text: `${s.toLowerCase()}: ${x}` }))),
   ];
 }

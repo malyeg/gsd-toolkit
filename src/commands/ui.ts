@@ -73,7 +73,8 @@ import {
 import type { LookState, TaskDef } from '../ui.ts';
 import { held, splitLook } from '../look-split.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, sheetListed, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
-import { preserveApproval, saveGallery } from '../gallery.ts';
+import { approvedPictures, preserveApproval, saveGallery } from '../gallery.ts';
+import { COMPARE } from '../capture.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
 class Quit extends Error {
@@ -220,6 +221,8 @@ export function jobText(o: {
   minFont: number; strict: boolean; code: string; sketch: string; budget: string; globalRoot: string;
   approot: string; approotFrom: string; axe: string; axeVer: string; pages: string[];
   mainButton: string[]; expect: string[]; waive: string[];
+  /** spots that change by themselves (src/spots.ts), and where earlier pictures are, those of the yes first */
+  moves?: string[]; before?: string[];
   user?: string; tasks?: TaskDef[]; signin?: TaskDef | null; tasksNone?: string; mode?: string;
   /** `style_page:` of DESIGN.md: '' = the line is empty, null/undefined = there is no such line (check C11 is not run) */
   stylePage?: string | null;
@@ -235,6 +238,8 @@ export function jobText(o: {
     const v = k === 'page' ? o.pages : k === 'main_button' ? o.mainButton : k === 'expect' ? o.expect : o.waive;
     for (const x of v) t += `${k}\t${x}\n`;
   }
+  for (const x of o.moves ?? []) t += `moves\t${x}\n`;
+  if (o.moves?.length) for (const x of o.before ?? []) t += `before\t${x}\n`;
   // the jobs to walk (docs/plan-ux.md): one JSON object per line, no tab or newline inside
   if (o.mode !== undefined && o.mode !== '') t += `mode\t${o.mode}\n`;
   if (o.user !== undefined && o.user !== '') t += `user\t${oneLine(o.user)}\n`;
@@ -253,6 +258,13 @@ function removePictures(dir: string): void {
     return;
   }
   for (const e of ents) if (e.isFile() && (e.name.endsWith('.png') || e.name === 'index.html')) rmSync(`${dir}/${e.name}`, { force: true });
+  rmSync(`${dir}/${COMPARE}`, { recursive: true, force: true });
+}
+/** the pictures for comparing of a run, to where its pictures went */
+function moveCompared(run: string, dir: string): void {
+  if (!isDir(`${run}/${COMPARE}`)) return;
+  mkdirSync(`${dir}/${COMPARE}`, { recursive: true });
+  for (const f of readdirSync(`${run}/${COMPARE}`)) move(`${run}/${COMPARE}/${f}`, `${dir}/${COMPARE}/${f}`);
 }
 
 function move(from: string, to: string): void {
@@ -796,6 +808,7 @@ function run(argv: string[]): number {
         axe: axeOn ? axe : '',
         axeVer: axeOn ? (readTrim(`${pkg}/lib/vendor/axe-core/VERSION`) ?? '').replace(/[ \t\n\r\f\v]/g, '') : '',
         pages, mainButton: uiFields(LAYOUT, 'main_button'), expect: uiFields(LAYOUT, 'expect'), waive: uiFields(LAYOUT, 'waive'),
+        moves: uiFields(LAYOUT, 'moves').filter(Boolean), before: [approvedPictures(repoDir, PD, P), SHOTS_DIR].filter(Boolean),
         user: uiField(LAYOUT, 'user'), tasks: jobs.tasks, signin: jobs.signin, tasksNone,
         stylePage: uiDesignKey(repoDir, 'style_page'),
       }),
@@ -815,6 +828,7 @@ function run(argv: string[]): number {
     for (const e of readdirSync(RUN, { withFileTypes: true })) {
       if (e.isFile() && (e.name.endsWith('.png') || e.name === 'index.html')) move(`${RUN}/${e.name}`, `${SHOTS_DIR}/${e.name}`);
     }
+    moveCompared(RUN, SHOTS_DIR);
     move(`${RUN}/UI-CHECK.md`, CHECK_MD);
     rmSync(RUN, { recursive: true, force: true });
     const fm = (k: string): string => uiFm(CHECK_MD, k);
@@ -1168,6 +1182,9 @@ export function acceptWalk(o: {
   scenarios: TaskDef[];
   width: number;
   outDir: string;
+  /** spots that change by themselves, and where the pictures of the yes are ('' = none) */
+  moves?: string[];
+  approved?: string;
 }): AcceptWalkRun {
   const pkg = gsdPkg();
   const fail = (error: string): AcceptWalkRun => ({ ok: false, error });
@@ -1194,6 +1211,7 @@ export function acceptWalk(o: {
       minFont: uiMinFont(o.repoDir), strict: false, code: '', sketch: '',
       budget: process.env.GSD_UI_BUDGET_MS ?? '', globalRoot: uiGlobalRoot(), approot, approotFrom,
       axe: '', axeVer: '', pages: [], mainButton: [], expect: [], waive: [],
+      moves: o.moves ?? [], before: [...(o.approved ? [o.approved] : []), o.outDir],
       user: o.user,
       tasks: o.scenarios.map((s) => ({ ...s, budget: null, at: [o.width] })),
       signin: o.signin, mode: 'accept',
@@ -1211,11 +1229,12 @@ export function acceptWalk(o: {
   const mine = new Set(o.scenarios.map((s) => s.id.toLowerCase()));
   for (const e of readdirSync(o.outDir, { withFileTypes: true })) {
     const m = /^(a[0-9]+)-[0-9]+\.png$/.exec(e.name);
-    if (e.isFile() && m && mine.has(m[1] as string)) rmSync(`${o.outDir}/${e.name}`, { force: true });
+    if (e.isFile() && m && mine.has(m[1] as string)) for (const x of [e.name, `${COMPARE}/${e.name}`]) rmSync(`${o.outDir}/${x}`, { force: true });
   }
   for (const e of readdirSync(RUN, { withFileTypes: true })) {
     if (e.isFile() && e.name.endsWith('.png')) move(`${RUN}/${e.name}`, `${o.outDir}/${e.name}`);
   }
+  moveCompared(RUN, o.outDir);
   const report = readFileSync(`${RUN}/UI-CHECK.md`, 'utf8');
   rmSync(RUN, { recursive: true, force: true });
   return { ok: true, report };
