@@ -4,6 +4,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { PLAN_OPEN, git, isFile, lf } from './common.ts';
+import { foldedIn } from './group-review.ts';
 import { flat, lastCommit, ledgerOf } from './planner.ts';
 import type { Ask } from './questions.ts';
 
@@ -32,7 +33,8 @@ export const twice = (faults: Fault[]): string => faults.find((f, i) => faults.f
 export function reviewIn(top: string, pd: string, p: string): boolean {
   const rel = path.relative(top, pd), sha = lastCommit(top, `${rel}/${p}-REVIEWS.md`); // short, as the planner writes it
   if (sha === '' || git(top, ['status', '--porcelain', '--', rel]).stdout.split('\n').some((l) => /-(PLAN|REVIEWS)\.md"?$/.test(l))) return false;
-  return readdirSync(pd).some((f) => planFile(p, f) && ledgerOf(lf(readFileSync(`${pd}/${f}`, 'utf8'))).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${sha}`)));
+  // in groups every plan may stay as it was: then only the ledger of the phase says it
+  return foldedIn(pd, p) || readdirSync(pd).some((f) => planFile(p, f) && ledgerOf(lf(readFileSync(`${pd}/${f}`, 'utf8'))).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${sha}`)));
 }
 /** The plans and the review as they were at this commit, beside what stands there now. null = a file came, went, or is neither as it was nor as
     `to` makes it: somebody changed them. */
@@ -54,6 +56,9 @@ export function leftLines(t: string): string[] {
   let on = false;
   return lf(t).split('\n').filter((l) => { if (/^(#|<)/.test(l)) on = l === LEFT; return on && l.trim() !== ''; });
 }
+
+/** and the owner's words in them, by fault */
+export const leftWords = (t: string): Map<string, string> => new Map(leftLines(t).flatMap((l) => { const m = /^- (F\d+): .* — owner: "(.*)"$/.exec(l); return m === null ? [] : [[m[1] as string, m[2] as string]]; }));
 
 /** The plan file with its open faults left by the owner (`words` by id). A fault that has no word stays open: then the text is as it was. */
 export function leftText(text: string, words: Map<string, string>): string {

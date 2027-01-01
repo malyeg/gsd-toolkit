@@ -13,6 +13,8 @@ import { plansHash } from '../../src/common.ts';
 import { lastLookText } from '../../src/last-look.ts';
 import type { Left } from '../../src/last-look.ts';
 import { bigGroups, groupsPrompt, openId, madeWhere, readGroups, renderGroups, goneHits, goneNames } from '../../src/plan-groups.ts';
+import { PLAN_OPEN } from '../../src/common.ts';
+import { leftText } from '../../src/foreman-open.ts';
 import { groupReview, readRounds, roundMark, roundsRead } from '../../src/group-review.ts';
 import { unanswered } from '../../src/findings.ts';
 import { exampleCoverage } from '../../src/domain.ts';
@@ -257,6 +259,21 @@ test('a review by group: a round with the words of a failure is none, however lo
   const lone = path.join(tmp(), '02-REVIEWS.md');
   write(lone, `## Codex Review\n\n${fail}\n`);
   assert.equal(reviewsProblem(lone, 'codex'), null);
+});
+
+test('a review by group: the owner leaves an open fault as it is, and the round stays good; with any other change beside it the round is old', () => {
+  const open = `\n${PLAN_OPEN}\n\n- F7: zero is not tested\n`, words = new Map([['F7', 'fine "so"']]);
+  for (const more of ['', '\nby hand\n']) {
+    const w = reviewedGroups({}), f = onlyPlan(w, 2), was = `${readFileSync(f, 'utf8').trimEnd()}\n${open}`;
+    writeFileSync(f, was);
+    commit(w, '2030-01-01T00:00:01Z');
+    reviewIt(w, allGood);
+    assert.match(states(w), /^group 1 good, group 2 good, group 3 good, group 4 good, seams good$/);
+    writeFileSync(f, `${leftText(was, words)}${more}`);
+    commit(w, '2030-01-01T00:00:03Z');
+    assert.match(readFileSync(f, 'utf8'), /- F7: zero is not tested — owner: "fine 'so'"/);
+    assert.match(states(w), more === '' ? /group 2 good, .*seams good/ : /group 2 old, .*seams old/);
+  }
 });
 
 test('the flow of a phase in groups: the last look comes right before the build, once', () => {

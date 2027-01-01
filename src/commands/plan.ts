@@ -596,6 +596,11 @@ type Hold = { test: string; hand: string; change: string; lost: string };
 type Said = { group: number; serious: boolean; text: string; by: number; plans: number[]; hold?: Hold };
 type Heard = { said: Said[]; unsure: Unsure };
 type Progress = { done: Done[]; parts: (PlanData | null)[]; look?: Look; /** the last look: what each reader said that is through, null = it gave no good answer twice */ readers?: (Heard | null)[] };
+/** How far a run over groups came that did not end: each group, each reader and each turn after the look at all plans is one step. 0 = nothing is kept. */
+export function planSteps(top: string, P: string): number {
+  const p = readProgress(keptFile(top, P).replace(/-plan\.json$/, '-groups.json'));
+  return p === null ? 0 : p.done.length + (p.readers ?? []).filter((x) => x !== null).length + (p.look === undefined ? 0 : 1 + p.look.next + (p.look.open === null ? 0 : 1));
+}
 const progressSum = (p: Progress): string => hashOf(JSON.stringify([p.done, p.parts, ...(p.look === undefined ? [] : [p.look]), ...(p.readers === undefined ? [] : [p.readers])]));
 function readProgress(file: string): Progress | null {
   try {

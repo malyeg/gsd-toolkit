@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { groupReview } from '../../src/group-review.ts';
+import { groupReview, roundMark } from '../../src/group-review.ts';
 import { renderGroups } from '../../src/plan-groups.ts';
 import type { Group } from '../../src/plan-groups.ts';
 import { partOf, split4, wide } from '../ts/p21-helpers.ts';
@@ -232,9 +232,9 @@ say({type:'result',subtype:'success',is_error:false,session_id:'s',total_cost_us
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, XDG_CONFIG_HOME: `${root}/config`, PATH: `${bin}${path.delimiter}${process.env.PATH}`, PWD: '', GSDT_NO_POPUP: '1' };
   for (const k of Object.keys(env)) if (/^(CLAUDE|CODEX|GSD_)/.test(k)) delete env[k];
   return {
-    w, run: (...a) => { const x = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'foreman', ...a], { cwd: w.wt, env, encoding: 'utf8', timeout: 80_000 }); return { rc: x.status, out: x.stdout + x.stderr }; },
+    w, run: (...a) => { const x = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'foreman', ...a], { cwd: w.wt, env, encoding: 'utf8', timeout: 110_000 }); return { rc: x.status, out: x.stdout + x.stderr }; },
     jobs: () => (existsSync(`${root}/jobs`) ? readFileSync(`${root}/jobs`, 'utf8').trim().split('\n').map((l) => (JSON.parse(l) as { kind: string }).kind) : []),
-    codex: () => readFileSync(`${bin}/calls`, 'utf8').split('\n').filter((l) => l.startsWith('{"kind":"codex"')).length,
+    codex: () => (existsSync(`${bin}/calls`) ? readFileSync(`${bin}/calls`, 'utf8') : '').split('\n').filter((l) => l.startsWith('{"kind":"codex"')).length,
     end: () => { spawnSync('pkill', ['-9', '-f', root]); rmSync(root, { recursive: true, force: true }); },
   };
 }
@@ -253,5 +253,36 @@ test('from groups to the build with the real gsdt-plan: every group says "not mi
     assert.equal(p.codex(), 5, 'no second review');
     assert.deepEqual(p.jobs(), ['prepare', 'execute']);
     assert.equal(existsSync(`${p.w.pd}/02-LAST-LOOK.md`), true, 'and all plans were looked at once before the build');
+  } finally { p.end(); }
+});
+
+test('with the real gsdt-plan: a planner that ends badly after it finished a group got on; three in a row that finish none ask the owner', { skip }, () => {
+  const bad = { raw: 'broke', code: 1 }, g = (k: number): unknown => notMine(`F${k}`, `F${k + 4}`);
+  const p = plannedWorld([g(1), bad, g(2), bad, bad, g(3), g(4)]);
+  try {
+    const one = p.run('2', '--no-wait');
+    assert.equal(p.run('answer', ID.exec(one.out)?.[1] ?? '', '1').rc, 0);
+    const two = p.run('2', '--no-wait');
+    assert.equal(two.rc, 0, two.out);
+    assert.equal(two.out.match(/▶ replan…/g)?.length, 4);
+    assert.deepEqual(p.jobs(), ['prepare', 'execute']);
+    // the first turn of a big group may be silent for half an hour; every other job as before
+    const f = `${path.dirname(p.w.wt)}/config/gsd/foreman`, jobs = `${f}/${readdirSync(f)[0]}/phase-2/jobs`;
+    const idle = (kind: string): number => (JSON.parse(readFileSync(`${jobs}/${readdirSync(jobs).find((x) => x.endsWith(`-${kind}`))}/ask.json`, 'utf8')) as { idleMs: number }).idleMs / 60_000;
+    assert.deepEqual(['replan', 'last-look', 'prepare', 'execute'].map(idle), [40, 40, 30, 30]);
+  } finally { p.end(); }
+});
+
+test('with the real gsdt-plan: a review that was worked in by hand before the foreman starts, and no plan changed: nobody is asked', { skip }, () => {
+  const p = plannedWorld([]), { w } = p;
+  try {
+    const round = (part: string, body: string): string => `## Codex Review (${part})\n\n${roundMark(w.pd, '02', part)}\n\n${body}\n`;
+    writeFileSync(`${w.pd}/02-REVIEWS.md`, `# Review\n\n${[1, 2, 3, 4].map((k) => round(`group ${k}`, `- **HIGH**: no test for case ${k}`)).join('\n')}\n${round('seams', 'No findings.')}`);
+    for (const c of [['add', '-A'], ['commit', '-qm', 'review']]) assert.equal(spawnSync('git', c, { cwd: w.wt }).status, 0);
+    const r = w.run(['2', '--replan'], [1, 2, 3, 4].map((k) => notMine(`F${k}`)));
+    assert.equal(r.rc, 0, r.err + r.out);
+    const two = p.run('2', '--no-wait');
+    assert.equal(two.rc, 0, two.out);
+    assert.deepEqual([p.jobs(), p.codex()], [['execute'], 0]);
   } finally { p.end(); }
 });

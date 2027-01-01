@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { GAP_USAGE_LIMIT_RE, git, isPlan, lf, phaseFileNames, REVIEW_SIGNED_OUT, reviewHasLoginPrompt, hashPlans } from './common.ts';
+import { leftText, leftWords } from './foreman-open.ts'; // import cycle: call-time only
 import { LAST_LOOK_SUFFIX, lookHead } from './last-look.ts'; // import cycle: call-time only
 import { answeredRounds, GROUP_IDS, GROUPS_SUFFIX, plannedGroups, readGroups, readTwice } from './plan-groups.ts';
 import type { Group } from './plan-groups.ts';
@@ -216,6 +217,11 @@ function changedSince(pd: string, P: string): (r: RoundText) => boolean {
     const names = git(pd, ['ls-tree', '--name-only', rev, './']).stdout.split('\n').map((x) => x.split('/').at(-1) as string).filter((x) => isPlan(P, x));
     return names.length > 0 && lookHead(text).plans === hashPlans(names.map((x) => [x, at(rev, x)]));
   };
+  /** the owner let the open faults of a plan be, and code wrote that into it (src/foreman-open.ts): nothing else in what the round reads is another */
+  const leftIn = (part: string, rev: string, was: string): boolean => {
+    const [g0, old] = JSON.parse(was) as [unknown, string[]], [g1, now] = JSON.parse(whatItReads(at, P, part)(rev)) as [unknown, string[]];
+    return JSON.stringify(g0) === JSON.stringify(g1) && old.length === now.length && old.every((t, i) => t === now[i] || leftText(t, leftWords(now[i] as string)) === now[i]);
+  };
   return (r) => {
     const print = whatItReads(at, P, r.part);
     if (r.mark !== '' && markOf(print('')) === r.mark) return false;
@@ -226,7 +232,7 @@ function changedSince(pd: string, P: string): (r: RoundText) => boolean {
     let was = print(made);
     for (const rev of [...after.get(made) as string[], '']) {
       const now = print(rev);
-      if (now !== was && (rev === '' || !(folded(rev) || lookedIn(rev)))) return true;
+      if (now !== was && (rev === '' || !(folded(rev) || lookedIn(rev) || leftIn(r.part, rev, was)))) return true;
       was = now;
     }
     return false;
