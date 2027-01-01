@@ -200,7 +200,7 @@ it('a list of groups that is wrong: it stops before a round is paid, and says wh
 // ── with the real gsdt-plan ─────────────────────────────────────────────────
 
 /** A phase that gsdt-plan planned in four groups, and a `claude` that is the planner's stub for gsdt-plan and a small one for the foreman's jobs. */
-function plannedWorld(replan: unknown[], verdicts: unknown[] = []): { w: PlanWorld; run: (...a: string[]) => { rc: number | null; out: string }; jobs: () => string[]; codex: () => number; end: () => void } {
+function plannedWorld(replan: unknown[], brave = false): { w: PlanWorld; run: (...a: string[]) => { rc: number | null; out: string }; jobs: () => string[]; codex: () => number; end: () => void } {
   const w = wide(), root = path.dirname(w.wt), bin = `${root}/bin`, main = `${root}/main`;
   const r = w.run(['2', '--groups'], [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]);
   assert.equal(r.rc, 0, r.err + r.out);
@@ -210,6 +210,10 @@ function plannedWorld(replan: unknown[], verdicts: unknown[] = []): { w: PlanWor
   g(main, 'remote', 'add', 'origin', `${root}/remote.git`);
   g(main, 'push', '-q', 'origin', 'main');
   writeFileSync(`${main}/.gsd.conf`, 'base = main\nproviders = claude\nreview_provider = codex\nui_gates = off\nplanner = gsdt\nforeman_until = execute\ninstall = none\n');
+  if (brave) {
+    writeFileSync(`${w.pd}/02-SPEC-APPROVAL.md`, 'level: brave — all five lines of the sheet say no\nknown: -\n');
+    for (const c of [['add', '-A'], ['commit', '-qm', 'brave']]) g(w.wt, ...c);
+  }
   // what the planner answers from here on; the calls before are gone
   for (const f of readdirSync(w.stub)) if (f.startsWith('call-')) rmSync(`${w.stub}/${f}`);
   writeFileSync(`${w.stub}/answers.json`, JSON.stringify({ planner: replan, rules: [], promises: [], tests: [], last: [], together: [], forgot: [] }));
@@ -225,7 +229,10 @@ if(probe){const t=fs.readFileSync(probe[1],'utf8');say({type:'user',message:{con
 if(!kind)plan('claude-plan.cjs',ask);
 fs.appendFileSync(${JSON.stringify(root)}+'/jobs',JSON.stringify({kind,ask})+'\\n');
 let out={result:'moved_on',said:'done',questions:[]};
-if(kind==='prepare'){const ids=[...ask.matchAll(/^(F\\d+)(?: \\(\\w+\\))?: /gm)].map(m=>m[1]);out={result:'question',said:'q',questions:[{text:'Fold them in?',findings:ids,options:[{label:'Yes',effect:'the plan changes'},{label:'No',effect:'it stays',leaves_out:ids}],recommended:1}],verdicts:${JSON.stringify(verdicts)}}}
+if(kind==='prepare'){const ids=[...ask.matchAll(/^(F\\d+)(?: \\(\\w+\\))?: /gm)].map(m=>m[1]);out={result:'question',said:'q',questions:[{text:'Fold them in?',findings:ids,options:[{label:'Yes',effect:'the plan changes'},{label:'No',effect:'it stays',leaves_out:ids}],recommended:1}]};
+ // brave: F1 to F4 are mended, the rest are the words around them, read back
+ if(${String(brave)}){const v=(id,o)=>({finding:id,verdict:'real',reason:'looked at '+id,adds:false,changes:false,sure:true,owner:'none',corrects:false,same:'',...o});out.questions=ids.map(id=>({...out.questions[0],text:'What about '+id+'?',findings:[id],recommended:Number(id.slice(1))>4?2:1,options:[out.questions[0].options[0],{label:'No',effect:'it stays',leaves_out:[id]}]}));
+  out.verdicts=ids.map(id=>Number(id.slice(1))>4?v(id,{verdict:'wrong',rest:{read:['held the plans against the code, file by file.'],other:'no',cut:false}}):v(id))}}
 if(kind==='execute'){const pd='.planning/phases/02-discounts/';for(const f of fs.readdirSync(pd).filter(f=>f.endsWith('-PLAN.md')))fs.writeFileSync(pd+f.replace('-PLAN.md','-SUMMARY.md'),'---\\nphase: 02\\n---\\ndone\\n');for(const c of [['add','.'],['commit','-qm','build']])spawnSync('git',c)}
 say({type:'result',subtype:'success',is_error:false,session_id:'s',total_cost_usd:0.5,structured_output:out,result:''});`);
   put('codex', CODEX.replace(/^#!.*\n/, ''));
@@ -284,5 +291,19 @@ test('with the real gsdt-plan: a review that was worked in by hand before the fo
     const two = p.run('2', '--no-wait');
     assert.equal(two.rc, 0, two.out);
     assert.deepEqual([p.jobs(), p.codex()], [['execute'], 0]);
+  } finally { p.end(); }
+});
+
+test('with the real gsdt-plan, brave: nobody is asked about the words around the findings, the planner still gets them, and they are on the list before the merge', { skip }, () => {
+  const p = plannedWorld([1, 2, 3, 4].map((k) => notMine(`F${k}`, `F${k + 4}`)), true);
+  try {
+    const r = p.run('2', '--no-wait');
+    assert.equal(r.rc, 0, r.out);
+    assert.doesNotMatch(r.out, /gsdt-foreman answer/);
+    assert.deepEqual(p.jobs(), ['prepare', 'execute']);
+    const first = JSON.parse(readFileSync(`${p.w.stub}/call-planner-1.json`, 'utf8')) as { stdin: string };
+    assert.match(first.stdin, /Call 1 held the plans against the code, file by file\./);
+    const f = `${path.dirname(p.w.wt)}/config/gsd/foreman`, applied = `${f}/${readdirSync(f)[0]}/phase-2/applied`;
+    assert.ok(readdirSync(applied).some((x) => (JSON.parse(readFileSync(`${applied}/${x}`, 'utf8')) as { ids: string[] }).ids.includes('F5')));
   } finally { p.end(); }
 });

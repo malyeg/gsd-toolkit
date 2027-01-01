@@ -21,10 +21,10 @@ import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested, yesesOf } from './foreman.ts';
 import type { Later } from './foreman.ts';
-import { CLASSES, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
+import { CLASSES, PART, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
 import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
-import { foldedIn, groupReview, roundMark, roundsProblem, roundsRead } from './group-review.ts';
+import { darkRests, foldedIn, groupReview, roundMark, roundsProblem, roundsRead } from './group-review.ts';
 import type { GroupReview } from './group-review.ts';
 import { madeRounds, nthOf, partOf, roundFault, roundPrompt, roundRun, roundsSoFar } from './foreman-rounds.ts';
 import { planSteps, plansInOne } from './commands/plan.ts';
@@ -54,11 +54,11 @@ export type JobRecord = { id: string; kind: string; step: string; started: strin
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean; /** what the foreman settled of the same review */ decided?: Item[] };
 /** the steps that gsdt-plan does, when it is the planner */
 const PLANNERS = ['replan', 'plan', 'last-look'];
-type Before = { /** how far gsdt-plan had come with the groups (planSteps) */ steps?: number; /** the review round of a phase in groups that it makes */ round?: { label: string; mark: string }; /** the design review before the job, when a finding waits for a group in it */ holds?: string; /** the plans that were finished before the job */ done?: number; /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** and the whole design review, as a hash */ design?: string; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string> } };
+type Before = { /** how far gsdt-plan had come with the groups (planSteps) */ steps?: number; /** the review round of a phase in groups that it makes */ round?: { label: string; mark: string }; /** the design review before the job, when a finding waits for a group in it */ holds?: string; /** the plans that were finished before the job */ done?: number; /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** and the whole design review, as a hash */ design?: string; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string>; /** darkRests, by id */ parts?: Record<string, string[]> } };
 export class Halt extends Error {}
 /** what a change by hand before the build costs: the gate of the review is the same for everybody */
-const NEW_REVIEW = 'a plan changed by hand gets a new review before it is built, and of a phase in groups the foreman cannot do that one: it is yours to start';
-const HAND_WORDS = 'To build after all, start me again: I ask once more. To change the plan by hand: change it and commit it. Then it gets a new review before it is built. Of a phase in groups I cannot do that one: gsdt-flow-next says the command for it and what comes after. When it says step=execute, start me again';
+const NEW_REVIEW = 'a plan changed by hand gets a new review before it is built';
+const HAND_WORDS = 'To build after all, start me again: I ask once more. To change the plan by hand: change it, commit it and start me again. Then it gets a new review before it is built';
 const halt = (why: string): never => {
   throw new Halt(why);
 };
@@ -72,7 +72,7 @@ const FORM = {
 /** a choice that is the yes to the requirements, with the level as it stands or with the other one */
 const isReqs = (k: string): boolean => k.startsWith('reqs_approved');
 /** brave: the job also judges each finding; a verdict that is missing just asks */
-const BRAVE_FORM = { ...FORM, properties: { ...FORM.properties, verdicts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['finding', 'verdict', 'reason', 'adds', 'changes', 'sure', 'owner', 'corrects', 'same'], properties: { finding: { type: 'string' }, verdict: { type: 'string', enum: ['real', 'partly', 'wrong'] }, reason: { type: 'string' }, adds: { type: 'boolean' }, changes: { type: 'boolean' }, sure: { type: 'boolean' }, owner: { type: 'string', enum: ['none', 'product', 'money', 'privacy', 'law', 'data', 'rights', 'security'] }, corrects: { type: 'boolean' }, same: { type: 'string' } } } } } };
+const BRAVE_FORM = { ...FORM, properties: { ...FORM.properties, verdicts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['finding', 'verdict', 'reason', 'adds', 'changes', 'sure', 'owner', 'corrects', 'same'], properties: { finding: { type: 'string' }, verdict: { type: 'string', enum: ['real', 'partly', 'wrong'] }, reason: { type: 'string' }, adds: { type: 'boolean' }, changes: { type: 'boolean' }, sure: { type: 'boolean' }, owner: { type: 'string', enum: ['none', 'product', 'money', 'privacy', 'law', 'data', 'rights', 'security'] }, corrects: { type: 'boolean' }, same: { type: 'string' }, rest: { type: 'object', additionalProperties: false, required: ['read', 'other', 'cut'], properties: { read: { type: 'array', items: { type: 'string' } }, other: { type: 'string', enum: ['no', 'yes', 'not sure'] }, cut: { type: 'boolean' } } } } } } } };
 /** what the foreman settled, kept by the job that judged: `open` = how many questions were left for the owner */
 type Settled = { job: string; review: string; about: string; open: number; items: Item[] };
 type Item = Decided & { name: string; job: string };
@@ -81,7 +81,7 @@ const keyOf = (d: Item): string => `${d.job}.${d.id}`;
 const WRONG = 'Something here is wrong';
 /** told with the owner's own words about the screens, when the question does not hold any more */
 const SINCE = '\n  The screens or a report of them changed since they said this: look at both as they are now.';
-const FLAG = { mend: '--foreman', skip: '--foreman-wrong', later: '--foreman-later', keep: '--foreman-later' } as const;
+const FLAG = { mend: '--foreman', skip: '--foreman-wrong', later: '--foreman-later', keep: '--foreman-later', rest: '--foreman-wrong' } as const;
 const minutes = (key: string, main: string, d: number): number => { const n = Number(confGet(main, key)); return (Number.isFinite(n) && n > 0 ? n : d) * 60_000; };
 const words = (v: string): string[] => v.split(',').map((x) => x.trim()).filter((x) => x !== '');
 
@@ -585,13 +585,17 @@ async function runPhase(o: RunAsk): Promise<number> {
       const brave = kind === 'prepare' && levelNow() === 'brave' && isFile(`${pd}/${p}-REVIEWS.md`);
       let ids = '', findings: Record<string, string> | undefined;
       let severity: Record<string, string> = {};
+      const parts: Record<string, string[]> = {};
       // brave needs the findings by id with either planner
       if (kind === 'prepare' && (planner !== null || brave)) {
         const list = planner !== null ? findingsOf(env) : reviewList();
         severity = list.severity;
         for (const id of unreadIds()) severity[id] = UNREAD;
+        // code read findings in these parts, so only the words around them are open
+        if (brave && groupReview(pd, p) !== null) for (const x of darkRests(readFileSync(reviewFile, 'utf8'))) [severity[x.id], parts[x.id]] = [PART, x.rest];
         ids = `\n\nThe findings have ids${planner !== null ? ` (gsdt-plan ${n} --findings)` : ''}:\n${list.text}\nName in "findings" of each question the ids it is about, and in "leaves_out" of an option the ids this choice leaves out of the plan. Each id belongs to one question, a wrong finding too: the recommended option leaves it out.`;
         if (brave) ids += BRAVE_WORDS;
+        if (Object.keys(parts).length > 0) ids += partWords(Object.keys(parts));
         findings = list.ids;
       }
       // brave builds it, and the list before the merge names it; careful asks once
@@ -613,7 +617,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const no = recs.at(-1)?.refused ?? '';
       if (no !== '') ids += `\n\nThe questions of the last try were not taken, and the owner did not see them: ${no}`;
       const points = kind !== 'replan' ? [] : (now?.decided ?? []).map((d) => `- ${d.id}: ${didWords(d)} (the finding: ${notOwner(d.name)})`);
-      await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids + (kind === 'execute' && wave !== '' ? `\n\nOnly wave ${wave} is built now: /gsd-execute-phase ${n} --wave ${wave}. The plans after it wait for a mend: end when the plans of this wave have their SUMMARY.` : ''), ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity } : undefined);
+      await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids + (kind === 'execute' && wave !== '' ? `\n\nOnly wave ${wave} is built now: /gsd-execute-phase ${n} --wave ${wave}. The plans after it wait for a mend: end when the plans of this wave have their SUMMARY.` : ''), ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity, parts } : undefined);
     }
   }
 
@@ -1538,7 +1542,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       let put = named;
       // brave: the routine ones are settled here, and kept before the rest is asked
       if (was.brave !== undefined) {
-        const sorted = sortFindings(named, (form as { verdicts?: unknown[] } | null)?.verdicts ?? [], was.brave.severity);
+        const sorted = sortFindings(named, (form as { verdicts?: unknown[] } | null)?.verdicts ?? [], was.brave.severity, was.brave.parts ?? {});
         publish(`${dir}/decided/${id}.json`, { job: id, review: was.brave.review, about: aboutHash(pd), open: sorted.ask.length, items: sorted.decided.map((d) => ({ ...d, name: ids?.[d.id] ?? '', job: id })) } satisfies Settled);
         put = sorted.ask;
       }
@@ -1749,6 +1753,8 @@ const LEVEL_WORDS: Record<Level, string> = {
   brave: 'Brave: routine findings of the plan review are mended without asking, and each is listed before the merge.',
   careful: 'Careful: you are asked about every finding of the plan review.',
 };
+/** a part of a review that says more than its findings: usually a summary. What the job has to say so that nobody is asked about it */
+const partWords = (ids: string[]): string => `\n\n${ids.join(', ')} ${ids.length > 1 ? 'are each' : 'is'} a whole part of the review, word for word: its numbered findings have ids of their own. Judge there only what stands beside them, and add "rest" to its verdict: read (words copied exactly from each section of that part that is not one of its findings, 20 characters or more from each); other (yes when any concern, doubt or wish stands there that no numbered finding has; no only when you read all of it and there is none; else not sure); cut (true when the reviewer says it could not open, read or check something, or its text breaks off). With no and false: verdict wrong, and recommend the option that leaves it out.`;
 const BRAVE_WORDS = '\n\nThis phase is brave: the foreman settles routine findings by itself and asks the owner only about the rest. So make one question for each id, never one for several, the recommended option being what you would do, and return in "verdicts" one entry for each id: finding; verdict (real, partly or wrong); reason (one plain line); adds (true when the mend adds something that nobody asked for); changes (true when it changes what was agreed, a screen or words on one, costs money, deletes data, or is about law or privacy beyond keeping what was agreed); sure (false whenever you are not sure whether it is real; not sure about adds or changes: say true there); owner (what makes it the owner\'s to decide, whatever you recommend: product, when people could do or lose something in ordinary use that the plan does not say; money; privacy; law; data, when what is stored could be lost, doubled or wrong; rights, who may do or see what; security, when somebody could get in, get more than they may, or read a secret; none, only when it is a technical point or a case that nobody meets in an ordinary week; not sure: product); corrects (true when all the mend does on a screen is to make a sentence true that would not be; a new sentence is no correction); same (the id of the finding with the very same cause and the same mend, whose question then stands for both; else empty).';
 /** only the questions about the review sort findings into the plan */
 const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined, mends: undefined })) });

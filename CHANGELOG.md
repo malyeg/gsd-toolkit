@@ -7,6 +7,18 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Next
+
+- `gsdt-foreman` no longer stops at a phase that is planned in groups. It makes the review itself, one round after the other: each group, a big group twice, and then
+  where the groups meet. A good round is kept when the foreman is stopped or Codex reaches its usage limit, and it is not paid again. `<P>-REVIEWS.md` is written once, when all rounds are good.
+- The second reader of a big group cannot see what the first one found: git, the review file and the foreman's own records are shut for both, and that is tried before each round.
+- In a brave phase the foreman asks less about a review: the words around the numbered findings (often only a summary) are asked about only when they may hold another concern.
+  What it settled there stands in the list before the merge.
+- With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
+- A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.
+- `gsdt-plan --help` now says it as it is: a plan that is too long is cut in two, and only one that cannot be cut is saved whole, with a warning.
+- Still only for a made-up project, and no whole phase in groups has run this way yet.
+
 ## 0.49.0
 
 **Not proven yet.** Each of these fixes was tested by itself; they have not run together in a whole phase. Nothing has been built yet from a plan that was cut, or from a

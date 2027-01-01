@@ -73,6 +73,15 @@ export function roundsRead(text: string): ReviewRead {
   return { state: findings.length > 0 ? 'findings' : unread.length > 0 ? 'unread' : 'nothing', findings, unread, parts: all.flatMap((p) => p.dark.map((f) => f.id)) };
 }
 
+/** What a round says beside its findings, section by section, for each one that has findings too; `id` = the number of that whole part (RoundText.dark). */
+export function darkRests(text: string): { id: string; rest: string[] }[] {
+  return readRounds(text).filter((p) => p.dark.length > 0 && p.findings.length > 0).map((p) => {
+    const ls = p.text.split('\n'), found = severityLines(ls).filter((f) => f.text.length < 3000);
+    const rest = ls.map((l, i) => (found.some((f) => i >= f.at && i < f.end) ? '' : l)).join('\n').split(/^#{1,6} .*$/m).map((x) => x.trim()).filter((x) => x !== '');
+    return { id: (p.dark[0] as Finding).id, rest };
+  });
+}
+
 const BROKE = /failed or returned empty|returned empty content/i, QUOTED = /`[^`]*`|"[^"]*"|“[^”]*”|«[^»]*»|(?<!\w)'[^']*'(?!\w)/g;
 /** The line without what it quotes. Only a sentence quotes: three words of its own, and no line of a program. */
 function unquoted(l: string): string {

@@ -1,6 +1,6 @@
 # Plan: the foreman takes a phase in groups through its review
 
-Status: **building**, 2027-01-01: the wall of the two first rounds is built and tried, the rest is not. [Roadmap](ROADMAP.md) 1e. For a made-up project only, as the foreman itself.
+Status: **building**, 2027-01-01: points 1 to 5 are built, with one real round of Codex tried; the brave rule for open faults in point 4 is not. No whole phase has run with it. [Roadmap](ROADMAP.md) 1e. For a made-up project only, as the foreman itself.
 
 **1. Why it stops today** (`groupsStop`, commit bfe62fe9; the reasons stand in [big phases](plan-big-phases.md), "Later: the foreman").
 
@@ -16,7 +16,7 @@ Status: **building**, 2027-01-01: the wall of the two first rounds is built and 
 limit wait, `prepare`, brave or careful, `<P>-FINDINGS.md`, `gsdt-plan --replan`, "mend it before group N" and the last look with its question stay as they are. New is one small file,
 `src/foreman-rounds.ts`: the prompt of a round, its run folder, and putting the rounds together. The seams get `<P>-GROUPS.md` and all plans without their proofs (`plansTogether`); what is too long for that is named as files to open.
 
-**3. Where it can break.** A finished round waits in its run folder (in the git directory, by the hash of what it read). `<P>-REVIEWS.md` is written once, in one commit, when all rounds are good.
+**3. Where it can break.** A finished round waits in its run folder (in the git directory, by the hash of all that it was given to read). `<P>-REVIEWS.md` is written once, in one commit, when all rounds are good.
 
 | What happens | The next start |
 |---|---|
@@ -42,11 +42,12 @@ A replan by `gsdt-plan` makes no round old. Only plans that a person changed by 
 
 **5. The owner's, always:** product, money, privacy, law, stored data, rights, screens, leaving a security finding open, the merge. **One needless question goes:** a round that says more than
 its numbered findings (a summary is enough) gives one extra "part that code cannot read", and brave asks about each: seven for three groups. New: when code did read findings in that part, the job that checks
-them says whether the rest holds another concern, with its words. Yes, or not sure: asked. No: settled, listed before the merge, and the planner still gets the part word for word. A part with no finding that code can read is asked, as today. "No" counts only with the words that the job read; no answer is not sure. That the
-reviewer could not look at something, or was cut short, is a concern. What touches the list above is asked, also when the job calls it small.
+them says whether the rest holds another concern, with words copied from each section of that part, which code looks up there. Yes, or not sure: asked. No: settled, listed before the merge, and the planner still gets the part word for word. A part with no finding that code can read is asked, as today. "No" counts only with the words that the job read; no answer is not sure. That the
+reviewer could not look at something, or was cut short, is a concern, and code looks for such words itself. What touches the list above is asked, also when the job calls it small.
 
 **6. Red first.** `tests/ts/p22-foreman.test.ts`: the prompt of a round, what is made next, a bad round never counts, the walls of the two first rounds. `tests/ts/p21-planner.test.ts`: "leave it" keeps a round good.
-`tests/node/foreman.test.ts`, with the stub Codex: the two tests of the stop turn round; from two groups to the build; five rounds for two big groups, each asked once; kill -9 at each place above; a limit in the third round; a bad second round; the sent-back fault ends after two.
+`tests/node/foreman-groups.test.ts`, with the stub Codex: five rounds for two big groups, each asked once; kill -9 at each place above, with the calls counted; a limit in the third round; bad answers; from four groups to the build with the real gsdt-plan.
+Still to come with the second piece: the sent-back fault ends after two.
 **Only a real run shows:** what the whole costs, how many questions come, and whether one job can lead the build of a big phase.
 
 **7. The smallest piece worth landing:** 1 to 5 without the brave rule for open faults in point 4. Then that rule as a second, small piece.

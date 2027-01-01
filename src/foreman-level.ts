@@ -9,6 +9,8 @@ export const CLASSES = ['Payments', 'Sign-in or rights', 'Private data', 'Deleti
 export type Class = (typeof CLASSES)[number];
 /** the severity of a finding that stands for a review nobody could read */
 export const UNREAD = 'UNREAD';
+/** the severity of a part of a review by group that says more than its findings, and code did read those: they have numbers of their own */
+export const PART = 'PART';
 export type Leveled = { level: Level; why: string; /** the classes the owner knew as yes at their yes */ known: Class[] };
 
 /** brave only when each of the five lines is there once, says `no` and why, and nothing of the owner calls the phase important */
@@ -84,9 +86,10 @@ export function joinsScreens(f: { built: boolean; asks: Ask[]; open: number; gat
 /** what the job of `prepare` says about one finding of the plan review */
 export type Verdict = { finding: string; verdict: 'real' | 'partly' | 'wrong'; reason: string; /** the mend adds something nobody asked for */ adds: boolean; /** what was agreed, a screen or its words, money, stored data, law or privacy */ changes: boolean; sure: boolean;
   /** what makes the finding the owner's: 'none', else product, money, privacy, law, data, rights, security. Not said = as before run 8: the owner is asked more */ owner?: string;
-  /** the mend only makes a sentence true that is not */ corrects?: boolean; /** the finding with the same cause, '' = none */ same?: string };
+  /** the mend only makes a sentence true that is not */ corrects?: boolean; /** the finding with the same cause, '' = none */ same?: string;
+  /** only for a PART: words out of each section beside its findings, whether another concern stands there, whether the reviewer could not look at something or was cut short */ rest?: { read?: unknown; other?: unknown; cut?: unknown } };
 /** keep = it stays as agreed: only its mend would change something */
-export type Route = 'ask' | 'mend' | 'later' | 'skip' | 'keep';
+export type Route = 'ask' | 'mend' | 'later' | 'skip' | 'keep' | /** nothing stands in that part beside its numbered findings */ 'rest';
 /** by the finding's own severity, never by the job's word; one that cannot be read counts as serious */
 export const serious = (severity: string): boolean => !/^(medium|low)$/i.test(severity);
 /** words of a finding that is about security, whatever the job calls it */
@@ -109,6 +112,17 @@ export function findingRoute(v: unknown, bad: boolean, out = false): Route {
   // a mend that adds scope waits for the end, but not one of a serious finding: after the build it costs far more
   return x.verdict === 'partly' && !bad ? 'later' : 'ask';
 }
+/** a reviewer that did not see all: that is a concern, whatever the job says about it */
+const LIMITED = /\b(?:could|can|was|were|did|do|does|is|are)(?: ?not|n['’]t)\b[^.\n]{0,60}\b(?:open|read|look|access|see|reach|load|inspect|review|check|verif|run)|\bunable to\b|\bno access\b|\btruncated\b|\bcut (?:short|off)\b|\b(?:incomplete|partial) (?:review|read|answer)|\bran out\b|\btimed out\b/i;
+const plainText = (t: string): string => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+/** `rest` = what stands in that part beside its findings, by section. The job settles it only with words out of each section, and a clear no to all else. */
+function restRoute(v: unknown, rest: string[]): Route {
+  const x = (typeof v === 'object' && v !== null ? v : {}) as Partial<Verdict>, r = x.rest ?? {};
+  const read = (Array.isArray(r.read) ? r.read : []).filter((y): y is string => typeof y === 'string').map(plainText), all = rest.map(plainText);
+  const seen = all.length > 0 && all.every((t) => read.some((w) => t.includes(w) && w.length >= Math.min(20, t.length)));
+  const no = r.other === 'no' && r.cut === false && x.owner === 'none' && x.changes === false && x.adds === false && x.sure === true && typeof x.reason === 'string' && x.reason.trim() !== '';
+  return no && seen && !rest.some((t) => LIMITED.test(t)) && !SECURE.test(x.reason as string) ? 'rest' : 'ask';
+}
 /** one finding the foreman settled: what, by which rule, why, and the question as it would have been asked */
 export type Decided = { id: string; route: Exclude<Route, 'ask'>; reason: string; question: Ask; /** the planner said the finding the foreman mends is wrong: nothing was done */ planner?: string };
 /** a job's words must never read as the owner's where code looks for those (`owner: …`) */
@@ -117,13 +131,13 @@ const leaves = (o: Ask['options'][number] | undefined, id: string): boolean => o
 /** the job's own question has to offer what the foreman would do, else nobody could undo it */
 const offers = (q: Ask, id: string, route: Route): boolean => (route === 'mend' ? q.options[q.recommended - 1] !== undefined && !leaves(q.options[q.recommended - 1], id) : q.options.some((o) => leaves(o, id)));
 /** Each question is asked whole, or settled whole: one of its findings that needs the owner keeps all of them with it. */
-export function sortFindings(asks: Ask[], verdicts: unknown[], severities: Record<string, string>): { ask: Ask[]; decided: Decided[] } {
+export function sortFindings(asks: Ask[], verdicts: unknown[], severities: Record<string, string>, /** darkRests, by id */ parts: Record<string, string[]> = {}): { ask: Ask[]; decided: Decided[] } {
   const ask: Ask[] = [], decided: Decided[] = [];
   for (const q of asks) {
     const all = (q.findings ?? []).map((id): Decided | null => {
       const v = verdicts.filter((x) => (x as Partial<Verdict> | null)?.finding === id);
       const text = `${q.names?.[id] ?? ''} ${q.text}`, said = (v[0] as Partial<Verdict> | null | undefined)?.owner === 'none' && SECURE.test(text) ? { ...(v[0] as Verdict), owner: 'security' } : v[0];
-      const route = v.length === 1 && severities[id] !== UNREAD && q.options.every((o) => o.records === undefined) ? findingRoute(said, serious(severities[id] ?? ''), leaves(q.options[q.recommended - 1], id)) : 'ask';
+      const route = v.length === 1 && severities[id] !== UNREAD && q.options.every((o) => o.records === undefined) ? severities[id] === PART ? restRoute(v[0], parts[id] ?? []) : findingRoute(said, serious(severities[id] ?? ''), leaves(q.options[q.recommended - 1], id)) : 'ask';
       return route === 'ask' || !offers(q, id, route) ? null : { id, route, reason: notOwner((v[0] as Verdict).reason), question: q };
     });
     if (all.length === 0 || all.includes(null)) ask.push(q);
@@ -173,6 +187,7 @@ export function didWords(d: Decided): string {
   const o = d.question.options[d.question.recommended - 1];
   if (d.route === 'mend') return `mend it: ${notOwner(`${o?.label} (${o?.effect})`)}; ${d.reason}`;
   if (d.route === 'keep') return `it stays as agreed, nothing changes; ${d.reason}`;
+  if (d.route === 'rest') return `no concern in it beside its numbered findings; ${d.reason}`;
   return d.route === 'later' ? `not mended now, it adds what nobody asked for; ${d.reason}` : `wrong, nothing changes; ${d.reason}`;
 }
 

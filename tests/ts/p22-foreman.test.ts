@@ -23,7 +23,7 @@ import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
 import { handChecksChanged } from '../../src/uat.ts';
 import type { Facts } from '../../src/foreman.ts';
-import { groupReview, roundMark } from '../../src/group-review.ts';
+import { darkRests, groupReview, roundMark } from '../../src/group-review.ts';
 import { roundsSoFar } from '../../src/foreman-rounds.ts';
 import type { MadeRound } from '../../src/foreman-rounds.ts';
 import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
@@ -36,7 +36,7 @@ import { acceptBoxed } from '../../src/foreman-accept.ts';
 import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
-import { UNREAD, approvalLevel, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
+import { PART, UNREAD, approvalLevel, didWords, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
@@ -2155,6 +2155,28 @@ test('routine findings: each condition of the rule flipped alone', () => {
 });
 
 const FQ = (id: string, rec = 1): Ask => ({ text: `about ${id}`, findings: [id], recommended: rec, options: [{ label: 'Mend it', effect: 'a test' }, { label: 'Leave it', effect: 'it stays', leaves_out: [id] }] });
+
+test('a part of a review that says more than its findings: settled only with its own words read back, and nothing else in them', () => {
+  const round = `## Codex Review (group 1)\n\n## 01-01\n\nThe plan names the right files and its order holds up well.\n\n- **HIGH**: no test for zero, src/a.ts:3. Add one.\n\n### Risk\n\nRisk is low once the test for zero is there.\n`;
+  const [part] = darkRests(round), rest = part?.rest ?? [];
+  assert.deepEqual([part?.id, rest.length], ['F2', 2]);
+  assert.ok(!rest.join().includes('no test for zero, src'), 'its findings have numbers of their own');
+  const words = ['its order holds up well', 'Risk is low once the test for zero is there.'];
+  const P2 = { finding: 'F2', verdict: 'wrong', reason: 'a summary of its one finding', adds: false, changes: false, sure: true, owner: 'none', corrects: false, same: '', rest: { read: words, other: 'no', cut: false } };
+  const settled = (v: object | null, parts: Record<string, string[]> = { F2: rest }, q = FQ('F2', 2)): string => sortFindings([q], v === null ? [] : [v], { F2: PART }, parts).decided.map((d) => `${d.route}: ${didWords(d)}`).join();
+  assert.equal(settled(P2), 'rest: no concern in it beside its numbered findings; a summary of its one finding');
+  // each of these alone is enough to ask
+  for (const [why, v] of Object.entries({
+    'no verdict': null, 'no word about the rest': { ...P2, rest: undefined }, 'another concern': { ...P2, rest: { ...P2.rest, other: 'yes' } }, 'not sure of the rest': { ...P2, rest: { ...P2.rest, other: 'not sure' } },
+    'no words': { ...P2, rest: { ...P2.rest, read: [] } }, 'words of one section only': { ...P2, rest: { ...P2.rest, read: words.slice(0, 1) } }, 'words that do not stand there': { ...P2, rest: { ...P2.rest, read: [words[0], 'Risk is low and all is well here.'] } },
+    'a word that is no reading': { ...P2, rest: { ...P2.rest, read: [words[0], 'Risk'] } }, 'the reviewer was cut short': { ...P2, rest: { ...P2.rest, cut: true } }, 'cut is not said': { ...P2, rest: { read: words, other: 'no' } },
+    'not sure': { ...P2, sure: false }, 'it changes something': { ...P2, changes: true }, 'it adds something': { ...P2, adds: true }, 'no reason': { ...P2, reason: ' ' }, 'nobody says whose it is': { ...P2, owner: undefined },
+    ...Object.fromEntries(['product', 'money', 'privacy', 'law', 'data', 'rights', 'security'].map((o) => [`it is of ${o}`, { ...P2, owner: o }])), 'its reason is about security': { ...P2, reason: 'only a word on the password' },
+  })) assert.equal(settled(v), '', why);
+  assert.equal(settled(P2, {}), '', 'code could not read the part');
+  assert.equal(settled(P2, { F2: rest }, FQ('F2', 1)), '', 'the job recommends to mend it');
+  for (const x of ['I could not open src/b.ts.', 'The output was truncated here.', 'Plan 01-02 was not reviewed.', 'I was unable to run the tests.']) assert.equal(settled({ ...P2, rest: { ...P2.rest, read: [...words, x] } }, { F2: [...rest, x] }), '', x);
+});
 test('routine findings: what is left to ask, and what the foreman decides, with the question as it would have been asked', () => {
   const extra: Ask = { text: 'and one more thing?', options: [], recommended: 1 };
   const vs = [V, { ...V, finding: 'F2', verdict: 'wrong', reason: 'the server does it' }, { ...V, finding: 'F3', verdict: 'partly', adds: true }];

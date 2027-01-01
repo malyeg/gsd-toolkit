@@ -757,16 +757,8 @@ Then one phase of the made-up project with screens makes no extra file.
 - Its own review prompt (`reviewPrompt`) holds the plan files only. It should add `<P>-PLAN-LEDGER.md`, so that a second
   review sees how the findings of the first were answered. Until then the plan names the file, and the reviewer can open it.
 - `reviewIn` reads the round lines in the plan. They stay there, so nothing has to change.
-- **A phase in groups cannot pass its review yet.** The foreman makes one round over all plans and saves one section. It
-  must make one round for each group and one for the seams, each under its own heading (step 2). Until then the review
-  step stays open: it never counts as done by mistake.
-  The review step has two more traps for it: gsd-core's review writes its file new each time, and a failed round says `"ok": true`.
-- **It says so before planning is paid** (built, `groupsStop` in `src/foreman-run.ts`): with `planner = gsdt` it asks `groupsAhead(top, pd, P, n)` right before the plan
-  job, and first in `reviewJob` for a phase that was planned in groups by hand. On a yes it stops and says what the owner can do: plan and review it themselves, and start
-  the foreman again at step=execute, or first move a part into a phase of its own. A phase that is already past its review in groups is not stopped.
-- **`reviewIn` asks the plans** whether the review is folded in. In groups they may all have stayed as they were: ask `foldedIn` (`src/group-review.ts`) too.
-- **"Leave it" writes the owner's word into the plan.** For a phase in groups that is a change by hand after the review: the round would be old. The one who
-  builds this has to add a round line to `<P>-PLAN-LEDGER.md` in the same commit, or to ask `groupReview` for another mark.
+- **Built** ([plan](plan-foreman-groups.md)): the foreman reviews a phase in groups round by round, `reviewIn` asks `foldedIn` too, and "leave it" keeps a round good
+  (`leftIn` in `src/group-review.ts`).
 - A job may take 150 minutes. Eight groups can take longer. The finished groups stay, so the job can be started again.
 
 ## Later: what a reader of reviews does not see
