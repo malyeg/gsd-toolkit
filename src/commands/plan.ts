@@ -49,7 +49,8 @@ Code runs the steps; the AI does small bounded jobs with short prompts:
      every task has a check, every risk is handled, no plan has far more words
      than one builder can hold (8,000 at a compact point of 300,000; no limit
      below 260,000); problems go back to the same session, at most twice. Up to
-     a quarter over the limit, or still over it after that: saved with a warning
+     a quarter over the limit, or still over it after that: code cuts the plan in
+     two between two tasks; one that cannot be cut is saved whole, with a warning
   4. three fresh readers look for what would break; their findings go back once,
      and they look once more at what the answers changed
   5. when the planner's last answer changed the plan, one fresh reader looks at
