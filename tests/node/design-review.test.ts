@@ -426,6 +426,18 @@ test('a stale review names each changed, added and removed input by a fixed labe
   look('changed: requirements; full review', 'CRLF stale');
 });
 
+test('a moves: line in the layout says nothing about the design: no review is made again', () => {
+  const { file, call } = setup();
+  call('validate');
+  complete(file('DESIGN-REVIEW'));
+  assert.equal(call('validate').status, 0);
+  const layout = readFileSync(file('LAYOUT'), 'utf8');
+  write(file('LAYOUT'), layout + 'moves: /rooms | .when | time after "Saved"\n');
+  assert.equal(call('validate').status, 0);
+  write(file('LAYOUT'), layout + 'pages: /other\n');
+  assert.equal(call('validate').status, 1);
+});
+
 test('the audit names capture, code and probes; the command prints the record to copy', () => {
   const { repo, dir, file, call } = setup();
   uiFixCheck(dir, '05');

@@ -81,6 +81,10 @@ on the sheet. Validation and security never go old (read).
 - Where: `uiCodeState` and its readers. Not `TEST_FILE` of `src/proof.ts` alone: it also takes `app/tests/page.tsx` and `tests/fixtures/seed.json` (ran).
 - First test: a test and its helper are carried over; the same helper named in a script of `package.json` is not.
 - What can slip: a folder that is loaded as a whole. The net is the machine check, which still runs.
+Plain docs (README, CHANGELOG, `*.md`, LICENSE) follow the same strict rule: they count as "not product" only when no product file, script, config or layout names
+or imports the file, directly or through another one, or loads its folder as a whole. An app may show its `.md` files as pages: then they are product. Seen in
+a real run: 10 lines in a README, written by verify-work after the audit, cost a check and a fresh audit of over 46 minutes, with the same pictures. First test: a
+change in the README carries over; the same change in an `.md` that a page imports does not.
 
 **5. A retest in place of a full audit** when only code changed and the pictures are equal. It covers what the fix touched.
 First test: one `full:` line and a change of code ask for a retest. A changed picture still asks as today.
@@ -169,6 +173,9 @@ pictures changed; a retest in place of an audit (piece 5). One round for all lat
 **Validate or secure needs the running app or a current check.** Neither reads the check, and neither may start the round. They may start the app. The guard asks
 for a `<P>-UI-REVIEW.md` before secure: the one of the first pass counts, also when its capture is older. A fix by either of them changes code: the late
 round comes after both, so it is checked once.
+
+**A step that writes a file itself.** Verify-work comes after the audit and may write one (a line in the README, its own result). That alone must not start the
+round: the round is asked for once, after secure. Test for it.
 
 **Every mend after secure**, in the late round or after a "no", changes code that nobody reviewed. One rule for all of them: code review and security record
 the commit they saw and ask for the files changed since, once for all mends of the round, before the yes. A find there is mended in the same round and counts

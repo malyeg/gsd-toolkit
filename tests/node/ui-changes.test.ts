@@ -1,6 +1,7 @@
 // A change that no picture shows is said in words (src/ui-changes.ts; docs/plan-late-screens.md, piece 3).
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import { uiApprovalState, uiCodeState, uiGate, uiNewSinceYes } from '../../src/ui.ts';
 import { phaseProof } from '../../src/proof.ts';
@@ -95,4 +96,39 @@ test('what was not committed at the yes was seen by it', () => {
   assert.equal(p.gate(), '');
   p.save('src/new.js', '2\n');
   assert.match(p.gate(), /src\/new\.js \(no line\)/);
+});
+
+test('shown: does not help when the pictures of the yes are gone: the yes itself is old then', () => {
+  const p = approved();
+  p.save('src/app.js', '2\n'); p.ui('look');
+  p.answer('shown: home-375-aaaaaa.png, the button is green');
+  rmSync(path.join(p.repo, '.git/gsdt-galleries'), { recursive: true });
+  assert.match(p.gate(), /^ui-approve\|stale\|/);
+});
+
+test('not asked: a phase that landed, a yes that was waived, and what the base branch changed', () => {
+  const p = approved();
+  p.save('src/app.js', '2\n');
+  assert.match(p.gate(), /^ui-look\|changes/);
+  assert.equal(uiGate(p.repo, p.dir, '05', 'landed'), '');
+  git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-qm', 'check');
+  git(p.repo, 'checkout', '-q', 'develop'); write(`${p.repo}/src/base.js`, '1\n'); git(p.repo, 'add', 'src'); git(p.repo, 'commit', '-qm', 'base');
+  git(p.repo, 'checkout', '-q', 'phase-5-shop'); git(p.repo, 'merge', '-q', '--no-edit', 'develop');
+  p.check();
+  assert.match(p.gate(), /^ui-look\|changes\|1 file/, 'src/base.js is not of this phase');
+  const waived = p.ui('approve', '--waive', 'the owner said so');
+  assert.equal(waived.status, 0, waived.out);
+  p.save('src/app.js', '3\n');
+  assert.doesNotMatch(p.gate(), /changes/);
+});
+
+test('the yes holds over the pictures for comparing, and the archive keeps both', () => {
+  const p = approved(), shots = `${p.dir}/05-SHOTS`, twin = `${shots}/compare/home-375-aaaaaa.png`;
+  write(twin, 'home with ####\n');
+  p.yes();
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+  write(`${shots}/home-375-aaaaaa.png`, 'home at another time\n');
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok', 'only the clock is another one');
+  write(twin, 'home with #### and another price\n');
+  assert.equal(uiApprovalState(p.dir, '05'), 'stale');
 });
