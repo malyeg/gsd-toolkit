@@ -36,6 +36,7 @@ http.createServer((q, r) => {
   const head = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Shop</title><style>body{font:16px sans-serif;margin:20px;color:#111;background:#fff}button{font:16px sans-serif;padding:12px;color:#fff;background:' + m.color + '}</style>';
   r.setHeader('content-type', 'text/html');
   if (p === '/shop') r.end(head + '<h1>Shop</h1><p class="no">Order: ' + m.no + '</p><p>Sent</p><p class="when">' + m.when + '</p><p>Price ' + m.price + '</p><button onclick="o.textContent=\\'Bought\\'">' + m.word + '</button><p id="o"></p>');
+  else if (p === '/ar') r.end(head.replace('lang="en"', 'lang="ar" dir="rtl"') + '<h1>المتجر</h1><p class="no">الطلب: ' + m.arNo + '</p><dl><dt>أُرسل</dt><dd class="when">' + m.arWhen + '</dd></dl><p>السعر ' + m.arPrice + '</p>');
   else if (p === '/orders') r.end(head + '<h1>Orders</h1><p class="ref">' + m.id + '</p>');
   else { r.statusCode = p === '/favicon.ico' ? 204 : 404; r.end(); }
 }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`;
@@ -141,9 +142,25 @@ test('a new mark asks the owner; a mark that cannot be read stops the check; wit
   layout([]);
   all();
   assert.ok(!existsSync(path.join(PD, '07-SHOTS/compare')) && !read(f('UI-CHECK')).includes('## Not compared'));
+  set({ color: '#1a7f39' });
+  again();
+  assert.equal(states(), 'passed complete ok ok', 'noise is none without a mark too');
+  set({ color: '#1a7f37' });
   later();
   cmd('gsdt-ui', 'check', '7');
   assert.equal(uiApprovalState(PD, '07'), 'stale');
-  set({ color: '#1a7f38' });
+});
+
+test('a right-to-left page with Arabic digits', { skip }, () => {
+  const ar = ['moves: /ar | .no | 4 digits after "Order:" or "الطلب:"', 'moves: /ar | .when | date and time after "أُرسل" also "الآن" or "منذ {n} دقائق"'];
+  w(f('LAYOUT'), read(f('LAYOUT')).replace('pages: /shop', `pages: /ar\n${ar.join('\n')}`));
+  set({ arNo: '٤٧١١', arWhen: '٣٠ ديسمبر ٢٠٢٦ ١٨:٤٣', arPrice: '١٠٫٠٠' });
+  all();
+  set({ arNo: '٤٧١٢', arWhen: 'منذ ٥ دقائق' });
+  again();
+  assert.equal(states(), 'passed complete ok ok');
+  set({ arPrice: '١٠٫٠١' });
+  cmd('gsdt-ui', 'check', '7');
+  assert.equal(uiApprovalState(PD, '07'), 'stale');
 });
 void uiGate;

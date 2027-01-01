@@ -105,7 +105,7 @@ export const gitHash = (s: string): string =>
 export interface Job {
   repo: string; out: string; url: string; phase: string; prefix: string;
   page: string[]; main_button: string[]; expect: string[]; waive: string[];
-  /** `moves:` lines: spots that change by themselves (src/spots.ts); `before`: folders with earlier pictures, the one of the yes first */
+  /** `moves:` lines: spots that change by themselves (src/spots.ts); `before`: the folder with the pictures of the yes */
   moves: string[]; before: string[];
   pages: string[]; minfont: number; budget: number; strict: boolean;
   publish?: string; layout?: string; shots?: string; code?: string; sketch?: string;
@@ -546,8 +546,7 @@ async function snap(page: PwPage, job: Job, conf: Conf, file: string, fullPage: 
   const real = path.join(job.out, file), twin = path.join(job.out, COMPARE, file);
   await page.screenshot({ path: real, fullPage, animations: 'disabled' });
   fs.rmSync(twin, { force: true });
-  if (!conf.spots?.length) return;
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; conf.spots?.length && round < 3; round++) {
     let n = 0, held = false;
     try {
       const at = new URL(page.url()).pathname;
@@ -565,7 +564,7 @@ async function snap(page: PwPage, job: Job, conf: Conf, file: string, fullPage: 
     if (n > 0 && held) break;
     fs.rmSync(twin, { force: true }); // the page changed a spot meanwhile (a clock that ticks): once more
   }
-  // only drawing noise away from an earlier picture: that one is compared, the one of the yes before the last check's
+  // only drawing noise away from the picture of the yes: that one is compared, so small steps never add up. Not there, or not readable: byte for byte
   const now = fs.readFileSync(comparedFile(job.out, file));
   for (const dir of job.before) {
     const was = comparedFile(dir, file);
@@ -890,9 +889,9 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
     try {
       await page.addStyleTag({ content: NO_MOTION }).catch(() => {});
       await snap(page, job, conf, file, false);
-      // with marks a step that changed only drawing noise changed nothing: its picture may not come and go from check to check
+      // a step that changed only drawing noise changed nothing: its picture may not come and go from check to check
       const now = fs.readFileSync(comparedFile(job.out, file));
-      if (dropSame && last !== null && (conf.spots?.length ? onlyNoise(last, now) : last.equals(now))) { for (const x of [file, `${COMPARE}/${file}`]) fs.rmSync(path.join(job.out, x), { force: true }); return; }
+      if (dropSame && last !== null && onlyNoise(last, now)) { for (const x of [file, `${COMPARE}/${file}`]) fs.rmSync(path.join(job.out, x), { force: true }); return; }
       last = now;
       w.steps.push({ n, label: cell(label), file });
       // C11 at every step: a popup, an error or a result shows colors the page did not have when it opened

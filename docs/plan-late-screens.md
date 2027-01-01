@@ -127,8 +127,8 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
   compared as it is. A line that names a price, an amount, a count or a word stops the check.
 - The second picture is `<P>-SHOTS/compare/<same name>` (the owner test's: `accept/compare/`), only where it differs from the real one. The capture id,
   `Picture hashes`, `WALK.md` and the yes are about it; the sheet, the look and the reviewer's room have the real one.
-- Noise: a picture that differs by at most 2 of 255 from the one of the yes (or else of the last check) takes that one's bytes for comparing. Always held
-  against the first one, so small steps never add up. Only in a phase with marks: without them all is compared byte for byte, as before.
+- Noise, in every phase: a picture that differs by at most 2 of 255 in each colour from the one of the yes takes that one's bytes for comparing. Always
+  held against the yes, so small steps never add up. No yes, or its picture cannot be read: byte for byte.
 - `UI-CHECK.md` lists the marks under `## Not compared`; each is a point on the sheet, so a new one asks. `moves:` lines do not make the design review or
   the audit old: they say nothing about the design.
 
