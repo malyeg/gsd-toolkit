@@ -1,6 +1,6 @@
 # Plan: late fixes do not reopen the screens for nothing
 
-**Status: planned, not approved for a build.** 2027-01-01, checked against 0.49.0 (`5d0d20e2`).
+**Status: approved 2027-01-01, being built** (A, then B, then C). Checked against 0.49.0 (`5d0d20e2`).
 
 Late in a real phase each small fix made the screen checks old: check, look, live retest, owner test and visual review ran again, and the owner was
 asked again. 14 rounds after the first yes, 4 more yeses, about 50 to 75 minutes for a round. 7 rounds came from tests only, 4 from product code with
@@ -124,6 +124,6 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
 - **A "no" at the end.** Its fix changes code after validate and secure, and those never go old. The changed files have to be checked again, by code review
   and security, without a new endless loop: count it as a repair round and reuse the [repair limits](plan-loop-limits.md).
 
-## Open for the owner
+## The owner's answer
 
-May the yes to the screens move to the end, after security? Our pick: yes. The price: a "no" then repeats a part of the late steps.
+2027-01-01: the yes to the screens moves to the end, after security. The price is known: a "no" then repeats a part of the late steps.
