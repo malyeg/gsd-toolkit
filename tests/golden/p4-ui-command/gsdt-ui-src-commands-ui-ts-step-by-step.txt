@@ -89,6 +89,8 @@ before the pages and the jobs; {env:NAME} in a value is read from the
 environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
+`moves: <page> | <css selector> | <what>` for a spot that changes by itself
+(4 digits after "Order:", record number, date and time after "Sent"), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
@@ -221,6 +223,8 @@ before the pages and the jobs; {env:NAME} in a value is read from the
 environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
+`moves: <page> | <css selector> | <what>` for a spot that changes by itself
+(4 digits after "Order:", record number, date and time after "Sent"), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
@@ -355,6 +359,8 @@ before the pages and the jobs; {env:NAME} in a value is read from the
 environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
+`moves: <page> | <css selector> | <what>` for a spot that changes by itself
+(4 digits after "Order:", record number, date and time after "Sent"), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
@@ -489,6 +495,8 @@ before the pages and the jobs; {env:NAME} in a value is read from the
 environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
+`moves: <page> | <css selector> | <what>` for a spot that changes by itself
+(4 digits after "Order:", record number, date and time after "Sent"), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
@@ -653,6 +661,8 @@ before the pages and the jobs; {env:NAME} in a value is read from the
 environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
+`moves: <page> | <css selector> | <what>` for a spot that changes by itself
+(4 digits after "Order:", record number, date and time after "Sent"), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
@@ -1597,6 +1607,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -1704,6 +1716,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -1811,6 +1825,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -1926,6 +1942,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -1996,6 +2014,8 @@ budget: 3
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2106,6 +2126,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2176,6 +2198,8 @@ budget: 3
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2286,6 +2310,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2356,6 +2382,8 @@ budget: 3
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2459,6 +2487,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2529,6 +2559,8 @@ budget: 3
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2639,6 +2671,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2709,6 +2743,8 @@ budget: 3
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2812,6 +2848,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2882,6 +2920,8 @@ budget: 3
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -2985,6 +3025,8 @@ filled
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -3055,6 +3097,8 @@ budget: 3
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -3166,6 +3210,8 @@ pages: /, /cart
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -3277,6 +3323,8 @@ pages: /, /cart
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -3394,6 +3442,8 @@ pages: /, /cart
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -3509,6 +3559,8 @@ skipped: no browser on this box
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -3632,6 +3684,8 @@ skipped: no browser on this box
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -3760,6 +3814,8 @@ The rendered pages were not checked. The user accepted that:
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -3895,6 +3951,8 @@ The rendered pages were not checked. The user accepted that:
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -4022,6 +4080,8 @@ The rendered pages were not checked. The user accepted that:
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -4149,6 +4209,8 @@ The rendered pages were not checked. The user accepted that:
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -4289,6 +4351,8 @@ The rendered pages were not checked. The user accepted that:
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -4437,6 +4501,8 @@ The rendered pages were not checked. The user accepted that:
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -4579,6 +4645,8 @@ The rendered pages were not checked. The user accepted that:
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -4728,6 +4796,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -4883,6 +4953,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -5038,6 +5110,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -5215,6 +5289,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -5400,6 +5476,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -5587,6 +5665,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -5780,6 +5860,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -5979,6 +6061,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -6185,6 +6269,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -6398,6 +6484,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -6618,6 +6706,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -6838,6 +6928,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -7078,6 +7170,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -7314,6 +7408,8 @@ None.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -7581,6 +7677,8 @@ None.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -7845,6 +7943,8 @@ None.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -8109,6 +8209,8 @@ None.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -8372,6 +8474,8 @@ unchecked: 0
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -8641,6 +8745,8 @@ unchecked: 0
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -8905,6 +9011,8 @@ unchecked: 0
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -9169,6 +9277,8 @@ unchecked: 0
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -9415,6 +9525,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -9658,6 +9770,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -9921,6 +10035,8 @@ None.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -10167,6 +10283,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -10430,6 +10548,8 @@ None.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -10678,6 +10798,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -10924,6 +11046,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -11187,6 +11311,8 @@ None.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -11433,6 +11559,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -11679,6 +11807,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -11925,6 +12055,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -12171,6 +12303,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -12434,6 +12568,8 @@ None.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -12675,6 +12811,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -12922,6 +13060,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -13173,6 +13313,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -13416,6 +13558,8 @@ Fix the cause, then run `gsdt-ui check 5` again.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -13679,6 +13823,8 @@ None.
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -13986,6 +14132,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -14300,6 +14448,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -14607,6 +14757,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -14913,6 +15065,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -15227,6 +15381,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -15536,6 +15692,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -15850,6 +16008,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -16168,6 +16328,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -16493,6 +16655,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -16818,6 +16982,8 @@ picture: 05-SHOTS/home-375-aaaaaa.png
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -17030,6 +17196,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -17142,6 +17310,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -17361,6 +17531,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -17473,6 +17645,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -17687,6 +17861,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -17799,6 +17975,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -17920,6 +18098,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 99 @@@
@@ -18018,6 +18197,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -18130,6 +18311,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -18251,6 +18434,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 100 @@@
@@ -18350,6 +18534,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -18462,6 +18648,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -18583,6 +18771,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 101 @@@
@@ -18674,6 +18863,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -18786,6 +18977,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -18907,6 +19100,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 102 @@@
@@ -18999,6 +19193,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -19111,6 +19307,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -19232,6 +19430,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 103 @@@
@@ -19330,6 +19529,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -19442,6 +19643,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -19563,6 +19766,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 104 @@@
@@ -19661,6 +19865,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -19773,6 +19979,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -19894,6 +20102,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 105 @@@
@@ -19992,6 +20201,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -20104,6 +20315,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -20228,6 +20441,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 106 @@@
@@ -20321,6 +20535,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -20433,6 +20649,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -20557,6 +20775,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 107 @@@
@@ -20655,6 +20874,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -20767,6 +20988,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -20891,6 +21114,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 108 @@@
@@ -20989,6 +21213,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -21101,6 +21327,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -21222,6 +21450,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 109 @@@
@@ -21316,6 +21545,8 @@ gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615
 by: Tester
 approved: <TS>
 listed: none
+built: <H>
+loose: [".gsd.conf@a9a15f90723f","package.json@a393d28a5658"]
 ---
 
 # Phase 5 UI approval
@@ -21428,6 +21659,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -21549,6 +21782,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 110 @@@
@@ -21751,6 +21985,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -21872,6 +22108,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 111 @@@
@@ -22057,6 +22294,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -22178,6 +22417,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 112 @@@
@@ -22344,6 +22584,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -22465,6 +22707,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 113 @@@
@@ -22631,6 +22874,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -22752,6 +22997,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 114 @@@
@@ -22926,6 +23172,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -23047,6 +23295,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 115 @@@
@@ -23217,6 +23466,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -23338,6 +23589,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
+before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
 tasksnone	the sketch was skipped
 
 @@@ 116 @@@
@@ -23548,6 +23800,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -23930,6 +24184,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -24319,6 +24575,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -24708,6 +24966,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -25089,6 +25349,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -25470,6 +25732,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -25851,6 +26115,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -26234,6 +26500,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -26615,6 +26883,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -27001,6 +27271,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -27383,6 +27655,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -27768,6 +28042,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -28149,6 +28425,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
@@ -28529,6 +28807,8 @@ capture: capB
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 
