@@ -1581,7 +1581,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       // only gsdt-plan's answers can be read by code (`plan`): with gsd-core the words of the foreman stay
       const answers = plan === null || !isFile(`${pd}/${p}-FINDINGS.md`) ? [] : findingsAnswers('plan', savedBy(top, `${pd}/${p}-REVIEWS.md`), readFileSync(`${pd}/${p}-FINDINGS.md`, 'utf8'));
       mkdirSync(`${dir}/applied`, { recursive: true, mode: 0o700 });
-      write(`${dir}/applied/${j}.json`, { ids, no: plannerNo(readJson<Settled>(`${dir}/decided/${j}.json`)?.items ?? [], answers), rests });
+      write(`${dir}/applied/${j}.json`, { ids, no: plannerNo(readJson<Settled>(`${dir}/decided/${j}.json`)?.items ?? [], answers), ...(Object.keys(rests).length > 0 ? { rests } : {}) });
     }
     keepHolds(was);
     publish(`${jd}/record.json`, rec);
