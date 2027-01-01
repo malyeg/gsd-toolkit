@@ -142,6 +142,33 @@ it('an empty answer is made again', async (w) => {
   assert.deepEqual(states(pd), ['good', 'good', 'good']);
 });
 
+for (const [what, way, at, why] of [
+  ['does not say that it read the plan', 'unread', 2, 'does not say "Read in full: 01-02-PLAN.md"'], ['of the seams does not say that it read the plans', 'unread', 3, 'does not say "Read in full: 01-01-PLAN.md", "Read in full: 01-02-PLAN.md"'],
+  ['says nothing about the plan', 'mute', 2, 'says neither a finding nor "No findings." for 01-02'],
+] as const) it(`a round that ${what} is made once more, and then the owner is asked; nothing else is paid again`, async (w) => {
+  const pd = inGroups(w, 3, 3), all = ['1', '2', 'seams'];
+  codexWays(w, { [at]: way, [at + 1]: way });
+  const r = await begin(w);
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /stuck at review: the reviewer was asked twice/);
+  assert.ok(r.out.includes(why), r.out);
+  assert.deepEqual(parts(w), [...all.slice(0, at), all[at - 1]]);
+  assert.equal(existsSync(`${pd}/01-REVIEWS.md`), false);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  await begin(w);
+  assert.deepEqual(parts(w), [...all.slice(0, at), ...all.slice(at - 1, at), ...all.slice(at - 1)], 'after "try again" that round, and those that were never made');
+  assert.deepEqual(states(pd), ['good', 'good', 'good']);
+});
+
+it('a round that says at the second try that it read the plan counts, and the count begins anew with the next one', async (w) => {
+  const pd = inGroups(w, 3, 3);
+  codexWays(w, { 1: 'unread', 3: 'unread', 5: 'unread' });
+  const r = await begin(w);
+  assert.doesNotMatch(r.out, /stuck at review/);
+  assert.deepEqual(parts(w), ['1', '1', '2', '2', 'seams', 'seams']);
+  assert.deepEqual(states(pd), ['good', 'good', 'good']);
+});
+
 it('three answers in a row that are no review: the owner is asked, and the good round before them stays', async (w) => {
   inGroups(w);
   codexWays(w, { 2: 'empty', 3: 'empty', 4: 'empty' });
@@ -386,6 +413,7 @@ for (const brave of [true, false]) test(`with the real gsdt-plan, ${brave ? 'bra
     const two = p.run('2', '--no-wait');
     assert.equal(two.rc, 3, two.out);
     assert.match(two.out, /Merge [\s\S]*beside "nothing found"[^\n]*\n\s+- group 1: Sound: call \d read it all\. - Good names\.[^\n]*\n\s+- group 2: [\s\S]*- seams: Sound[\s\S]*1\. Yes, merge it/);
+    assert.match(two.out, /\nThe plan review found nothing, in each of its 5 parts: no job checked that, and no planner was asked\.\n/);
     // one of them wrote much: the list says that it goes on, and where
     assert.match(two.out, /- seams: Sound: call 5[^\n]{1000,1200}… \(goes on in 02-REVIEWS\.md\)\n/);
     assert.deepEqual([p.jobs(), planned(), p.codex()], [['execute'], 0, 5], 'and nothing was paid since');

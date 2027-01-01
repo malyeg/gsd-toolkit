@@ -54,8 +54,15 @@ export type PlanData = {
 };
 export type Finding = { id: string; severity: string; text: string };
 /** what the owner said to a finding of the review: leave it out, or how to do it */
-/** how the planner begins an answer to such words when they hold something that it may not decide: it stands open in the plan then, and is asked before the build */
+/** how the planner says, in an answer to such words, that they hold something which it may not decide: it stands open in the plan then, and is asked before the build */
 export const OWNERS = /^\W*the owner decides\b[:,.]?\s*/i;
+/** That question, wherever it stands in the answer: in the middle of it only in capitals or with its colon, for a sentence may speak of what the owner decides. What stands before it is the planner's answer. '' = there is none */
+export const ownersAsk = (how: string): string => {
+  const at = OWNERS.test(how) ? [0] : [/\bTHE OWNER DECIDES\b/, /\bthe owner decides[\s*_]*:/i].map((x) => how.search(x)).filter((x) => x >= 0);
+  return at.length === 0 ? '' : how.slice(Math.min(...at)).replace(/\*\*/g, '').trim();
+};
+/** two questions with the same words, whatever marks stand between them */
+export const sameAsk = (a: string, b: string): boolean => { const plain = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); return plain(a) === plain(b); };
 /** `by`: gsdt-foreman settled it itself (brave). Never written as the owner's word; `declined` then means left out, `later` put to the end and not judged wrong. */
 export type OwnerWord = { finding: string; declined: boolean; words: string; by?: 'foreman'; later?: boolean; /** the words of a review beside its numbered findings: a job saw no concern there, the planner reads and answers them all the same */ rest?: boolean };
 

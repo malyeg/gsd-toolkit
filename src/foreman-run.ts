@@ -26,7 +26,7 @@ import type { Decided, Level } from './foreman-level.ts';
 import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
 import { darkRests, foldedIn, groupReview, readRounds, roundMark, roundsProblem, roundsRead } from './group-review.ts';
 import type { GroupReview } from './group-review.ts';
-import { madeRounds, nthOf, partOf, roundFault, roundPrompt, roundRun, roundsSoFar } from './foreman-rounds.ts';
+import { madeRounds, nthOf, partOf, roundFault, roundPrompt, roundRun, roundsSoFar, unsaid } from './foreman-rounds.ts';
 import { planSteps, plansInOne } from './commands/plan.ts';
 import { beforeOf, withGroup, findFinding, findingIn, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
@@ -379,7 +379,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0 || sound, handBefore: hand, same, tries: recs.filter((r) => !((r.plans ?? 0) > 0) && r.round === undefined && r.further !== true).length, // a job that finished a plan, a review round or a group of plans is no try: a big phase has a job for each
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0 || sound, handBefore: hand, same, unsaid: recs.length - 1 - recs.findLastIndex((r) => r.moved || !unsaid(r.said)), tries: recs.filter((r) => !((r.plans ?? 0) > 0) && r.round === undefined && r.further !== true).length, // a job that finished a plan, a review round or a group of plans is no try: a big phase has a job for each
         blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? (own1 !== null && own1.by === undefined) || toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       roundsNotNeeded();
       const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
@@ -797,6 +797,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (moved.length > 0) proof += `\nListed for a person before, and no longer open:\n${moved.join('\n')}`;
     if (uiYesKept(pd, p)) proof += '\nYour yes to the screens still holds, you were not asked again: not one picture changed since, and nothing new is on the sheet (code, reviews or audits changed after it).';
     const settledHere = listed(), left = holes().map(line), praise = praised();
+    const rounds = groupReview(pd, p)?.rounds ?? [];
+    if (rounds.length > 0 && isFile(`${pd}/${p}-REVIEWS.md`) && roundsRead(readFileSync(`${pd}/${p}-REVIEWS.md`, 'utf8')).state === 'nothing') proof += `\nThe plan review found nothing, in each of its ${rounds.length} parts: no job checked that, and no planner was asked.`;
     if (praise.length > 0) proof += `\nWhat a reviewer wrote beside "nothing found" (no planner read it; whole in ${p}-REVIEWS.md):\n${praise.join('\n')}`;
     if (left.length > 0) proof += `\nLeft as the agreed screens say, found while planning, and nobody asked for more:\n${left.join('\n')}`;
     proof += unseenWords();

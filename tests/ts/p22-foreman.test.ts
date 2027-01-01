@@ -23,8 +23,8 @@ import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
 import { handChecksChanged } from '../../src/uat.ts';
 import type { Facts } from '../../src/foreman.ts';
-import { darkRests, groupReview, readRounds, roundMark } from '../../src/group-review.ts';
-import { madeRounds, roundRun, roundsSoFar } from '../../src/foreman-rounds.ts';
+import { darkRests, groupReview, readRounds, ROUND_END, roundMark } from '../../src/group-review.ts';
+import { madeRounds, roundFault, roundPrompt, roundRun, roundsSoFar } from '../../src/foreman-rounds.ts';
 import type { MadeRound } from '../../src/foreman-rounds.ts';
 import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, toolDirs, wallHolds } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
@@ -883,7 +883,9 @@ function inTwoGroups(ids: number): { pd: string; mark: (part: string) => string;
   writeFileSync(`${pd}/01-GROUPS.md`, renderGroups('01', 'X', [g(1, ids), g(2, 3)], '', 0));
   return { pd, mark: (part) => roundMark(pd, '01', part), end: () => rmSync(pd, { recursive: true, force: true }) };
 }
-const SAYS = (plan: string, x = 'a'): string => `## ${plan}\n\nRead it against the code.\n\n- **HIGH**: no test for ${x}, src/a.ts:3. Add one.\n`;
+/** the lines that a reviewer writes of each plan it read, and the answer of a round of the seams that found nothing */
+const READ = (...plans: string[]): string => plans.map((x) => `Read in full: ${x}-PLAN.md\n`).join(''), SEAMS = `${READ('01-01', '01-02')}\nNo findings.`;
+const SAYS = (plan: string, x = 'a'): string => `## ${plan}\n\n${READ(plan)}\nRead it against the code.\n\n- **HIGH**: no test for ${x}, src/a.ts:3. Add one.\n`;
 const made = (w: { mark: (p: string) => string }, label: string, body: string, at = 1): MadeRound => ({ label, mark: w.mark(label.replace(/, round.*/, '')), body, at });
 
 test('rounds: what is made next, one at a time, and the file only when all are good', () => {
@@ -895,7 +897,7 @@ test('rounds: what is made next, one at a time, and the file only when all are g
       if (s.next === null) break;
       assert.equal(s.text, '', 'no half a review is ever handed out');
       asked.push(s.next);
-      done.push(made(w, s.next, s.next === 'seams' ? 'No findings.' : SAYS(s.next.startsWith('group 1') ? '01-01' : '01-02', `x${i}`), i));
+      done.push(made(w, s.next, s.next === 'seams' ? SEAMS : SAYS(s.next.startsWith('group 1') ? '01-01' : '01-02', `x${i}`), i));
     }
     assert.deepEqual(asked, ['group 1, round 1 of 2', 'group 1, round 2 of 2', 'group 2', 'seams']);
     writeFileSync(`${w.pd}/01-REVIEWS.md`, roundsSoFar(w.pd, '01', 'Codex', done).text);
@@ -920,12 +922,16 @@ for (const [why, label, body, mark] of [
 test('rounds: a failed one never takes the place of a good one, and a failed plain heading goes when round 1 is made', () => {
   const w = inTwoGroups(41), limit = "You've hit your usage limit.";
   try {
-    const seams = [made(w, 'seams', 'No findings.', 1), made(w, 'seams', limit, 2)], two = made(w, 'group 2', SAYS('01-02'));
+    const seams = [made(w, 'seams', SEAMS, 1), made(w, 'seams', limit, 2)], two = made(w, 'group 2', SAYS('01-02'));
     writeFileSync(`${w.pd}/01-REVIEWS.md`, `## Codex Review (group 1)\n\n${limit}\n\n## Codex Review (group 1, round 2 of 2)\n\n${w.mark('group 1')}\n\n${SAYS('01-01', 'b')}`);
     assert.equal(roundsSoFar(w.pd, '01', 'Codex', [two, ...seams]).next, 'group 1, round 1 of 2');
     const all = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1, round 1 of 2', SAYS('01-01')), two, ...seams]);
     assert.equal(all.next, null);
     assert.notEqual(all.text, '', 'the failed one is gone, so the file is whole');
+    assert.equal(all.text.match(/^<!-- gsdt: the round ends here/gm)?.length, 4, 'also after the round that stood there');
+    const old = `## Codex Review (group 1)\n\n${limit}\n\n${ROUND_END}\n\nowner: mine.\n\n## Codex Review (group 2)\n\n${w.mark('group 2')}\n\n${SAYS('01-02')}`;
+    const more = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1, round 1 of 2', SAYS('01-01')), made(w, 'group 1, round 2 of 2', SAYS('01-01', 'b')), ...seams], old);
+    assert.deepEqual([more.next, more.text.endsWith('\nowner: mine.\n')], [null, true], 'a round that is no more leaves what stood below it');
   } finally { w.end(); }
 });
 
@@ -942,7 +948,7 @@ test('rounds: what goes in comes out: a finished review is given back as it is, 
   try {
     for (const h of told) {
       const body = `- **LOW**: a name, src/a.ts:1.\n\n${h}\n\n- **HIGH**: the names differ, src/a.ts:4.\n`;
-      const all = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1', `${SAYS('01-01')}\n${body}`), made(w, 'group 2', `${SAYS('01-02', 'b')}\n${body}`), made(w, 'seams', body)], '');
+      const all = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1', `${SAYS('01-01')}\n${body}`), made(w, 'group 2', `${SAYS('01-02', 'b')}\n${body}`), made(w, 'seams', `${READ('01-01', '01-02')}\n${body}`)], '');
       assert.equal(all.next, null, h);
       assert.equal(readRounds(all.text).filter((r) => r.part !== '' && r.findings.some((f) => f.text.includes('the names differ'))).length, 3, `${h}: each round keeps it`);
       assert.deepEqual(roundsSoFar(w.pd, '01', 'Codex', [], all.text), { ...all, used: [] }, `${h}: the second time`);
@@ -998,6 +1004,71 @@ test('the wall of a review: what ran out of time or never started is not shut', 
   for (const [open, shut] of [[0, [1, null]], [0, [1, 0]], [null, [1]], [1, [1]]] as const) assert.equal(wallHolds(open, [...shut]), false, JSON.stringify([open, shut]));
 });
 
+test('rounds: the reviewer is asked for one exact line for each plan that it read to its end, and for an answer under each plan', () => {
+  const w = inTwoGroups(3);
+  try {
+    const one = roundPrompt(w.pd, w.pd, '1', '01', 'group 1'), seams = roundPrompt(w.pd, w.pd, '1', '01', 'seams', 'the plans');
+    for (const t of [one, seams]) assert.match(t, /^- `Read in full: 01-01-PLAN\.md`$/m);
+    assert.doesNotMatch(one, /Read in full: 01-02-PLAN\.md/);
+    assert.match(seams, /^- `Read in full: 01-02-PLAN\.md`$/m);
+    assert.match(one, /A plan with nothing to say gets its own line "No findings\."/);
+    for (const t of [one, seams]) assert.match(t, /^A risk stands alone on its line, with no word more: `Risk: HIGH`\./m);
+  } finally { w.end(); }
+});
+
+test('rounds: one that does not say of each plan that it was read, or says nothing about a plan, does not count', () => {
+  const pd = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-rounds-'))), no = 'No findings.\n', lost = '- **HIGH**: no test for a, src/a.ts:3.\n';
+  try {
+    spawnSync('git', ['init', '-q', pd]);
+    const g = (nr: number, plans: string[]): Group => ({ nr, title: `Part ${nr}`, delivers: 'A part.', uses: [], creates: [], pages: [], ids: [`EX-${nr}`], plans });
+    for (const k of [1, 2, 3]) writeFileSync(`${pd}/01-0${k}-PLAN.md`, `# plan ${k}\n`);
+    writeFileSync(`${pd}/01-GROUPS.md`, renderGroups('01', 'X', [g(1, ['01-01-PLAN.md', '01-02-PLAN.md']), g(2, ['01-03-PLAN.md'])], '', 0));
+    const fault = (label: string, body: string): string => roundFault(pd, '01', 'Codex', { label, mark: roundMark(pd, '01', label), body, at: 1 });
+    const sec = (plan: string, text: string, read = READ(plan)): string => `## ${plan}\n\n${read}\n${text}\n`;
+    for (const t of [sec('01-01', no) + sec('01-02', no), sec('01-01', lost) + sec('01-02', `### Summary\n\nFine.\n\n**Concerns:** None.\n`), READ('01-01', '01-02') + sec('01-01', no, '') + sec('01-02', lost, ''), sec('01-01', no, '`Read in full: 01-01-PLAN.md`\n') + sec('01-02', no, '- **Read in full: 01-02-PLAN.md**\n')]) assert.equal(fault('group 1', t), '', t);
+    for (const [t, why] of [
+      [sec('01-01', no) + sec('01-02', no, ''), /does not say "Read in full: 01-02-PLAN\.md"$/], [sec('01-01', no, '') + sec('01-02', lost, ''), /"Read in full: 01-01-PLAN\.md", "Read in full: 01-02-PLAN\.md"$/],
+      [sec('01-01', no) + sec('01-02', `I have not opened it.\n\n${no}`, ''), /does not say/], [sec('01-01', no) + sec('01-02', no, 'Not Read in full: 01-02-PLAN.md\n'), /does not say/], [sec('01-01', no) + sec('01-02', no, 'Read in full: 01-02-PLAN.md, but for its end\n'), /does not say/],
+      // what one plan says is no answer for another one
+      ...['### Summary', '### Concerns', '### Summary\n\nThe plan adds the discount column and then it', '---', 'Risk: LOW', ''].map((x) => [sec('01-01', no) + sec('01-02', `${x}\n`), /neither a finding nor "No findings\." for 01-02$/] as const),
+      [`${sec('01-01', no) + sec('01-02', 'Fine.\n')}\n## Cross-plan findings\n\n${lost}`, /neither a finding nor "No findings\." for 01-02$/],
+    ] as const) assert.match(fault('group 1', t), why, t);
+    const all = READ('01-01', '01-02', '01-03');
+    assert.deepEqual([fault('seams', `${all}\n${no}`), fault('seams', `${all}\n## Cross-group findings\n\n${lost}`)], ['', '']);
+    assert.match(fault('seams', `${READ('01-01', '01-02')}\n${no}`), /"Read in full: 01-03-PLAN\.md"$/);
+    assert.match(fault('seams', all), /neither a finding nor "No findings\."/);
+  } finally { rmSync(pd, { recursive: true, force: true }); }
+});
+
+test('rounds: what the owner wrote after a round stays word for word when that round is made anew, also between two rounds; no word of it is one of the round', () => {
+  const w = inTwoGroups(3), g = (...a: string[]): void => { spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: w.pd }); }, file = `${w.pd}/01-REVIEWS.md`;
+  try {
+    g('add', '-A'); g('commit', '-qm', 'x');
+    const first = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1', SAYS('01-01')), made(w, 'group 2', SAYS('01-02')), made(w, 'seams', `${SEAMS}\n\n<!-- gsdt: the round ends here. x -->`)]).text;
+    assert.equal(first.match(/^<!-- gsdt: the round ends here\..*-->$/gm)?.length, 3, 'one after each round, and a reviewer makes none');
+    for (const [name, own] of Object.entries({ heading: '## My notes\n\nowner: keep the old price.', line: '---\n\nowner: keep the old price.', plain: 'owner: keep the old price, the usage limit was hit here.', checked: '## What I checked\n\nowner: keep the old price.' })) {
+      const between = first.replace(/\n\n## Codex Review \(group 2\)/, `\n\nowner: between the two.\n\n## Codex Review (group 2)`);
+      writeFileSync(file, `${between}\n${own}\n`);
+      assert.deepEqual(groupReview(w.pd, '01')?.rounds.map((r) => r.state), ['good', 'good', 'good'], name);
+      assert.deepEqual(readRounds(readFileSync(file, 'utf8')).filter((r) => r.part === '' && r.text !== '').map((r) => r.text.trim()).slice(-2), ['owner: between the two.', own], name);
+      // plan 2 by hand: group 2 and the seams are asked for again
+      g('add', '-A'); g('commit', '-qm', 'review');
+      writeFileSync(`${w.pd}/01-02-PLAN.md`, `# plan 2 by hand ${name}\n`);
+      g('add', '-A'); g('commit', '-qm', 'hand');
+      const s = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 2', SAYS('01-02', name), 5), made(w, 'seams', SEAMS, 6)]);
+      assert.equal(s.next, null);
+      for (const x of [own, 'owner: between the two.']) assert.equal(s.text.split(x).length, 2, `${name}: ${x}\n${s.text}`);
+      assert.ok(s.text.indexOf('between the two') < s.text.indexOf('(group 2)') && s.text.indexOf('(seams)') < s.text.indexOf(own));
+      writeFileSync(file, s.text);
+      assert.deepEqual(groupReview(w.pd, '01')?.rounds.map((r) => r.state), ['good', 'good', 'good']);
+      assert.deepEqual(roundsSoFar(w.pd, '01', 'Codex', []), { next: null, text: s.text, used: [] }, 'the second time');
+      g('add', '-A'); g('commit', '-qm', 'again');
+      writeFileSync(`${w.pd}/01-02-PLAN.md`, '# plan 2\n');
+      g('add', '-A'); g('commit', '-qm', 'back');
+    }
+  } finally { w.end(); }
+});
+
 test('rounds: a second first round with the very words of the other one is asked for again', () => {
   const w = inTwoGroups(41), long = `${SAYS('01-01')}\n${'The plan was held against the code, file by file. '.repeat(6)}`;
   try {
@@ -1013,7 +1084,7 @@ test('rounds: a good round that stands in the file stays word for word, a failed
     writeFileSync(`${w.pd}/01-REVIEWS.md`, `# Review\n\n${good}\n## Codex Review (group 2)\n\nYou've hit your usage limit.\n`);
     const s = roundsSoFar(w.pd, '01', 'Codex', []);
     assert.equal(s.next, 'group 2');
-    const all = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 2', `${SAYS('01-02')}\n## My Review (group 1)\n\nfailed or returned empty\n`.replace('failed or returned empty', 'fine')), made(w, 'seams', 'No findings.')]);
+    const all = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 2', `${SAYS('01-02')}\n## My Review (group 1)\n\nfailed or returned empty\n`.replace('failed or returned empty', 'fine')), made(w, 'seams', SEAMS)]);
     assert.equal(all.next, null);
     assert.ok(all.text.includes(good.trimEnd()));
     assert.doesNotMatch(all.text, /usage limit/);
@@ -1585,6 +1656,7 @@ test('decide: three tries that change nothing, or eight of one step, and the own
   assert.deepEqual(decide(facts({ same: 1, tries: 1, blocked: true })), { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' });
   assert.equal(decide(facts({ same: 0, tries: 8 })).do, 'stuck');
   assert.equal(decide(facts({ step: 'review', same: 3 })).do, 'stuck');
+  assert.deepEqual([1, 2].map((unsaid) => decide(facts({ step: 'review', same: unsaid, unsaid })).do), ['review', 'stuck'], 'a round that does not say that it read all is made once more, then the owner is asked');
 });
 
 // ── the browser checks: a second sandbox beside the job (docs/plan-foreman-part1.md) ──
@@ -2249,10 +2321,12 @@ test('a part of a review that says more than its findings: code looks at its wor
   for (const body of [calm, `### Strengths\n\n${calm}`, `### The order of the tasks and their tests\n\n${calm}`, `### The order of the tasks and their tests holds\n\n## 01-02\n\n${calm}`]) assert.equal(settled(body), 1, body);
   for (const body of [
     'Any signed-in user can read the passwords and card data of others, and the refund is charged twice.', '| 1 | CRITICAL | customer emails are deleted for good |', '**HIGH** – the export leaks what others wrote.', 'One blocker is left here. BLOCKER: the copy runs last.',
+    '### CRITICAL data loss', '# CRITICAL: the customer rows are dropped', 'I have not opened 01-02-PLAN.md.', 'I failed to open 01-02-PLAN.md.', 'I skipped 01-02-PLAN.md.', 'Not reviewed: the payment rules.', '01-02-PLAN.md: permission denied.', 'I cannot read it.',
     'I only read the first half of it; the remainder comes later.', 'The rest of the plan is unreviewed for now.', `### 01-02-PLAN.md could not be opened, its payment rules were not reviewed\n\n${calm}`, `### The tokens of others can be read\n\n${calm}`,
   ]) assert.equal(settled(body), 0, body);
   // a heading with nothing under it is read back like any other words
   const [part] = darkRests('## Codex Review (group 1)\n\n# The plan review of this group of the phase\n\n- **HIGH**: no test for zero, src/a.ts:3.\n\n### The copy of the table runs after the drop\n\n## 01-02\n\nAll is well in this one, as far as it goes.\n');
+  assert.deepEqual(darkRests('## Codex Review (group 1)\n\n## 01-01\n\nRead in full: 01-01-PLAN.md\n\n- **HIGH**: no test for zero, src/a.ts:3.\n\n### Rows lost\n\n### Strengths\n')[0]?.rest, ['### Rows lost'], 'a short one too, and no heading of the closed list');
   assert.deepEqual(part?.rest, ['### The copy of the table runs after the drop', 'All is well in this one, as far as it goes.']);
 });
 test('a part of a review: a severity is a rating only in three forms, and only when a finding of that plan bears it out', () => {
@@ -2266,13 +2340,19 @@ test('a part of a review: a severity is a rating only in three forms, and only w
   const at = (plan: string, sev: string, more: string): string => `## ${plan}\n\n- **${sev}**: no test for zero, src/a.ts:3.\n\n${more}`;
   // the three forms
   for (const body of [
-    at('01-01', 'HIGH', `**Risk assessment — HIGH.** ${calm}`), at('01-01', 'HIGH', `Overall risk: HIGH. ${calm}`), at('01-01', 'HIGH', `**Risk — MEDIUM**\n\n${calm}`), at('01-01', 'HIGH', `### Risk Assessment\n\n**HIGH.** ${calm}`), at('01-01', 'MEDIUM', `**Risk**\n\nMEDIUM. ${calm}`),
-    `${at('01-01', 'HIGH', calm)}\n\n## 01-02\n\n- **MEDIUM**: one is lost\n\n## Overall assessment\n\n| Plan | Risk | Principal correction |\n|---|---|---|\n| 01-01 | HIGH | the test for zero comes first |\n| 01-02 | MEDIUM | keep one |\n\n**Overall risk — HIGH.** ${calm}`,
+    at('01-01', 'HIGH', `**Risk assessment — HIGH.**\n${calm}`), at('01-01', 'HIGH', `Overall risk: HIGH\n\n${calm}`), at('01-01', 'HIGH', `**Risk — MEDIUM**\n\n${calm}`), at('01-01', 'HIGH', `### Risk Assessment\n\n**HIGH.**\n${calm}`), at('01-01', 'MEDIUM', `**Risk**\n\nMEDIUM\n\n${calm}`),
+    at('01-01', 'HIGH', `**Suggestions**\n\n${calm}\n\n**Risk: HIGH**`), `${at('01-01', 'HIGH', calm)}\n\n### LOW: a name is long\n\nIn src/a.ts:4.\n\n### Risk\n\nHIGH`,
+    `${at('01-01', 'HIGH', calm)}\n\n## 01-02\n\n- **MEDIUM**: one is lost\n\n## Overall assessment\n\n| Plan | Risk | Principal correction |\n|---|---|---|\n| 01-01 | HIGH | the test for zero comes first |\n| 01-02-PLAN.md | MEDIUM | keep one |\n\n**Overall risk — HIGH.**\n\n${calm}`,
   ]) assert.equal(settled(body), 1, body);
   for (const body of [
     // no finding bears it out: of that plan, of that severity, in the table, for the whole round
-    at('01-01', 'MEDIUM', `**Risk assessment — HIGH.** ${calm}`), `${at('01-01', 'HIGH', calm)}\n\n${at('01-02', 'LOW', `**Risk assessment — HIGH.** ${calm}`)}`, `${at('01-01', 'LOW', calm)}\n\n## Overall assessment\n\nOverall risk: HIGH. ${calm}`,
+    at('01-01', 'MEDIUM', `**Risk assessment — HIGH.**\n\n${calm}`), `${at('01-01', 'HIGH', calm)}\n\n${at('01-02', 'LOW', `**Risk assessment — HIGH.**\n\n${calm}`)}`, `${at('01-01', 'LOW', calm)}\n\n## Overall assessment\n\nOverall risk: HIGH\n\n${calm}`,
     `${at('01-01', 'HIGH', calm)}\n\n## Overall assessment\n\n| Plan | Risk | Why |\n|---|---|---|\n| 01-02 | HIGH | the copy runs last |`,
+    // more than the rating on its line
+    at('01-01', 'HIGH', `**Risk assessment — HIGH.** ${calm}`), at('01-01', 'HIGH', `**Risk:** HIGH: the customer rows are dropped with no copy.`), at('01-01', 'HIGH', `### Risk\n\nHIGH — the customer rows are dropped with no copy.`),
+    // the plan is not the one above, or nobody can say which it is
+    `${at('01-01', 'HIGH', calm)}\n\n### Plan 2\n\nRisk: HIGH`, `${at('01-01', 'HIGH', calm)}\n\n**The second plan**\n\nRisk: HIGH`, `${at('01-01', 'HIGH', calm)}\n\n### 01-02\n\n**Risk:** HIGH`, `**01-01**\n\n- **HIGH**: no test for zero, src/a.ts:3.\n\n${calm}\n\n**01-02**\n\nRisk: HIGH.`,
+    `${at('01-01', 'HIGH', calm)}\n\n## 01-01 and 01-02\n\nRisk: HIGH`, `${at('01-01', 'HIGH', calm)}\n\n### 01-01 01-02\n\nRisk: HIGH`, at('01-01', 'HIGH', `| Plan | Risk | Why |\n|---|---|---|\n| second | HIGH | 01-01 makes it drop rows |`), at('01-01', 'HIGH', `| Risk | Why |\n|---|---|\n| HIGH | 01-01 |`),
     // no rating at all
     at('01-01', 'CRITICAL', '| 1 | CRITICAL | customer emails are deleted for good |'), at('01-01', 'CRITICAL', '| What | Severity |\n|---|---|\n| 01-01 | CRITICAL |'), at('01-01', 'HIGH', '**HIGH** – the export leaks what others wrote.'), at('01-01', 'HIGH', 'One more. BLOCKER: the copy runs last.'),
     at('01-01', 'HIGH', `### Risk Assessment\n\n${calm}\n\n**HIGH.** The copy runs last.`), at('01-01', 'HIGH', `The risk is HIGH that the copy runs last.`), at('01-01', 'HIGH', `**Risk assessment — HIGH.** And HIGH is the cost of the copy.`),

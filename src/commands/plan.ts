@@ -16,7 +16,7 @@ import { throughLink } from '../local-files.ts';
 import { DOMAIN_DIR, domainRead, exampleCoverage, fileKey } from '../domain.ts';
 import { cli, phasePlace, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
-import { flat, LAST_MENDS, LEFT, keepScreensPrompt, leftList, leftNote, newScreens, otherScreens, screensNote, planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, LAST_TOGETHER_SCHEMA, RULES_SCHEMA, rulesPrompt, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt, OWNERS } from '../planner.ts';
+import { flat, LAST_MENDS, LEFT, keepScreensPrompt, leftList, leftNote, newScreens, otherScreens, screensNote, planProblems, CHANGE_SCHEMA, LAST_KINDS, LAST_SCHEMA, MAX, MINUTES, findingsMost, firstMinutes, PLAN_SCHEMA, READERS, READER_ORDER, answerEffort, answerPrompt, arrange, askClaude, bothWays, changeForm, changeHidden, changeReaderPrompt, changedFor, changedText, checkPlan, fileList, findingList, fixPrompt, forCritic, insideRepo, lastCommit, lastPrompt, planNamed, plansTogether, TOGETHER_KINDS, LAST_TOGETHER_SCHEMA, RULES_SCHEMA, rulesPrompt, TOGETHER_SCHEMA, TOGETHER_WHOLE, togetherMendPrompt, togetherPrompt, LEDGER_SUFFIX, ledgerOf, ledgerRounds, longFiles, lookPrompt, mendPrompt, mergePlan, oldLedger, overWords, packFiles, plannerPrompt, readerPrompt, renderLedgerFile, renderPlans, repoFacts, requirementsOf, reviewFindings, roadmapSection, roadmapWithPlans, samePlan, secondLook, sizeProblems, threatIds, typecheckCmd, usesChanged, withPages, groupsStart, phaseItemsOn, PLAN_RE, changeStart, togetherGonePrompt, OWNERS, ownersAsk, sameAsk } from '../planner.ts';
 import type { AiAsk, AiRun, Finding, Item, Left, OwnerWord, PlanCtx, PlanData, Reader, RenderMeta, Seen } from '../planner.ts';
 import { answeredRounds, readTwice, GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, bigGroups, biggest, GROUP_IDS, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts, goneHits, goneNames } from '../plan-groups.ts';
 import type { GoneHit, Group, InGroups, Problem } from '../plan-groups.ts';
@@ -621,7 +621,10 @@ const TRIES = 2;
 const LAST_ROOM = 600_000;
 /** where older words of these plans stand: the records of Claude's sessions, and the plans kept as data */
 const OLD_WORDS = (top: string): string[] => [path.join(claudeHome(), 'projects'), path.join(path.resolve(top, chomp(git(top, ['rev-parse', '--git-common-dir']).stdout)), 'gsdt-plan')].map((x) => normalizePath(path.resolve(x)));
-const notReady = (open: Finding[]): string => `NOT ready to build: the last look found what the mends after it did not close:\n${open.map((f) => `  - ${f.text}`).join('\n')}`;
+const notReady = (open: Finding[]): string => {
+  const list = (fs: Finding[]): string => fs.map((f) => `\n  - ${f.text}`).join(''), yours = open.filter((f) => OWNERS.test(f.text)), faults = open.filter((f) => !yours.includes(f));
+  return `NOT ready to build: ${[...(faults.length > 0 ? [`the last look found what the mends after it did not close:${list(faults)}`] : []), ...(yours.length > 0 ? [`the planner says that this is yours to decide:${list(yours)}`] : [])].join('\n')}`;
+};
 
 async function plan(a: Args): Promise<number> {
   const pl = phasePlace(C, a.repo, a.n, '<N>');
@@ -1008,10 +1011,12 @@ async function plan(a: Args): Promise<number> {
       const declined = (f: Finding): boolean => a.owner.some((o) => o.declined && o.finding === f.id && (o.by === undefined || !inp.leftOpen.includes(f)));
       /** every group that got it says that another one has to mend it: then nobody does. A serious one, or one that an earlier run left open, no reader's silence closes; a small one is only said */
       const nobodys = (f: Finding): boolean => job !== null && !mending && inp.findings.includes(f) && [...(job.others?.get(f.id) ?? []).map((x) => x.how), done.data.answers.find((x) => x.finding === f.id)?.how ?? ''].every((x) => /^another group\b/i.test(x));
-      /** the planner says that words of the review hold something for the owner: nobody else judges that. Said by an earlier group already, it is asked once */
+      /** the planner says that words of the review hold something for the owner: nobody else judges that. Said by an earlier group in the same words, it is asked once; in others it may be another matter, so both are asked */
+      const askOf = (f: Finding): string => ownersAsk(done.data.answers.find((x) => x.finding === f.id)?.how ?? '');
       const owners = (f: Finding): '' | 'said' | 'new' => {
         if (!a.owner.some((o) => o.rest === true && o.finding === f.id)) return '';
-        return (job?.others?.get(f.id) ?? []).some((x) => OWNERS.test(x.how)) ? 'said' : OWNERS.test(done.data.answers.find((x) => x.finding === f.id)?.how ?? '') ? 'new' : '';
+        const ask = askOf(f);
+        return ask === '' ? '' : (job?.parts ?? []).slice(0, job?.at ?? 0).some((p) => (p?.answers ?? []).some((x) => x.finding === f.id && sameAsk(ownersAsk(x.how), ask))) ? 'said' : 'new';
       };
       const unsettled = (): Finding[] => {
         const holes = left.map((x) => x.finding), against = raised.filter((f) => !isReal(f) && holes.some((id) => names(f, id)) && judged.get(f.id) !== answerOf(f));
@@ -1153,7 +1158,7 @@ async function plan(a: Args): Promise<number> {
         open = [...new Set([...bad, ...unsettled()])].map((f) => ({ ...f, id: openId(f.id, (job?.at ?? 0) + 1) }));
         record.last_look = { looks, open };
       }
-      if (!mending) open.push(...inp.findings.filter((f) => owners(f) === 'new').map((f) => ({ id: openId(f.id, (job?.at ?? 0) + 1), severity: 'high', text: done.data.answers.find((x) => x.finding === f.id)?.how ?? '' })));
+      if (!mending) open.push(...inp.findings.filter((f) => owners(f) === 'new').map((f) => ({ id: openId(f.id, (job?.at ?? 0) + 1), severity: 'high', text: askOf(f) })));
       if (open.length > 0) {
         done = { ...done, files: renderPlans(done.data, inp.items, { ...inp.meta, open }) };
         const wrong = textsOf(fileProblems(inp, done.files, gsd, job === null ? null : inp.items));

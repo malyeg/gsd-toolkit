@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { git, isFile, lf } from './common.ts';
 import { reviewPrompt } from './foreman-review.ts';
-import { groupReview, readRounds, roundMark } from './group-review.ts';
+import { answers, ENDS, groupReview, readLine, readPlans, readRounds, roundMark, ROUND_END } from './group-review.ts';
 import type { GroupReview, RoundText } from './group-review.ts';
 import { GROUPS_SUFFIX } from './plan-groups.ts';
 import { LEDGER_SUFFIX } from './planner.ts';
@@ -17,13 +17,20 @@ export const partOf = (label: string): string => label.replace(/, round [12] of 
 /** 0 = a round that stands alone; 1 or 2 = one of two that may not see each other */
 export const nthOf = (label: string): number => Number(/, round ([12]) of 2$/.exec(label)?.[1] ?? 0);
 const read = (f: string): string => (isFile(f) ? lf(readFileSync(f, 'utf8')) : '');
-/** a heading of the reviewer that looks like one of a round, or like the table that a session puts at the end (`## … checked`), would cut its answer in two */
-const tame = (body: string): string => lf(body).trim().replace(/^## (?=.*? Review \((?:group \d+|seams)(?:, round [12] of 2)?\)[ \t]*$|.*\bchecked\b)/gim, '### ');
-const roundText = (who: string, r: MadeRound): string => `## ${who} Review (${r.label})\n\n${r.mark}\n\n${tame(r.body)}\n`;
+/** a heading of the reviewer that looks like one of a round, or like the table that a session puts at the end (`## … checked`), would cut its answer in two; so would our own end line */
+const tame = (body: string): string => lf(body).trim().replace(new RegExp(ENDS, 'gm'), '').replace(/^## (?=.*? Review \((?:group \d+|seams)(?:, round [12] of 2)?\)[ \t]*$|.*\bchecked\b)/gim, '### ');
+const roundText = (who: string, r: MadeRound): string => `## ${who} Review (${r.label})\n\n${r.mark}\n\n${tame(r.body).trim()}\n\n${ROUND_END}\n`;
 
 // ── what a round is asked ───────────────────────────────────────────────────
 
-const FORM = 'Write each concern as its own line that begins with its severity: `- **HIGH**: what is wrong, path:line, the smallest change`. With nothing to say, write "No findings."';
+const form = (plans: string[], seams: boolean): string => `### The form of your answer
+
+${seams ? 'Begin your answer with one line for each of these plans that you have read to its end' : 'The first line under the `##` heading of a plan, when you have read that plan to its end'}, alone on its line and exactly so:
+${plans.map((f) => `- \`${readLine(f)}\``).join('\n')}
+A plan that you have not read to its end: leave its line out and say why. Never write the line for a plan that you only saw a part of.
+
+Write each concern as its own line that begins with its severity: \`- **HIGH**: what is wrong, path:line, the smallest change\`. ${seams ? 'With nothing to say, write the line "No findings."' : 'A plan with nothing to say gets its own line "No findings."'}
+A risk stands alone on its line, with no word more: \`Risk: HIGH\`. Why it is so stands in the line below it.`;
 /** `together` = all plans in one text (plansInOne), '' = the reviewer opens the files */
 export function roundPrompt(repo: string, pd: string, n: string, P: string, label: string, together = ''): string {
   const part = partOf(label), groups = groupReview(pd, P)?.groups ?? [], g = groups.find((x) => part === `group ${x.nr}`), all = groups.flatMap((x) => x.plans);
@@ -31,9 +38,9 @@ export function roundPrompt(repo: string, pd: string, n: string, P: string, labe
   // what was answered before is for who may see it: one of two first rounds reads nothing of an earlier review
   const before = nthOf(label) === 0 && isFile(`${pd}/${P}${LEDGER_SUFFIX}`) ? `\n\n${P}${LEDGER_SUFFIX} beside the plans says how the findings of earlier reviews were answered: one that was turned down there is not new.` : '';
   const alone = nthOf(label) === 0 ? '' : ` Git does not work here and ${P}-REVIEWS.md is shut: leave both, the plans and the code are all you need.`;
-  if (g !== undefined) return reviewPrompt(repo, pd, n, P, { plans: g.plans, about: `${split}\nOnly group ${g.nr} is reviewed here; what another group does is no gap.${alone}${before}\n\n${FORM}` });
+  if (g !== undefined) return reviewPrompt(repo, pd, n, P, { plans: g.plans, about: `${split}\nOnly group ${g.nr} is reviewed here; what another group does is no gap.${alone}${before}\n\n${form(g.plans, false)}` });
   const plans = together !== '' ? `### All plans\n\n${together}` : `### All plans\n\nOpen each of these files, all of them, before you say anything:\n${all.map((f) => `- ${f}`).join('\n')}`;
-  return reviewPrompt(repo, pd, n, P, { plans: [], about: `${split}\n${plans}\n\nOnly where the groups meet is reviewed here: each group has a review of its own. Hold beside each other what one plan makes and another one uses, calls, changes or explains: names, fields, order, who may, what is kept, what a test of one expects and another one changes. What one plan does wrong by itself is not for here.${before}\n\n${FORM}` });
+  return reviewPrompt(repo, pd, n, P, { plans: [], about: `${split}\n${plans}\n\nOnly where the groups meet is reviewed here: each group has a review of its own. Hold beside each other what one plan makes and another one uses, calls, changes or explains: names, fields, order, who may, what is kept, what a test of one expects and another one changes. What one plan does wrong by itself is not for here.${before}\n\n${form(all, true)}` });
 }
 
 // ── where a round waits ─────────────────────────────────────────────────────
@@ -66,15 +73,23 @@ export function madeRounds(repo: string, label: string, prompt: string): MadeRou
 
 // ── whether it counts, and the file ─────────────────────────────────────────
 
-/** Why it is no review ('' = it is one): not of the plans as they are now, a failure in its words, or a plan of its group without a section. */
+const UNSAID = 'it does not say', MUTE = 'it says neither a finding nor "No findings."';
+/** the reviewer did not say that it saw all: another try may, but when it does not either, the owner has to know */
+export const unsaid = (why: string): boolean => why.includes(`: ${UNSAID} "Read in full`) || why.includes(`: ${MUTE} for `);
+/** Why it is no review ('' = it is one): not of the plans as they are now, a failure in its words, a plan of its group without a section, or one (in the seams: any plan of the phase) of which it does not say
+    that it was read, or that has neither a finding nor "No findings." of its own. Only a round that the foreman asked for in that form is held to it. */
 export function roundFault(pd: string, P: string, who: string, r: MadeRound): string {
   const part = partOf(r.label);
   if (r.mark !== roundMark(pd, P, part)) return 'the plans changed while it was made';
   const said = groupReview(pd, P, roundText(who, r)), x = said?.rounds.find((y) => y.part === part), plans = said?.groups.find((g) => part === `group ${g.nr}`)?.plans ?? [];
   if (x?.state === 'failed') return x.why;
-  const sections = new Set(tame(r.body).split(/^## /m).slice(1).flatMap((y) => { const [head = '', ...rest] = y.split('\n'); return rest.join('').trim() === '' ? [] : [head.trimEnd()]; }));
-  const none = plans.map((f) => f.slice(0, -'-PLAN.md'.length)).filter((id) => !sections.has(id));
-  return none.length === 0 ? '' : `it has no section for ${none.join(', ')}`;
+  const sections = new Map(tame(r.body).split(/^## /m).slice(1).flatMap((y): [string, string][] => { const [head = '', ...rest] = y.split('\n'); return rest.join('').trim() === '' ? [] : [[head.trimEnd(), rest.join('\n')]]; }));
+  const ids = plans.map((f) => f.slice(0, -'-PLAN.md'.length)), none = ids.filter((id) => !sections.has(id));
+  if (none.length > 0) return `it has no section for ${none.join(', ')}`;
+  const told = readPlans(r.body), not = (part === 'seams' ? said?.groups.flatMap((g) => g.plans) ?? [] : plans).filter((f) => !told.has(f));
+  if (not.length > 0) return `${UNSAID} ${not.map((f) => `"${readLine(f)}"`).join(', ')}`;
+  const mute = part === 'seams' ? (answers(r.body) ? [] : ['where the groups meet']) : ids.filter((id) => !answers(sections.get(id) as string));
+  return mute.length === 0 ? '' : `${MUTE} for ${mute.join(', ')}`;
 }
 
 /** of the file only what is good stays: a round that is asked for again goes, and the other one of two stays */
@@ -95,18 +110,21 @@ export function roundsSoFar(pd: string, P: string, who: string, made: MadeRound[
   if (was === null) throw new Error(`phase ${P} is not planned in groups`);
   // a good review is never written anew, not even to tidy it: whatever this code cannot place would be lost
   if (was.rounds.every((r) => r.state === 'good')) return { next: null, text: old, used: [] };
-  const kept = readRounds(old).filter((r) => r.part !== '' && stays(was, r)).map((r) => ({ part: r.part, nth: r.nth, text: `## ${r.head}\n\n${r.mark === '' ? '' : `Plans read: ${r.mark}\n\n`}${r.text.trim()}\n` }));
+  const kept = readRounds(old).filter((r) => r.part !== '' && stays(was, r)).map((r) => ({ part: r.part, nth: r.nth, text: `## ${r.head}\n\n${r.mark === '' ? '' : `Plans read: ${r.mark}\n\n`}${r.text.trim()}\n\n${ROUND_END}\n` }));
   const asked = was.rounds.flatMap((r) => r.asks), fresh = new Map<string, MadeRound>();
   for (const r of [...made].sort((a, b) => a.at - b.at)) if (asked.includes(r.label) && roundFault(pd, P, who, r) === '') fresh.set(r.label, r);
   const all = [...kept, ...[...fresh.values()].map((r) => ({ part: partOf(r.label), nth: nthOf(r.label), text: roundText(who, r) }))];
   const order = was.rounds.map((r) => r.part);
+  // what the owner wrote below a round goes with that round, also when it is made anew
+  const parts = readRounds(old), last = parts.length > 1 && parts.at(-1)?.part === '' ? parts.length - 1 : -1, own = parts.flatMap((x, i) => (x.part === '' && i > 0 && i !== last ? [{ of: parts[i - 1] as RoundText, text: x.text.trim() }] : []));
+  const below = (x: { part: string; nth: number }): string[] => own.filter((o) => o.of.part === x.part && o.of.nth === x.nth).map((o) => o.text), lost = own.filter((o) => !all.some((x) => x.part === o.of.part && x.nth === o.of.nth)).map((o) => o.text);
   all.sort((a, b) => order.indexOf(a.part) - order.indexOf(b.part) || a.nth - b.nth);
   // what somebody wrote outside the rounds, and who reviewed before: word for word, where it stood
-  const parts = readRounds(old), before = (parts[0]?.part === '' ? parts[0].text : '').replace(OURS, '').trim(), after = (parts.length > 1 && parts.at(-1)?.part === '' ? parts.at(-1)?.text ?? '' : '').trim();
+  const before = (parts[0]?.part === '' ? parts[0].text : '').replace(OURS, '').trim(), after = [...lost, last < 0 ? '' : (parts[last] as RoundText).text.trim()].filter((x) => x !== '').join('\n\n');
   const top = /^---\n([\s\S]*?)\n---\n/.exec(old)?.[1]?.split('\n') ?? [], named = top.map((l) => /^reviewers:[ \t]*\[(.*)\][ \t]*$/.exec(l)?.[1]).find((x) => x !== undefined), other = named === undefined && top.some((l) => /^reviewers:/.test(l));
   const reviewers = [...new Set([...(named ?? '').split(',').map((x) => x.trim()).filter((x) => x !== ''), who.toLowerCase()])];
   const head = [`phase: ${JSON.stringify(P)}`, ...(other ? [] : [`reviewers: [${reviewers.join(', ')}]`]), ...top.filter((l) => !/^phase:/.test(l) && (other || !/^reviewers:/.test(l)))];
-  const text = `---\n${head.join('\n')}\n---\n\n# Cross-AI Plan Review — Phase ${P}, by group\n\n${before === '' ? '' : `${before}\n\n`}${all.map((x) => x.text).join('\n')}${after === '' ? '' : `\n${after}\n`}`;
+  const text = `---\n${head.join('\n')}\n---\n\n# Cross-AI Plan Review — Phase ${P}, by group\n\n${before === '' ? '' : `${before}\n\n`}${all.map((x) => [x.text, ...below(x).map((o) => `${o}\n`)].join('\n')).join('\n')}${after === '' ? '' : `\n${after}\n`}`;
   const now = groupReview(pd, P, text) as GroupReview, next = now.rounds.flatMap((r) => r.asks)[0] ?? null;
   return { next, text: next === null && now.rounds.every((r) => r.state === 'good') ? text : '', used: [...fresh.values()] };
 }

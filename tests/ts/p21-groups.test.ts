@@ -503,6 +503,32 @@ test('a review by group: "No findings." under one plan says nothing about anothe
   assert.equal(state('## 02-01\n\n- **HIGH**: zero is lost\n\n## 02-02-PLAN.md\n\n- **LOW**: one is lost'), 'findings 0');
 });
 
+test('a review by group: a heading or a label is bare only when it is one of a closed list, or names a plan alone; any other is something to answer, at every level', () => {
+  const of = (body: string): string => { const x = roundsRead(`## Codex Review (group 1)\n\n${body}\n`); return `${x.state} ${x.parts?.length}`; }, clean = '## 02-01\n\nNo findings.\n\n';
+  for (const x of [
+    '### Customer rows are lost', '### Refund paid twice', '**Refund paid twice**', '**Refund paid twice:**', '# The refund is paid twice when the plan retries', '# Rows lost', '### 02-02: refund paid twice', '## 02-02: wrong price shown', '### Must not be built',
+    '### Summary\n\n**Rows lost**\n\nSound.', '### Summary of the loss', '# Plan review of the lost rows', '# Review — Phase 2: rows are lost', '<!-- gsd:the refund is paid twice -->', 'Risk: critical', 'Overall risk: high', '**Risk — medium**',
+  ]) assert.equal(of(clean + x), 'unread 1', x);
+  for (const x of [
+    '### Summary', '## Strengths', '**Concerns**', '### Findings:', '### Issues', '**Suggestions**', '### Risk', '### Risk Assessment', '**Overall risk**', '### Verdict', '## 02-02', '### 02-02-PLAN.md', '### Plan 02-02', '**02-02**', '### 2. Suggestions',
+    '## Cross-plan findings', '## Overall assessment', '## Overall', '# Codex Review (group 1)', '# Phase 2 — Independent plan review', '# Plan review of this group of the phase', 'Risk: LOW', '**Risk — low**', 'Read in full: 02-01-PLAN.md', '- `Read in full: 02-02-PLAN.md`',
+  ]) assert.equal(of(clean + x), 'nothing 0', x);
+  // the title of the file is none of the reviewer's words; any other heading outside the rounds is somebody's
+  const out = (top: string): number | undefined => readRounds(`${top}\n\n## Codex Review (group 1)\n\nNo findings.\n`)[0]?.dark.length;
+  for (const top of ['# Review', '# Cross-AI Plan Review — Phase 2', '# Cross-AI Plan Review — Phase 2: The refunds of an order', '# Cross-AI Plan Review — Phase 2, by group\n\n<!-- gsd:plan-revision-conflicts:begin -->\n## Plan-Revision Conflicts\n<!-- gsd:plan-revision-conflicts:end -->']) assert.equal(out(top), 0, top);
+  for (const top of ['# The refund is paid twice', '# Review\n\n# Rows lost', '# Review\n\n### Rows lost', '# Review\n\n<!-- gsd:the refund is paid twice -->']) assert.equal(out(top), 1, top);
+  // beside a finding such a heading is no part of its own, and every other one is
+  assert.deepEqual(['### Concerns\n\n', '### Rows lost\n\n'].map((h) => of(`## 02-01\n\nRead in full: 02-01-PLAN.md\n\n${h}- **HIGH**: zero is lost`)), ['findings 0', 'findings 1']);
+});
+
+test('a review made by hand: whoever says that they did not see a plan is never "nothing found", in the forms that people write', () => {
+  const clean = '\n\n### Concerns\n\nNone.';
+  for (const x of ['I have not opened 02-02-PLAN.md.', 'I haven\'t read the second plan.', 'The second plan has not been checked.', 'I failed to open 02-02-PLAN.md.', 'I skipped 02-02-PLAN.md.', 'Not reviewed: the second plan.', '02-02-PLAN.md: permission denied.', 'I cannot read it.', 'The file is not readable.']) {
+    const r = roundsRead(`## Codex Review (group 1)\n\n## 02-01\n\n### Summary\n\n${x}${clean}\n`);
+    assert.deepEqual([r.state, r.parts?.length], ['unread', 1], x);
+  }
+});
+
 test('gsdt-plan --replan --foreman-rest: the planner reads the words around the findings and answers them; what is the owner\'s stands open before the build', () => {
   const part = '- **LOW**: zero is lost\n\nThe total is kept for ten years.', w = reviewedGroups({ ...allGood, 'group 2': part }), say = 'THE OWNER DECIDES: how long a total may be kept is a question of law';
   const rest = ['2', '--replan', '--foreman-rest', 'F2: a summary of the finding'], two = (how: string): Any => ({ out: rev({ answers: [{ finding: 'F1', real: false, how: 'the plan covers it', task: '' }, { finding: 'F2', real: false, how, task: '' }] }) });
@@ -529,10 +555,37 @@ test('gsdt-plan --replan --foreman-rest: the planner reads the words around the 
 test('gsdt-plan --replan --foreman-rest: words that every group got are asked about once', () => {
   const w = reviewedGroups({ ...allGood, seams: 'The total is kept for ten years.' }), say = 'THE OWNER DECIDES: how long a total may be kept';
   const its = (how: string): Any => ({ out: rev({ answers: [{ finding: 'F1', real: false, how, task: '' }] }) });
-  const r = w.run(['2', '--replan', '--foreman-rest', 'F1: a summary'], [its('the plan covers it'), its(say), its(`${say}, as group 2 says`), its('the plan covers it')], LATER);
+  const r = w.run(['2', '--replan', '--foreman-rest', 'F1: a summary'], [its('the plan covers it'), its(say), its(`**THE OWNER DECIDES:** How long a total  may be kept.`), its('the plan covers it')], LATER);
   assert.equal(r.rc, 3, r.err + r.out);
   assert.deepEqual(planOpen(w.pd, '02').map((x) => [x.file, x.text]), [['02-02-PLAN.md', say]]);
   assert.equal(r.record.rests.length, 4);
+});
+
+test('gsdt-plan --replan --foreman-rest: two groups that see two things of the owner in the same words leave both open, and both are asked at one stop', () => {
+  const w = reviewedGroups({ ...allGood, seams: 'The refund goes to the old card. The total is kept for ten years.' }), A = 'THE OWNER DECIDES: whether a refund goes back to the old card', B = 'THE OWNER DECIDES: how long a total may be kept';
+  const its = (how: string): Any => ({ out: rev({ answers: [{ finding: 'F1', real: false, how, task: '' }] }) });
+  const r = w.run(['2', '--replan', '--foreman-rest', 'F1: a summary'], [its('the plan covers it'), its(A), its(B), its('the plan covers it')], LATER);
+  assert.equal(r.rc, 3, r.err + r.out);
+  const open = planOpen(w.pd, '02');
+  assert.deepEqual(open.map((x) => [x.file, x.text]), [['02-02-PLAN.md', A], ['02-03-PLAN.md', B]]);
+  assert.equal(new Set(open.map((x) => x.id)).size, 2);
+  assert.equal(openAsks('2', open).filter((q) => /yours to decide/.test(q.text)).length, 2);
+});
+
+for (const [how, real, asked] of [
+  ['Mended the order in task 2. THE OWNER DECIDES: how long a total may be kept', true, 'THE OWNER DECIDES: how long a total may be kept'], ['Partly. The owner decides: how long a total may be kept', false, 'The owner decides: how long a total may be kept'],
+  ['Not for the plan: THE OWNER DECIDES how long a total may be kept', false, 'THE OWNER DECIDES how long a total may be kept'], ['**THE OWNER DECIDES:** how long a total may be kept', false, 'THE OWNER DECIDES: how long a total may be kept'],
+] as const) test(`gsdt-plan --replan --foreman-rest: what the owner decides is found anywhere in an answer: ${how}`, () => {
+  const w = reviewedGroups({ ...allGood, 'group 2': 'The total is kept for ten years.' }), m = mended('F1', 2, 'the order') as Any;
+  const r = w.run(['2', '--replan', '--foreman-rest', 'F1: a summary'], [{ out: { ...(real ? m.out : rev()), answers: [{ finding: 'F1', real, how, task: real ? '2.1' : '' }] } }], LATER);
+  assert.equal(r.rc, 3, r.err + r.out);
+  const open = planOpen(w.pd, '02');
+  assert.deepEqual(open.map((x) => x.text), [asked]);
+  assert.match(openAsks('2', open)[0]!.text, /The planner says that this is yours to decide/);
+  assert.equal(r.record.rests[0].how, how, 'the whole answer stays in the record');
+  // the last look found nothing: other words for a question of the owner
+  assert.match(r.out + r.err, /NOT ready to build: the planner says that this is yours to decide:/);
+  assert.doesNotMatch(r.out + r.err, /the last look found what/);
 });
 
 test('gsdt-plan --replan --foreman-rest: an answer that settles it leaves nothing open', () => {
