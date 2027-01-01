@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { acceptStep } from '../../src/accept.ts';
+import { acceptSheetApply, acceptSheetBlock, acceptStep } from '../../src/accept.ts';
 import { comparedFile } from '../../src/capture.ts';
 import { approvedPictures } from '../../src/gallery.ts';
 import { readPng } from '../../src/png.ts';
@@ -58,16 +58,21 @@ const again = (): void => { cmd('gsdt-ui', 'check', '7'); if (uiLookState(R, PD,
 const differs = (): string => {
   const was = approvedPictures(R, PD, '07'), now = path.join(PD, '07-SHOTS');
   if (was === '') return 'the pictures of the yes are not there';
-  return readdirSync(now, { recursive: true }).map(String).filter((x) => x.endsWith('.png') && !x.includes('compare')).map((x) => {
+  const html = read(path.join(was, 'index.html')), block = acceptSheetBlock(PD, '07', path.join(now, 'accept'));
+  const other = [`capture of the yes ${uiFm(f('UI-APPROVAL'), 'capture')}, of the check ${uiFm(f('UI-CHECK'), 'capture')}`, `new points: ${uiNewSinceYes(PD, '07').join('; ')}`, acceptSheetApply(html, block) === html ? 'the owner test says the same' : `the owner test was ${html.split('<ul>')[1]?.split('</ul>')[0]}\nand is ${block.split('<ul>')[1]?.split('</ul>')[0]}`];
+  const names = (d: string): string => readdirSync(d, { recursive: true }).map(String).filter((x) => x.endsWith('.png')).sort().join(' ');
+  if (names(was) !== names(now)) other.push(`files were ${names(was)}\nand are ${names(now)}`);
+  return [...other, ...readdirSync(now, { recursive: true }).map(String).filter((x) => x.endsWith('.png') && !x.includes('compare')).map((x) => {
     const [a, b] = [was, now].map((d) => (existsSync(path.join(d, x)) ? readPng(readFileSync(comparedFile(d, x))) : null));
     if (!a || !b) return `${x}: not in both`;
     if (a.width !== b.width || a.height !== b.height) return `${x}: ${a.width}x${a.height} → ${b.width}x${b.height}`;
     let n = 0, max = 0, x0 = a.width, x1 = 0, y0 = a.height, y1 = 0;
     for (let i = 0; i < a.data.length; i++) { const d = Math.abs(a.data[i]! - b.data[i]!); if (d === 0) continue; const at = Math.floor(i / a.dot), cx = at % a.width, cy = Math.floor(at / a.width); n++; max = Math.max(max, d); x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy); }
     return n === 0 ? '' : `${x}: ${n} values, at most ${max}, x ${x0}-${x1}, y ${y0}-${y1}, twin ${existsSync(path.join(was, path.dirname(x), 'compare', path.basename(x)))} ${existsSync(path.join(now, path.dirname(x), 'compare', path.basename(x)))}`;
-  }).filter(Boolean).join('\n');
+  }).filter(Boolean)].join('\n');
 };
 const states = (): string => [uiCheckState(R, PD, '07'), uiLookState(R, PD, '07'), acceptStep(R, PD, '07').state, uiApprovalState(PD, '07')].join(' ');
+const holds = (why = ''): void => { const now = states(); if (now !== 'passed complete ok ok') assert.fail(`${why}: ${now}\n${differs()}`); };
 
 test('setup: the shop, the phase, the first yes', { skip }, async () => {
   stubSh(STUBS, 'codex', `#!/bin/sh\nexec "${process.execPath}" "${STUBS}/codex.js" "$@"\n`);
@@ -96,7 +101,7 @@ fs.writeFileSync(a[a.indexOf('-o') + 1], ans);
   w(path.join(IN, 'scen.md'), '## Scenarios\n\n### A1: Buys\nreq: R1 "A buyer buys"\nstart: /shop\n- click: Buy now\n- see: Bought\n\n### A2: Orders\nreq: R2 "sees orders"\nstart: /orders\n- see: Orders\n');
   layout();
   all();
-  assert.equal(states(), 'passed complete ok ok');
+  holds();
 });
 
 test('each mark is a point on the sheet, and the pictures shown are the real ones', { skip }, () => {
@@ -112,13 +117,13 @@ test('each mark is a point on the sheet, and the pictures shown are the real one
 test('a new time, number and id: nothing is judged again and the yes stays', { skip }, () => {
   const cap = uiFm(f('UI-CHECK'), 'capture'), calls = judged();
   const real = readFileSync(path.join(PD, '07-SHOTS/accept/a2-0.png'));
-  for (let i = 0; i < 2; i++) { later(); w(path.join(R, 'tests/a.test.js'), `${i + 2}\n`); commit('t'); again(); assert.equal(states(), 'passed complete ok ok'); }
+  for (let i = 0; i < 2; i++) { later(); w(path.join(R, 'tests/a.test.js'), `${i + 2}\n`); commit('t'); again(); holds(); }
   assert.equal(uiFm(f('UI-CHECK'), 'capture'), cap);
   assert.equal(judged(), calls, 'the reviewer was not asked again');
   assert.ok(!real.equals(readFileSync(path.join(PD, '07-SHOTS/accept/a2-0.png'))), 'the real picture is the new one');
   set({ when: 'just now' });
   again();
-  assert.equal(states(), 'passed complete ok ok', `the relative form is the same spot\n${differs()}`);
+  holds('the relative form is the same spot');
 });
 
 test('a price, a word, a color or another shape makes the yes old', { skip }, () => {
@@ -130,14 +135,14 @@ test('a price, a word, a color or another shape makes the yes old', { skip }, ()
     assert.equal(uiApprovalState(PD, '07'), 'stale', why);
     set(good);
     again();
-    assert.equal(uiApprovalState(PD, '07'), 'ok', `back after: ${why}`);
+    holds(`back after: ${why}`);
   }
 });
 
 test('a dot that differs by 2 of 255 is drawing noise, by more it is not', { skip }, () => {
   set({ color: '#1a7f39' });
   again();
-  assert.equal(states(), 'passed complete ok ok');
+  holds();
   set({ color: '#1a7f3b' }); // two steps of 2: held against the picture of the yes, not against the last one
   cmd('gsdt-ui', 'check', '7');
   assert.equal(uiApprovalState(PD, '07'), 'stale');
@@ -160,7 +165,7 @@ test('a new mark asks the owner; a mark that cannot be read stops the check; wit
   assert.ok(!existsSync(path.join(PD, '07-SHOTS/compare')) && !read(f('UI-CHECK')).includes('## Not compared'));
   set({ color: '#1a7f39' });
   again();
-  assert.equal(states(), 'passed complete ok ok', 'noise is none without a mark too');
+  holds('noise is none without a mark too');
   set({ color: '#1a7f37' });
   later();
   cmd('gsdt-ui', 'check', '7');
@@ -174,7 +179,7 @@ test('a right-to-left page with Arabic digits', { skip }, () => {
   all();
   set({ arNo: '٤٧١٢', arWhen: 'منذ ٥ دقائق' });
   again();
-  assert.equal(states(), 'passed complete ok ok');
+  holds();
   set({ arPrice: '١٠٫٠١' });
   cmd('gsdt-ui', 'check', '7');
   assert.equal(uiApprovalState(PD, '07'), 'stale');
