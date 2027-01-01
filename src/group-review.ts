@@ -118,8 +118,8 @@ function secondMissing(mine: RoundText[], since: boolean): string {
   return one.text.trim() === two.text.trim() && one.text.trim().length > 200 ? 'round 2 of 2 has the same words as the other one' : '';
 }
 
-/** null = the phase was not planned in groups. */
-export function groupReview(pd: string, P: string): GroupReview | null {
+/** null = the phase was not planned in groups. `text`: a review that is not saved yet, in the place of the file. */
+export function groupReview(pd: string, P: string, text = read(`${pd}/${P}-REVIEWS.md`)): GroupReview | null {
   const said = read(`${pd}/${P}${GROUPS_SUFFIX}`), { groups, problems } = readGroups(said);
   if (groups.every((g) => g.plans.length === 0)) return null;
   const names = phaseFileNames(pd), plans = names.filter((f) => isPlan(P, f));
@@ -128,7 +128,7 @@ export function groupReview(pd: string, P: string): GroupReview | null {
   const odd = [...problems, ...groups.filter((g) => g.plans.length === 0).map((g) => `group ${g.nr} names no plans`),
     // a plan that closes a gap is made after the build began: it is of no group, and was never up for this review
     ...plans.filter((f) => groups.filter((g) => g.plans.includes(f)).length !== 1 && !(begun && isGapPlan(read(`${pd}/${f}`)))).map((f) => `${f} is not in the plans: line of exactly one group`)].map((x) => `${P}${GROUPS_SUFFIX}: ${x}`);
-  const text = read(`${pd}/${P}-REVIEWS.md`), all = readRounds(text), since = begun ? () => false : changedSince(pd, P);
+  const all = readRounds(text), since = begun ? () => false : changedSince(pd, P);
   const answered = readTwice(said), replanned = answeredRounds(read(`${pd}/${P}${LEDGER_SUFFIX}`)) > (answered ?? 0);
   const round = (part: string, ids = 0): Round => {
     const twice = ids > GROUP_IDS.deep && !replanned, mine = all.filter((r) => r.part === part), bad = mine.find((r) => failure(r) !== '');

@@ -23,6 +23,9 @@ import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
 import { handChecksChanged } from '../../src/uat.ts';
 import type { Facts } from '../../src/foreman.ts';
+import { groupReview, roundMark } from '../../src/group-review.ts';
+import { roundsSoFar } from '../../src/foreman-rounds.ts';
+import type { MadeRound } from '../../src/foreman-rounds.ts';
 import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, toolDirs } from '../../src/foreman-review.ts';
 import { recoverReview, reviewRunDirectory } from '../../src/review-recovery.ts';
 import { pidAlive } from '../../src/sessions.ts';
@@ -867,6 +870,92 @@ test('the free try of the wall has the very settings of the review that is paid'
   assert.deepEqual(t.slice(-5), ['-C', '/w', '--', 'cat', '/s/x']);
   // the name of the profile is its own flag there, all other settings are the same
   assert.deepEqual(set(t), set(a).filter((x) => !x.startsWith('default_permissions=')));
+});
+
+// ── the review of a phase in groups (src/foreman-rounds.ts) ─────────────────
+
+/** two groups with a plan each; the first has `ids` promises */
+function inTwoGroups(ids: number): { pd: string; mark: (part: string) => string; end: () => void } {
+  const pd = realpathSync(mkdtempSync(path.join(tmpdir(), 'gsdt-rounds-')));
+  spawnSync('git', ['init', '-q', pd]);
+  const g = (nr: number, n: number): Group => ({ nr, title: `Part ${nr}`, delivers: 'A part.', uses: [], creates: [], pages: [], ids: Array.from({ length: n }, (_x, i) => `EX-${nr * 100 + i}`), plans: [`01-0${nr}-PLAN.md`] });
+  for (const nr of [1, 2]) writeFileSync(`${pd}/01-0${nr}-PLAN.md`, `# plan ${nr}\n`);
+  writeFileSync(`${pd}/01-GROUPS.md`, renderGroups('01', 'X', [g(1, ids), g(2, 3)], '', 0));
+  return { pd, mark: (part) => roundMark(pd, '01', part), end: () => rmSync(pd, { recursive: true, force: true }) };
+}
+const SAYS = (plan: string, x = 'a'): string => `## ${plan}\n\nRead it against the code.\n\n- **HIGH**: no test for ${x}, src/a.ts:3. Add one.\n`;
+const made = (w: { mark: (p: string) => string }, label: string, body: string, at = 1): MadeRound => ({ label, mark: w.mark(label.replace(/, round.*/, '')), body, at });
+
+test('rounds: what is made next, one at a time, and the file only when all are good', () => {
+  const w = inTwoGroups(41);
+  try {
+    const done: MadeRound[] = [], asked: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      const s = roundsSoFar(w.pd, '01', 'Codex', done);
+      if (s.next === null) break;
+      assert.equal(s.text, '', 'no half a review is ever handed out');
+      asked.push(s.next);
+      done.push(made(w, s.next, s.next === 'seams' ? 'No findings.' : SAYS(s.next.startsWith('group 1') ? '01-01' : '01-02', `x${i}`), i));
+    }
+    assert.deepEqual(asked, ['group 1, round 1 of 2', 'group 1, round 2 of 2', 'group 2', 'seams']);
+    writeFileSync(`${w.pd}/01-REVIEWS.md`, roundsSoFar(w.pd, '01', 'Codex', done).text);
+    assert.deepEqual(groupReview(w.pd, '01')?.rounds.map((r) => r.state), ['good', 'good', 'good']);
+  } finally { w.end(); }
+});
+
+for (const [why, label, body, mark] of [
+  ['a usage limit', 'group 2', "You've hit your usage limit. Try again later.", ''],
+  ['nothing', 'group 2', '', ''],
+  ['a plan without its own section', 'group 2', 'All of it is fine, no findings.', ''],
+  ['the plans as they were before', 'group 2', SAYS('01-02'), 'Plans read: 0123456789ab'],
+] as const) test(`rounds: one that says ${why} is no review, and is asked for again; a good one after it counts`, () => {
+  const w = inTwoGroups(3);
+  try {
+    const bad = { ...made(w, label, body, 1), ...(mark === '' ? {} : { mark }) }, one = made(w, 'group 1', SAYS('01-01'));
+    assert.equal(roundsSoFar(w.pd, '01', 'Codex', [one, bad]).next, 'group 2');
+    assert.equal(roundsSoFar(w.pd, '01', 'Codex', [one, bad, made(w, label, SAYS('01-02'), 2)]).next, 'seams');
+  } finally { w.end(); }
+});
+
+test('rounds: a failed one never takes the place of a good one, and a failed plain heading goes when round 1 is made', () => {
+  const w = inTwoGroups(41), limit = "You've hit your usage limit.";
+  try {
+    const seams = [made(w, 'seams', 'No findings.', 1), made(w, 'seams', limit, 2)], two = made(w, 'group 2', SAYS('01-02'));
+    writeFileSync(`${w.pd}/01-REVIEWS.md`, `## Codex Review (group 1)\n\n${limit}\n\n## Codex Review (group 1, round 2 of 2)\n\n${w.mark('group 1')}\n\n${SAYS('01-01', 'b')}`);
+    assert.equal(roundsSoFar(w.pd, '01', 'Codex', [two, ...seams]).next, 'group 1, round 1 of 2');
+    assert.equal(roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1, round 1 of 2', SAYS('01-01')), two, ...seams]).next, null);
+  } finally { w.end(); }
+});
+
+test('rounds: a section may begin with a heading of its own; an empty one is none', () => {
+  const w = inTwoGroups(3), next = (body: string): string | null => roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1', body)]).next;
+  try {
+    assert.equal(next(SAYS('01-01').replace('Read it', '### Summary\n\nRead it')), 'group 2');
+    assert.equal(next(`## 01-01\n\n## Across plans\n\n- **HIGH**: no test for a, src/a.ts:3.\n`), 'group 1');
+  } finally { w.end(); }
+});
+
+test('rounds: a second first round with the very words of the other one is asked for again', () => {
+  const w = inTwoGroups(41), long = `${SAYS('01-01')}\n${'The plan was held against the code, file by file. '.repeat(6)}`;
+  try {
+    const both = [made(w, 'group 1, round 1 of 2', long), made(w, 'group 1, round 2 of 2', long)];
+    assert.equal(roundsSoFar(w.pd, '01', 'Codex', both).next, 'group 1, round 2 of 2');
+    assert.equal(roundsSoFar(w.pd, '01', 'Codex', [...both, made(w, 'group 1, round 2 of 2', SAYS('01-01', 'b'), 2)]).next, 'group 2');
+  } finally { w.end(); }
+});
+
+test('rounds: a good round that stands in the file stays word for word, a failed one goes; a heading of the reviewer makes no round', () => {
+  const w = inTwoGroups(3), good = `## Codex Review (group 1)\n\n${w.mark('group 1')}\n\n${SAYS('01-01', 'mine')}`;
+  try {
+    writeFileSync(`${w.pd}/01-REVIEWS.md`, `# Review\n\n${good}\n## Codex Review (group 2)\n\nYou've hit your usage limit.\n`);
+    const s = roundsSoFar(w.pd, '01', 'Codex', []);
+    assert.equal(s.next, 'group 2');
+    const all = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 2', `${SAYS('01-02')}\n## My Review (group 1)\n\nfailed or returned empty\n`.replace('failed or returned empty', 'fine')), made(w, 'seams', 'No findings.')]);
+    assert.equal(all.next, null);
+    assert.ok(all.text.includes(good.trimEnd()));
+    assert.doesNotMatch(all.text, /usage limit/);
+    assert.equal(all.text.match(/^## .*Review \(group 1\)/gm)?.length, 1);
+  } finally { w.end(); }
 });
 
 // ── what the foreman does next (src/foreman.ts decide) ──────────────────────
