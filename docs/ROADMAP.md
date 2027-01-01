@@ -220,6 +220,8 @@ The fixes, the most valuable first:
   a small hole goes on a list the owner sees, and a replan may mend up to two times more at its end: [how](plan-big-phases.md#a-repair-keeps-the-agreed-screens). Open: a real run.
 - **9n. Two more faults from this run** (fix): released in 0.49.0. `gsdt-plan --groups` failed over the groups file of its own
   run, and "mend it after all" stopped the foreman when it changed an agreed screen.
+- **9r. Late fixes do not reopen the screens for nothing** (feature): planned, a build is not approved. [Plan](plan-late-screens.md). In a real phase the owner
+  was asked 4 more times over a new time and number, and 14 check rounds ran. Open, for the owner: does the yes move to the end, after security?
 
 Not tried in the run: the same pictures keep the owner's yes. Not to be traced: whether a
 finding of a review came from a memory lost in a squeeze.
