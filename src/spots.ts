@@ -26,39 +26,30 @@ const reEsc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
 const words = (s: string): string[] => s.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? [];
 
 /** the words that name ONE record, and the small words that may stand beside them. A plural is none: "Orders 4711" is a count. */
-const RECORD = new Set(('order booking reservation invoice receipt ticket reference ref request case number no nr code id '
+const RECORD = new Set(('order booking reservation invoice receipt ticket reference ref request case number no nr id '
   + 'bestellung buchung rechnung beleg vorgang referenz anfrage auftrag nummer bestellnummer buchungsnummer rechnungsnummer auftragsnummer '
   + 'commande réservation facture référence réf demande dossier numéro '
-  + 'pedido reserva factura recibo referencia solicitud número núm código '
-  + 'الطلب طلب الحجز حجز الفاتورة فاتورة التذكرة تذكرة المرجع مرجع مرجعي المرجعي رقم الرقم كود رمز').split(' '));
-const BESIDE = new Set('your our the ihre ihr deine der die das votre la le de du tu su el del'.split(' '));
+  + 'pedido reserva factura recibo referencia solicitud número núm '
+  + 'الطلب طلب الحجز حجز الفاتورة فاتورة التذكرة تذكرة المرجع مرجع مرجعي المرجعي رقم الرقم').split(' '));
+const BESIDE = new Set('code código كود رمز your our the ihre ihr deine der die das votre la le de du tu su el del'.split(' '));
 const record = (label: string): boolean => { const w = words(label); return w.some((x) => RECORD.has(x)) && w.every((x) => RECORD.has(x) || BESIDE.has(x)) && !/[\p{Nd}\p{Sc}%]/u.test(label); };
 let money: Set<string> | null = null;
 const isMoney = (w: string): boolean => (money ??= new Set([...Intl.supportedValuesOf('currency'), 'LE', 'EGP', 'RM', 'KR', 'RS', 'SFR', 'ZL', 'KC', 'TL', 'DH', 'DHS', 'SR', 'KD', 'BD', 'QR', 'JD', 'ج', 'جم', 'جنيه', 'ريال', 'درهم', 'دينار'])).has(w.toUpperCase());
 
+const HOUR = 3_600_000;
 const NOW = new Set(['just now', 'now', 'a moment ago', 'moments ago', 'a few seconds ago', 'الآن', 'للتو', 'منذ لحظات', 'gerade eben', 'soeben', 'à l’instant', "à l'instant", 'ahora mismo', 'ahora']);
-let past: { units: Set<string>; ago: Set<string>; whole: Set<string> } | null = null;
-/** "just now", "{n} minutes ago": what was, in words that a clock has. "in {n} days" and "{n} hours" are none. */
-function isPast(phrase: string): boolean {
+let past: Map<string, number> | null = null;
+/** How long ago one {n} of this phrase is ("{n} minutes ago"), 0 for "just now"; undefined = no such phrase. A phrase counts only whole, as ONE language says it: "for {n} days" and "in {n} days" are none. */
+function pastUnit(phrase: string): number | undefined {
   if (past === null) {
-    past = { units: new Set(), ago: new Set(['منذ']), whole: new Set(NOW) };
-    for (const l of LANGS) {
-      const all: Set<string>[] = [];
-      for (const unit of ['second', 'minute', 'hour', 'day'] as const) for (const v of [-2, -3, -5, -11]) for (const style of ['long', 'short'] as const) {
-        const t = new Intl.RelativeTimeFormat(l, { numeric: 'always', style }).formatToParts(v, unit).map((p) => (p.type === 'literal' ? p.value : '{n}')).join('');
-        if (!t.includes('{n}')) continue;
-        past.whole.add(flat(t).toLowerCase());
-        const w = new Set(words(t.replace('{n}', ' ')));
-        for (const x of w) past.units.add(x);
-        all.push(w);
-      }
-      for (const x of all[0] ?? []) if (all.every((w) => w.has(x))) past.ago.add(x); // the word that every unit has: "ago", "vor", "hace"
+    past = new Map([...NOW].map((x) => [x, 0]));
+    for (const l of LANGS) for (const [unit, ms] of [['second', 1000], ['minute', 60_000], ['hour', HOUR], ['day', 24 * HOUR]] as const) for (const v of [-2, -3, -5, -11]) for (const style of ['long', 'short'] as const) {
+      const t = flat(new Intl.RelativeTimeFormat(l, { numeric: 'always', style }).formatToParts(v, unit).map((p) => (p.type === 'literal' ? p.value : '{n}')).join('')).toLowerCase();
+      if (t.split('{n}').length !== 2) continue;
+      for (const x of [t, t.replace(/\./g, ''), t.replace('قبل', 'منذ')]) past.set(x, Math.max(ms, past.get(x) ?? 0));
     }
   }
-  const t = phrase.toLowerCase();
-  if (past.whole.has(t)) return true;
-  const w = words(t.replace('{n}', ' '));
-  return t.split('{n}').length === 2 && !/[\p{Nd}{}]/u.test(t.replace('{n}', '')) && w.some((x) => past!.ago.has(x)) && w.every((x) => past!.units.has(x) || past!.ago.has(x));
+  return past.get(phrase.toLowerCase());
 }
 
 const QUOTED = /"([^"]*)"|“([^”]*)”|«([^»]*)»/;
@@ -99,7 +90,7 @@ export function readSpot(line: string): Spot | string {
     const other = after.find((x) => !record(x));
     if (other !== undefined) return `moves: "${other}" is no name of a record that gsdt knows (order, invoice, ticket, reference, number, code, id … in English, Arabic, German, French or Spanish), so what stands after it is compared as it is. Take it out of the mark: ${line}`;
   }
-  const odd = also.find((x) => !isPast(x));
+  const odd = also.find((x) => pastUnit(x) === undefined);
   if (odd !== undefined) return `moves: also "${odd}" is no time that was ("just now", "{n} minutes ago"): other words are always compared: ${line}`;
   return { page, sel, kind, n: Number(m[1] ?? 0), after, also, text: `${page} | ${sel} | ${what}` };
 }
@@ -144,7 +135,6 @@ function still(v: string, lang: string): string {
     .replace(/\p{Nd}+/gu, (d) => zero([...d][0]!).repeat([...d].length <= 2 ? 2 : [...d].length));
 }
 
-const HOUR = 3_600_000;
 /** Could this value be the clock of the check? It can be read, and it lies close before `now`, in the zone of this computer or in UTC: a day and a half back, a time alone one hour. */
 function justNow(v: string, kind: SpotKind, lang: string, now: Date): boolean {
   const t = v.replace(BIDI, '').toLowerCase(), hm = /(\p{Nd}{1,2}):(\p{Nd}{2})/u.exec(t);
@@ -191,7 +181,7 @@ export function spotHit(s: Spot, t: SpotText, now = new Date()): SpotHit | null 
       if (!justNow(v, s.kind, lang, now)) return null; // a date with a meaning: due, delivered, open until
       return s.also.length > 0 ? '00:00' : still(v, lang);
     });
-    for (const x of s.also) add(new RegExp(`(?<![\\p{L}\\p{N}])${x.split('{n}').map(reEsc).join(`${D}{1,3}`).replace(/ /g, '\\s')}(?![\\p{L}\\p{N}])`, 'giu'), () => '00:00');
+    for (const x of s.also) add(new RegExp(`(?<![\\p{L}\\p{N}])${x.split('{n}').map(reEsc).join(`${D}{1,3}`).replace(/ /g, '\\s')}(?![\\p{L}\\p{N}])`, 'giu'), (v) => (num(/\p{Nd}+/u.exec(v)?.[0] ?? '0') * (pastUnit(x) ?? Infinity) <= 36 * HOUR ? '00:00' : null));
   }
   const inner = (a: { from: number; to: number }, b: { from: number; to: number }): boolean => a !== b && a.from >= b.from && a.to <= b.to && (a.to - a.from) < (b.to - b.from);
   hits = hits.filter((a, i) => !hits.some((b) => inner(a, b)) && hits.findIndex((b) => b.from === a.from && b.to === a.to) === i);

@@ -49,7 +49,7 @@ test('a number ends where it ends: no currency, unit or other word beside it, in
 test('a label is good only when it names a record: a price, a count, or a word nobody knows here is refused when the line is read', () => {
   for (const l of ['Order', 'Your order:', 'Order number', 'Booking no.', 'Invoice Nr.', 'Ticket ID', 'Reference code', 'Ihre Bestellung:', 'Rechnungsnummer', 'Votre commande', 'Número de pedido', 'رقم الطلب']) assert.equal(typeof readSpot(`/ | .v | 4 digits after "${l}"`), 'object', l);
   for (const l of ['Total:', 'Guests', 'Number of orders', 'Orders', 'Tickets sold', 'Revenue:', 'Salary:', 'Kosten:', 'Saldo:', 'Users:', 'Sales:', 'Deposit', 'Budget:', 'Shipping:', 'Gesamtbetrag:', 'Umsatz:', 'In cart:', 'Order total', 'Price $', 'Room %',
-    'المجموع:', 'Заказ:', 'Beställning:', 'Order 1', 'Paid']) { refused(`4 digits after "${l}"`); refused(`record number after "${l}"`); }
+    'المجموع:', 'Заказ:', 'Beställning:', 'Order 1', 'Paid', 'Code', 'Code:', 'Your code', 'كود']) { refused(`4 digits after "${l}"`); refused(`record number after "${l}"`); }
   refused('4 digits after "Your:"'); // small words alone name nothing
   refused('4 digits after "Order:" or "Total:"');
   assert.match(String(readSpot('/ | .v | 4 digits after "Kosten:"')), /"Kosten:" is no name of a record that gsdt knows .* compared as it is/);
@@ -62,6 +62,7 @@ test('a record number: with a # it needs no words, without one it does', () => {
   assert.equal(out(w, 'Sent as #4711'), 'Sent as #0000');
   assert.equal(out(w, '#4711; #4712'), null, 'two of them: nobody knows which');
   assert.equal(out(r, 'Ref AB-0042'), 'Ref AB-0000');
+  assert.equal(typeof readSpot('/ | .v | record number after "Order code"'), 'object');
   assert.equal(out(r, 'Ref a9x3k2'), out(r, 'Ref q1z8bb7'));
   assert.equal(out(r, 'a9x3k2', { above: 'Ref' }), 'xxxxxxxx');
   for (const t of ['AB-0042', 'a9x3k2', '4711', '#47.50', '#1', '#3 of 8', '#12 and #13', '#1500 EUR', '€#1500', '#1500 €', 'COVID-1900', 'ERROR-404']) assert.equal(out(w, t), null, t);
@@ -94,10 +95,14 @@ test('the relative form in the words of the app, and the date it becomes later, 
   assert.equal(out(w, 'Sent 5 minutes ago'), now);
   assert.equal(out(w, 'Sent 30 December 2026 18:43'), now);
   assert.equal(out(w, 'Sent 30 January 2027 18:43'), null);
+  const days = 'date after "Sent" also "{n} days ago" or "{n} hours ago"';
+  assert.notEqual(out(days, 'Sent 1 days ago'), null);
+  assert.notEqual(out(days, 'Sent 36 hours ago'), null);
+  for (const t of ['Sent 3 days ago', 'Sent 90 days ago', 'Sent 37 hours ago']) assert.equal(out(days, t), null, t);
   for (const t of ['Sent never', 'Lost just now', 'Not sent just now']) assert.equal(out(w, t), null, t);
   assert.notEqual(out('time after "أُرسل" also "الآن" or "منذ {n} دقائق"', 'أُرسل منذ ٥ دقائق', { lang: 'ar' }), null);
   for (const a of ['vor {n} Minuten', 'il y a {n} minutes', 'hace {n} minutos', '{n} min. ago', 'gerade eben']) assert.equal(typeof readSpot(`/ | .v | date after "Sent" also "${a}"`), 'object', a);
-  for (const a of ['{n} days', 'in {n} days', '{n} hours', '{n}', 'Paid', 'Paid now', '5 minutes ago', 'tomorrow', 'in {n} Tagen', '{n} EUR ago']) refused(`date after "Sent" also "${a}"`);
+  for (const a of ['{n} days', 'in {n} days', '{n} hours', '{n}', 'Paid', 'Paid now', '5 minutes ago', 'tomorrow', 'in {n} Tagen', '{n} EUR ago', 'for {n} days', 'a {n}', 'vor {n}', '{n} days for', '{n} ago', 'vor {n} days']) refused(`date after "Sent" also "${a}"`);
 });
 
 test('which page a mark is for', () => {
