@@ -8,6 +8,7 @@ import { builtPlans, inspectReview, openRow, putOffRow, reviewRequired, settledT
 import { domainToday } from './domain.ts';
 import { frontmatterValues, isGapPlan } from './planning.ts';
 import { relUnder } from './spawn.ts';
+import { unseenChanges } from './ui-changes.ts';
 import { uiAgree, uiCheckList, uiCheckState, uiFm, uiGates, uiLookAnswers, uiLookState } from './ui.ts';
 
 /** repair rounds, and gap rounds, before the owner chooses */
@@ -90,6 +91,7 @@ function sheetPoints(dir: string, p: string): { key: string; text: string }[] {
       return { key: c.length >= 9 ? c.filter((_, i) => i !== 4).join('|') : x.trim(), text: x };
     }),
     ...seriousInReview(dir, p).map((x) => ({ key: `review|${x}`, text: `the visual review: ${x}` })),
+    ...unseenChanges(dir, p).map((x) => ({ key: `no picture|${x.file}|${x.blob}|${x.words}`, text: `in no picture: ${x.file}: ${x.words}` })),
     ...uiCheckList(check, 'Not compared').map((x) => ({ key: `Not compared|${x}`, text: `not compared, because it changes by itself: ${x}` })),
     ...['Waived', 'Not checked'].flatMap((s) => uiCheckList(check, s).map((x) => ({ key: `${s}|${x}`, text: `${s.toLowerCase()}: ${x}` }))),
   ];

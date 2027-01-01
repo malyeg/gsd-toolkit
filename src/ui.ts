@@ -26,6 +26,7 @@ import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
 import { galleryIsCurrent, galleryPicturesSame } from './gallery.ts';
+import { uiChangesProblem } from './ui-changes.ts';
 import { codexMcpNames } from './accept.ts';
 
 export const UI_STUB = '<!-- gsd:design-stub';
@@ -1202,6 +1203,9 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
       default:
         return `ui-look|open|${p}-UI-LOOK.md has lines without an answer`;
     }
+    // only where the code is compared too: a phase that landed is not asked about newer code
+    const unsaid = noStale === '' || noStale === false ? uiChangesProblem(checkout, pdir, p) : '';
+    if (unsaid) return `ui-look|changes|${unsaid}`;
     if (reviewRequired(pdir, p)) {
       const audit = inspectReview(checkout, pdir, p, 'audit');
       if (audit.problem) return 'ux-audit|open|' + audit.problem;

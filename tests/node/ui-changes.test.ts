@@ -1,0 +1,90 @@
+// A change that no picture shows is said in words (src/ui-changes.ts; docs/plan-late-screens.md, piece 3).
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { uiApprovalState, uiCodeState, uiGate, uiNewSinceYes } from '../../src/ui.ts';
+import { gsdt, git, tmp, write } from './g1-helpers.ts';
+import { uiFixAll, uiFixCheck } from './ui-fixture.ts';
+
+const read = (f: string): string => readFileSync(f, 'utf8');
+function approved() {
+  const repo = tmp('changes'), dir = `${repo}/.planning/phases/05-shop`, file = (n: string): string => `${dir}/05-${n}.md`;
+  const ui = (...a: string[]) => gsdt('ui', [a[0]!, '5', '--repo', repo, ...a.slice(1)]);
+  git(repo, 'init', '-q', '-b', 'develop');
+  write(`${repo}/.gsd.conf`, 'base = develop\nui_gates = strict\n');
+  write(`${repo}/src/app.js`, '1\n');
+  git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'init'); git(repo, 'checkout', '-q', '-b', 'phase-5-shop');
+  write(file('LAYOUT'), 'user: staff\nsketch: skip x\npages: /, /cart\ntasks: none owner agreed\n');
+  uiFixAll(dir, '05');
+  /** the check again, with the same pictures */
+  const check = (): void => uiFixCheck(dir, '05', 'passed', 'cap1', uiCodeState(repo));
+  check();
+  write(file('UI-REVIEW'), '---\ncapture: cap1\n---\nfine\n');
+  const yes = (): void => { assert.equal(ui('sheet').status, 0); const r = ui('approve'); assert.equal(r.status, 0, r.out); git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'evidence', '--allow-empty'); };
+  yes();
+  const save = (f: string, t: string): void => { write(`${repo}/${f}`, t); git(repo, 'add', '-A'); git(repo, 'commit', '-qm', f); check(); };
+  const answer = (said: string, by = 'checked by a fresh helper: it reads the total anew'): void => write(file('UI-CHANGES'), read(file('UI-CHANGES')).replace(/ \|  \| $/gm, ` | ${said} | ${by}`));
+  return { repo, dir, file, ui, yes, save, check, answer, gate: () => uiGate(repo, dir, '05') };
+}
+
+test('a product file changed and no picture shows it: no yes holds until a line says what changed', () => {
+  const p = approved();
+  assert.equal(p.gate(), '');
+  p.save('tests/app.test.js', '1\n');
+  assert.equal(p.gate(), '', 'a test needs no line');
+  p.save('src/app.js', '2\n');
+  assert.match(p.gate(), /^ui-look\|changes\|1 file\(s\) changed .*src\/app\.js \(no line\)/);
+  assert.notEqual(p.ui('approve').status, 0);
+  assert.equal(p.ui('look').status, 0);
+  assert.match(read(p.file('UI-CHANGES')), /^- src\/app\.js@[0-9a-f]{12} \| {2}\| $/m);
+  assert.match(p.gate(), /no answer/);
+  p.answer('nothing visible: only a name in the code', '');
+  assert.match(p.gate(), /not checked by a fresh reviewer/);
+});
+
+test('nothing visible keeps the yes; a change that a user sees goes to the owner; the next yes starts anew', () => {
+  const p = approved();
+  p.save('src/app.js', '2\n'); p.ui('look');
+  p.answer('nothing visible: only a name in the code');
+  assert.equal(p.gate(), '');
+  p.save('src/app.js', '3\n');
+  assert.match(p.gate(), /no line/, 'another state of the file is another change');
+  p.ui('look');
+  p.answer('no picture: the error at a lost line says Try again');
+  assert.deepEqual(uiNewSinceYes(p.dir, '05'), ['in no picture: src/app.js: the error at a lost line says Try again']);
+  assert.match(p.gate(), /^ui-approve\|stale\|/);
+  p.yes();
+  assert.equal(p.gate(), '');
+  assert.equal(uiApprovalState(p.dir, '05'), 'ok');
+});
+
+test('a picture that did not change shows nothing, and only pictures of the check count', () => {
+  const p = approved();
+  p.save('src/app.js', '2\n'); p.ui('look');
+  p.answer('shown: home-375-aaaaaa.png, the button is green');
+  assert.match(p.gate(), /did not change, so it does not show this/);
+  write(p.file('UI-CHANGES'), read(p.file('UI-CHANGES')).replace('home-375-aaaaaa', 'other'));
+  assert.match(p.gate(), /names no picture/);
+});
+
+test('a yes from before, and a yes whose commit is gone', () => {
+  const p = approved(), yes = read(p.file('UI-APPROVAL'));
+  assert.match(yes, /^built: [0-9a-f]{40}$/m);
+  write(p.file('UI-APPROVAL'), yes.replace(/^built:.*\n/m, ''));
+  p.save('src/app.js', '2\n');
+  assert.equal(p.gate(), '');
+  assert.ok(!existsSync(p.file('UI-CHANGES')));
+  write(p.file('UI-APPROVAL'), yes.replace(/^built:.*$/m, `built: ${'a'.repeat(40)}`));
+  assert.match(p.gate(), /^ui-look\|changes\|git cannot tell/);
+});
+
+test('what was not committed at the yes was seen by it', () => {
+  const p = approved();
+  write(`${p.repo}/src/app.js`, '5\n'); write(`${p.repo}/src/new.js`, '1\n'); p.check(); p.ui('sheet');
+  p.ui('look'); p.answer('nothing visible: only a name in the code'); p.yes();
+  assert.match(read(p.file('UI-APPROVAL')), /^loose: \[.*src\/app\.js@.*src\/new\.js@/m);
+  p.check();
+  assert.equal(p.gate(), '');
+  p.save('src/new.js', '2\n');
+  assert.match(p.gate(), /src\/new\.js \(no line\)/);
+});

@@ -75,6 +75,7 @@ import { held, splitLook } from '../look-split.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, sheetListed, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { approvedPictures, preserveApproval, saveGallery } from '../gallery.ts';
 import { COMPARE } from '../capture.ts';
+import { builtLines, CHANGES_SUFFIX, uiChangesProblem, uiChangesWrite } from '../ui-changes.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
 class Quit extends Error {
@@ -862,6 +863,7 @@ function run(argv: string[]): number {
       default:
         die(`no passed check yet — run: gsdt-ui check ${N}`);
     }
+    sayChanges();
     const cap = uiFm(CHECK_MD, 'capture');
     const probes = uiProbeDigest(CHECK_MD);
     if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiFm(LOOK_MD, 'probes') === probes && !uiLookReused(CHECK_MD, LOOK_MD) && !uiLookRead(LOOK_MD).lost) {
@@ -970,6 +972,12 @@ function run(argv: string[]): number {
     return 0;
   }
 
+  // what changed in the code since the yes and stands in no picture is said in words (src/ui-changes.ts)
+  function sayChanges(): void {
+    const open = uiChangesWrite(repoDir, PD, P, N), why = uiChangesProblem(repoDir, PD, P);
+    if (why !== '') echo(`• ${open > 0 ? `${rel(`${PD}/${P}${CHANGES_SUFFIX}`)}: answer ${open} line(s), have a fresh reviewer check each, then commit it — ` : ''}${why}`);
+  }
+
   // A look that is all answered and over the size limit: its ok lines go to the side file. One with the same words on
   // many lines stays whole: those lines may have to be written again.
   function moveOkLines(state: LookState): void {
@@ -1047,10 +1055,11 @@ function run(argv: string[]): number {
     } catch (e) {
       die(`could not preserve capture ${cap}: ${(e as Error).message}`);
     }
+    const listed = sheetListed(PD, P); // read while the yes before is still there: its changes are on this sheet
     writeFileSync(
       APPROVAL_MD,
       // listed: every point that was on the sheet, so that a later one is known as new (uiApprovalState)
-      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n${laterLine}listed: ${sheetListed(PD, P)}\n---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
+      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n${laterLine}listed: ${listed}\n${builtLines(repoDir)}---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
     );
     recordYes(PD, P);
     echo(`✔ ${rel(APPROVAL_MD)} records the approval of capture ${cap}\n  sheet: ${gallery.sheet}`);
