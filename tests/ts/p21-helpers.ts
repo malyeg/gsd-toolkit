@@ -8,6 +8,8 @@ import path from 'node:path';
 import { PKG, sh, tmp, write } from './helpers.ts';
 import { HARD, arrange, checkPlan, phaseItems } from '../../src/planner.ts';
 import type { Item, PlanCtx, PlanData } from '../../src/planner.ts';
+import { groupReview } from '../../src/group-review.ts';
+import type { Left } from '../../src/last-look.ts';
 import { cutPlan, trueHeads } from '../../src/plan-cut.ts';
 
 // ── a small project in no particular language ───────────────────────────────
@@ -512,3 +514,5 @@ export const shown = { rules: [{ rule: 'every price is whole cents', said_in: '1
 export const HOLE = seam({ change: '3', one: '3: below', other: '4: on top', what: 'on a phone the total is out of sight' });
 export const SILENT = looked('look-3', 0);
 export const ASKED: Left = { id: 'L1', plan: '03', task: '', what: 'on a phone the total is out of sight', test: '', hand: '', screen: { lost: 'they do not see what they pay', change: 'the total stands on top', owner: '' } };
+export const states = (w: World): string => groupReview(w.pd, '02')!.rounds.map((r) => `${r.part} ${r.state}`).join(', ');
+export const mild = (reader: string, what: string, severity = 'medium'): Any => { const f = found(reader, what); f.out.findings[0].severity = severity; return f; };

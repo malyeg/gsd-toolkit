@@ -18,7 +18,7 @@ import { unanswered } from '../../src/findings.ts';
 import { exampleCoverage } from '../../src/domain.ts';
 import { guardArgv } from '../../src/guard.ts';
 import { cli as gsdCli, planOpen, reviewsProblem, wordCount } from '../../src/common.ts';
-import { ROADMAP, FILES, task, plan, good, items, problems, one, META, UI_IDS, proof, screen, stored, uiTask, uiGood, uiProblems, rev, world, clean, head, KINDS, found, change, agreedScreens, AFTER_NO, LATER, mend, AT, lastSays, grp, EXAMPLES, wide, FIRST, cut, FOUR, split4, partOf, many, reviewedGroups, sections, reviewIt, none, allGood, commit, report, ONE, TWO, rest, mended, text, two, seam, still, looked, groupsText, notMine, screensWorld, lastLooks, logs } from './p21-helpers.ts';
+import { ROADMAP, FILES, task, plan, good, items, problems, one, META, UI_IDS, proof, screen, stored, uiTask, uiGood, uiProblems, rev, world, clean, head, KINDS, found, change, agreedScreens, AFTER_NO, LATER, AT, lastSays, grp, EXAMPLES, wide, FIRST, cut, FOUR, split4, partOf, many, reviewedGroups, sections, reviewIt, none, allGood, commit, report, ONE, TWO, rest, mended, text, two, seam, looked, groupsText, notMine, screensWorld, lastLooks, logs, states, mild } from './p21-helpers.ts';
 import type { Any, World } from './p21-helpers.ts';
 
 const plansOf = (w: World): string[] => readdirSync(w.pd).filter((f) => f.endsWith('-PLAN.md')).sort();
@@ -219,7 +219,6 @@ test('a review of a phase in groups counts only when every group and the seams a
   assert.match(w.flow(), /^step=replan$/m);
 });
 
-const states = (w: World): string => groupReview(w.pd, '02')!.rounds.map((r) => `${r.part} ${r.state}`).join(', ');
 const onlyPlan = (w: World, k: number): string => path.join(w.pd, `02-0${k}-PLAN.md`);
 
 test('a review by group: a summary that belongs to no plan of the phase does not end it; one of a plan does', () => {

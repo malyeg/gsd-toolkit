@@ -11,7 +11,7 @@ import { plansHash } from '../../src/common.ts';
 import { lastLookText } from '../../src/last-look.ts';
 import { bigGroups, groupsPrompt, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { planOpen } from '../../src/common.ts';
-import { task, plan, good, items, one, UI_IDS, proof, screen, uiTask, rev, world, clean, noFinding, KINDS, found, change, agreedScreens, agreedPlan, smallFix, AFTER_NO, LATER, reviewedTwo, mend, lastSays, grp, EXAMPLES, wide, FIRST, FOUR, split4, partOf, many, reviewIt, none, commit, mended, text, two, still, reviewedScreens, refuses, groupsText, notMine, screensWorld, logs, lookText, shown, HOLE, SILENT, ASKED } from './p21-helpers.ts';
+import { task, good, UI_IDS, proof, uiTask, rev, world, clean, noFinding, KINDS, found, change, agreedScreens, agreedPlan, smallFix, AFTER_NO, LATER, reviewedTwo, mend, lastSays, grp, EXAMPLES, wide, FIRST, FOUR, split4, partOf, reviewIt, none, commit, mended, two, reviewedScreens, refuses, groupsText, notMine, screensWorld, logs, lookText, HOLE, SILENT, ASKED, mild } from './p21-helpers.ts';
 import type { Any, World } from './p21-helpers.ts';
 
 // ── bigger groups: the trial of 30 December 2026 (docs/plan-big-phases.md) ──
@@ -160,7 +160,6 @@ test('bigger groups: a replan names a group over 80 too', () => {
 // ── a new change of the agreed screens that nobody asked for (left as the screens say) ──
 
 /** a finding of a reader that is not serious */
-const mild = (reader: string, what: string, severity = 'medium'): Any => { const f = found(reader, what); f.out.findings[0].severity = severity; return f; };
 /** an answer to readers that changes a screen, and the one after it that takes the change back */
 const newRow = (f: string, o: Any = {}): Any => ({ cost: 0.2, out: { ...smallFix({ assumptions: [], screen_changes: [change()], answers: [{ finding: f, real: true, how: 'Save waits now', task: '1.1' }], ...o }), tasks: [uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })], done: ['Save waits'] })] } });
 const leftIt = (f: string): Any => ({ cost: 0.1, out: { ...smallFix({ assumptions: [], screen_changes: [change({ now: '' })], answers: [{ finding: f, real: false, how: 'left for the owner: two quick presses save twice', task: '' }] }), tasks: [uiTask({ proves: [...task().proves, proof({ ids: [...UI_IDS, 'T1'] })] })] } });

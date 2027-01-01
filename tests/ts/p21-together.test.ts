@@ -11,7 +11,7 @@ import { plansHash } from '../../src/common.ts';
 import { lastLookText } from '../../src/last-look.ts';
 import type { Left } from '../../src/last-look.ts';
 import { madeWhere, goneHits, goneNames } from '../../src/plan-groups.ts';
-import { task, plan, good, one, screen, rev, clean, found, change, LATER, mend, AT, grp, wide, split4, partOf, reviewedGroups, reviewIt, none, allGood, commit, rest, FITS, clash, mended, seamWorld, text, two, seam, still, looked, broke, refuses, notMine, screensWorld, lastLooks, logs, lookText, shown, HOLE, SILENT, ASKED } from './p21-helpers.ts';
+import { task, plan, good, rev, clean, LATER, AT, grp, wide, split4, partOf, reviewedGroups, reviewIt, none, allGood, commit, FITS, clash, mended, seamWorld, text, two, seam, still, looked, broke, notMine, screensWorld, lastLooks, logs, lookText, shown, HOLE, SILENT, ASKED, states } from './p21-helpers.ts';
 import type { Any, World } from './p21-helpers.ts';
 
 // ── all plans together after a replan in groups ────────────────────────────────────────
