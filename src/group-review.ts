@@ -238,7 +238,7 @@ function secondMissing(mine: RoundText[], since: boolean): string {
   const one = mine.find((r) => r.nth !== 2), two = mine.find((r) => r.nth === 2);
   if (one === undefined || two === undefined) return `round ${two === undefined ? 2 : 1} of 2`;
   // two fresh readers never write one long text, but two that find nothing write the same form: then only the two runs of gsdt-foreman tell them apart (roundRun, by the name of the round)
-  return one.text.trim() === two.text.trim() && one.text.trim().length > 200 && one.text.split('\n').some((l) => !silent(l) && !LOW.test(l) && !saysNothing(l)) ? 'round 2 of 2 has the same words as the other one' : '';
+  return one.text.trim() === two.text.trim() && one.text.trim().length > 200 && besideNothing(plainNone(one.text)) !== '' ? 'round 2 of 2 has the same words as the other one' : '';
 }
 
 /** null = the phase was not planned in groups. `text`: a review that is not saved yet, in the place of the file. */

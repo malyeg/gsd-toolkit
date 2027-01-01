@@ -1091,6 +1091,10 @@ test('rounds: two clean first rounds of a group with many plans say the same wor
     assert.ok(clean.length > 300);
     assert.equal(next(clean, clean), null);
     assert.equal(next(clean), 'group 1, round 2 of 2', 'one job is never both');
+    // every form of "nothing" that a round may have
+    for (const x of ['### Concerns\n\nNone.', '**Concerns:** None.', 'None identified.', '**Concerns**\n\nNone identified.']) { const c = clean.replaceAll('No findings.', `No findings.\n\n${x}`); assert.equal(next(c, c), null, x); }
+    const praise = `${clean}\n### Strengths\n\n- Good names.\n`;
+    assert.equal(next(praise, praise), 'group 1, round 2 of 2', 'the same praise, word for word, is a copy');
     for (const x of ['- **LOW**: one is lost, a.ts:1.', 'One is lost.', '### One is lost', '### Verification']) assert.equal(next(`${clean}\n${x}\n`, `${clean}\n${x}\n`), 'group 1, round 2 of 2', x);
   } finally { w.end(); }
 });
