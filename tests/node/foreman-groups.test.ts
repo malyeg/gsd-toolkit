@@ -2,11 +2,15 @@
 // counted once, the file only when all are good, and what a kill, a limit or a bad answer costs. The stub counts its calls.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
 import { groupReview } from '../../src/group-review.ts';
 import { renderGroups } from '../../src/plan-groups.ts';
 import type { Group } from '../../src/plan-groups.ts';
-import { ID, commitsOf, it, kinds, until } from './foreman-helpers.ts';
+import { partOf, split4, wide } from '../ts/p21-helpers.ts';
+import type { World as PlanWorld } from '../ts/p21-helpers.ts';
+import { CODEX, ID, PKG, commitsOf, it, kinds, skip, until } from './foreman-helpers.ts';
 import type { World } from './foreman-helpers.ts';
 
 const REVIEWS = '.planning/phases/01-x/01-REVIEWS.md';
@@ -193,15 +197,61 @@ it('a list of groups that is wrong: it stops before a round is paid, and says wh
   assert.deepEqual(parts(w), []);
 });
 
-it('from two groups to the build: one review, one replan, no second review', async (w) => {
-  const pd = inGroups(w, 3, 3);
-  // as gsdt-plan does it: the plans and its line in the ledger are one commit
-  const fold = "const sha=execSync('git log -1 --format=%h -- '+pd+'01-REVIEWS.md',{encoding:'utf8'}).trim();fs.writeFileSync(f('PLAN-LEDGER.md'),'### Round 1 \\u2014 '+sha+'\\n');git('add .planning');git('commit -q --amend --no-edit')";
-  w.ways({ replan: w.does('fold', fold) });
-  const one = await begin(w);
-  assert.equal((await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1')).rc, 0);
-  const r = await begin(w);
-  assert.equal(r.rc, 0, r.out + r.err);
-  assert.deepEqual(states(pd), ['good', 'good', 'good']);
-  assert.deepEqual(kinds(w), ['codex', 'codex', 'codex', 'prepare', 'replan', 'execute']);
+// ── with the real gsdt-plan ─────────────────────────────────────────────────
+
+/** A phase that gsdt-plan planned in four groups, and a `claude` that is the planner's stub for gsdt-plan and a small one for the foreman's jobs. */
+function plannedWorld(replan: unknown[], verdicts: unknown[] = []): { w: PlanWorld; run: (...a: string[]) => { rc: number | null; out: string }; jobs: () => string[]; codex: () => number; end: () => void } {
+  const w = wide(), root = path.dirname(w.wt), bin = `${root}/bin`, main = `${root}/main`;
+  const r = w.run(['2', '--groups'], [split4(), partOf(1), partOf(2), partOf(3), partOf(4)]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  const g = (cwd: string, ...a: string[]): void => { const x = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }); assert.equal(x.status, 0, x.stderr); };
+  for (const [k, v] of [['user.name', 't'], ['user.email', 't@t']] as const) g(main, 'config', k, v);
+  g(root, 'init', '-q', '--bare', 'remote.git');
+  g(main, 'remote', 'add', 'origin', `${root}/remote.git`);
+  g(main, 'push', '-q', 'origin', 'main');
+  writeFileSync(`${main}/.gsd.conf`, 'base = main\nproviders = claude\nreview_provider = codex\nui_gates = off\nplanner = gsdt\nforeman_until = execute\ninstall = none\n');
+  // what the planner answers from here on; the calls before are gone
+  for (const f of readdirSync(w.stub)) if (f.startsWith('call-')) rmSync(`${w.stub}/${f}`);
+  writeFileSync(`${w.stub}/answers.json`, JSON.stringify({ planner: replan, rules: [], promises: [], tests: [], last: [], together: [], forgot: [] }));
+  for (const f of ['claude', 'gsd_run']) renameSync(`${bin}/${f}`, `${bin}/${f}-plan`);
+  const put = (f: string, t: string): void => { writeFileSync(`${bin}/${f}`, `#!/usr/bin/env node\n${t}`); chmodSync(`${bin}/${f}`, 0o755); };
+  const on = `const {spawnSync}=require('child_process'),fs=require('fs');process.env.STUB_DIR=${JSON.stringify(w.stub)};const plan=(f,input)=>{const r=spawnSync(process.execPath,[${JSON.stringify(bin)}+'/'+f,...process.argv.slice(2)],{input,encoding:'utf8'});process.stdout.write(r.stdout);process.stderr.write(r.stderr);process.exit(r.status)};`;
+  for (const f of ['claude-plan', 'gsd_run-plan']) renameSync(`${bin}/${f}`, `${bin}/${f}.cjs`);
+  put('gsd_run', `${on}plan('gsd_run-plan.cjs','')`);
+  put('claude', `${on}
+if(process.argv[2]==='auth'){console.log(JSON.stringify({loggedIn:true,authMethod:'claude.ai'}));process.exit(0)}
+const ask=fs.readFileSync(0,'utf8'),say=o=>console.log(JSON.stringify(o)),probe=/gsdt-foreman probe: (\\S+)/.exec(ask),kind=/gsdt-foreman job: ([\\w-]+)/.exec(ask)?.[1];
+if(probe){const t=fs.readFileSync(probe[1],'utf8');say({type:'user',message:{content:[{type:'tool_result',content:[...t.matchAll(/echo "(gsdt-probe \\S+ (work|wall):\\S+)=ok"/g)].map(m=>m[1]+(m[2]==='work'?'=ok':'=refused')).join('\\n')}]}});say({type:'result'});process.exit(0)}
+if(!kind)plan('claude-plan.cjs',ask);
+fs.appendFileSync(${JSON.stringify(root)}+'/jobs',JSON.stringify({kind,ask})+'\\n');
+let out={result:'moved_on',said:'done',questions:[]};
+if(kind==='prepare'){const ids=[...ask.matchAll(/^(F\\d+)(?: \\(\\w+\\))?: /gm)].map(m=>m[1]);out={result:'question',said:'q',questions:[{text:'Fold them in?',findings:ids,options:[{label:'Yes',effect:'the plan changes'},{label:'No',effect:'it stays',leaves_out:ids}],recommended:1}],verdicts:${JSON.stringify(verdicts)}}}
+if(kind==='execute'){const pd='.planning/phases/02-discounts/';for(const f of fs.readdirSync(pd).filter(f=>f.endsWith('-PLAN.md')))fs.writeFileSync(pd+f.replace('-PLAN.md','-SUMMARY.md'),'---\\nphase: 02\\n---\\ndone\\n');for(const c of [['add','.'],['commit','-qm','build']])spawnSync('git',c)}
+say({type:'result',subtype:'success',is_error:false,session_id:'s',total_cost_usd:0.5,structured_output:out,result:''});`);
+  put('codex', CODEX.replace(/^#!.*\n/, ''));
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: root, XDG_CONFIG_HOME: `${root}/config`, PATH: `${bin}${path.delimiter}${process.env.PATH}`, PWD: '', GSDT_NO_POPUP: '1' };
+  for (const k of Object.keys(env)) if (/^(CLAUDE|CODEX|GSD_)/.test(k)) delete env[k];
+  return {
+    w, run: (...a) => { const x = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'foreman', ...a], { cwd: w.wt, env, encoding: 'utf8', timeout: 80_000 }); return { rc: x.status, out: x.stdout + x.stderr }; },
+    jobs: () => (existsSync(`${root}/jobs`) ? readFileSync(`${root}/jobs`, 'utf8').trim().split('\n').map((l) => (JSON.parse(l) as { kind: string }).kind) : []),
+    codex: () => readFileSync(`${bin}/calls`, 'utf8').split('\n').filter((l) => l.startsWith('{"kind":"codex"')).length,
+    end: () => { spawnSync('pkill', ['-9', '-f', root]); rmSync(root, { recursive: true, force: true }); },
+  };
+}
+const notMine = (...ids: string[]): unknown => ({ session: 'plan-9', cost: 0.1, out: { plans: [], risks: [], threats: [], new_packages: [], assumptions: [], out_of_scope: [], tasks: [], drop_plans: [], drop_tasks: [], answers: ids.map((finding) => ({ finding, real: false, how: 'the plans of this group cover it already', task: '' })) } });
+
+test('from groups to the build with the real gsdt-plan: every group says "not mine", no plan changes, and the review is folded in', { skip }, () => {
+  // four groups with a finding each, and the words around it as a part of its own; the seams found nothing
+  const p = plannedWorld([1, 2, 3, 4].map((k) => notMine(`F${k}`, `F${k + 4}`)));
+  try {
+    const one = p.run('2', '--no-wait');
+    assert.equal(one.rc, 3, one.out);
+    assert.equal(p.codex(), 5);
+    assert.equal(p.run('answer', ID.exec(one.out)?.[1] ?? '', '1').rc, 0);
+    const two = p.run('2', '--no-wait');
+    assert.equal(two.rc, 0, two.out);
+    assert.equal(p.codex(), 5, 'no second review');
+    assert.deepEqual(p.jobs(), ['prepare', 'execute']);
+    assert.equal(existsSync(`${p.w.pd}/02-LAST-LOOK.md`), true, 'and all plans were looked at once before the build');
+  } finally { p.end(); }
 });

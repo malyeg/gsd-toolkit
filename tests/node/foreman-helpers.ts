@@ -78,7 +78,7 @@ if(w.startsWith('run:'))eval(fs.readFileSync(here+'/'+w.slice(4)+'.js','utf8'));
 if(kind==='execute'){fs.writeFileSync('built.txt','x');fs.writeFileSync(pd+'01-01-SUMMARY.md','---\\nphase: 01\\nplan: 01\\n---\\ndone\\n');git('add .');git('commit -qm build')}
 say({type:'result',subtype:'success',is_error:false,session_id:'s',total_cost_usd:0.5,structured_output:out,result:''});
 `;
-const CODEX = `#!/usr/bin/env node
+export const CODEX = `#!/usr/bin/env node
 const fs=require('fs'),path=require('path'),a=process.argv,here=path.dirname(fs.realpathSync(a[1]));
 if(a[2]==='login'){console.log('Logged in using ChatGPT');process.exit(0)}
 if(a[2]==='sandbox'){const f=a.at(-1),deep=[...(a.find(x=>x.includes('.filesystem='))??'').matchAll(/"([^"]+)"="(read|deny)"/g)].filter(m=>f===m[1]||f.startsWith(m[1]+'/')).sort((x,y)=>y[1].length-x[1].length)[0];
