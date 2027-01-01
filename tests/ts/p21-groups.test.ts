@@ -483,6 +483,7 @@ test('gsdt-plan --replan --foreman-rest: the planner reads the words around the 
   assert.match(ask, /The total is kept for ten years\./);
   assert.match(ask, /F2: [^\n]*read all of it and answer it like a finding[^\n]*money, privacy, law, data or rights[^\n]*THE OWNER DECIDES:/);
   assert.doesNotMatch(ask, /F2: leave it out|change nothing for it\. a summary/);
+  assert.equal(r.last.length, 0, 'no reader is paid to judge what the owner decides');
   const open = planOpen(w.pd, '02');
   assert.deepEqual(open.map((x) => [x.file, x.text]), [['02-02-PLAN.md', say]]);
   assert.match(w.flow(), /^step=replan$/m);
@@ -496,7 +497,16 @@ test('gsdt-plan --replan --foreman-rest: the planner reads the words around the 
   assert.deepEqual(planOpen(w.pd, '02'), []);
 });
 
-test('gsdt-plan --replan --foreman-rest: an answer that settles it leaves nothing open, and the foreman\'s word is no yes to another screen', () => {
+test('gsdt-plan --replan --foreman-rest: words that every group got are asked about once', () => {
+  const w = reviewedGroups({ ...allGood, seams: 'The total is kept for ten years.' }), say = 'THE OWNER DECIDES: how long a total may be kept';
+  const its = (how: string): Any => ({ out: rev({ answers: [{ finding: 'F1', real: false, how, task: '' }] }) });
+  const r = w.run(['2', '--replan', '--foreman-rest', 'F1: a summary'], [its('the plan covers it'), its(say), its(`${say}, as group 2 says`), its('the plan covers it')], LATER);
+  assert.equal(r.rc, 3, r.err + r.out);
+  assert.deepEqual(planOpen(w.pd, '02').map((x) => [x.file, x.text]), [['02-02-PLAN.md', say]]);
+  assert.equal(r.record.rests.length, 4);
+});
+
+test('gsdt-plan --replan --foreman-rest: an answer that settles it leaves nothing open', () => {
   const w = reviewedGroups({ ...allGood, 'group 2': `${row1('zero is lost')}\nThe total is kept for ten years.` });
   const r = w.run(['2', '--replan', '--foreman-rest', 'F2: a summary of the finding'], [notMine('F1', 'F2')], LATER);
   assert.equal(r.rc, 0, r.err + r.out);

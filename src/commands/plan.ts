@@ -1661,7 +1661,7 @@ async function plan(a: Args): Promise<number> {
       const all = cutThem(joined, (ps) => build(ps).files, wrongOf), data = joinParts(all), { files, rounds, plans } = build(all);
       // how each group answered the words that a job saw no concern in: the foreman's list before the merge says it
       const rests = a.owner.filter((o) => o.rest).map((o) => o.finding);
-      if (rests.length > 0) record.rests = parts.flatMap((p, i) => (p?.answers ?? []).filter((x) => rests.includes(x.finding) && done[i]?.findings.some((f) => f.id === x.finding)).map((x) => ({ id: x.finding, group: i + 1, real: x.real, how: x.how })));
+      if (rests.length > 0) record.rests = parts.flatMap((p, i) => (p?.answers ?? []).filter((x) => rests.includes(x.finding)).map((x) => ({ id: x.finding, group: i + 1, real: x.real, how: x.how })));
       const listed = topOfLedger(done.flatMap((d) => d.left ?? []), data);
       return {
         data: { ...data, answers: oneAnswer(all) }, files, parts: all, // a cut may have moved the task: the plan that holds the duty now
