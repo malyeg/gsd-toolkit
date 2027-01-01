@@ -872,7 +872,7 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
   let at = 'start';
   page.on('pageerror', (e) => add('C6', at, e && e.message ? e.message : String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && w.listed.length < 20) w.listed.push({ check: 'C6', msg: cell(redact(`console error at ${at}: ${m.text()}`, secrets)) }); });
-  let lastHash = '';
+  let last: Buffer | null = null;
   const drifted = new Set<string>();
   const observeState = createStateObserver();
   const diagnose = async (n: number, action = 'start'): Promise<void> => {
@@ -890,9 +890,10 @@ async function walk(browser: PwBrowser, job: Job, conf: Conf, t: Task, [width, h
     try {
       await page.addStyleTag({ content: NO_MOTION }).catch(() => {});
       await snap(page, job, conf, file, false);
-      const h = createHash('sha256').update(fs.readFileSync(comparedFile(job.out, file))).digest('hex');
-      if (dropSame && h === lastHash) { for (const x of [file, `${COMPARE}/${file}`]) fs.rmSync(path.join(job.out, x), { force: true }); return; }
-      lastHash = h;
+      // with marks a step that changed only drawing noise changed nothing: its picture may not come and go from check to check
+      const now = fs.readFileSync(comparedFile(job.out, file));
+      if (dropSame && last !== null && (conf.spots?.length ? onlyNoise(last, now) : last.equals(now))) { for (const x of [file, `${COMPARE}/${file}`]) fs.rmSync(path.join(job.out, x), { force: true }); return; }
+      last = now;
       w.steps.push({ n, label: cell(label), file });
       // C11 at every step: a popup, an error or a result shows colors the page did not have when it opened
       if (conf.style) {

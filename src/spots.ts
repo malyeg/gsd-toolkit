@@ -14,7 +14,7 @@
 export type SpotKind = 'digits' | 'record' | 'time' | 'date' | 'date and time';
 export interface Spot { page: string; sel: string; kind: SpotKind; n: number; after: string[]; also: string[]; /** the line as it was written, for the sheet */ text: string }
 /** one element as the page shows it */
-export interface SpotText { own: string; /** the nearest text before and after the element */ before: string; after: string; lang: string }
+export interface SpotText { own: string; /** the nearest text before the element, and the one right after it on the same line */ before: string; after: string; lang: string }
 
 const LANGS = ['en', 'ar', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'tr', 'fa', 'he', 'ur', 'pl', 'ru', 'uk', 'sv', 'da', 'nb', 'fi', 'cs', 'el', 'hi', 'id', 'ja', 'ko', 'zh'];
 const BIDI = /[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g;
@@ -197,11 +197,18 @@ export function readSpots(sel: string): SpotText[] | null {
     return out;
   };
   const shown = (n: any): boolean => { const e = n.parentElement, r = e?.getBoundingClientRect(); return !!r && r.width > 1 && r.height > 1 && getComputedStyle(e).visibility === 'visible'; };
+  // the next text counts only on the same line: a block below it is not beside it
+  const beside = (a: any, b: any): string => {
+    const box = (n: any, last: boolean): any => { const r = document.createRange(); r.selectNodeContents(n); const l = [...r.getClientRects()]; return last ? l[l.length - 1] : l[0]; };
+    const x = box(a, true), y = box(b, false);
+    if (!x || !y || Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) < Math.min(x.height, y.height) / 2) return '';
+    return (Math.max(x.left, y.left) - Math.min(x.right, y.right) > 2 ? ' ' : '') + b.nodeValue;
+  };
   const all = els.length > 0 && document.body ? texts(document.body).filter((n: any) => /\S/.test(n.nodeValue) && shown(n)) : [];
   w.__gsdtRead = els.slice(0, 200).map((el) => texts(el));
   return els.slice(0, 200).map((el, i) => {
     const mine = w.__gsdtRead[i].filter((n: any) => all.includes(n)), at = all.indexOf(mine[0]), end = all.indexOf(mine[mine.length - 1]);
-    return { own: w.__gsdtRead[i].map((n: any) => n.nodeValue).join(''), before: at > 0 ? all[at - 1].nodeValue : '', after: end >= 0 && all[end + 1] ? all[end + 1].nodeValue : '', lang: el.closest('[lang]')?.getAttribute('lang') ?? '' };
+    return { own: w.__gsdtRead[i].map((n: any) => n.nodeValue).join(''), before: at > 0 ? all[at - 1].nodeValue : '', after: end >= 0 && all[end + 1] ? beside(all[end], all[end + 1]) : '', lang: el.closest('[lang]')?.getAttribute('lang') ?? '' };
   });
 }
 /** Put the fixed texts in: into the first text node of the value, the rest of the value goes. Returns how many elements were changed. */
