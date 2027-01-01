@@ -923,7 +923,9 @@ test('rounds: a failed one never takes the place of a good one, and a failed pla
     const seams = [made(w, 'seams', 'No findings.', 1), made(w, 'seams', limit, 2)], two = made(w, 'group 2', SAYS('01-02'));
     writeFileSync(`${w.pd}/01-REVIEWS.md`, `## Codex Review (group 1)\n\n${limit}\n\n## Codex Review (group 1, round 2 of 2)\n\n${w.mark('group 1')}\n\n${SAYS('01-01', 'b')}`);
     assert.equal(roundsSoFar(w.pd, '01', 'Codex', [two, ...seams]).next, 'group 1, round 1 of 2');
-    assert.equal(roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1, round 1 of 2', SAYS('01-01')), two, ...seams]).next, null);
+    const all = roundsSoFar(w.pd, '01', 'Codex', [made(w, 'group 1, round 1 of 2', SAYS('01-01')), two, ...seams]);
+    assert.equal(all.next, null);
+    assert.notEqual(all.text, '', 'the failed one is gone, so the file is whole');
   } finally { w.end(); }
 });
 
