@@ -137,7 +137,7 @@ export function sortFindings(asks: Ask[], verdicts: unknown[], severities: Recor
     const all = (q.findings ?? []).map((id): Decided | null => {
       const v = verdicts.filter((x) => (x as Partial<Verdict> | null)?.finding === id);
       const text = `${q.names?.[id] ?? ''} ${q.text}`, said = (v[0] as Partial<Verdict> | null | undefined)?.owner === 'none' && SECURE.test(text) ? { ...(v[0] as Verdict), owner: 'security' } : v[0];
-      const route = v.length === 1 && severities[id] !== UNREAD && q.options.every((o) => o.records === undefined) ? severities[id] === PART ? restRoute(v[0], parts[id] ?? []) : findingRoute(said, serious(severities[id] ?? ''), leaves(q.options[q.recommended - 1], id)) : 'ask';
+      const route = v.length === 1 && severities[id] !== UNREAD && q.options.every((o) => o.records === undefined) ? severities[id] === PART ? (leaves(q.options[q.recommended - 1], id) ? restRoute(v[0], parts[id] ?? []) : 'ask') : findingRoute(said, serious(severities[id] ?? ''), leaves(q.options[q.recommended - 1], id)) : 'ask';
       return route === 'ask' || !offers(q, id, route) ? null : { id, route, reason: notOwner((v[0] as Verdict).reason), question: q };
     });
     if (all.length === 0 || all.includes(null)) ask.push(q);
