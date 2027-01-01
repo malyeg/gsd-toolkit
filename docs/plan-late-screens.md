@@ -140,12 +140,45 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
 - `uiGate` names `ui-look|changes` while a line is missing, and no yes holds. `shown:` has to name a picture that did change.
 - "no picture" is a point on the sheet; "nothing visible" stands on the proof page. When git cannot tell, the step stays open.
 
-## To settle at the design of B
+## Design of B: the late steps first, one check round, then the yes
 
-- **Validate or secure needs the running app, or current check results, before the check round.** What happens then? With `flow = strict` the guard already
-  asks for a `<P>-UI-REVIEW.md` before secure (`src/guard.ts`).
-- **A "no" at the end.** Its fix changes code after validate and secure, and those never go old. The changed files have to be checked again, by code review
-  and security, without a new endless loop: count it as a repair round and reuse the [repair limits](plan-loop-limits.md).
+**Proposed, waits for an answer. No code yet.**
+
+Order of a phase with screens: check, look, audit, owner test, verify-work, code review, visual review, validate, secure, **the late round**, the changed
+words, the yes, film, done. The first pass stays as it is, so faults on the screens are found early. Only the yes moves behind secure.
+
+**When the screens wait.** One function, `lateScreens`, answers it for `gsdt-flow-next`, the guard and the foreman: the last check passed, its look is
+complete, the audit and the owner test were done on that capture, and since then only code changed (not `<P>-LAYOUT.md`, not the requirements). Then
+review fixes, validate and secure come before the check. A check that failed, could not run or is missing, an open bad line, an open finding: first, as
+today. The finish gate does not change: an old check, or no yes, never lands. `done` never comes with an old check.
+
+**The late round** is: machine check once; the look only for changed pictures; the changes that no picture shows; the owner test walked again, judged only where
+pictures changed; a retest in place of an audit (piece 5). One round for all late mends together, not one for each.
+
+**When the round itself finds something:**
+
+- Finish every report of the round first. Then mend all its finds in one go: one repair round of the [limits](plan-loop-limits.md).
+- After the mend: the machine check, then only what the mend touches: the changed pictures, the fixed findings, the owner test's changed walks.
+- No fresh full audit, except when a serious find (high or critical) changed a screen's flow: the steps of a job in `<P>-LAYOUT.md` or of a walk are other
+  ones now. Code sees that in the walk's step labels; a changed color or text is no such thing.
+- Small finds (low, suggestion) go to the owner's list at the yes and are not mended in the round.
+- Faults of one family (a third audit finds one more of the same kind): the mend names the family and searches the phase's files for all of it. The retest
+  holds that list. It does not wait for the next audit to find the next one.
+- After two rounds the owner chooses, as today.
+
+**Validate or secure needs the running app or a current check.** Neither reads the check, and neither may start the round. They may start the app. The guard asks
+for a `<P>-UI-REVIEW.md` before secure: the one of the first pass counts, also when its capture is older. A fix by either of them changes code: the late
+round comes after both, so it is checked once.
+
+**A "no" at the end** counts as a repair round. Its mend is checked by the late round, and only the files it changed go to code review and security again: both
+record the commit they saw, and ask only for files changed since. A find there is mended in the same round. After two rounds the owner chooses for each
+point: one more round, a to-do, or leave it. So there is no endless loop.
+
+**What can slip.** A fault on a screen is seen later when only code changed since the first pass, and a mend after secure is checked for security in its own files
+only. The nets: the late round, the finish gate, the tests of the finish.
+
+**First tests.** An old check and an open validate name validate. A failed check is named before validate. `done` and the finish refuse an old check. A serious find
+with the same walk steps asks for a retest, with other steps for a full audit. A "no" and its mend ask code review and security for the changed files only.
 
 ## The owner's answer
 
