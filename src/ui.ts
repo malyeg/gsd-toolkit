@@ -26,7 +26,7 @@ import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
 import { galleryIsCurrent, galleryPicturesSame } from './gallery.ts';
-import { uiChangesProblem } from './ui-changes.ts';
+import { CHANGES_LOST, uiChanged, uiChangesProblem } from './ui-changes.ts';
 import { codexMcpNames } from './accept.ts';
 
 export const UI_STUB = '<!-- gsd:design-stub';
@@ -745,7 +745,7 @@ const CONF_APART = new Set([
 ]);
 
 /** The text of a .gsd.conf without the lines of CONF_APART; null = a line in it is no `key = value`, comment or empty line. */
-function confScreens(text: string): string | null {
+export function confScreens(text: string): string | null {
   const kept: string[] = [];
   const all = text.split('\n');
   if (all[all.length - 1] === '') all.pop();
@@ -1220,6 +1220,8 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
   }
   switch (uiApprovalState(pdir, p)) {
     case 'ok':
+      // the commit it saw is not here any more (a rebase, another clone): what changed since cannot be said, so only a new yes helps
+      return (noStale === '' || noStale === false) && uiChanged(checkout, pdir, p) === null ? `ui-approve|stale|${CHANGES_LOST}` : '';
     case 'waived':
       return '';
     case 'stale': {

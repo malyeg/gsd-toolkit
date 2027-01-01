@@ -982,3 +982,20 @@ test('the owner test on the sheet says something else: the yes does not stay', (
   uiFixAccept(p.repo, p.dir, '05', { results: [{ ...result, verdict: 'unclear' as const }] });
   assert.equal(uiApprovalState(p.dir, '05'), 'stale');
 });
+
+test('the commit of the yes is gone (rebased, another clone): flow-next names the yes, and a new yes closes it', () => {
+  const p = built(false);
+  uiFixAll(p.dir, '05'); // the pictures too
+  write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\nfine\n');
+  const yes = (): void => { assert.equal(p.ui('sheet').status, 0); const r = p.ui('approve'); assert.equal(r.status, 0, r.out); };
+  yes();
+  const gate = (): string => uiGate(p.repo, p.dir, '05'), other = (): string => p.next('--all');
+  assert.equal(gate(), '');
+  assert.doesNotMatch(other(), /^step=ui-(look|approve)$/m);
+  write(p.file('UI-APPROVAL'), read(p.file('UI-APPROVAL')).replace(/^built:.*$/m, `built: ${'a'.repeat(40)}`));
+  assert.match(other(), /^step=ui-approve$/m);
+  assert.doesNotMatch(other(), /^step=ui-look$/m);
+  yes();
+  assert.equal(gate(), '');
+  assert.doesNotMatch(other(), /^step=ui-(look|approve)$/m);
+});

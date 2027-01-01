@@ -756,6 +756,22 @@ it('own words about the screens, then a report changed: after the yes to the nex
   for (const c of after) assert.doesNotMatch(c.ask, /make the title bigger/);
 });
 
+it('the commit that the yes to the screens saw is gone (a rebase, another clone): a new yes is asked for, no job is started for it', async (w) => {
+  await w.run('answer', await firstAsk(w), '1');
+  await w.run('1', '--no-wait');
+  const f = '.planning/phases/01-x/01-UI-APPROVAL.md';
+  assert.match(has(w, f), /^built: [0-9a-f]{40}$/m);
+  byHand(w, f, has(w, f).replace(/^built:.*$/m, `built: ${'a'.repeat(40)}`));
+  const before = setsOf(w).filter((x) => x.step === 'ui-approve').length, jobs = w.calls().filter((c) => c.kind !== 'probe').length;
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Are they right\?/, r.out + r.err);
+  assert.equal(setsOf(w).filter((x) => x.step === 'ui-approve').length, before + 1);
+  assert.equal(w.calls().filter((c) => c.kind !== 'probe').length, jobs);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  await w.run('1', '--no-wait');
+  assert.doesNotMatch(has(w, f), /^built: a{40}$/m, 'the new yes saw the code of now');
+});
+
 it('own words about the screens, then a report changed: a mend that fails three times is stuck, and nobody is asked for a yes', async (w) => {
   await w.run('answer', await firstAsk(w), 'make the title bigger');
   reportMoves(w);

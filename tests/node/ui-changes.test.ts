@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { uiApprovalState, uiCodeState, uiGate, uiNewSinceYes } from '../../src/ui.ts';
 import { phaseProof } from '../../src/proof.ts';
-import { gsdt, git, tmp, write } from './g1-helpers.ts';
+import { gsdt, git, tmp, WIN, write } from './g1-helpers.ts';
 import { uiFixAll, uiFixCheck } from './ui-fixture.ts';
 
 const read = (f: string): string => readFileSync(f, 'utf8');
@@ -86,7 +86,9 @@ test('a yes from before, and a yes whose commit is gone', () => {
   assert.equal(p.gate(), '');
   assert.ok(!existsSync(p.file('UI-CHANGES')));
   write(p.file('UI-APPROVAL'), yes.replace(/^built:.*$/m, `built: ${'a'.repeat(40)}`));
-  assert.match(p.gate(), /^ui-look\|changes\|git cannot tell/);
+  assert.match(p.gate(), /^ui-approve\|stale\|git cannot tell/, 'a new yes is the way out, so that is the step');
+  p.yes();
+  assert.equal(p.gate(), '');
 });
 
 test('what was not committed at the yes was seen by it', () => {
@@ -137,4 +139,55 @@ test('the yes holds over the pictures for comparing, and the archive keeps both'
   assert.equal(uiApprovalState(p.dir, '05'), 'ok', 'only the clock is another one');
   write(twin, 'home with #### and another price\n');
   assert.equal(uiApprovalState(p.dir, '05'), 'stale');
+});
+
+test('a test is known by the end of its name, not by a word in it', () => {
+  const p = approved();
+  for (const f of ['src/a.test.ts', 'src/b.spec.jsx', 'pkg/c_test.go']) p.save(f, '1\n');
+  assert.equal(p.gate(), '');
+  for (const f of ['src/components/product-specs.tsx', 'src/speed-test.html', 'src/latest.js', 'src/my.test.data.json']) p.save(f, '1\n');
+  assert.match(p.gate(), /4 file\(s\) changed/);
+});
+
+test('.gsd.conf: a line that says nothing about the app needs no answer, one that does needs it', () => {
+  const p = approved(), conf = 'base = develop\nui_gates = strict\n';
+  p.save('.gsd.conf', `${conf}planner = gsdt\n`);
+  assert.equal(p.gate(), '');
+  p.save('.gsd.conf', `${conf}ui_url = http://localhost:4000\n`);
+  assert.match(p.gate(), /\.gsd\.conf \(no line\)/);
+});
+
+test('a change that was taken back asks nobody', () => {
+  const p = approved();
+  p.save('src/app.js', '2\n'); p.ui('look');
+  p.answer('no picture: the error says Try again');
+  assert.match(p.gate(), /^ui-approve\|stale\|/);
+  p.save('src/app.js', '1\n');
+  assert.equal(p.gate(), '');
+});
+
+test('moved and oddly named files: the old name counts too, and each one can be answered', () => {
+  const p = approved();
+  git(p.repo, 'mv', 'src/app.js', 'src/app2.js'); p.check(); p.ui('look');
+  assert.match(read(p.file('UI-CHANGES')), /^- src\/app\.js@gone/m);
+  assert.match(read(p.file('UI-CHANGES')), /^- src\/app2\.js@[0-9a-f]{12}/m);
+  p.answer('nothing visible: only another name');
+  assert.equal(p.gate(), '');
+  const odd = ['src/a b.js', 'src/größe.js', 'src/a|b.js', 'src/x@2x.js', '-x.js', ...(WIN ? [] : ['src/two\nlines.js', '"quoted".js'])].filter((f) => !WIN || !/[|]/.test(f));
+  for (const f of odd) write(`${p.repo}/${f}`, '1\n');
+  p.check(); p.ui('look');
+  assert.match(p.gate(), new RegExp(`${odd.length} file\\(s\\)`));
+  p.answer('nothing visible: only a name in the code');
+  assert.equal(p.gate(), '');
+});
+
+test('git is asked once for all files, not once for each', () => {
+  const p = approved(), log = path.join(p.repo, '..', 'git.log');
+  const starts = (): number => { rmSync(log, { force: true }); process.env.GIT_TRACE2_EVENT = log; try { p.gate(); } finally { delete process.env.GIT_TRACE2_EVENT; } return read(log).split('\n').filter((l) => l.includes('"event":"start"')).length; };
+  p.save('src/app.js', '2\n');
+  const one = starts();
+  for (let i = 0; i < 60; i++) write(`${p.repo}/gen/${i}.js`, `${i}\n`);
+  p.save('src/app.js', '3\n');
+  assert.match(p.gate(), /61 file/);
+  assert.equal(starts(), one);
 });

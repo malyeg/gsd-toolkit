@@ -15,7 +15,7 @@ export function changedAfter(checkout: string, from: string, bases: string[], kn
     const [hash = '', ...rest] = c.split('\0').map((x) => x.replace(/^\n+/, ''));
     return known.some((k) => hash.trim().startsWith(k)) ? [] : rest.filter((l) => l !== '' && !l.startsWith('warning:'));
   });
-  const open = git(checkout, ['status', '--porcelain', '-z', '--untracked-files=no', ...OUTSIDE]).stdout.split('\0').filter((x) => /^.. ./.test(x)).map((x) => x.slice(3));
+  const open = git(checkout, ['status', '--porcelain', '-z', '--untracked-files=no', '--no-renames', ...OUTSIDE]).stdout.split('\0').filter((x) => /^.. ./.test(x)).map((x) => x.slice(3));
   return [...new Set([...files, ...open])].sort();
 }
 
