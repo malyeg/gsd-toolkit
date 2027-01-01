@@ -113,6 +113,9 @@ export function findingRoute(v: unknown, bad: boolean, out = false): Route {
   // a mend that adds scope waits for the end, but not one of a serious finding: after the build it costs far more
   return x.verdict === 'partly' && !bad ? 'later' : 'ask';
 }
+/** a test's own clock, seed or fixture that is handed in is no attack; any other word of security in that sentence, and it counts */
+const HANDED = /\b(?:clock|seed|fixture)s? inject(?:ion|ed)\b|\binject(?:ion|ed) (?:clock|seed|fixture)s?\b/gi;
+const secure = (t: string): boolean => t.split(/(?<=[.!?])\s+|\n/).some((s) => SECURE.test(s.replace(HANDED, ' ')) );
 /** a section without its heading */
 const bodyOf = (t: string): string => t.replace(/^#{1,6} .*$/m, '').trim();
 const plainText = (t: string): string => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -123,7 +126,7 @@ function restRoute(v: unknown, rest: string[]): Route {
   const read = (Array.isArray(r.read) ? r.read : []).filter((y): y is string => typeof y === 'string').map(plainText), all = rest.map((t) => plainText(bodyOf(t) || t));
   const seen = all.length > 0 && all.every((t) => read.some((w) => t.includes(w) && w.length >= Math.min(20, t.length)));
   const no = r.other === 'no' && r.cut === false && x.owner === 'none' && x.changes === false && x.adds === false && x.sure === true && typeof x.reason === 'string' && x.reason.trim() !== '';
-  return no && seen && !rest.some((t) => [LIMITED, GRAVE, SECURE].some((w) => w.test(t))) && !SECURE.test(x.reason as string) ? 'rest' : 'ask';
+  return no && seen && !rest.some((t) => LIMITED.test(t) || GRAVE.test(t) || secure(t)) && !SECURE.test(x.reason as string) ? 'rest' : 'ask';
 }
 /** one finding the foreman settled: what, by which rule, why, and the question as it would have been asked */
 export type Decided = { id: string; route: Exclude<Route, 'ask'>; reason: string; question: Ask; /** the planner said the finding the foreman mends is wrong: nothing was done. Of a `rest`: what the planner answered to it */ planner?: string };

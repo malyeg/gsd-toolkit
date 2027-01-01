@@ -2255,6 +2255,35 @@ test('a part of a review that says more than its findings: code looks at its wor
   const [part] = darkRests('## Codex Review (group 1)\n\n# The plan review of this group of the phase\n\n- **HIGH**: no test for zero, src/a.ts:3.\n\n### The copy of the table runs after the drop\n\n## 01-02\n\nAll is well in this one, as far as it goes.\n');
   assert.deepEqual(part?.rest, ['### The copy of the table runs after the drop', 'All is well in this one, as far as it goes.']);
 });
+test('a part of a review: a severity is a rating only in three forms, and only when a finding of that plan bears it out', () => {
+  const calm = 'The order of the tasks holds up well here.';
+  const settled = (body: string, plans = ['01-01', '01-02']): number => {
+    const text = `## Codex Review (group 1)\n\n${body}\n`, [part] = darkRests(text), rest = part?.rest ?? [];
+    assert.ok(rest.length > 0, body);
+    const id = part!.id;
+    return sortFindings([FQ(id, 2)], [{ finding: id, verdict: 'wrong', reason: 'a summary', adds: false, changes: false, sure: true, owner: 'none', rest: { read: rest.map((x) => x.replace(/^#{1,6} .*\n+(?=\S)/, '').slice(0, 60)), other: 'no', cut: false } }], { [id]: PART }, { [id]: rest }).decided.length;
+  };
+  const at = (plan: string, sev: string, more: string): string => `## ${plan}\n\n- **${sev}**: no test for zero, src/a.ts:3.\n\n${more}`;
+  // the three forms
+  for (const body of [
+    at('01-01', 'HIGH', `**Risk assessment — HIGH.** ${calm}`), at('01-01', 'HIGH', `Overall risk: HIGH. ${calm}`), at('01-01', 'HIGH', `**Risk — MEDIUM**\n\n${calm}`), at('01-01', 'HIGH', `### Risk Assessment\n\n**HIGH.** ${calm}`), at('01-01', 'MEDIUM', `**Risk**\n\nMEDIUM. ${calm}`),
+    `${at('01-01', 'HIGH', calm)}\n\n## 01-02\n\n- **MEDIUM**: one is lost\n\n## Overall assessment\n\n| Plan | Risk | Principal correction |\n|---|---|---|\n| 01-01 | HIGH | the test for zero comes first |\n| 01-02 | MEDIUM | keep one |\n\n**Overall risk — HIGH.** ${calm}`,
+  ]) assert.equal(settled(body), 1, body);
+  for (const body of [
+    // no finding bears it out: of that plan, of that severity, in the table, for the whole round
+    at('01-01', 'MEDIUM', `**Risk assessment — HIGH.** ${calm}`), `${at('01-01', 'HIGH', calm)}\n\n${at('01-02', 'LOW', `**Risk assessment — HIGH.** ${calm}`)}`, `${at('01-01', 'LOW', calm)}\n\n## Overall assessment\n\nOverall risk: HIGH. ${calm}`,
+    `${at('01-01', 'HIGH', calm)}\n\n## Overall assessment\n\n| Plan | Risk | Why |\n|---|---|---|\n| 01-02 | HIGH | the copy runs last |`,
+    // no rating at all
+    at('01-01', 'CRITICAL', '| 1 | CRITICAL | customer emails are deleted for good |'), at('01-01', 'CRITICAL', '| What | Severity |\n|---|---|\n| 01-01 | CRITICAL |'), at('01-01', 'HIGH', '**HIGH** – the export leaks what others wrote.'), at('01-01', 'HIGH', 'One more. BLOCKER: the copy runs last.'),
+    at('01-01', 'HIGH', `### Risk Assessment\n\n${calm}\n\n**HIGH.** The copy runs last.`), at('01-01', 'HIGH', `The risk is HIGH that the copy runs last.`), at('01-01', 'HIGH', `**Risk assessment — HIGH.** And HIGH is the cost of the copy.`),
+    at('01-01', 'HIGH', '| Plan | Risk | Why |\n|---|---|---|\n| 01-01 | HIGH | CRITICAL: customer emails are deleted |'), at('01-01', 'HIGH', '| Plan | Risk | Why |\n|---|---|---|\n| the emails | HIGH | they are deleted |'),
+  ]) assert.equal(settled(body), 0, body);
+});
+test('a part of a review: "inject" beside clock, seed or fixture is no word of security, and only there', () => {
+  const settled = (line: string): number => { const [part] = darkRests(`## Codex Review (group 1)\n\n- **HIGH**: no test for zero, src/a.ts:3.\n\n${line}\n`); return sortFindings([FQ('F2', 2)], [{ finding: 'F2', verdict: 'wrong', reason: 'a summary', adds: false, changes: false, sure: true, owner: 'none', rest: { read: [line.slice(0, 50)], other: 'no', cut: false } }], { F2: PART }, { F2: part!.rest }).decided.length; };
+  for (const l of ['Pass the injected clock into the transaction first.', 'The planned upstream clock injection is there already.', 'The injected seed is there before each test starts.', 'The fixtures are fine, and the injected fixture is used.']) assert.equal(settled(l), 1, l);
+  for (const l of ['SQL injection through the seed file is possible here.', 'A time-based injection is possible in the search field.', 'Inject the seed before each test of the page starts.', 'The injected clock also reads the password of the user.', 'The clock is fine, but the name is injected into the page.', 'The injected script runs beside the clock of the page.', 'An injection clock attack and one more injection here.']) assert.equal(settled(l), 0, l);
+});
 test('routine findings: what is left to ask, and what the foreman decides, with the question as it would have been asked', () => {
   const extra: Ask = { text: 'and one more thing?', options: [], recommended: 1 };
   const vs = [V, { ...V, finding: 'F2', verdict: 'wrong', reason: 'the server does it' }, { ...V, finding: 'F3', verdict: 'partly', adds: true }];

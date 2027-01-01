@@ -84,11 +84,44 @@ export function roundsRead(text: string): ReviewRead {
   return { state: findings.length > 0 ? 'findings' : unread.length > 0 ? 'unread' : 'nothing', findings, unread, parts: all.flatMap((p) => p.dark.map((f) => f.id)) };
 }
 
+const RISK = '(?:overall )?risk(?: (?:assessment|level))?', RATING = '(BLOCKER|Blocker|CRITICAL|Critical|HIGH|High|MEDIUM|Medium)(?=[\\s*_]*(?:[.:;,—–-]|$))';
+/** "Risk assessment — HIGH." on a line of its own; the name alone, as a heading or in bold; the first words under that */
+const RATED = new RegExp(`^([\\s*_#-]*${RISK}[\\s*_:.—–-]{1,9})${RATING}`, 'i'), RISK_HEAD = new RegExp(`^(?:#{1,6} +|\\*\\*)[\\s*_]*${RISK}[\\s*_:]*$`, 'i'), FIRST = new RegExp(`^([\\s*_]*)${RATING}`);
+const rank = (s: string): number => { const at = ['low', 'medium', 'high'].indexOf(s.toLowerCase()); return at < 0 ? 3 : at; };
+const cells = (l: string): string[] => (/^\s*\|/.test(l) ? l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.replace(/[*_`]/g, '').trim()) : []);
+/**
+ * The lines of a round where a severity that only rates the risk of a plan, or of the round, is written small, so that GRAVE does not read it. Only in
+ * three forms (RATED, FIRST under RISK_HEAD, a cell under "Risk" in a row that names the plan), and only when a finding of that plan (of the round: any)
+ * is as severe: else the rating says something that was not written as a finding.
+ */
+function ratedSmall(ls: string[], found: { severity: string; at: number }[]): string[] {
+  let plan = '', under = false, column = -1;
+  const plans = ls.map((l) => {
+    const id = /\d[\d.]*-\d+/.exec(l)?.[0];
+    if (/^#{1,6} /.test(l) || /^\*\*[^*]*\*\*:?\s*$/.test(l)) plan = id ?? (/^#{1,2} /.test(l) ? '' : plan);
+    return plan;
+  });
+  const held = (sev: string, of: string): boolean => found.some((f) => rank(f.severity) >= rank(sev) && (of === '' || plans[f.at] === of));
+  return ls.map((l, i) => {
+    const row = cells(l), was = under;
+    if (l.trim() !== '') under = RISK_HEAD.test(l);
+    if (row.length === 0) column = -1;
+    else if (column < 0) { column = row.findIndex((c) => /^risk$/i.test(c)); return l; }
+    else {
+      const sev = row[column] ?? '', of = row.map((c) => /^(?:plan )?(\d[\d.]*-\d+)\b/i.exec(c)?.[1]).find((x) => x !== undefined);
+      if (of === undefined || !new RegExp(`^${RATING}$`).test(sev) || !held(sev, of)) return l;
+      let at = 0;
+      return l.split('|').map((c) => (at++ === column + 1 ? c.toLowerCase() : c)).join('|');
+    }
+    const m = (was ? FIRST : RATED).exec(l);
+    return m === null || !held(m[2] as string, plans[i] as string) ? l : `${m[1]}${(m[2] as string).toLowerCase()}${l.slice(m[0].length)}`;
+  });
+}
 /** What a round says beside its findings, section by section, each with its heading (one that only names a plan is left out), for each one that has findings too; `id` = the number of that whole part (RoundText.dark). */
 export function darkRests(text: string): { id: string; rest: string[] }[] {
   return readRounds(text).filter((p) => p.dark.length > 0 && p.findings.length > 0).map((p) => {
     const ls = p.text.split('\n'), found = severityLines(ls).filter((f) => f.text.length < 3000);
-    const rest = ls.map((l, i) => (found.some((f) => i >= f.at && i < f.end) ? '' : l)).join('\n').split(/^(?=#{1,6} )/m).flatMap((x) => {
+    const rest = ratedSmall(ls, found).map((l, i) => (found.some((f) => i >= f.at && i < f.end) ? '' : l)).join('\n').split(/^(?=#{1,6} )/m).flatMap((x) => {
       const [head = '', ...more] = x.split('\n'), body = more.join('\n').trim();
       return !/^#{1,6} /.test(head) ? [x.trim()] : body === '' ? (telling(head) ? [head] : []) : [PLAN_HEAD.test(head) ? body : `${head}\n\n${body}`];
     }).filter((x) => x !== '');
