@@ -9,6 +9,7 @@ import { cleanLine } from './attention.ts';
 import { base, chomp, codeLines, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewsProblem, run, uatVerdict, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
 import type { PhaseDir, Skip } from './common.ts';
 import { groupReview, roundsProblem, roundsRead } from './group-review.ts';
+import { baseRefs, changedAfter } from './code-changes.ts';
 import { exampleCoverage } from './domain.ts';
 import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import type { ReviewKind, Verdict } from './findings.ts';
@@ -70,28 +71,6 @@ export function commitCode(repo: string, commit: string): string {
 }
 
 export const TEST_FILE = /(^|\/)(tests?|specs?|__tests__|e2e|cypress)\/|(^|\/)test[_-][^/]*$|[._-](test|tests|spec)\.[^/]+$/i;
-/** null = git cannot tell. The code that changed after `from`: not the base's own commits, not `.planning/`, not the commits in `known`. */
-function changedAfter(checkout: string, from: string, bases: string[], known: string[]): string[] | null {
-  const log = (extra: string[]): { status: number; stdout: string } =>
-    git(checkout, ['log', '-z', '--name-only', '--no-renames', '--format=%x01%H', ...extra, `${from}..HEAD`, ...bases.map((b) => `^${b}`), ...OUTSIDE]);
-  // of a merge only what a person changed in it; a git before 2.35 leaves merges out
-  let r = log(['--remerge-diff']);
-  if (r.status !== 0) r = log(['--no-merges']);
-  if (r.status !== 0) return null;
-  const files = r.stdout.split('\x01').flatMap((c) => {
-    // -z: each name whole, as it is on the disk; without it git writes "gr\\303\\266\\303\\237e.js"
-    const [hash = '', ...rest] = c.split('\0').map((x) => x.replace(/^\n+/, ''));
-    return known.some((k) => hash.trim().startsWith(k)) ? [] : rest.filter((l) => l !== '' && !l.startsWith('warning:'));
-  });
-  const open = git(checkout, ['status', '--porcelain', '-z', '--untracked-files=no', ...OUTSIDE]).stdout.split('\0').filter((x) => /^.. ./.test(x)).map((x) => x.slice(3));
-  return [...new Set([...files, ...open])].sort();
-}
-
-/** the base branch, on origin and here */
-function baseRefs(main: string, checkout: string): string[] {
-  const b = base(main);
-  return [`refs/remotes/origin/${b}`, `refs/heads/${b}`].filter((r) => b !== '' && git(checkout, ['rev-parse', '--verify', '--quiet', `${r}^{commit}`]).status === 0);
-}
 /**
  * The code that <P>-REVIEW.md did not see, as the row "code review" says it: `product` without the tests, `all` with them. The fixes
  * of its own findings are no such code: the commits an answer names and, with `fixed`, everything up to <P>-REVIEW-FIX.md.
