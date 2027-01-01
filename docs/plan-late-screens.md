@@ -142,7 +142,7 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
 
 ## Design of B: the late steps first, one check round, then the yes
 
-**Proposed, waits for an answer. No code yet.**
+**Design accepted 2027-01-01.** Built after part A has landed.
 
 Order of a phase with screens: check, look, audit, owner test, verify-work, code review, visual review, validate, secure, **the late round**, the changed
 words, the yes, film, done. The first pass stays as it is, so faults on the screens are found early. Only the yes moves behind secure.
@@ -170,11 +170,20 @@ pictures changed; a retest in place of an audit (piece 5). One round for all lat
 for a `<P>-UI-REVIEW.md` before secure: the one of the first pass counts, also when its capture is older. A fix by either of them changes code: the late
 round comes after both, so it is checked once.
 
-**A "no" at the end** counts as a repair round. Its mend is checked by the late round, and only the files it changed go to code review and security again: both
-record the commit they saw, and ask only for files changed since. A find there is mended in the same round. After two rounds the owner chooses for each
-point: one more round, a to-do, or leave it. So there is no endless loop.
+**Every mend after secure**, in the late round or after a "no", changes code that nobody reviewed. One rule for all of them: code review and security record
+the commit they saw and ask for the files changed since, once for all mends of the round, before the yes. A find there is mended in the same round and counts
+to the same limit. So no code reaches the yes or the merge that nobody reviewed. A "no" counts as a repair round too. After two rounds the owner chooses for
+each point: one more round, a to-do, or leave it. So there is no endless loop.
 
-**What can slip.** A fault on a screen is seen later when only code changed since the first pass, and a mend after secure is checked for security in its own files
+**The foreman** has its own "changed code is reviewed again", before the yes and before the merge. It uses the same commit as this rule, never a second review of the
+same files.
+
+**A phase under way.** A yes that still holds is never asked again only because the order changed. A phase with a yes but no validate or secure goes on without a new
+round when nothing changed. A review or security file with no commit in it counts as today: no looser, and no endless "make it again". Tests for both.
+
+**Tests only.** Until piece 4 is there, a mend in tests only still starts the machine check and the round. B alone does not change that.
+
+**What can slip.** A fault on a screen is seen later when only code changed since the first pass, and a mend after secure is reviewed in its own files
 only. The nets: the late round, the finish gate, the tests of the finish.
 
 **First tests.** An old check and an open validate name validate. A failed check is named before validate. `done` and the finish refuse an old check. A serious find
