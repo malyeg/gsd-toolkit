@@ -158,6 +158,12 @@ it('a phase that turns careful between the questions and the replan asks about e
   assert.doesNotMatch(askOf(w, 'replan'), /settled by the foreman/);
 });
 
+it('a clean review of a phase that is not in groups: its questions are written as ever', async (w) => {
+  writeFileSync(`${w.root}/bin/review.md`, '## 01-01\n\nNo findings.\n');
+  await w.run('1', '--no-wait');
+  assert.equal(kinds(w).filter((x) => x !== 'codex')[0], 'prepare');
+});
+
 it('brave: a review that code cannot read is asked whole, whatever the job judges', async (w) => {
   const v = verdict('F1', { verdict: 'wrong' });
   judged(w, [v]);

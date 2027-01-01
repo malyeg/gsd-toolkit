@@ -115,7 +115,7 @@ export function findingRoute(v: unknown, bad: boolean, out = false): Route {
 }
 /** a test's own clock, seed or fixture that is handed in is no attack; any other word of security in that sentence, and it counts */
 const HANDED = /\b(?:clock|seed|fixture)s? inject(?:ion|ed)\b|\binject(?:ion|ed) (?:clock|seed|fixture)s?\b/gi;
-const secure = (t: string): boolean => t.split(/(?<=[.!?])\s+|\n/).some((s) => SECURE.test(s.replace(HANDED, ' ')) );
+export const secure = (t: string): boolean => t.split(/(?<=[.!?])\s+|\n/).some((s) => SECURE.test(s.replace(HANDED, ' ')) );
 /** a section without its heading */
 const bodyOf = (t: string): string => t.replace(/^#{1,6} .*$/m, '').trim();
 const plainText = (t: string): string => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();

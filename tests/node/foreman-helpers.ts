@@ -93,6 +93,7 @@ if(does==='limit'){fs.writeFileSync(out,"You've hit your usage limit. Try again 
 if(does==='empty')process.exit(0);
 if(does==='context')fs.appendFileSync('.planning/phases/01-x/01-CONTEXT.md','\\nmore\\n');
 if(does==='plan')fs.appendFileSync('.planning/phases/01-x/01-01-PLAN.md','\\nby hand\\n');
+if(does.startsWith('praise')){const ids=/Only group/.test(ask)?[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\n'):[''];fs.writeFileSync(out,ids.map(h=>h+'### Summary\\n\\nSound: call '+nth+' read it all.'+(does==='praise'?'':' It fits.'.repeat(200))+'\\n\\n### Strengths\\n\\n- Good names.\\n\\n### Concerns\\n\\nNone.\\n').join('\\n'));process.exit(0)}
 if(/Only where the groups meet/.test(ask)){fs.writeFileSync(out,does==='none'?'':'No findings.\\n');process.exit(0)}
 if(/Only group \\d+ is reviewed here/.test(ask)){fs.writeFileSync(out,[...ask.matchAll(/^- (\\d\\S*-\\d+)$/gm)].map(m=>'## '+m[1]+'\\n\\n- **HIGH**: no test for case '+nth+', '+m[1]+'-PLAN.md:3. Add one.\\n').join('\\n')+(does==='short'?'':'\\n'+('Call '+nth+' held the plans against the code, file by file. ').repeat(6)+'\\n'));process.exit(0)}
 if(/## B\\. Findings|A\\. Checklist/.test(ask)){let t='## A. Checklist\\n\\n';for(let n=1;n<=10;n++)t+=n+'. checked \u2014 '+(n===4?'found: G1':'nothing missing')+'\\n';fs.writeFileSync(a[a.indexOf('-o')+1],t+'\\n## B. Findings\\n\\n### G1 \u2014 high \u2014 nothing says when it ends\\n\\nAn example.\\n');process.exit(0)}

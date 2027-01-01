@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { GAP_USAGE_LIMIT_RE, git, isPlan, lf, phaseFileNames, REVIEW_SIGNED_OUT, reviewHasLoginPrompt, hashPlans } from './common.ts';
+import { secure } from './foreman-level.ts'; // import cycle: call-time only
 import { leftText, leftWords } from './foreman-open.ts'; // import cycle: call-time only
 import { LAST_LOOK_SUFFIX, lookHead } from './last-look.ts'; // import cycle: call-time only
 import { answeredRounds, GROUP_IDS, GROUPS_SUFFIX, plannedGroups, readGroups, readTwice } from './plan-groups.ts';
@@ -33,6 +34,8 @@ export type RoundText = {
   findings: Finding[];
   /** all of it, word for word, when it says more than its findings */
   dark: Finding[];
+  /** a round that found nothing: its summary and its praise, for the list of the owner. No planner gets it. */
+  aside: string;
 };
 
 /** no word of a reviewer: the title of the file, and what gsd-core puts under it */
@@ -49,13 +52,32 @@ const telling = (h: string): boolean => /^#{2,6} /.test(h) && (h.replace(/\d[\d.
 const BARE = /^[\s*_-]*(?:(?:overall )?risk(?: (?:assessment|level))?[\s*_:.—–-]*)?(?:low|medium|high|critical|blocker)[\s*_.]*$/i;
 /** a line in bold that is only a label: "**Concerns**" */
 const LABEL = (l: string): boolean => /^\*\*[^*\n]+\*\*:?[ \t]*$/.test(l) && (l.replace(/\d[\d.]*-\d+/g, ' ').match(/[\p{L}\d]+/gu) ?? []).length < 5;
-/** Is "nothing found" all that it says? Headings, labels and a bare rating may stand beside it; any other word is something to answer, under whichever heading. */
-function allNothing(text: string): boolean {
-  let head = '';
-  return text.split('\n').every((l) => {
-    if (/^#{1,6} /.test(l)) head = l;
-    return /^#{1,6} /.test(l) ? !telling(l) : l.trim() === '' || /^---\s*$/.test(l) || LABEL(l) || BARE.test(l) || saysNothing(`${head}\n${l}`);
-  });
+/** what a heading or a label says, without its marks, its number and the plan it names */
+const title = (l: string): string => l.replace(/\d[\d.]*-\d+(?:-PLAN(?:\.md)?)?/g, ' ').replace(/^[\s#*_]*(?:\d+[.)]\s)?[\s*_]*|[\s*_:.]+$/g, '');
+const PRAISE = /^(?:summary|strengths?)$/i, /** "**Summary.** It covers all." on one line */ PRAISED = /^[\s*_-]*(?:summary|strengths?)[\s*_]*[:.—–][\s*_]*[^\s*_]/i;
+/** "**Concerns**", "Concerns: None." and "None identified" in the one form that saysNothing reads: a heading, and "None" under it */
+const NAMED = /^[\s*_-]*(concerns?|findings?|issues?|problems?)[\s*_]*[:.—–]?[\s*_]*(none(?: (?:found|identified|noted|raised))?)?[\s*_.!]*$/i, NONE = /^([\s*_-]*none) (?:identified|noted|raised)([\s*_.!]*)$/i;
+const plainNone = (text: string): string => text.split('\n').map((l) => l.replace(NAMED, (_, name: string, none?: string) => `### ${name}${none === undefined ? '' : '\nNone'}`).replace(NONE, '$1$2')).join('\n');
+/**
+ * Is "nothing found" all that it says? Headings, labels and a bare rating may stand beside it. What stands under a heading or a label "Summary" or
+ * "Strengths" comes back: the owner may read it, and nobody has to answer it. Any other word is something to answer, under whichever heading: null.
+ */
+function besideNothing(text: string): string | null {
+  let head = '', praise = false, line = false;
+  const out: string[] = [];
+  for (const l of text.split('\n')) {
+    if (/^#{1,6} /.test(l)) {
+      if (telling(l)) return null;
+      [head, praise, line] = [l, PRAISE.test(title(l)), false];
+    } else if (l.trim() === '') [praise, line] = [praise && !line, false];
+    else if (LABEL(l)) [praise, line] = [PRAISE.test(title(l)), false];
+    else if (/^---\s*$/.test(l) || BARE.test(l)) continue;
+    // what comes after "No findings." is no praise any more
+    else if (saysNothing(`${head}\n${l}`)) praise = false;
+    else if (PRAISED.test(l)) { [praise, line] = [true, true]; out.push(l); } else if (praise) out.push(l);
+    else return null;
+  }
+  return out.join('\n').trim();
 }
 /**
  * The parts of a review by group, in the order of the text. Each is read by itself, by the reader of any review. What does
@@ -67,17 +89,19 @@ export function readRounds(text: string): RoundText[] {
     const [first, head, part, nth] = ROUND.exec(s) ?? ['', '', ''], said = s.slice(first.length), own = part === '' ? null : MARK.exec(said);
     // the mark is our own line, no word of the reviewer
     const words = said.slice(own?.[0].length ?? 0).trimEnd();
-    return { part: (part as string).toLowerCase(), head: head as string, nth: Number(nth ?? 0), text: words, mark: /^[0-9a-f]{12}$/.exec(own?.[1] ?? '')?.[0] ?? '', whole: words, findings: [], dark: [] };
+    return { part: (part as string).toLowerCase(), head: head as string, nth: Number(nth ?? 0), text: words, mark: /^[0-9a-f]{12}$/.exec(own?.[1] ?? '')?.[0] ?? '', whole: words, findings: [], dark: [], aside: '' };
   });
   const last = out.at(-1) as RoundText, end = last.part === '' ? -1 : last.text.search(/^## .*\bchecked\b/im);
   if (end >= 0) {
-    out.push({ part: '', head: '', nth: 0, text: last.text.slice(end), mark: '', whole: '', findings: [], dark: [] });
+    out.push({ part: '', head: '', nth: 0, text: last.text.slice(end), mark: '', whole: '', findings: [], dark: [], aside: '' });
     last.text = last.text.slice(0, end).trimEnd();
   }
   for (const p of out) {
     if (p.part === '' && p.text.replace(TITLES, '').trim() === '') continue;
     const said = reviewRead(p.head === '' ? p.text : `## ${p.head}\n${p.text}`), ls = p.text.split('\n'), found = severityLines(ls);
-    if (said.state === 'nothing' && !GRAVE.test(p.text) && !LIMITED.test(p.text) && allNothing(p.text.replace(TITLES, ''))) continue;
+    const plain = plainNone(p.text), beside = reviewRead(p.head === '' ? plain : `## ${p.head}\n${plain}`).state !== 'nothing' || GRAVE.test(p.text) || LIMITED.test(p.text) ? null : besideNothing(plain.replace(TITLES, ''));
+    // what somebody wrote outside of the rounds is no praise of a reviewer
+    if (beside !== null && (beside === '' || (p.part !== '' && !secure(beside)))) { p.aside = beside; continue; }
     p.findings = said.findings;
     if (ls.some((l, i) => l.trim() !== '' && !PLAN_HEAD.test(l) && !found.some((f) => i >= f.at && i < f.end && f.text.length < 3000))) p.dark = [{ id: '', severity: '', text: `(${p.head || 'outside the rounds'}, word for word: answer what has no number of its own)\n${p.text}` }];
   }

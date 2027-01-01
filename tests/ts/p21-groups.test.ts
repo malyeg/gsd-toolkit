@@ -451,8 +451,8 @@ test('a review by group: each part is read by itself, by the reader of any revie
   const lost = 'A refund\n   can be charged twice.', of = (text: string): string[] => readRounds(text).map((r) => `${r.part}: ${r.findings.map((f) => f.id).join()} | ${r.dark.map((f) => `${f.id}${f.text.includes(lost) ? ' refund' : ''}`).join()}`);
   // nothing found, in the shapes of ordinary reviewers
   for (const text of [none, '### Concerns\n\nNone.\n\n### Risk Assessment\n\nLOW.', '## 02-01\n\n### Concerns\n\nNo concerns found.\n\n**Risk:** LOW']) assert.deepEqual([of(`# Cross-AI Plan Review — Phase 2\n\n<!-- gsd:x:begin -->\n## Plan-Revision Conflicts\n\n<!-- gsd:x:end -->\n\n## Codex Review (group 1)\n\n${text}\n`), roundsRead(`## Codex Review (group 1)\n\n${text}\n`).state], [[':  | ', 'group 1:  | '], 'nothing'], text);
-  // a word of praise or a summary beside it is a word more: nobody can know that it holds nothing
-  for (const text of ['### Summary\n\nSound.\n\n### Strengths\n\n- Good names.\n\n### Concerns\n\nNone.\n\n### Risk Assessment\n\nLOW. The work is small.', '## 02-01\n\n**Summary.** It covers all.\n\n### Concerns\n\nNo concerns found.\n\n**Risk:** LOW']) assert.deepEqual(of(`## Codex Review (group 1)\n\n${text}\n`), ['group 1:  | F1'], text);
+  // a word more beside it, and no summary or praise (the next test): nobody can know that it holds nothing
+  for (const text of ['### Summary\n\nSound.\n\n### Strengths\n\n- Good names.\n\n### Concerns\n\nNone.\n\n### Risk Assessment\n\nLOW. The work is small.', '## 02-01\n\n**Scope.** It covers all.\n\n### Concerns\n\nNo concerns found.\n\n**Risk:** LOW']) assert.deepEqual(of(`## Codex Review (group 1)\n\n${text}\n`), ['group 1:  | F1'], text);
   // all else: the findings with a number, and the whole part when more stands there
   for (const [text, want] of [
     ['- **HIGH**: zero is lost', 'F1 | '], [`- **HIGH**: zero is lost\n\n${lost}`, 'F1 | F2 refund'], [lost, ' | F1 refund'], [`${none}\n\n## Overall Review\n\n${lost}`, ' | F1 refund'], [`${row1('zero is lost')}\n${lost}`, 'F1 | F2 refund'],
@@ -463,13 +463,39 @@ test('a review by group: each part is read by itself, by the reader of any revie
   assert.deepEqual(of(`${lost}\n\n${sections({ 'group 1': row1('zero is lost'), 'group 2': none, 'group 3': `- **HIGH**: ten is lost\n- **LOW**: one is lost`, seams: none })}\n## Checked findings\n\n${row1('Plan 1: zero is lost')}\n## Overall Review\n\n- **HIGH**: two is lost\n`), [':  | F5 refund', 'group 1: F1 | F6', 'group 2:  | ', 'group 3: F2,F3 | ', 'seams:  | ', ': F4 | F7']);
 });
 
+test('a review by group: a clean round with a summary or praise is nothing to answer; the words go on the list only', () => {
+  const of = (body: string): string => { const text = `## Codex Review (group 1)\n\n${body}\n`, one = readRounds(text)[1] ?? readRounds(text)[0]; return `${roundsRead(text).state} ${one?.dark.length} ${one?.aside.replace(/\s+/g, ' ')}`; };
+  for (const [body, want] of [
+    ['### Summary\n\nSound.\n\n### Strengths\n\n- Good names.\n- Small steps.\n\n### Concerns\n\nNone.\n\n### Risk Assessment\n\nLOW.', 'Sound. - Good names. - Small steps.'],
+    ['## 02-01\n\n**Summary.** It covers all.\n\n### Concerns\n\nNo concerns found.\n\n**Risk:** LOW', '**Summary.** It covers all.'],
+    ['Summary: Sound.\nStrengths: good names.\nConcerns: None.', 'Summary: Sound. Strengths: good names.'],
+    ['**Strengths**\n\nGood names.\n\n**Concerns**\n\nNone.', 'Good names.'], ['### Strengths:\n\nGood names.\n\n**Findings:** None identified.', 'Good names.'],
+    ['### Summary\n\nIt read them again.\n\nNo findings.', 'It read them again.'], ['### 1. Summary\n\nSound.\n\n### 2. Issues\n\n- None.', 'Sound.'],
+    ['### 02-01 Summary\n\nSound.\n\n### 02-01 Concerns\n\nNone.', 'Sound.'], ['**Concerns**\n\nNone.', ''], ['### Concerns\n\n- None identified.', ''], [none, ''],
+  ] as const) assert.equal(of(body), `nothing 0 ${want}`, body);
+  const clean = '\n\n### Concerns\n\nNone.';
+  for (const body of [
+    // our checks: a severity, security, a reviewer that did not see all
+    `### Summary\n\nA HIGH share is tested.${clean}`, `### Strengths\n\nThe token stays in the page.${clean}`, `### Summary\n\nI could not open 02-02.${clean}`,
+    // under another heading or label, after "No findings.", after the line of a label, or with no heading
+    `### Notes\n\nGood names.${clean}`, `### Strengths\n\nGood names.\n\n#### Notes\n\nOne is lost.${clean}`, `### Strengths\n\nGood names.\n\n**Notes**\n\nOne is lost.${clean}`, `Summary: Sound.\n\nOne is lost.${clean}`, `One is lost.${clean}`,
+    '### Summary\n\nNo findings.\n\nThe export also sends the guest\'s e-mail to everyone.', '### Summary\n\nSound.\n\n### Concerns\n\nNone.\n\nOne is lost.', `### Summary of what is wrong with the refund\n\nSound.${clean}`, `### Strengths and weaknesses\n\nSound.${clean}`,
+    // praise, and nobody says that there is nothing
+    '### Summary\n\nSound.',
+  ]) assert.equal(of(body), 'unread 1 ', body);
+  // with a finding the whole rest goes along, as ever
+  assert.equal(of('### Summary\n\nSound.\n\n### Concerns\n\n- **LOW**: one is lost'), 'findings 1 ');
+  // outside the rounds stands no praise of a reviewer
+  assert.equal(readRounds(`### Summary\n\nSound.${clean}\n\n## Codex Review (group 1)\n\n${none}\n`)[0]?.dark.length, 1);
+});
+
 test('a review by group: "No findings." under one plan says nothing about another one, and never that the reviewer saw it', () => {
   const state = (body: string): string => { const r = roundsRead(`## Codex Review (group 1)\n\n${body}\n`); return `${r.state} ${r.parts?.length}`; };
   const lost = 'The migration drops the old table before the copy, so customer records are lost.';
   for (const body of [
     `## 02-01\n\nNo findings.\n\n## 02-02\n\n${lost}`, `### 02-01\n\nNo findings.\n\n### 02-02\n\n${lost}`, `**02-01**\n\nNo findings.\n\n**02-02**\n\n${lost}`, `${lost}\n\n## 02-01\n\nNo findings.`,
     '## 02-01\n\nNo findings.\n\n## 02-02\n\nI could not open this plan.', '## 02-01\n\nNo findings.\n\nI could not open src/prices.ts.', '## 02-01\n\nNo findings.\n\n### 02-02-PLAN.md could not be opened, its payment rules were not reviewed',
-    '## 02-01\n\nNo findings.\n\n## 02-02: a refund can be charged twice', 'No findings. The export also sends the guest\'s e-mail to everyone.', '## 02-01\n\nNo findings.\n\nThe export also sends the guest\'s e-mail to everyone.', '## 02-01\n\n### Summary\n\nThe export sends the guest\'s e-mail to everyone.\n\n### Concerns\n\nNone.', '## 02-01\n\nNo findings.\n\n**The export sends the e-mail of a guest to everyone**',
+    '## 02-01\n\nNo findings.\n\n## 02-02: a refund can be charged twice', 'No findings. The export also sends the guest\'s e-mail to everyone.', '## 02-01\n\nNo findings.\n\nThe export also sends the guest\'s e-mail to everyone.', '## 02-01\n\nNo findings.\n\n**The export sends the e-mail of a guest to everyone**',
     '## 02-01\n\nI only read the first half of it; the rest is unreviewed.\n\nNo findings.',
   ]) assert.equal(state(body), 'unread 1', body);
   for (const body of [none, '## 02-01\n\nNo findings.\n\n## 02-02\n\nNo findings.', '# Plan review of this group of the phase\n\n## 02-01\n\n### Concerns\n\nNone.\n\n### Risk Assessment\n\n**LOW.**\n\n## 02-02\n\n**Concerns**\n\n- No findings.\n\n**Risk — LOW**\n\n---\n']) assert.equal(state(body), 'nothing 0', body);

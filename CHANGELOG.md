@@ -16,6 +16,8 @@ becomes its release notes.
   The planner still reads those words and answers them. When it says that something in them is yours to decide (money, privacy, law, data, rights), you are asked
   before the build. Both stand in the list before the merge.
 - "No findings" under one plan no longer hides what a reviewer wrote about another plan, or that it could not open one.
+- A phase in groups whose review found nothing goes straight on: no check job, no planner, no question. What the reviewer wrote under "Summary" or "Strengths" stands in
+  the list before the merge. Nobody else reads it, so look at it there.
 - A review that is good is never written again, and what you wrote in the file yourself stays when a round is made anew. A round of an earlier run is used again only
   when the code is as it was, and the foreman says so.
 - With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.

@@ -319,15 +319,15 @@ test('with the real gsdt-plan: a planner that ends badly after it finished a gro
   } finally { p.end(); }
 });
 
-test('with the real gsdt-plan: a review that was worked in by hand before the foreman starts, and no plan changed: nobody is asked', { skip }, () => {
+for (const clean of [false, true]) test(`with the real gsdt-plan: a ${clean ? 'clean ' : ''}review that was worked in by hand before the foreman starts, and no plan changed: nobody is asked`, { skip }, () => {
   const p = plannedWorld([]), { w } = p;
   try {
     const round = (part: string, body: string): string => `## Codex Review (${part})\n\n${roundMark(w.pd, '02', part)}\n\n${body}\n`;
-    writeFileSync(`${w.pd}/02-REVIEWS.md`, `# Review\n\n${[1, 2, 3, 4].map((k) => round(`group ${k}`, `- **HIGH**: no test for case ${k}`)).join('\n')}\n${round('seams', 'No findings.')}`);
+    writeFileSync(`${w.pd}/02-REVIEWS.md`, `# Review\n\n${[1, 2, 3, 4].map((k) => round(`group ${k}`, clean ? 'No findings.' : `- **HIGH**: no test for case ${k}`)).join('\n')}\n${round('seams', 'No findings.')}`);
     // a review of the same second as the plans counts as worked in: git keeps whole seconds
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1100);
     for (const c of [['add', '-A'], ['commit', '-qm', 'review']]) assert.equal(spawnSync('git', c, { cwd: w.wt }).status, 0);
-    const r = w.run(['2', '--replan'], [1, 2, 3, 4].map((k) => notMine(`F${k}`)));
+    const r = w.run(['2', '--replan'], clean ? [] : [1, 2, 3, 4].map((k) => notMine(`F${k}`)));
     assert.equal(r.rc, 0, r.err + r.out);
     const two = p.run('2', '--no-wait');
     assert.equal(two.rc, 0, two.out);
@@ -351,6 +351,44 @@ test('with the real gsdt-plan, brave: nobody is asked about the words around the
     assert.match(first.stdin, /F5: these are the reviewer's words beside its numbered findings/);
     assert.doesNotMatch(first.stdin, /F5: leave it out/);
     assert.equal(note?.rests?.F5, 'the plans of this group cover it already');
+  } finally { p.end(); }
+});
+
+test('a clean review of a phase in groups hides no open fault of a plan: the questions are written as ever', { skip }, () => {
+  const p = plannedWorld([]), plan = `${p.w.pd}/02-02-PLAN.md`;
+  try {
+    writeFileSync(`${path.dirname(p.w.wt)}/bin/codex-ways`, JSON.stringify({ 1: 'praise', 2: 'praise', 3: 'praise', 4: 'praise', 5: 'praise' }));
+    writeFileSync(plan, `${readFileSync(plan, 'utf8')}\n## Open: not ready to build\n\n- F104: Two people saving at once lose one bill\n`);
+    assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'an open fault'], { cwd: p.w.wt }).status, 0);
+    p.run('2', '--no-wait');
+    assert.equal(p.jobs()[0], 'prepare');
+  } finally { p.end(); }
+});
+
+for (const brave of [true, false]) test(`with the real gsdt-plan, ${brave ? 'brave' : 'careful'}: clean rounds with praise pay no planner and no new review, ask nobody, and the praise is on the list before the merge`, { skip }, () => {
+  const p = plannedWorld([], brave), root = path.dirname(p.w.wt), main = `${root}/main`;
+  const g = (cwd: string, ...a: string[]): void => { const x = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }); assert.equal(x.status, 0, x.stderr); };
+  const planned = (): number => readdirSync(p.w.stub).filter((f) => f.startsWith('call-planner-')).length;
+  try {
+    writeFileSync(`${root}/bin/codex-ways`, JSON.stringify({ 1: 'praise', 2: 'praise', 3: 'praise', 4: 'praise', 5: 'praise-long' }));
+    const one = p.run('2', '--no-wait');
+    assert.equal(one.rc, 0, one.out);
+    assert.doesNotMatch(one.out, /gsdt-foreman answer/);
+    assert.deepEqual([p.jobs(), planned(), p.codex()], [['execute'], 0, 5]);
+    // every late step is done: only the finish is open
+    writeFileSync(`${main}/.gsd.conf`, readFileSync(`${main}/.gsd.conf`, 'utf8').replace('foreman_until = execute\n', 'acceptance = off\nfilm = off\ntest = true\n'));
+    g(main, 'commit', '-qam', 'conf');
+    g(main, 'push', '-q', 'origin', 'main');
+    g(p.w.wt, 'merge', '-q', '--no-edit', 'main');
+    for (const [f, t] of [['VERIFICATION', 'status: passed'], ['UAT', 'status: complete'], ['REVIEW', 'status: clean'], ['SECURITY', 'status: verified\nthreats_open: 0'], ['VALIDATION', 'status: complete\nnyquist_compliant: true']] as const) writeFileSync(`${p.w.pd}/02-${f}.md`, `---\n${t}\n---\n`);
+    g(p.w.wt, 'add', '.');
+    g(p.w.wt, 'commit', '-qm', 'checked');
+    const two = p.run('2', '--no-wait');
+    assert.equal(two.rc, 3, two.out);
+    assert.match(two.out, /Merge [\s\S]*beside "nothing found"[^\n]*\n\s+- group 1: Sound: call \d read it all\. - Good names\.[^\n]*\n\s+- group 2: [\s\S]*- seams: Sound[\s\S]*1\. Yes, merge it/);
+    // one of them wrote much: the list says that it goes on, and where
+    assert.match(two.out, /- seams: Sound: call 5[^\n]{1000,1200}… \(goes on in 02-REVIEWS\.md\)\n/);
+    assert.deepEqual([p.jobs(), planned(), p.codex()], [['execute'], 0, 5], 'and nothing was paid since');
   } finally { p.end(); }
 });
 
