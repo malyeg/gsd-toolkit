@@ -137,7 +137,7 @@ and `patterns`. Apply the guidance to the task and record justified exceptions.
 ### skills/gsdt-flow/SKILL.md
 <12283 chars sha1 de8e81a4a2271246207cd98632a3f332e541ecad>
 ### skills/gsdt-flow/steps.md
-<46654 chars sha1 7ac8f078b3d112fbd349e48a58f284c8c4e580e0>
+<46896 chars sha1 959e794b3e92c1da77568533544201a80a14e1ff>
 ### skills/gsdt-idea/SKILL.md
 <5185 chars sha1 798d9436ec0623b6ee7b0e93424e77fc4f72e9d9>
 ### skills/gsdt-quality/SKILL.md

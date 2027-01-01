@@ -90,7 +90,8 @@ environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
 `moves: <page> | <css selector> | <what>` for a spot that changes by itself
-(4 digits after "Order:", record number, date and time after "Sent"), and
+(4 digits after "Order:", record number, date and time after "Sent";
+what is not known to be good is compared as it is), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
@@ -224,7 +225,8 @@ environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
 `moves: <page> | <css selector> | <what>` for a spot that changes by itself
-(4 digits after "Order:", record number, date and time after "Sent"), and
+(4 digits after "Order:", record number, date and time after "Sent";
+what is not known to be good is compared as it is), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
@@ -360,7 +362,8 @@ environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
 `moves: <page> | <css selector> | <what>` for a spot that changes by itself
-(4 digits after "Order:", record number, date and time after "Sent"), and
+(4 digits after "Order:", record number, date and time after "Sent";
+what is not known to be good is compared as it is), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
@@ -496,7 +499,8 @@ environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
 `moves: <page> | <css selector> | <what>` for a spot that changes by itself
-(4 digits after "Order:", record number, date and time after "Sent"), and
+(4 digits after "Order:", record number, date and time after "Sent";
+what is not known to be good is compared as it is), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
@@ -662,7 +666,8 @@ environment and never written to a report.
 In <P>-LAYOUT.md: `main_button: /path = Text` (or css=<selector>, or none),
 `expect: /path = text on the page`, `app: <folder with Playwright>`, and
 `moves: <page> | <css selector> | <what>` for a spot that changes by itself
-(4 digits after "Order:", record number, date and time after "Sent"), and
+(4 digits after "Order:", record number, date and time after "Sent";
+what is not known to be good is compared as it is), and
 `waive: <check> | <page> | <width> | <target> | <reason>` for a finding the
 user accepts.
 
