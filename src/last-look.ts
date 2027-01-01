@@ -86,6 +86,14 @@ export function lastLeft(pd: string, P: string): { left: Left[]; broken: string[
   return { left, broken };
 }
 
+/** What the file still asks the owner, in whatever state it is: while there is any, nobody looks again, or the question would be gone. `broken` = the
+    entries that cannot be read, when one of them may be such a question, or stands beside one. */
+export function waiting(pd: string, P: string): { open: string[]; broken: string[] } {
+  const { left, broken } = lastLeft(pd, P), open = toAsk(left).map((x) => x.id);
+  const asks = broken.length > 0 && readFileSync(`${pd}/${P}${LAST_LOOK_SUFFIX}`, 'utf8').split(/^## /m).slice(1).some((x) => broken.includes(/^\S*/.exec(x)?.[0] || '?') && /^(screen|lost|owner):/m.test(x) && !/^owner: *as it is/m.test(x));
+  return { open, broken: open.length > 0 || asks ? broken : [] };
+}
+
 /** Of the plans of a clash the one that is built last, by the waves: before it a test of all of them cannot be written. `waits` = those
     that nothing makes run before it yet (one wave is built side by side); circle = it cannot wait for them, for they wait for it. */
 export function builtLast(d: PlanData, plans: number[]): { plan: string; waits: string[]; circle: boolean } | null {

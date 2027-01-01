@@ -2321,3 +2321,31 @@ test('gsdt-plan --last-look: two --add in one group: another change of a screen 
   assert.match(r.err, /L2 is not added/);
   assert.equal(lookText(w), before);
 });
+
+// an open question to the owner is in the file: whatever the command says, nobody looks again, and nothing is written
+const noLook = (w: World, args: string[], rc: number, words: RegExp): void => {
+  const before = lookText(w), at = sh(w.wt, 'git', ['rev-parse', 'HEAD']).toString(), r = w.run(['2', '--last-look', ...args], [{ readers: { together: [SILENT, SILENT] } }], logs(w));
+  assert.deepEqual(readdirSync(w.stub).filter((f) => /^call-/.test(f)), [], `no AI run: ${r.out}`);
+  assert.equal(r.rc, rc, r.err + r.out);
+  assert.match(r.out + r.err, words);
+  assert.equal(lookText(w), before, 'byte for byte as before');
+  assert.equal(sh(w.wt, 'git', ['rev-parse', 'HEAD']).toString(), at);
+  assert.match(w.flow(), /^step=last-look$/m);
+};
+test('gsdt-plan --last-look: an --as-is that is written down already, alone: no new look, and the other question stays open', () => {
+  const { w } = screensWorld(), args = ['--as-is', 'L2: fine for now'];
+  ADDS(w);
+  const r = w.run(['2', '--last-look', ...args], [], logs(w));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(lookText(w), /as it is: "fine for now"/);
+  for (const dry of [[], ['--dry-run']]) noLook(w, [...args, ...dry], 0, /written down already\. The last look is over, and nobody looks again: the owner has to answer L1 [\s\S]*step=last-look/);
+});
+for (const [what, spoil] of [['another entry', (t: string): string => t.replace(/^lost: [^\n]*\n(?![\s\S]*^lost: )/m, '')], ['the question itself', (t: string): string => t.replace(/^lost: [^\n]*\n/gm, '')]] as const) test(`gsdt-plan --last-look: an open question, and ${what} cannot be read: no new look over it`, () => {
+  const { w } = screensWorld();
+  ADDS(w);
+  const text = spoil(lookText(w));
+  assert.notEqual(text, lookText(w));
+  write(path.join(w.pd, '02-LAST-LOOK.md'), text);
+  commit(w, '2030-01-05T00:00:00Z');
+  noLook(w, [], 1, /nobody looks again: [^\n]*L2 of [^\n]*cannot be read[^\n]*put it back/);
+});

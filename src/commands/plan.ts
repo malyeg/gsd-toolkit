@@ -27,7 +27,7 @@ import { claudeHome, compactions } from '../compactions.ts';
 import { joinSaid, rulesLook } from '../plan-rules.ts';
 import type { Rules } from '../plan-rules.ts';
 import type { Left as Open, Unsure } from '../last-look.ts';
-import { LAST_LOOK_SUFFIX, NOT_ADDED, builtLast, lastLeft, lastLook, lastLookText, lookHead, mustHaves, toAsk, unsureWords } from '../last-look.ts';
+import { LAST_LOOK_SUFFIX, NOT_ADDED, builtLast, lastLeft, lastLook, lastLookText, lookHead, mustHaves, toAsk, unsureWords, waiting } from '../last-look.ts';
 import { selfArgv, spawnSyncX, normalizePath } from '../spawn.ts';
 import { err } from '../stdio.ts';
 import { putWhole } from '../foreman-leave.ts';
@@ -633,9 +633,19 @@ async function plan(a: Args): Promise<number> {
   const f0 = flowStep(top, n, a.ui);
   if (f0.step !== want) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
   const lookFile = `${pd}/${P}${LAST_LOOK_SUFFIX}`, asked = a.last && lastLook(pd, P).state === 'ask' ? lastLeft(pd, P).left : [], openLooks = toAsk(asked).map((x) => x.id);
-  if (openLooks.length > 0 && a.looks.length === 0) die(`the last look is over, and nobody looks again: the owner has to answer ${openLooks.join(', ')} of ${P}${LAST_LOOK_SUFFIX} (--add "${openLooks[0]}: <their words>" or --as-is "${openLooks[0]}: <their words>")`);
+  const given0 = a.looks.length;
   // written down by a run that stopped after it
   a.looks = a.looks.filter((o) => o.add || openLooks.includes(o.id) || asked.find((x) => x.id === o.id)?.screen?.owner !== `as it is: "${o.words}"`);
+  // the one rule: while the file asks the owner anything, no look starts. Past here the command mends what they want (--add), writes their word (--as-is), or looks at plans that wait for no answer
+  const waits = a.last ? waiting(pd, P) : { open: [], broken: [] };
+  if (waits.broken.length > 0 || (waits.open.length > 0 && a.looks.length === 0)) {
+    const over = 'the last look is over, and nobody looks again: ', file = `${P}${LAST_LOOK_SUFFIX}`, first = waits.open[0];
+    if (waits.broken.length > 0) die(`${over}${waits.broken.join(', ')} of ${file} cannot be read, and the file asks the owner something. Repair the entry or put it back (git log -p -- ${pl.rel(lookFile)}), then run this again`);
+    const words = `${over}the owner has to answer ${waits.open.join(', ')} of ${file} (--add "${first}: <their words>" or --as-is "${first}: <their words>")`;
+    if (given0 === 0) die(words);
+    say(`What you gave is written down already. ${words.charAt(0).toUpperCase()}${words.slice(1)}\n  next: step=${f0.step} (gsdt-flow-next ${n})`);
+    return 0;
+  }
   for (const o of a.looks) if (!openLooks.includes(o.id)) usage(`${P}${LAST_LOOK_SUFFIX} asks nothing about ${o.id}${openLooks.length > 0 ? `: ${openLooks.join(', ')}` : ''}`);
   const said1 = asked.map((x) => { const o = a.looks.find((y) => y.id === x.id && !y.add); return o === undefined || x.screen === undefined ? x : { ...x, screen: { ...x.screen, owner: `as it is: "${o.words}"` } }; });
   const adds = a.looks.filter((o) => o.add), leftNow = said1.filter((x) => !adds.some((o) => o.id === x.id));
