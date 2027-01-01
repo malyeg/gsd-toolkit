@@ -233,6 +233,21 @@ export function putSpots(hits: ({ own: string; from: number; to: number; put: st
   });
   return n;
 }
+/**
+ * Draw the surroundings of the changed texts anew. The edge of a letter may lie one dot outside its box (seen on Linux): the browser does not wipe that dot
+ * when the text changes, and a leftover of the old value would stand in the picture for comparing. A wide outline for one frame makes it wipe there; it moves nothing.
+ */
+export async function wipeSpots(): Promise<void> {
+  const w = window, els: any[] = [...new Set((w.__gsdtPut ?? w.__gsdtWipe ?? []).map((p: any) => p.x.parentElement).filter(Boolean))];
+  delete w.__gsdtWipe;
+  if (els.length === 0) return;
+  const frame = (): Promise<void> => new Promise((r) => { const late = setTimeout(r, 500); w.requestAnimationFrame(() => w.requestAnimationFrame(() => { clearTimeout(late); r(); })); });
+  const was = els.map((e) => e.getAttribute('style'));
+  for (const e of els) e.style.setProperty('outline', '12px solid rgba(127,127,127,.5)', 'important');
+  await frame();
+  els.forEach((e, i) => { if (was[i] === null) e.removeAttribute('style'); else e.setAttribute('style', was[i]); });
+  await frame();
+}
 /** Put the page back. true = every spot still held its fixed text, so the picture shows it. */
 export function backSpots(): boolean {
   const list = window.__gsdtPut ?? [];
@@ -241,6 +256,7 @@ export function backSpots(): boolean {
     if (x.nodeValue !== now || !x.isConnected) { held = false; continue; }
     if (now !== was) x.nodeValue = was;
   }
+  window.__gsdtWipe = window.__gsdtPut;
   delete window.__gsdtPut;
   delete window.__gsdtRead;
   return held;

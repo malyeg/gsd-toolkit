@@ -21,7 +21,7 @@
 // `task` and `signin` hold one JSON object each (src/ui.ts TaskDef).
 import { captureDigest, COMPARE, comparedFile } from './capture.ts';
 import { onlyNoise } from './png.ts';
-import { backSpots, putSpots, readSpot, readSpots, spotHit, spotOnPage } from './spots.ts';
+import { backSpots, putSpots, readSpot, readSpots, spotHit, spotOnPage, wipeSpots } from './spots.ts';
 import type { Spot, SpotText } from './spots.ts';
 import { createStateObserver } from './ui-state-probes.ts';
 import { inspectLayout, rememberAction } from './ui-probes.ts';
@@ -556,10 +556,12 @@ async function snap(page: PwPage, job: Job, conf: Conf, file: string, fullPage: 
         if (hits.some((h) => h !== null)) n += await page.evaluate(putSpots, hits);
       }
       if (n > 0) {
+        await page.evaluate(wipeSpots);
         fs.mkdirSync(path.dirname(twin), { recursive: true });
         await page.screenshot({ path: twin, fullPage, animations: 'disabled' });
       }
     } catch { n = -1; } finally { held = await page.evaluate(backSpots).catch(() => false); }
+    await page.evaluate(wipeSpots).catch(() => {}); // and the next real picture holds nothing of the fixed text
     if (n === 0) break;
     if (n > 0 && held) break;
     fs.rmSync(twin, { force: true }); // the page changed a spot meanwhile (a clock that ticks): once more
