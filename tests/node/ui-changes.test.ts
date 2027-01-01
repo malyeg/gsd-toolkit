@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { uiApprovalState, uiCodeState, uiGate, uiNewSinceYes } from '../../src/ui.ts';
+import { phaseProof } from '../../src/proof.ts';
 import { gsdt, git, tmp, write } from './g1-helpers.ts';
 import { uiFixAll, uiFixCheck } from './ui-fixture.ts';
 
@@ -47,12 +48,19 @@ test('nothing visible keeps the yes; a change that a user sees goes to the owner
   p.save('src/app.js', '2\n'); p.ui('look');
   p.answer('nothing visible: only a name in the code');
   assert.equal(p.gate(), '');
+  assert.ok(phaseProof({ main: p.repo, checkout: p.repo, phase: { pd: p.dir, p: '05', n: '5' } as never }).notTested.some((x) => x.includes('called invisible: src/app.js: only a name in the code')));
   p.save('src/app.js', '3\n');
   assert.match(p.gate(), /no line/, 'another state of the file is another change');
   p.ui('look');
   p.answer('no picture: the error at a lost line says Try again');
   assert.deepEqual(uiNewSinceYes(p.dir, '05'), ['in no picture: src/app.js: the error at a lost line says Try again']);
   assert.match(p.gate(), /^ui-approve\|stale\|/);
+  assert.match(p.ui('sheet').out, /in no picture — tell the user[\s\S]*Try again \(src\/app\.js\)/);
+  const sheet = (): string => read(`${p.dir}/05-SHOTS/index.html`);
+  assert.match(sheet(), /<b>in no picture<\/b>: the error at a lost line says Try again/);
+  p.ui('sheet');
+  assert.equal(sheet().split('Changed since your last yes').length, 2, 'once');
+  assert.ok(phaseProof({ main: p.repo, checkout: p.repo, phase: { pd: p.dir, p: '05', n: '5' } as never }).notTested.every((x) => !x.includes('Try again')));
   p.yes();
   assert.equal(p.gate(), '');
   assert.equal(uiApprovalState(p.dir, '05'), 'ok');

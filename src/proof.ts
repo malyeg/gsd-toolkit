@@ -19,6 +19,7 @@ import { hasLastLook, lastLeft, lastLookSaid, unsureWords } from './last-look.ts
 import { planProgress, roadmapPhaseTitle } from './roadmap.ts';
 import { relUnder } from './spawn.ts';
 import { uatResults } from './uat.ts';
+import { invisibleChanges } from './ui-changes.ts';
 import { shortConfIn, uiAgree, uiApprovalState, uiCheckState, uiCodeState, uiEvidence, uiExempt, uiFm, uiGate, uiGates, uiPhaseScreens, uiStepCmd } from './ui.ts';
 
 export const PROOF_SUFFIX = '-PROOF.md';
@@ -434,6 +435,7 @@ export function phaseProof(o: ProofInput): PhaseProof {
   const agree = screens && !landed ? uiAgree(checkout, pd, p, true) : null;
   // the verdict of the owner test is about this code, good or bad
   let ownerNow = false;
+  for (const x of invisibleChanges(pd, p)) notTested.push(`changed after a yes to the screens and called invisible: ${x.file}: ${x.words} (${x.checked})`);
   if (agree?.open && uiGates(main) === 'off') row('screens', 'open', agree.why, '', `gsdt-flow-next ${n}`);
   else if (screens && uiGates(main) === 'off') {
     row('screens', 'off', 'ui_gates = off');

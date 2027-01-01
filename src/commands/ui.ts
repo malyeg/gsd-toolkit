@@ -75,7 +75,7 @@ import { held, splitLook } from '../look-split.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, sheetListed, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
 import { approvedPictures, preserveApproval, saveGallery } from '../gallery.ts';
 import { COMPARE } from '../capture.ts';
-import { builtLines, CHANGES_SUFFIX, uiChangesProblem, uiChangesWrite } from '../ui-changes.ts';
+import { builtLines, CHANGES_SUFFIX, changesOnSheet, unseenChanges, uiChangesProblem, uiChangesWrite } from '../ui-changes.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
 class Quit extends Error {
@@ -531,7 +531,7 @@ function run(argv: string[]): number {
   function approvalGallery(mode: 'show' | 'preview' | 'approve'): { sheet: string; record: string } {
     const sheet = path.join(SHOTS_DIR, 'index.html');
     const html = readFileSync(sheet, 'utf8');
-    const withAccept = acceptSheetApply(html, acceptSheetBlock(PD, P));
+    const withAccept = acceptSheetApply(changesOnSheet(html, PD, P), acceptSheetBlock(PD, P));
     if (withAccept !== html) writeFileSync(sheet, withAccept);
     const cap = uiFm(CHECK_MD, 'capture');
     const gallery = saveGallery(repoDir, PD, P, cap);
@@ -742,7 +742,8 @@ function run(argv: string[]): number {
         die(`could not open the capture gallery: ${(e as Error).message}`);
       }
       echo(sheet);
-      const off = putOffItems(PD, P);
+      const off = putOffItems(PD, P), unseen = unseenChanges(PD, P);
+      if (unseen.length > 0) err(`Changed since the last yes, and in no picture — tell the user at the yes:\n${unseen.map((x) => `  - ${x.words} (${x.file})\n`).join('')}`);
       if (off.length > 0) err(`Found and left out of this phase — tell the user at the yes:\n${off.map((x) => `  - ${x}\n`).join('')}`);
       if (process.stdout.isTTY) {
         const opener = WIN ? 'explorer' : commandOnPath('open') ? 'open' : commandOnPath('xdg-open') ? 'xdg-open' : '';

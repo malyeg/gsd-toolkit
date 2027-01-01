@@ -125,3 +125,17 @@ gets a new line.
   }
   return open;
 }
+
+const START = '<!-- gsdt-changes:start -->', END = '<!-- gsdt-changes:end -->';
+/** The sheet with what a user sees of the changes since the yes, on top; an older block is replaced. */
+export function changesOnSheet(html: string, pd: string, p: string): string {
+  const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const a = html.indexOf(START), b = html.indexOf(END);
+  const bare = a >= 0 && b > a ? html.slice(0, a) + html.slice(b + END.length).replace(/^\n/, '') : html;
+  const seen = current(pd, p).filter((x) => x.kind === 'no picture' || x.kind === 'shown');
+  if (seen.length === 0) return bare;
+  const li = seen.map((x) => `<li><b>${x.kind === 'shown' ? 'in a picture' : 'in no picture'}</b>: ${esc(x.words)} (${esc(x.file)})</li>`).join('');
+  const block = `${START}\n<p class="part">Changed since your last yes</p>\n<ul>${li}</ul>\n${END}\n`;
+  const st = bare.indexOf('<span class="status">'), from = st >= 0 ? st : bare.indexOf('<body>'), nl = from < 0 ? -1 : bare.indexOf('\n', from);
+  return nl < 0 ? block + bare : bare.slice(0, nl + 1) + block + bare.slice(nl + 1);
+}
