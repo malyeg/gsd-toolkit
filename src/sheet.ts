@@ -3,7 +3,7 @@
 import { lf } from './common.ts';
 
 export type Paper = { path: string; text: string };
-export type SheetInput = { /** 11-10 */ plan: string; text: string; items: { id: string; text: string }[]; /** the files under <context>, without the SUMMARYs */ papers: Paper[]; summaries: Paper[];
+export type SheetInput = { /** 11-10 */ plan: string; text: string; items: { id: string; text: string }[]; /** the files under <context>, without the SUMMARYs */ papers: Paper[]; summaries: Paper[]; /** files under <context> that are not there */ gone?: string[];
   /** a code file of the worktree, null = not there */ read: (path: string) => string | null; /** letters */ most: number };
 export type Sheet = { text: string; missing: string[]; /** still longer than `most` with all dropped that may be */ over: boolean };
 
@@ -46,9 +46,11 @@ const pagesIn = (plan: string): string[] | null => {
   return line === undefined ? null : [...line.matchAll(/"## (Page: [^"]+)"/g)].map((m) => m[1] as string);
 };
 const plain = (x: string): string => x.replace(/`/g, '').toLowerCase();
-/** Of the UI-SPEC: what holds for all pages, and the pages of this plan, whole. A plan without a page gets none. */
+/** Of the UI-SPEC: what holds for all pages, and the pages of this plan, whole. A plan without a page gets none. One that has no
+ *  page headings cannot be cut: a plan that names a row of it gets all of it. */
 export function uiPart(plan: string, ui: string): { text: string; taken: string[]; missing: string[] } {
   const pages = pagesIn(plan), all = sections(ui);
+  if (!all.some((s) => /^Page:/i.test(s.head)) && /(?<![\w#])UI#\d/.test(plan)) return { text: lf(ui).trim(), taken: all.map((s) => s.head), missing: [] };
   if (pages === null) return { text: '', taken: [], missing: [] };
   const mine = all.filter((s) => s.head === 'Shared' || pages.some((p) => plain(p) === plain(s.head)));
   return { text: mine.map((s) => s.text).join('\n\n'), taken: mine.map((s) => s.head), missing: pages.filter((p) => !all.some((s) => plain(p) === plain(s.head))).map((p) => `"## ${p}" in the UI-SPEC`) };
@@ -56,7 +58,7 @@ export function uiPart(plan: string, ui: string): { text: string; taken: string[
 
 /** the code files that the tasks say to read first, each once; the papers among them are what the sheet stands in for */
 export const plannedReads = (plan: string): string[] => [...new Set([...lf(plan).matchAll(/<read_first>([\s\S]*?)<\/read_first>/g)]
-  .flatMap((m) => (m[1] as string).split(/[,\n]/)).map((x) => x.trim().replace(/^[-@][ \t]*|`/g, '')).filter((x) => x !== '' && !x.startsWith('.planning/')))];
+  .flatMap((m) => (m[1] as string).split(/[,\n]/)).map((x) => x.trim().replace(/^[-@][ \t]*|`/g, '')).filter((x) => x !== '' && !/^\.planning\/.*\.md$/i.test(x)))];
 const made = (plan: string): string[] => (/^files_modified:[ \t]*\[(.*)\]/m.exec(lf(plan))?.[1] ?? '').split(',').map((x) => x.trim().replace(/^["']|["']$/g, ''));
 /** what a file offers others: its exports, or the outer functions and constants of a script that exports nothing */
 function offers(ls: string[]): string[] {
@@ -87,20 +89,21 @@ export function codePart(plan: string, read: SheetInput['read']): { text: string
 function leftBy(s: Paper): string {
   const t = lf(s.text), front = /^---\n([\s\S]*?)\n---/.exec(t)?.[1] ?? '';
   const key = (k: string): string => new RegExp(`^${k}:.*(?:\\n(?:[ \\t]+|- ).*)*`, 'm').exec(front)?.[0] ?? '';
-  const other = sections(t).find((x) => /^deviations/i.test(x.head))?.text.replace(/^##/, '###') ?? '';
+  const other = sections(t).find((x) => /\bdeviations?\b/i.test(x.head))?.text.replace(/^##/, '###') ?? '';
   return [`### ${base(s.path)}`, key('provides'), key('key-decisions'), key('patterns-established'), other].filter((x) => x !== '').join('\n');
 }
 
 const LOOK = 'Open one of them only when this sheet and the plan leave a question open, and then only the part you need, by its heading.';
 export function sheetOf(o: SheetInput): Sheet {
   const ui = o.papers.find((p) => /-UI-SPEC\.md$/i.test(p.path)), ids = sheetIds(o.text, o.items, o.papers), screens = uiPart(o.text, ui?.text ?? ''), code = codePart(o.text, o.read);
-  const missing = [...ids.missing, ...screens.missing, ...code.missing];
+  const missing = [...ids.missing, ...screens.missing, ...code.missing, ...(o.gone ?? []).map((f) => `${f}, which the plan lists under <context>`)];
   const rest = o.papers.map((p) => {
     const heads = sections(p.text).map((s) => s.head).filter((h) => p !== ui || !screens.taken.includes(h));
     return `- ${p.path} (${p.text.length} letters): ${heads.length === 0 ? 'no headings' : heads.join(', ')}`;
   });
-  const names = o.summaries.map((s) => base(s.path)).join(', '), before = o.summaries.map(leftBy).join('\n\n');
-  const make = (drop: 0 | 1 | 2): string => [
+  const before = o.summaries.map(leftBy);
+  /** without the first `cut` earlier plans: the last ones are the nearest */
+  const make = (cut: number, places = true): string => [
     `# Sheet of plan ${o.plan}`,
     'Made by code from the papers and the code as they are now. It stands in for the files that the plan lists under <context>, and for reading the whole files under <read_first>. A file that you change you read before you change it. The plan itself you read whole.',
     '# 1. What the numbers in the plan say',
@@ -108,15 +111,15 @@ export function sheetOf(o: SheetInput): Sheet {
     '# 2. The screens',
     screens.text || 'This plan names no page of the UI-SPEC.',
     '# 3. The code',
-    [code.text || 'The plan names no file to read first.', drop < 2 ? code.places : 'Left out, it was too long: the lines around the places that the plan names. Open those places yourself.'].filter((x) => x !== '').join('\n\n'),
+    [code.text || 'The plan names no file to read first.', places ? code.places : 'Left out, it was too long: the lines around the places that the plan names. Open those places yourself.'].filter((x) => x !== '').join('\n\n'),
     '# 4. What earlier plans left you',
-    drop > 0 && before !== '' ? `Left out, it was too long: what earlier plans left you. Read ${names}: provides, key-decisions, and "Deviations from Plan".` : before || 'This plan waits for no other.',
+    [...(cut > 0 ? [`Left out, it was too long: what these earlier plans left you. Read in ${o.summaries.slice(0, cut).map((s) => base(s.path)).join(', ')}: provides, key-decisions, and "Deviations from Plan".`] : []), ...before.slice(cut)].join('\n\n') || 'This plan waits for no other.',
     '# 5. What is not in this sheet',
     rest.length === 0 ? 'Nothing: the plan lists no other paper.' : `${LOOK}\n${rest.join('\n')}`,
     '# 6. Not found',
     missing.length === 0 ? 'Nothing: every number and every place was found.'
       : `The plan names these, and code could not find them. Look them up yourself before you build on them.\n${missing.map((x) => `- ${x}`).join('\n')}\n\nCopy this line into your SUMMARY, under "Issues Encountered":\nSheet: not found: ${missing.join('; ')}`,
   ].join('\n\n') + '\n';
-  const text = [make(0), make(1), make(2)].find((x) => x.length <= o.most) ?? make(2);
+  const last = make(before.length, false), text = [...[0, ...before.map((_x, i) => i + 1)].map((cut) => make(cut)), last].find((x) => x.length <= o.most) ?? last;
   return { text, missing, over: text.length > o.most };
 }

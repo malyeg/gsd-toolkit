@@ -86,6 +86,7 @@ becomes its release notes.
 - What a late code review finds is no longer hidden by the fixes of an older review. Verify-work opens again only for an unclear line that the last walk did not have.
 - Your no to the screens is written down in your words (`gsdt-ui repair <N> --by "<who: their words>"`) and counts as a repair round.
 - After secure, one full live audit is enough for a retest of the mends. A changed layout still asks for a full one.
+- A test, used by no command yet: `gsdt-sheet <plan>` makes a short sheet of a plan for the builder that builds it, by code and without AI: what the numbers in the plan say, its screens, the code it touches and what earlier plans left. It says what it left out and what it did not find.
 
 ## 0.49.0
 

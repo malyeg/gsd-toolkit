@@ -1,6 +1,6 @@
 # A short sheet for each builder
 
-State: design, 2027-01-02. It is built for the test only, on a branch of its own. It is merged only when the test is good and the owner has said yes to a builder of our own.
+State: design, 2027-01-02. It will be built for the test only, on a branch of its own. It is merged only when the test is good and the owner has said yes to a builder of our own.
 
 ## The problem
 
@@ -32,7 +32,7 @@ What a plan already holds: the decisions of CONTEXT (`D-…`) word for word, and
 
 **1. One sheet for each plan, made by code, no AI.** `gsdt-sheet <plan>` writes it beside the repo's git data (never committed) and prints its path. The builder runs it as its first step, so the code places are those of now, also for files that an earlier plan made.
 
-In it, in this order, 45,000 letters at most:
+In it, in this order, 60,000 letters at most (first 45,000: then no big plan had room for what earlier plans left). When it is too long it drops the earlier plans, the first ones first, and then the lines around the places, and says so:
 1. The sentences behind each number the plan names (`AC#`, `EDGE#`, `NOT#`, `EX-`, `UI#`, threats), word for word.
 2. Of UI-SPEC: "Shared", and the pages of this plan, whole, with the words in each language.
 3. The code: of each file in `read_first` its path, size, exports with their line, and the lines around each place that the plan names. The builder opens the parts it needs. A file it will change it reads before it changes it, as now.

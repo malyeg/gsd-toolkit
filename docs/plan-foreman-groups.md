@@ -77,4 +77,18 @@ No finding was lost either way. But the one job is less careful about whose deci
 
 A smaller number than 40 does not help: also jobs with 35 and 43 filled their memory once. The plans and the code fill it, not the count.
 
-The groups ask the owner more. Whether a mend that only restores what was agreed has to be asked at all is open, and the owner's to decide.
+### A mend that only brings back what was agreed (the owner's yes of 2027-01-02, built together with the piece above)
+
+The groups ask the owner more: 20 questions, not 12. Some of them ask about something that the owner has already agreed. So in a brave phase such a mend is made without asking, also when the check job says that it is about data, rights or the product. It stands in the list before the merge.
+
+It is made without asking only when **all** of these hold:
+
+- the phase is brave now;
+- the check job says: changes nothing agreed, adds nothing, is sure, and recommends the mend;
+- it is not about security;
+- it names the agreed sentence that it brings back by its number (`AC#`, `EDGE#`, `D-…`, `UI#`), and code finds that number in the papers;
+- it does not delete or change stored data, and needs no new database step.
+
+Something missing, odd or unsure: ask. So these stay as today: security is asked, anything new is asked, and everything in a careful phase is asked.
+
+The planner stays the second net: when it finds that the owner has to decide, it says "THE OWNER DECIDES:" and changes nothing. The line in the list says what was found, which agreed sentence it brings back, and what was changed.

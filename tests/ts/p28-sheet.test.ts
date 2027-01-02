@@ -55,8 +55,15 @@ test('uiPart: what holds for all pages and the pages of this plan, whole; the ot
   assert.equal(uiPart(PLAN.replace(/^Of 11.*$/m, ''), UI).text, '');
 });
 
+test('uiPart: a UI-SPEC without page headings is taken whole by a plan that names a row of it, and only then', () => {
+  const flat = '# UI\n\nintro\n\n## States\n\nslow\n', none = PLAN.replace(/^Of 11.*$/m, '');
+  assert.deepEqual(uiPart(none, flat), { text: '# UI\n\nintro\n\n## States\n\nslow', taken: ['States'], missing: [] });
+  assert.equal(uiPart(none.replace('UI#8', 'x'), flat).text, '');
+});
+
 test('plannedReads: the code files of all tasks, each once, and never a paper', () => {
   assert.deepEqual(plannedReads(PLAN), ['server/costs.ts', 'src/gone.ts', 'server/new.ts']);
+  assert.deepEqual(plannedReads('<read_first>a/b.ts,\n- `c/d.ts`,, @a/b.ts</read_first>'), ['a/b.ts', 'c/d.ts']);
 });
 
 test('codePart: exports with their lines, the lines around each place, what is to be made, and what is not there', () => {
@@ -69,6 +76,11 @@ test('codePart: exports with their lines, the lines around each place, what is t
   assert.match(r.text, /server\/new\.ts: this plan makes it/);
   assert.match(r.places, /server\/costs\.ts:3\n1: import x[\s\S]*5: export function/);
   assert.deepEqual(r.missing, ['src/gone.ts, which the plan says to read first', 'server/costs.ts:900 (the file has 8 lines)']);
+  // a script that exports nothing offers its outer functions; line 0 is no line; a place in a file that is not there is told
+  const s = codePart('<read_first>s/run.mjs</read_first> see s/run.mjs:0 and s/no.ts:4', (f) => (f === 's/run.mjs' ? 'function go() {\n  const x = 1;\n}\n' : null));
+  assert.match(s.text, /^1: function go\(\) \{$/m);
+  assert.doesNotMatch(s.text, /const x/);
+  assert.deepEqual(s.missing, ['s/run.mjs:0 (the file has 3 lines)', 's/no.ts:4 (there is no such file)']);
 });
 
 test('sheetOf: all parts, what is left out with its headings, and what code could not find, also when there is nothing', () => {
@@ -87,12 +99,29 @@ test('sheetOf: all parts, what is left out with its headings, and what code coul
   assert.match(clean.text, /# 6\. Not found\n\nNothing: every number and every place was found\./);
 });
 
+test('sheetOf: a listed file that is not there is told; a style file of a sketch is code, not a paper', () => {
+  const s = sheetOf(input({ gone: ['.planning/phases/11-x/11-02-SUMMARY.md'], text: PLAN.replace('src/gone.ts', '.planning/sketches/005/layout.css'), read: (f) => (f.endsWith('.css') ? '.a {}\n' : COSTS) }));
+  assert.equal(s.missing.includes('.planning/phases/11-x/11-02-SUMMARY.md, which the plan lists under <context>'), true);
+  assert.match(s.text, /^### \.planning\/sketches\/005\/layout\.css — 1 lines/m);
+  assert.match(sheetOf(input({ summaries: [{ path: 'a/01-01-SUMMARY.md', text: '---\nx: y\n---\n\n## Decisions and deviations from plan\n\nother way\n' }] })).text, /other way/);
+});
+
+test('sheetOf: too long, it drops the earlier plans from the first on, one by one, and names them', () => {
+  const sum = (n: string): { path: string; text: string } => ({ path: `p/11-0${n}-SUMMARY.md`, text: `---\nprovides:\n  - ${n.repeat(3000)}\n---\n` });
+  const all = [sum('1'), sum('2'), sum('3')], whole = sheetOf(input({ summaries: all })).text.length, s = sheetOf(input({ summaries: all, most: whole - 1000 }));
+  assert.doesNotMatch(s.text, /1111/);
+  assert.match(s.text, /2222[\s\S]*3333/);
+  assert.match(s.text, /it was too long: what these earlier plans left you\. Read in 11-01-SUMMARY\.md: provides/);
+  assert.equal(s.text.length <= whole - 1000, true);
+});
+
 test('sheetOf: too long, it drops the earlier plans, then the lines around places, never a number, a screen or what was not found', () => {
   const long = { path: '.planning/phases/11-x/11-01-SUMMARY.md', text: `---\nprovides:\n  - ${'z'.repeat(3000)}\n---\n` };
   const whole = sheetOf(input({ summaries: [long] })).text.length, a = sheetOf(input({ summaries: [long], most: whole - 1 }));
   assert.doesNotMatch(a.text, /zzz/);
   assert.match(a.text, /^1: import x/m);
-  assert.match(a.text, /Left out, it was too long: what earlier plans left you\. Read 11-01-SUMMARY\.md/);
+  assert.match(a.text, /it was too long: what these earlier plans left you\. Read in 11-01-SUMMARY\.md/);
+  assert.match(sheetOf(input({ summaries: [long], most: whole })).text, /zzz/);
   const b = sheetOf(input({ summaries: [long], most: 10 }));
   assert.doesNotMatch(b.text, /zzz|^1: import x/m);
   assert.match(b.text, /The cost is 120\.00\.[\s\S]*the part[\s\S]*export const MAX[\s\S]*AC#9/);

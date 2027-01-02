@@ -81,12 +81,8 @@ This file is public: no names of other projects.
 - **2e. A list of the files a phase may have** (feature): released in 0.48.0.
   [Plan](plan-big-phases.md), "A list of files for a phase". 117 kinds were counted in
   three projects.
-- **2f. A thin brief for the builder** (test): designed 2027-01-02, not built ([plan](plan-thin-builder.md)). Each builder reads
-  about 75,000 tokens of gsd-core's text, 43,000 to 56,000 of them through its brief.
-  One short brief of ours may save 8 to 18% of the builders' cost with their builder kept
-  (a replay on paper). Test: one saved plan of the made-up project, three builds as today and
-  three with the thin brief. It wins when the middle cost is at least 20% lower and no
-  hidden check is lost. Needs the owner's yes, and no real phase being built.
+- **2f. A thin brief for the builder** (test): being built for the test only. What it is, how it is
+  tested and when it wins: [the plan](plan-thin-builder.md).
 - **2g. Our own planner on a real phase** (test): not yet for a big one. In a big practice phase it left one serious
   clash between two plans that nothing would show ([numbers](plan-big-phases.md#the-big-practice-phase-planned-a-second-time)).
   [Plan](plan-planner-setting.md). `gsdt-plan` allows 36 tasks at most, and real
