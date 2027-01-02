@@ -44,6 +44,10 @@ Too long: the sheet drops part 4, then the far lines of part 3, never part 1, 2 
 
 **2. Our own small builder, `gsdt-builder`.** The sheet alone leaves the 220,000 letters of rules. gsd-core lets a plan name another builder (`agent_hint:` in its first lines, `per-plan-executor-routing.md`). Ours has about 12,000 letters: test first and see it fail; one commit for each task, only its own files; never push, never leave the worktree; what to do when the plan does not fit (mend a small thing and write it down, stop for a big one); stop at a question for a person; BUILD-NOTES; the SUMMARY form; check your own work at the end. Each rule names the place in gsd-core it comes from, and a test fails when that place changes in a new version, so that a new rule there is seen.
 
+gsd-core's order still names its long files for our builder too. Only their names: the text is not put in its head (tried). So ours is told to leave them closed, and the count of what is read after the sheet shows whether it does.
+
+Where gsd-core looks for a builder (tried on 1.25.0): in `~/.claude/agents`, and in the folder that `GSD_AGENTS_DIR` names, not in the project's own `.claude/agents`. The test uses that folder and leaves the home folder alone. If the test is good, `gsdt-setup` installs the builder.
+
 Where the hint does not work (another program, routing switched off), gsd-core's own builder builds as today, with the same plan. It must still find its papers: the planner keeps the lines of `<context>`, and the sheet's first line says that it stands in for them.
 
 **3. A switch.** `builder = gsd` (as today) or `gsdt`. Nothing changes until the test below is good.
@@ -75,6 +79,8 @@ A builder that reads less may miss a rule. So: the plan is always read whole; no
 - THIN's tests notice at least as many of the put-in faults;
 - no THIN builder is cut down before it has written its first file;
 - no THIN builder reads more than half of the letters of the papers that the sheet stands in for.
+
+**A THIN build counts only when our builder built it.** gsd-core falls back to its own builder without stopping (the name is not found, or the way "orchestrator-worktree"). So code reads from the saved session which builder ran and whether it fetched the sheet; if not, the build is thrown out and not counted as THIN.
 
 Each builder's first minutes are counted too: letters read before the first written file, how often the sheet's "left out" papers were opened, and which. A paper that two of three builders open belongs in the sheet. And what is read **after** the sheet is counted by letters for each builder: when THIN opens most of the whole papers anyway, the saving was luck and the sheet is wrong, whatever the price says.
 

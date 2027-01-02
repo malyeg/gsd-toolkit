@@ -55,3 +55,26 @@ Still to come with the second piece: the sent-back fault ends after one.
 
 **7. The smallest piece worth landing:** 1 to 5 without the brave rule for open faults in point 4. Then that rule as a second, small piece.
 **Left out:** rounds side by side, another reviewer than Codex, several readers for the seams, seeing that Codex's own memory was cut down, a real project.
+
+## Next small piece: the check job by group (agreed 2027-01-02, not built; it waits behind the [thin builder](plan-thin-builder.md))
+
+Today one job checks all findings of the review. Tried on the papers of a big practice phase: 118 ids, 8 of them put in by us to see whether they are judged right.
+
+| | One job | The same again | Three jobs by group (40, 35, 43) |
+|---|---|---|---|
+| Price | $6.70 | $6.16 | $10.76 |
+| Minutes | 12.9 | 10.5 | 19.1 in a row, 7.8 side by side |
+| Left out, double or made up | none | none | none |
+| Put-in ones right | 8 of 8 | 8 of 8 | 8 of 8 |
+| Medium or high ones it calls nobody's to decide, and the groups do not | 6 of 43 | 8 of 43 | |
+| Letters for each question | 101 | 111 | 190 |
+| Questions to the owner | 12 | 6 | 20 |
+
+No finding was lost either way. But the one job is less careful about whose decision a finding is, and it writes half as much about each. So:
+
+1. **Above 40 findings, one job for each group, side by side**; the findings between the groups go with the smallest group. Each job is told that others check the rest. One that fails is made again alone. The owner gets one set of questions.
+2. **The prompt holds the review once.** Now it has each finding, and then every part of the review whole again. Of a part it gets only the words beside its findings. That is up to 50,000 letters less.
+
+A smaller number than 40 does not help: also jobs with 35 and 43 filled their memory once. The plans and the code fill it, not the count.
+
+The groups ask the owner more. Whether a mend that only restores what was agreed has to be asked at all is open, and the owner's to decide.
