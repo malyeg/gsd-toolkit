@@ -38,13 +38,10 @@ function namesIn(text: string, by: Map<string, string[]>, odd: [string, RegExp][
   const hit = new Set<string>();
   // the word around each "test" or "spec", at most 200 letters to each side: a data file may be one endless word
   const word = (c: string | undefined): boolean => c !== undefined && /[\w$.-]/.test(c);
-  let done = 0;
   for (const m of text.matchAll(/test|spec/g)) {
-    if (m.index < done) continue;
     let from = m.index, to = m.index + 4;
     while (m.index - from < 200 && word(text[from - 1])) from--;
     while (to - m.index < 200 && word(text[to])) to++;
-    done = to;
     const parts = text.slice(from, to).split('.'); // "tests.people.test": each run of its parts may be the name
     for (let i = 0; i < parts.length; i++) for (let k = i + 1; k <= Math.min(parts.length, i + 8); k++) for (const f of by.get(parts.slice(i, k).join('.')) ?? []) hit.add(f);
   }

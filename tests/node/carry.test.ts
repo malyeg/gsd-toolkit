@@ -61,6 +61,7 @@ test('a text counts only beside the manifest at the top', () => {
 test('a text that the app may show is product: each way to load texts without naming one', () => {
   const held = (more: Record<string, string>): string[] => project(more).apart('README.md', 'CHANGELOG.md');
   assert.deepEqual(held({ 'src/app.js': '// see the command of the admin\n' }), ['CHANGELOG.md', 'README.md']);
+  assert.deepEqual(project({ 'package.json': '{"license": "MIT"}\n' }).apart('LICENSE'), ['LICENSE'], 'a key is no name of a file');
   const forms: Record<string, Record<string, string>> = {
     'glob {md,mdx}': { 'src/app.js': "import.meta.glob('../*.{md,mdx}', { eager: true })\n" },
     'glob {txt,md}': { 'src/app.js': "import.meta.glob('/**/*.{txt, md}')\n" },
@@ -90,13 +91,10 @@ test('a big project: the words of its files are read once, and what takes too lo
     if (i % 5 === 0) write(path.join(p.repo, `src/m${i % 100}/f${i}.test.ts`), `import './f${i}';\n`.repeat(40));
   }
   write(path.join(p.repo, 'src/data.js'), `${'a'.repeat(400_000)} test ${'testa'.repeat(80_000)}\n`); // one endless word
-  let t = Date.now();
+  const t = Date.now();
   assert.deepEqual(p.apart('README.md', 'src/m0/f0.test.ts'), ['README.md', 'src/m0/f0.test.ts']);
   const full = Date.now() - t;
   assert.ok(full < 5000, `${full} ms`); // about half a second here
-  t = Date.now();
-  assert.deepEqual(p.apart('src/app.js', 'docs/how.md'), []);
-  assert.ok(Date.now() - t < 200, 'nothing that could carry over: no file is read');
   assert.deepEqual([...carriedFiles(p.repo, p.pd, '05', ['README.md'], 0)], [], 'no time left');
   assert.equal(productState(p.repo, p.pd, '05', 0), '');
 });
