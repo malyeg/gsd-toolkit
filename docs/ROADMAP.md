@@ -305,6 +305,8 @@ Not agreed. Each needs a talk first.
   guard commands and the order of the test steps stay word for word; when gsd-core changes its
   file, the builder gets the full one and it is said. A trial, after the checkpoints part of 9f
   has run in real phases.
+- A second language that reads naturally (feature): idea, medium importance, not
+  approved for building ([plan](plan-second-language.md)).
 
 ## Finished, waits for a release
 
