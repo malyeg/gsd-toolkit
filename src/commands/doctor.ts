@@ -770,6 +770,10 @@ class Doctor {
       if (planner !== '' && planner !== 'gsd' && planner !== 'gsdt') {
         this.warn(`planner in .gsd.conf is not gsd or gsdt (${planner}): the flow plans with gsd-core`, 'set planner to gsdt (gsdt-plan) or gsd, or remove the key', 'T099');
       }
+      const builder = confGet(MAIN, 'builder');
+      if (builder !== '' && builder !== 'gsd' && builder !== 'gsdt') {
+        this.warn(`builder in .gsd.conf is not gsd or gsdt (${builder}): gsd-core's builder builds`, 'set builder to gsd, or remove the key', 'T099');
+      }
       for (const cp of splitComma(configuredList)) {
         if (providerGone(cp)) continue; // T061
         if (!providerKnown(cp)) {
@@ -1567,7 +1571,7 @@ class Doctor {
     const known = new Set([
       ...'base wtdir install test premerge flow flow_since flow_skip providers provider agent_command review_provider start_mode compact_at session_name session_prefix remote_control'.split(' '),
       ...'tracker tracker_command tracker_profile tracker_status_start tracker_status_finish tracker_list'.split(' '),
-      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files film film_dir planner experimental_memory phase_files full_run full_run_limit'.split(' '),
+      ...'ui_gates ui_url ui_min_font copy_files planning_size planning_max_kib batch_finish study acceptance example_test_files film film_dir planner builder experimental_memory phase_files full_run full_run_limit'.split(' '),
       ...'foreman_model foreman_files foreman_hosts foreman_check foreman_until foreman_job_minutes foreman_silent_minutes'.split(' '),
       ...'claude_command codex_command gemini_command custom_command claude_model codex_model gemini_model custom_model codex_helper_model codex_exec_model'.split(' '),
     ]);

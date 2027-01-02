@@ -7,7 +7,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, syml
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { chomp, cli as gsdCli, cliMissing, confProviders, git, isFile, leftAsAgreed, lf, PLAN_OPEN, planOpen, run as sh, SCREENS_NO, screensNo, testCmd, wordCount, workflowFlag, plansHash } from '../common.ts';
+import { chomp, cli as gsdCli, cliMissing, confProviders, flowBuilder, git, isFile, leftAsAgreed, lf, PLAN_OPEN, planOpen, run as sh, SCREENS_NO, screensNo, testCmd, wordCount, workflowFlag, plansHash } from '../common.ts';
 import { layoutPagesOf } from '../accept.ts';
 import { planWordsMost, specPages } from '../context.ts';
 import { cutLong, trueHeads } from '../plan-cut.ts';
@@ -382,7 +382,7 @@ function collect(pl: PhasePlace, a: Args, gsd: Gsd, job: Job | null = null, kept
   });
   const uiPages = specPages(text('UI-SPEC.md'));
   const meta: RenderMeta = {
-    ...(uiPages.length > 0 ? { uiPages } : {}), P, dir, phaseTitle: title, core: `~/.${agent}/gsd-core`, tdd, security, context,
+    ...(uiPages.length > 0 ? { uiPages } : {}), P, dir, phaseTitle: title, builder: flowBuilder(top, pl.main), core: `~/.${agent}/gsd-core`, tdd, security, context,
     agreedPackages: [readText(`${top}/.planning/STACK-CHOICE.md`), text('SPEC.md'), text('CONTEXT.md')].join('\n'),
     agreedScreens: agreed, ledger, ...(g === undefined ? {} : { group: g.nr }), ...oldLedger(g === undefined ? plansNow : Object.fromEntries(readdirSync(pd).filter((f) => PLAN_RE(P).test(f)).map((f) => [f, readText(`${pd}/${f}`)])), ledgerNow(`${pd}/${P}${LEDGER_SUFFIX}`)),
   };

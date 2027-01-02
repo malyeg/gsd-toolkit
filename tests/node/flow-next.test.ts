@@ -160,6 +160,16 @@ test('walks the order as artifacts appear', () => {
   write(path.join(PD, '07-01-PLAN.md'), ready);
   touch(path.join(PD, '07-01-SUMMARY.md'));
   assert.equal(step(), 'execute', 'one summary short → execute');
+  assert.doesNotMatch(out('7', REPO), /gsdt-builder/, 'no plan names our builder: not a word of it');
+  const second = readFileSync(path.join(PD, '07-02-PLAN.md'), 'utf8'), hint = '---\nplan: "02"\nagent_hint: gsdt-builder\n---\n';
+  write(path.join(PD, '07-02-PLAN.md'), `${hint}${second}`);
+  assert.match(out('7', REPO), /Plan 07-02 names our own builder.*EXECUTOR_TYPE=gsdt-builder.*read and paste none of the files/, 'a plan that names our builder: its order goes without the long files');
+  write(path.join(PD, '07-02-PLAN.md'), `agent_hint: gsdt-builder\n${second}`);
+  assert.doesNotMatch(out('7', REPO), /our own builder/, 'only the top of a plan counts');
+  write(path.join(PD, '07-02-PLAN.md'), second);
+  write(path.join(PD, '07-01-PLAN.md'), `${hint}${ready}`);
+  assert.doesNotMatch(out('7', REPO), /our own builder/, 'a plan that is built is not named');
+  write(path.join(PD, '07-01-PLAN.md'), ready);
   const kept = readFileSync(path.join(PD, '07-REVIEWS.md'), 'utf8');
   write(path.join(PD, '07-REVIEWS.md'), 'x\n');
   assert.equal(step(), 'execute', 'a plan ran: a REVIEWS with no reviewer section never pulls the phase back');

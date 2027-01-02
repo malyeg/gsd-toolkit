@@ -339,6 +339,11 @@ export function flowPlanner(checkout: string, main: string = findMain(checkout) 
   return (confGet(main, 'planner') || confGet(checkout, 'planner')) === 'gsdt' ? 'gsdt' : 'gsd';
 }
 
+/** Who builds the plans that gsdt-plan writes: `.gsd.conf` `builder` (`gsdt` = our own small builder, a test: docs/plan-thin-builder.md; else gsd-core's). */
+export function flowBuilder(checkout: string, main: string = findMain(checkout) || checkout): 'gsd' | 'gsdt' {
+  return (confGet(main, 'builder') || confGet(checkout, 'builder')) === 'gsdt' ? 'gsdt' : 'gsd';
+}
+
 /** gsd_conf_get — value of `key = value` in <repo>/.gsd.conf ('' when unset). */
 export function confGet(repo: string, key: string): string {
   const f = `${repo}/.gsd.conf`;

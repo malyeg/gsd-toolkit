@@ -106,6 +106,12 @@ test('sheetOf: a listed file that is not there is told; a style file of a sketch
   assert.match(sheetOf(input({ summaries: [{ path: 'a/01-01-SUMMARY.md', text: '---\nx: y\n---\n\n## Decisions and deviations from plan\n\nother way\n' }] })).text, /other way/);
 });
 
+test('sheetOf: rules of gsd-core that changed since our builder was written are named; none = no such part', () => {
+  const s = sheetOf(input({ rules: ['agents/gsd-executor.md, from "<x>" to "</x>"'], most: 10 })).text;
+  assert.match(s, /^# 7\. Rules of gsd-core that changed$[\s\S]*Read each of them[\s\S]*^- agents\/gsd-executor\.md, from "<x>" to "<\/x>"$/m);
+  assert.doesNotMatch(sheetOf(input({ rules: [] })).text, /# 7\./);
+});
+
 test('sheetOf: too long, it drops the earlier plans from the first on, one by one, and names them', () => {
   const sum = (n: string): { path: string; text: string } => ({ path: `p/11-0${n}-SUMMARY.md`, text: `---\nprovides:\n  - ${n.repeat(3000)}\n---\n` });
   const all = [sum('1'), sum('2'), sum('3')], whole = sheetOf(input({ summaries: all })).text.length, s = sheetOf(input({ summaries: all, most: whole - 1000 }));

@@ -32,6 +32,8 @@ it('makes the sheet outside the work tree and says where it is, how long, and wh
   assert.match(s, /the table goods/);
   assert.match(lf(r.out), new RegExp(`^${s.length} letters, in place of \\d+ letters of papers$`, 'm'));
   assert.match(r.out, /Not found: AC#7; \.planning\/phases\/02-catalog\/02-GONE\.md, which the plan lists under <context>/);
+  // the test's home has no gsd-core: that is said, never taken for "no rule changed"
+  assert.match(s, /^- gsd-core was not found, so nobody knows if its rules changed$/m);
   assert.equal(git(d, 'status', '--porcelain').stdout.trim(), '');
 });
 

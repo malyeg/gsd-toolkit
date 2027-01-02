@@ -1353,6 +1353,8 @@ export function planProblems(d: PlanData, c: PlanCtx): Problem[] {
 
 export type RenderMeta = {
   P: string; dir: string; phaseTitle: string;
+  /** `gsdt`: each plan names our own builder (src/builder.ts) */
+  builder?: 'gsd' | 'gsdt';
   /** the agent's gsd-core folder, as the plans name it */
   core: string;
   tdd: boolean; security: boolean;
@@ -1490,6 +1492,8 @@ function whereIds(items: Item[], meta: RenderMeta): string[] {
 }
 
 /** The PLAN.md files, name → text, in the shape gsd-core's executor and this toolkit's flow read. */
+/** the line of a plan that names our own builder, as gsd-core's routing reads it */
+export const BUILDER_HINT = 'agent_hint: gsdt-builder';
 export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<string, string> {
   const out = new Map<string, string>();
   const threats = threatIds(d, meta.P, meta.group);
@@ -1504,7 +1508,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     const packages = d.new_packages.filter((n) => planOf(d, n.task) === p.id);
     const changes = (d.screen_changes ?? []).filter((x) => planOf(d, x.task) === p.id);
     const L: string[] = [];
-    L.push('---', `phase: ${meta.dir}`, `plan: "${p.id}"`, 'type: execute', `wave: ${p.wave}`, `depends_on: [${p.depends_on.map((x) => `"${meta.P}-${x}"`).join(', ')}]`,
+    L.push('---', `phase: ${meta.dir}`, `plan: "${p.id}"`, 'type: execute', ...(meta.builder === 'gsdt' ? [BUILDER_HINT] : []), `wave: ${p.wave}`, `depends_on: [${p.depends_on.map((x) => `"${meta.P}-${x}"`).join(', ')}]`,
       `files_modified: [${kept.map((f) => yword(f.path)).join(', ')}]`, ...(deleted.length > 0 ? [`files_deleted: [${deleted.map((f) => yword(f.path)).join(', ')}]`] : []),
       `autonomous: ${ask.length === 0}`, ...(changes.length > 0 ? [`ui_deviation_from: ${meta.agreedScreens ?? ''}`] : []), `requirements: [${requirementsOf(p.tasks, items).join(', ')}]`, 'must_haves:', '  truths:');
     for (const t of p.truths) L.push(`    - ${yq(t)}`);

@@ -2,6 +2,8 @@
 // writes the sheet into its Git folder, so nothing of it is ever committed. The sheet: src/sheet.ts. Launcher: bin/gsdt-sheet.
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { rulesChanged } from '../builder.ts';
+import { coreDir } from '../core.ts';
 import { chomp, git, isFile, lf } from '../common.ts';
 import { cli, place, readText, runCli, say } from '../domain-cli.ts';
 import { phaseItemsOn } from '../planner.ts';
@@ -44,9 +46,11 @@ function make(repo: string, arg: string): number {
   const pd = `${phases}/${dirs[0]}`, text = readText(`${pd}/${name}-PLAN.md`);
   const listed = [...(/<context>([\s\S]*?)<\/context>/.exec(text)?.[1] ?? '').matchAll(/^@(\S+)/gm)].map((m) => m[1] as string);
   const there = listed.filter((f) => isFile(`${top}/${f}`)).map((f) => ({ path: f, text: readText(`${top}/${f}`) })), sum = (f: { path: string }): boolean => /-SUMMARY\.md$/.test(f.path);
+  const own = `${top}/.claude`, core = isFile(`${own}/gsd-core/VERSION`) ? own : coreDir('claude');
   const s = sheetOf({
     plan: name, text, most: MOST, items: phaseItemsOn(top, pd, P, P.split('.').map((x) => String(parseInt(x, 10))).join('.')),
     papers: there.filter((f) => !sum(f)), summaries: there.filter(sum), gone: listed.filter((f) => !isFile(`${top}/${f}`)),
+    rules: rulesChanged((f) => (core !== null && isFile(`${core}/${f}`) ? readText(`${core}/${f}`) : null)),
     read: (f) => (isFile(`${top}/${f}`) ? readText(`${top}/${f}`) : null),
   });
   mkdirSync(path.dirname(to), { recursive: true });

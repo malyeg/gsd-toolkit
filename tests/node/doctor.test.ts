@@ -563,6 +563,19 @@ describe('T094: the set reviewer is also a builder (a warning)', () => {
       });
     }
   });
+  it('builder that is not gsd or gsdt → T099 too; gsd and gsdt → none', () => {
+    withConf('builder = mine\n', () => {
+      json(R);
+      has(/"code":"T099","message":"builder in \.gsd\.conf is not gsd or gsdt \(mine\)/);
+    });
+    for (const v of ['gsd', 'gsdt']) {
+      withConf(`builder = ${v}\n`, () => {
+        json(R);
+        assert.doesNotMatch(warnings(), /T099/, v);
+        assert.doesNotMatch(findings(), /T017/, v);
+      });
+    }
+  });
   it('review_provider = claude with the default providers (claude) → T094', () => {
     withConf('review_provider = claude\n', () => {
       json(R);

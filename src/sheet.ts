@@ -4,7 +4,7 @@ import { lf } from './common.ts';
 
 export type Paper = { path: string; text: string };
 export type SheetInput = { /** 11-10 */ plan: string; text: string; items: { id: string; text: string }[]; /** the files under <context>, without the SUMMARYs */ papers: Paper[]; summaries: Paper[]; /** files under <context> that are not there */ gone?: string[];
-  /** a code file of the worktree, null = not there */ read: (path: string) => string | null; /** letters */ most: number };
+  /** a code file of the worktree, null = not there */ read: (path: string) => string | null; /** the rules of gsd-core that are no more what our builder was written from (src/builder.ts) */ rules?: string[]; /** letters */ most: number };
 export type Sheet = { text: string; missing: string[]; /** still longer than `most` with all dropped that may be */ over: boolean };
 
 const esc = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -119,6 +119,7 @@ export function sheetOf(o: SheetInput): Sheet {
     '# 6. Not found',
     missing.length === 0 ? 'Nothing: every number and every place was found.'
       : `The plan names these, and code could not find them. Look them up yourself before you build on them.\n${missing.map((x) => `- ${x}`).join('\n')}\n\nCopy this line into your SUMMARY, under "Issues Encountered":\nSheet: not found: ${missing.join('; ')}`,
+    ...(o.rules === undefined || o.rules.length === 0 ? [] : ['# 7. Rules of gsd-core that changed', `They changed after your own rules were written from them. Read each of them under ~/.claude, only that part. Where it says something new, it counts.\n${o.rules.map((x) => `- ${x}`).join('\n')}`]),
   ].join('\n\n') + '\n';
   const last = make(before.length, false), text = [...[0, ...before.map((_x, i) => i + 1)].map((cut) => make(cut)), last].find((x) => x.length <= o.most) ?? last;
   return { text, missing, over: text.length > o.most };

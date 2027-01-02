@@ -46,6 +46,7 @@
     "gsdt-wt-new": "dist/bin/gsdt-wt-new.js"
   },
   "files": [
+    "agents/",
     "bin/",
     "dist/",
     "src/launch.mjs",

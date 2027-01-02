@@ -233,6 +233,10 @@ test('renderPlans: the shape gsd-core reads: frontmatter, must_haves, task tags,
   assert.deepEqual([...files.keys()], ['02-01-PLAN.md', '02-02-PLAN.md']);
   const a = files.get('02-01-PLAN.md')!, b = files.get('02-02-PLAN.md')!;
   assert.match(a, /^---\nphase: 02-discounts\nplan: "01"\ntype: execute\nwave: 1\ndepends_on: \[\]\nfiles_modified: \[app\/prices\.py, tests\/test_discount\.py\]\nautonomous: true\nrequirements: \[DISC-01, DISC-02\]\nmust_haves:\n {2}truths:\n/);
+  assert.doesNotMatch(a, /agent_hint/);
+  const ours = renderPlans(d, items(), { ...META, builder: 'gsdt' }).get('02-01-PLAN.md')!;
+  assert.match(ours, /^---\nphase: 02-discounts\nplan: "01"\ntype: execute\nagent_hint: gsdt-builder\nwave: 1\n/);
+  assert.equal(ours.replace('agent_hint: gsdt-builder\n', ''), a, 'the plan is the same but for that line');
   assert.match(a, /D-01: Round half up\./);
   assert.match(a, /- statement: "[^"]*ten million[^"]*"\n {6}verification: backstop/);
   assert.match(a, / {2}prohibitions:\n {4}- statement: "Must not change the stored price"\n {6}status: resolved\n {6}verification: test/);
