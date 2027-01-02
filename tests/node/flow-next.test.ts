@@ -223,6 +223,8 @@ test('walks the order as artifacts appear', () => {
   fm('SECURITY.md', 'verified', 'threats_open: 2');
   assert.equal(step(), 'secure', '2 open threats → secure');
   fm('SECURITY.md', 'verified', 'threats_open: 0');
+  assert.equal(step(), 'ui-approve', '0 open → the yes to the screens');
+  uiFixApproval(PD, '07');
   assert.equal(step(), 'film', '0 open → film (the video, the last step)');
   assert.equal(join(vals(out('7', REPO), 'run')), 'gsdt-film run 7', '…run= gsdt-film run 7');
   write(path.join(PD, '07-FILM.md'), '# Film\n');
@@ -369,7 +371,7 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   rm(path.join(U, '.gsd.conf'));
   assert.equal(ustep(), 'ui-check', 'warn (default) → ui-check before ui-review');
   assert.equal(urun(), 'gsdt-ui check 5', '…run= gsdt-ui check 5');
-  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look acceptance ui-review ui-approve validate secure film done ', '…--all lists check, look, the owner test, review, approve, validate, secure, the film last');
+  assert.equal(`${vals(out('5', U, '--all'), 'step').join(' ')} `, 'ui-check ui-look acceptance ui-review validate secure ui-approve film done ', '…--all lists check, look, the owner test, review, validate, secure, approve, the film last');
   const CHECK = path.join(UPD, '05-UI-CHECK.md');
   write(CHECK, '---\nstatus: error\nerror: nothing answers at http://localhost:3005\n---\n');
   assert.equal(ustep(), 'ui-check', 'a run that could not finish → ui-check');
@@ -407,15 +409,18 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   assert.equal(count(unote(), /hold the pictures in 05-SHOTS\//), 1, '…the note holds the pictures against the sketch');
   const review = path.join(UPD, '05-UI-REVIEW.md');
   write(review, '---\ncapture: cap1\n---\n');
+  assert.equal(ustep(), 'validate', 'reviewed capture → validate and secure first');
+  write(path.join(UPD, '05-VALIDATION.md'), '---\nnyquist_compliant: true\n---\n');
+  write(path.join(UPD, '05-SECURITY.md'), '---\nthreats_open: 0\n---\n');
   assert.equal(ustep(), 'ui-approve', 'reviewed capture → owner approval');
   assert.equal(count(out('5', U), /^stop=show the user the sheet/), 1, '…stop= asks the user first');
   assert.equal(join(vals(out('5', U), 'then')), 'gsdt-ui approve 5', '…then= gsdt-ui approve 5');
   uiFixApproval(UPD, '05', 'cap0');
   assert.equal(ustep(), 'ui-approve', 'an approval of older pictures → ui-approve');
   uiFixApproval(UPD, '05', 'cap1');
-  assert.equal(ustep(), 'validate', 'approved capture moves on');
+  assert.equal(ustep(), 'film', 'approved capture moves on');
   uiFixCheck(UPD, '05', 'passed', 'cap1', state());
-  assert.equal(ustep(), 'validate', 'a recheck with unchanged screenshots keeps review and approval');
+  assert.equal(ustep(), 'film', 'a recheck with unchanged screenshots keeps review and approval');
   uiFixCheck(UPD, '05', 'passed', 'cap2', state());
   uiFixLook(UPD, '05', 'cap2');
   uiFixAccept(U, UPD, '05', { capture: 'cap2' });
@@ -426,7 +431,8 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   write(CHECK, '---\nstatus: skipped\nskipped: the app needs a VPN\n---\n');
   assert.equal(ustep(), 'ui-approve', 'skipped check, approval of pictures → ui-approve');
   write(path.join(UPD, '05-UI-APPROVAL.md'), '---\nstatus: waived\nreason: the app needs a VPN\n---\n');
-  assert.equal(ustep(), 'validate', 'skipped check + waived approval moves on');
+  assert.match(ustep(), /^(film|done)$/, 'skipped check + waived approval moves on');
+  rm(path.join(UPD, '05-VALIDATION.md'), path.join(UPD, '05-SECURITY.md'));
   // A review written in the phase's own worktree exempts nothing…
   rm(CHECK, path.join(UPD, '05-UI-APPROVAL.md'), path.join(UPD, '05-UI-LOOK.md'));
   touch(path.join(UPD, '05-UI-REVIEW.md'));
