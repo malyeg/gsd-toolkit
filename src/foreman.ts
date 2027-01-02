@@ -135,6 +135,9 @@ export type Facts = {
 };
 export type Next = { do: 'ask' | 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string };
 
+/** how many checks of the findings at the end of these jobs had nothing to ask the owner */
+export const nothingAsked = (jobs: { kind: string; result: string; moved: boolean }[]): number => jobs.length - 1 - jobs.findLastIndex((r) => r.moved || r.kind !== 'prepare' || r.result !== 'moved_on');
+
 export function decide(f: Facts): Next {
   if (f.step === 'done') return f.until === 'execute' ? { do: 'stop', why: 'ready to finish: gsdt-finish is yours' } : { do: 'finish', why: 'ready to finish' };
   // it never holds a phase, and its video belongs outside the worktree, where a job cannot write

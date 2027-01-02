@@ -108,6 +108,22 @@ export function reopened(pd: string, was: Fault[]): { files: { file: string; lef
     }),
   };
 }
+/** Of the faults that were open (`was`), those that stand in no plan any more, and that the owner did not leave. */
+export function stillGone(pd: string, was: Fault[]): Fault[] {
+  const r = reopened(pd, was);
+  return was.filter((f) => [...r.files, ...r.gone].some((x) => x.file === f.file && x.ids.includes(f.id)));
+}
+/** The same faults as they would go back today. A plan that is gone takes none: then the first one that is not built yet, for the planner looks where it belongs. */
+export function backInto(pd: string, p: string, faults: Fault[]): ReturnType<typeof reopened>['files'] {
+  const plans = readdirSync(pd).filter((f) => planFile(p, f)).sort(), other = plans.find((f) => !isFile(`${pd}/${f.replace(/PLAN\.md$/, 'SUMMARY.md')}`)) ?? plans[0];
+  return other === undefined ? [] : reopened(pd, faults.map((f) => (plans.includes(f.file) ? f : { ...f, file: other }))).files;
+}
+/** A job took these out of their plan, and the plan is another one since: code cannot tell "mended" from "lost". Own words count as "mend it", and the planner gets them. */
+export const goneAsks = (job: string, pd: string, faults: Fault[]): Ask[] => faults.map((f, i) => ({
+  text: `An open fault of a plan is gone, and nobody can say for sure that it was mended${faults.length > 1 ? ` (${i + 1} of ${faults.length})` : ''}.\n${f.id}: ${f.text}\nIt stood open in ${f.file} before the job ${job}. That job took it out, which only the planner or you may do, and ${isFile(`${pd}/${f.file}`) ? 'somebody changed that plan since' : 'that plan is gone'}. What holds now?`,
+  recommended: 1,
+  options: [{ label: 'Mend it', effect: 'it stands open in the plan again, and the planner mends it before anything is built. Or say in your words how: the planner gets them' }, { label: 'It is closed', effect: 'the plan stays as it is now, and you are not asked about this again' }],
+}));
 /** the open faults of a plan, as their lines stand there */
 function openLines(t: string): string[] {
   let on = false;

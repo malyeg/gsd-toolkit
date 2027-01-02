@@ -14,7 +14,7 @@ import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, 
 import { spawn, spawnSync } from 'node:child_process';
 import { mayWait } from '../../src/design-review.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
-import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, planEnd, namedNo, planWords, findingsProblem, recordOf, yesesOf } from '../../src/foreman.ts';
+import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, yesesOf } from '../../src/foreman.ts';
 import { beforeGroup, withGroup, leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice, reopened } from '../../src/foreman-open.ts';
@@ -1739,6 +1739,8 @@ test('decide: three tries that change nothing, or eight of one step, and the own
   assert.deepEqual([1, 2].map((unsaid) => decide(facts({ step: 'review', same: unsaid, unsaid })).do), ['review', 'stuck'], 'a round that does not say that it read all is made once more, then the owner is asked');
   assert.deepEqual([1, 2].map((nothing) => decide(facts({ answered: false, same: nothing, nothing })).do), ['prepare', 'stuck'], 'a check with nothing to ask is made once more, not a third time');
   assert.equal(decide(facts({ answered: false, asked: true, nothing: 2 })).do, 'wait');
+  const job = (kind: string, result = 'moved_on', moved = false): { kind: string; result: string; moved: boolean } => ({ kind, result, moved }), none = job('prepare');
+  for (const [jobs, n] of [[[], 0], [[none, none], 2], [[none, job('prepare', 'failed'), none], 1], [[none, job('prepare', 'moved_on', true)], 0], [[job('replan'), job('replan')], 0]] as const) assert.equal(nothingAsked([...jobs]), n);
   for (const o of [{ answered: true }, { answered: false, handBefore: true }]) assert.equal(decide(facts({ ...o, nothing: 2 })).do, 'job', 'the answer is there: the old checks hold nothing up');
 });
 

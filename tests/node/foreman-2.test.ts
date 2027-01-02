@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { availableParallelism } from 'node:os';
 import { procOf } from '../../src/ai-run.ts';
 import { leftAs } from '../../src/foreman-job.ts';
+import { KEEPS_WORKED_IN } from '../../src/foreman-limits.ts';
 import { leftText, openAsks } from '../../src/foreman-open.ts';
 import { aboutHash, saveQuestions } from '../../src/questions.ts';
 import { readWriter, takeWriter } from '../../src/writer-lock.ts';
@@ -1101,6 +1102,8 @@ it('a job that was held back at the door changes nothing about the answers to th
   w.ways({ ui: 'nothing!' });
   await w.run('1', '--no-wait');
   const state = w.state(), old = `${state}/jobs/${dirs().at(-1)}`, before = JSON.parse(readFileSync(`${old}/before.json`, 'utf8')) as object;
+  // what that job knew of the plans would stop this one before it comes to the answers
+  const { kept: _kept, open: _open, ...bare } = before as Record<string, unknown>;
   const about = aboutHash(pd), review = createHash('sha256').update(readFileSync(`${pd}/01-REVIEWS.md`)).digest('hex');
   const given = { set: 'x', review, about, chain: [about], answers: [], folded: false }, first = { review, about, hand: true };
   writeFileSync(`${state}/given.json`, JSON.stringify(given));
@@ -1110,12 +1113,25 @@ it('a job that was held back at the door changes nothing about the answers to th
     const jd = `${state}/jobs/${id}`;
     mkdirSync(jd);
     writeFileSync(`${jd}/ask.json`, readFileSync(`${old}/ask.json`));
-    writeFileSync(`${jd}/before.json`, JSON.stringify({ ...before, kind, step: kind, about, refs: JSON.parse(readFileSync(`${old}/before.json`, 'utf8')).refs }));
+    writeFileSync(`${jd}/before.json`, JSON.stringify({ ...bare, kind, step: kind, about }));
     writeFileSync(`${jd}/end.json`, JSON.stringify({ how: 'moved', code: null, ms: 0, helpers: 0, left: [], about: aboutHash(pd), state: leftAs(pd), why: 'changed', at: new Date().toISOString() }));
     const r = await w.run('1', '--no-wait');
     assert.ok(existsSync(`${jd}/record.json`), r.out + r.err);
     assert.deepEqual(JSON.parse(readFileSync(`${state}/given.json`, 'utf8')), given, kind);
     assert.deepEqual(JSON.parse(readFileSync(`${state}/first.json`, 'utf8')), first, kind);
+  }
+  // a job that did run and ended well: both follow the plans as it left them, for every kind in the list; never for plans that somebody had changed before it
+  const now = aboutHash(pd);
+  for (const [i, kind] of KEEPS_WORKED_IN.entries()) for (const [j, from] of ['somebody', about].entries()) {
+    const id = `${100 + 2 * i + j}-${kind}`, jd = `${state}/jobs/${id}`;
+    writeFileSync(`${state}/given.json`, JSON.stringify(given));
+    writeFileSync(`${state}/first.json`, JSON.stringify(first));
+    mkdirSync(jd);
+    writeFileSync(`${jd}/ask.json`, readFileSync(`${old}/ask.json`));
+    writeFileSync(`${jd}/before.json`, JSON.stringify({ ...bare, kind, step: kind, about: from }));
+    writeFileSync(`${jd}/end.json`, JSON.stringify({ how: 'ended', code: 0, ms: 0, helpers: 0, left: [], about: now, state: leftAs(pd), why: '', at: new Date().toISOString() }));
+    const r = await w.run('1', '--no-wait'), read = (f: string): string => (JSON.parse(readFileSync(`${state}/${f}.json`, 'utf8')) as { about: string }).about;
+    assert.deepEqual(['given', 'first'].map(read), [from === about ? now : about, from === about ? now : about], `${id}: ${r.out}${r.err}`);
   }
 });
 
@@ -1582,14 +1598,114 @@ it('a job at the screens takes the open faults out of a plan: the stop names the
   assert.ok(!kinds(w).includes('execute'));
 });
 
-it('a job at the screens takes the open faults out of a plan, and somebody changes that plan before "seen": it stays as they left it, and that is said', async (w) => {
+/** the job took the faults out, and somebody changed the plan before "seen": the run that asks about them, its question ids and the ones after an answer */
+async function changedSince(w: World, brave = false): Promise<{ two: Awaited<ReturnType<World['run']>>; pd: string; plan: () => string; ids: string[] }> {
   const { r, pd, plan } = await screensJob(w, SHUTS);
+  if (brave) writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'level: brave — all five lines of the sheet say no\nknown: -\n');
   writeFileSync(`${pd}/01-01-PLAN.md`, `${plan()}\nmine\n`);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'mine');
+  const two = await w.run('1', '--no-wait', '--seen', /--seen (\S+)/.exec(r.err)?.[1] ?? '');
+  return { two, pd, plan, ids: [...two.out.matchAll(/answer (1-gone-\S+)/g)].map((m) => m[1] as string) };
+}
+for (const brave of [false, true]) it(`a job at the screens takes the open faults out of a plan, and somebody changes that plan before "seen"${brave ? ', brave' : ''}: nothing is put back, and the owner is asked about each, once`, async (w) => {
+  const { two, plan, ids } = await changedSince(w, brave), was = plan();
+  assert.equal(two.rc, 3, two.out + two.err);
+  assert.match(two.out, /F104: Two people saving at once lose one bill\n[^\n]*open in 01-01-PLAN\.md before the job \d+-ui-agree[^\n]*changed[^\n]*since[\s\S]*1\. Mend it[\s\S]*2\. It is closed[\s\S]*F105: The old table is still read/);
+  assert.equal(ids.length, 2, two.out);
+  assert.match(was, /\nmine\n$/);
+  assert.doesNotMatch(was, /F104/);
+  // killed right after they were saved: the look is done once more
+  const seen = readdirSync(`${w.state()}/seen`)[0] as string;
+  rmSync(`${w.state()}/seen/${seen}`);
+  const again = await w.run('1', '--no-wait', '--seen', seen.replace('.json', ''));
+  assert.deepEqual([...again.out.matchAll(/answer (1-gone-\S+)/g)].map((m) => m[1]), ids, 'the same questions stand, no new ones');
+  assert.equal(readdirSync(`${w.state()}/questions`).filter((f) => f.startsWith('1-gone')).length, 1);
+  for (const id of ids) assert.equal((await w.run('answer', id, '2')).rc, 0);
+  const three = await w.run('1', '--no-wait');
+  assert.match(three.out, /F104, F105: closed, as you said/, three.out + three.err);
+  assert.doesNotMatch(three.out, /answer 1-(gone|plan-open)/);
+  assert.equal(plan(), was, 'nothing is written into the plan');
+  assert.match(three.out, /Do you agree that Save waits\?/, 'and it goes on');
+  const four = await w.run('1', '--no-wait');
+  assert.doesNotMatch(four.out, /F104/, 'the answer is kept');
+});
+
+it('"mend it" for a fault that a job took out of a changed plan: it stands open again beside what somebody wrote, goes to the planner with the answer, and the owner is not asked twice', async (w) => {
+  const { two, pd, plan, ids } = await changedSince(w);
+  assert.equal(ids.length, 2, two.out + two.err);
+  await w.run('answer', ids[0] as string, 'let the second one wait');
+  await w.run('answer', ids[1] as string, '2');
+  const three = await w.run('1', '--no-wait');
+  assert.match(plan(), /## Open: not ready to build\n\n- F104: Two people saving at once lose one bill\n/, three.out + three.err);
+  assert.doesNotMatch(plan(), /- F105/, 'the closed one stays out');
+  assert.match(plan(), /\nmine\n/);
+  assert.equal(w.git(w.wt, 'status', '--porcelain', '--', '.planning/phases/01-x/01-01-PLAN.md'), '');
+  assert.equal(w.git(w.wt, 'log', '--format=%s').split('\n').filter((l) => /F104 stands open again in 01-01-PLAN\.md/.test(l)).length, 1);
+  assert.match(three.out, /F104 stands open again in 01-01-PLAN\.md, as you said/);
+  assert.doesNotMatch(three.out, /answer 1-(gone|plan-open)/);
+  // somebody finds the closed one after all: that word was not about this question, so it is asked
+  writeFileSync(`${pd}/01-01-PLAN.md`, plan().replace(/^- F104: .*$/m, '$&\n- F105: The old table is still read'));
+  w.git(w.wt, 'commit', '-qam', 'it is open');
+  await w.run('answer', ID.exec(three.out)?.[1] ?? '', '1');
+  const next = await w.run('1', '--no-wait'), left = [...next.out.matchAll(/answer (1-plan-open-\S+)/g)].map((m) => m[1] as string);
+  assert.match(next.out, /F104: you said it already: let the second one wait[\s\S]*\? [^\n]*\n\s*F105: /, next.out + next.err);
+  assert.equal(left.length, 1, next.out);
+  await w.run('answer', left[0] as string, '1');
+  await w.run('1', '--no-wait');
+  const sent = readdirSync(`${w.state()}/jobs`).filter((j) => j.endsWith('-replan')).map((j) => (JSON.parse(readFileSync(`${w.state()}/jobs/${j}/ask.json`, 'utf8')) as { args: string[] }).args.join(' '));
+  assert.ok(sent.length > 0, `the planner gets it: ${kinds(w).join(' ')}`);
+  assert.match(sent[0] as string, /--owner F104: let the second one wait/);
+  const asked = readdirSync(`${w.state()}/questions`).filter((f) => f.startsWith('1-plan-open')).map((f) => JSON.parse(readFileSync(`${w.state()}/questions/${f}`, 'utf8')) as { questions: { id: string }[] });
+  assert.ok(asked.flatMap((s) => s.questions).every((q) => existsSync(`${w.state()}/answers/${q.id}.json`)), 'answered already, not asked');
+  // killed between the question and that answer: the next start writes it
+  for (const q of asked.flatMap((s) => s.questions)) rmSync(`${w.state()}/answers/${q.id}.json`);
+  assert.match((await w.run('1', '--no-wait')).out, /F104: you said it already/);
+  // that one time: of another plan the same fault is asked about
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${plan()}\nmore\n`);
+  w.git(w.wt, 'commit', '-qam', 'more');
+  assert.match((await w.run('1', '--no-wait')).out, /F104: Two people[\s\S]*answer 1-plan-open/);
+});
+
+it('"mend it" for such a fault, and the plan has changes that are not committed: a stop, and nothing is written over them; killed before its commit, the next start commits it once', async (w) => {
+  const { pd, plan, ids } = await changedSince(w);
+  for (const id of ids) await w.run('answer', id, '1');
+  const was = plan();
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${was}\nnot yet\n`);
+  const no = await w.run('1', '--no-wait');
+  assert.match(no.err, /F104, F105 go back into 01-01-PLAN\.md, as you said, and it has changes that are not committed/, no.out + no.err);
+  assert.equal(plan(), `${was}\nnot yet\n`);
+  writeFileSync(`${pd}/01-01-PLAN.md`, was);
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), cut = `${w.root}/cut`;
+  writeFileSync(`${w.root}/bin/git`, `#!/bin/sh\ncase "$*" in *commit*"stand open again"*) if [ ! -f '${cut}' ]; then : > '${cut}'; kill -9 $PPID; exit 1; fi;; esac\nexec '${real}' "$@"\n`);
+  chmodSync(`${w.root}/bin/git`, 0o755);
+  await w.run('1', '--no-wait');
+  assert.ok(existsSync(cut), 'it was killed there');
+  assert.match(plan(), FAULTS);
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(plan().split('- F104: ').length, 2, 'once');
+  assert.equal(w.git(w.wt, 'status', '--porcelain'), '');
+  assert.equal(w.git(w.wt, 'log', '--format=%s').split('\n').filter((l) => /F104, F105 stand open again/.test(l)).length, 1);
+});
+
+it('the owner is asked about such faults and puts them back into the plan by hand: that question is over', async (w) => {
+  const { pd, plan, ids } = await changedSince(w);
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${plan()}\n## Open: not ready to build\n\n- F104: Two people saving at once lose one bill\n- F105: The old table is still read\n`);
+  w.git(w.wt, 'commit', '-qam', 'back');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.doesNotMatch(r.out, /answer 1-gone/);
+  assert.match((await w.run('answer', ids[0] as string, '1')).err, /closed: they stand open in a plan again/);
+});
+
+it('somebody changes the plan before "seen" and puts one of the faults back themselves: the owner is asked only about the other', async (w) => {
+  const { r, pd, plan } = await screensJob(w, SHUTS);
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${plan()}\n## Open: not ready to build\n\n- F104: Two people saving at once lose one bill\n`);
   w.git(w.wt, 'commit', '-qam', 'mine');
   const two = await w.run('1', '--no-wait', '--seen', /--seen (\S+)/.exec(r.err)?.[1] ?? '');
-  assert.match(two.out, /F104, F105 are not put back into 01-01-PLAN\.md: it was changed since that job/, two.out + two.err);
-  assert.doesNotMatch(plan(), /F104/);
-  assert.match(plan(), /\nmine\n$/);
+  assert.match(two.out, /\? An open fault[^\n]*\n\s*F105: [\s\S]*answer 1-gone/, two.out + two.err);
+  assert.doesNotMatch(two.out, /F104/);
 });
 
 it('a job at the screens changes a plan and leaves its open faults: nothing is put back', async (w) => {
@@ -1602,7 +1718,12 @@ it('a job at the screens changes a plan and leaves its open faults: nothing is p
 
 it('a job at the screens removes a plan with open faults: the stop says what was open in it', async (w) => {
   const { r } = await screensJob(w, "fs.copyFileSync(P,pd+'01-02-PLAN.md');fs.writeFileSync(pd+'01-02-PLAN.md',fs.readFileSync(P,'utf8').replace(/## Open[\\s\\S]*?(?=## Review)/,'').replace('plan: 01','plan: 02'));fs.rmSync(P);git('add -A')");
-  assert.match(r.err, /01-01-PLAN\.md is gone, and F104, F105 were open in it/);
+  assert.match(r.err, /01-01-PLAN\.md is gone, and F104, F105 were open in it; when you go on you are asked about them/);
+  const two = await w.run('1', '--no-wait', '--seen', /--seen (\S+)/.exec(r.err)?.[1] ?? ''), ids = [...two.out.matchAll(/answer (1-gone-\S+)/g)].map((m) => m[1] as string);
+  assert.match(two.out, /F104: Two people[^\n]*\n[^\n]*that plan is gone/, two.out + two.err);
+  for (const id of ids) await w.run('answer', id, '1');
+  await w.run('1', '--no-wait');
+  assert.match(readFileSync(`${w.wt}/.planning/phases/01-x/01-02-PLAN.md`, 'utf8'), FAULTS, 'they stand open in the plan that is there');
 });
 
 it('kill -9 after the open faults are back and before their commit: the next "seen" commits them once', async (w) => {

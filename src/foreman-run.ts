@@ -19,7 +19,7 @@ import { builtPlans, carryHolds, inspectReview, plansWait } from './design-revie
 import { isGapPlan } from './planning.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
-import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, planEnd, planWords, recordOf, recordsProblem, untested, yesesOf } from './foreman.ts';
+import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, nothingAsked, planEnd, planWords, recordOf, recordsProblem, untested, yesesOf } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { CLASSES, PART, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
@@ -30,7 +30,7 @@ import { madeRounds, nothingFound, nthOf, partOf, roundFault, roundPrompt, round
 import { planSteps, plansInOne } from './commands/plan.ts';
 import { beforeOf, withGroup, findFinding, findingIn, halfOf, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
-import { aboutThese, leftText, openAsks, planFile, reopened, reviewIn, sinceAsked, twice } from './foreman-open.ts';
+import { aboutThese, backInto, goneAsks, leftText, openAsks, planFile, reopened, reviewIn, sinceAsked, stillGone, twice } from './foreman-open.ts';
 import type { Fault } from './foreman-open.ts';
 import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
@@ -276,6 +276,11 @@ async function runPhase(o: RunAsk): Promise<number> {
       recordNo();
       recordYes();
       recordOpen();
+      const gone = goneNext();
+      if (gone !== null) {
+        if (!(await owner(gone))) return 3;
+        continue;
+      }
       // killed between the file of the rounds and its commit: it is ours only when it is word for word what the rounds make
       if (isFile(reviewFile) && notCommitted() && roundsNow()?.s.text === lf(readFileSync(reviewFile, 'utf8'))) commitReview(reviewFile, 'plan review by group');
       levelNow(); // said as soon as a file makes the phase careful, not only when a finding is asked
@@ -298,6 +303,8 @@ async function runPhase(o: RunAsk): Promise<number> {
       const given = saved !== null && saved.review === review && saved.about === about ? saved : null;
       const set = openSet(dir, 'replan', about);
       const fresh = set === null ? null : answersOf(set);
+      const unsaid1 = openSet(dir, 'plan-open', about);
+      if (unsaid1 !== null && answersOf(unsaid1) === null) saidOnce(unsaid1); // killed right after it was saved
       // written, but not ready to build: what gsdt-plan's last look left open, the owner's to say. Only for these very plans (`about`), and only
       // when the review is worked in: before that `prepare` asks about its findings and these together, for gsdt-plan --findings lists both
       const at = chomp(git(top, ['rev-parse', 'HEAD']).stdout), openNow = step === 'replan' ? planOpen(pd, p) : [], refusals = step === 'gaps' && plansWait(pd, p) ? openNo(pd, p) : openNow.filter((x) => x.file === `${p}-${SCREENS_NO}`), refusedNow = refusals.length > 0, faults = reviewIn(top, pd, p) ? openNow.filter((x) => x.file !== `${p}-${SCREENS_NO}`) : [], faultSet = faults.length === 0 ? null : openSet(dir, 'plan-open', about), faultSaid = faultSet === null ? null : answersOf(faultSet);
@@ -380,7 +387,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0 || sound, handBefore: hand, same, unsaid: recs.length - 1 - recs.findLastIndex((r) => r.moved || !unsaid(r.said)), nothing: recs.length - 1 - recs.findLastIndex((r) => r.moved || r.kind !== 'prepare' || r.result !== 'moved_on'), tries: recs.filter((r) => !((r.plans ?? 0) > 0) && r.round === undefined && r.further !== true).length, // a job that finished a plan, a review round or a group of plans is no try: a big phase has a job for each
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0 || sound, handBefore: hand, same, unsaid: recs.length - 1 - recs.findLastIndex((r) => r.moved || !unsaid(r.said)), nothing: nothingAsked(recs), tries: recs.filter((r) => !((r.plans ?? 0) > 0) && r.round === undefined && r.further !== true).length, // a job that finished a plan, a review round or a group of plans is no try: a big phase has a job for each
         blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? (own1 !== null && own1.by === undefined) || toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       roundsNotNeeded();
       const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
@@ -435,7 +442,9 @@ async function runPhase(o: RunAsk): Promise<number> {
         if (two !== '') halt(`two open faults of the plan have the number ${two}, and the planner takes one answer for each: give one another number in the plan, commit it, then start again`);
         // saved with what was read above: about one plan, whatever comes meanwhile
         if (aboutHash(pd) !== about || chomp(git(top, ['rev-parse', 'HEAD']).stdout) !== at) continue;
-        if (!(await owner(save('plan-open', openAsks(n, faults), undefined, undefined, at, about)))) return 3;
+        const s = save('plan-open', openAsks(n, faults), undefined, undefined, at, about);
+        saidOnce(s);
+        if (answersOf(s) === null && !(await owner(s))) return 3;
         continue;
       }
       // The code changed after its review: it is reviewed again before the owner is asked for a yes to it. A question that is open goes on
@@ -1526,8 +1535,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     // An open fault goes only when a planner closed it or the owner left it. Any other job that took one out: the stop says so, and it goes back once the owner has looked (openAgain).
     const lost = (was.open ?? []).length === 0 ? null : reopened(pd, was.open as Fault[]);
     if (lost !== null && kept.some((x) => /-PLAN\.md: /.test(x))) { // never of a planner: plansAndStamp
-      caught.push(...lost.files.map((x) => `${x.file} was not ready to build, and ${x.ids.join(', ')} ${x.ids.length > 1 ? 'are' : 'is'} gone from it; when you go on ${x.ids.length > 1 ? 'they go' : 'it goes'} back in`), ...lost.gone.map((x) => `${x.file} is gone, and ${x.ids.join(', ')} ${x.ids.length > 1 ? 'were' : 'was'} open in it`));
-      if (lost.files.length > 0 && !isFile(`${jd}/open.json`)) publish(`${jd}/open.json`, lost.files);
+      caught.push(...lost.files.map((x) => `${x.file} was not ready to build, and ${x.ids.join(', ')} ${x.ids.length > 1 ? 'are' : 'is'} gone from it; when you go on ${x.ids.length > 1 ? 'they go' : 'it goes'} back in`), ...lost.gone.map((x) => `${x.file} is gone, and ${x.ids.join(', ')} ${x.ids.length > 1 ? 'were' : 'was'} open in it; when you go on you are asked about ${x.ids.length > 1 ? 'them' : 'it'}`));
+      if (lost.files.length + lost.gone.length > 0) publish(`${jd}/open.json`, lost); // read a second time after a kill: the first one stays
     }
     // Only the stamp of the design review, and the old one is sure: it goes back, so the flow sends the work to the review. All else halts.
     if (back === null && still && caught.length === 1 && stampOnly(kept, p) && was.design !== undefined) {
@@ -1673,21 +1682,74 @@ async function runPhase(o: RunAsk): Promise<number> {
     return files === undefined ? undefined : [...files.map((x) => `${p}-${x}`), ...(['layout', 'design-system'].includes(kind) ? [`dir:${path.relative(pd, `${top}/.planning/sketches`)}`] : []), ...(kind === 'stack-context' ? ['../../STACK-CHOICE.md'] : [])];
   }
 
-  /** The open faults that this job took out of a plan go back into it, when nobody changed the plan since. Killed at any place: the next "seen" does what is missing. */
+  /** The open faults that this job took out of a plan go back into it, when nobody changed the plan since; about each other one the owner is asked (goneNext). Killed at any place: the next "seen" does what is missing. */
   function openAgain(id: string): void {
-    for (const x of readJson<ReturnType<typeof reopened>['files']>(`${dir}/jobs/${id}/open.json`) ?? []) {
+    const jd = `${dir}/jobs/${id}`, lost = readJson<ReturnType<typeof reopened>>(`${jd}/open.json`);
+    if (lost === null) return;
+    for (const x of lost.files) {
       const file = `${pd}/${x.file}`, words = `${x.ids.join(', ')} ${x.ids.length > 1 ? 'stand' : 'stands'} open again in ${x.file}`;
       rmSync(`${pd}/${halfOf(x.file)}`, { force: true });
       const text = isFile(file) ? readFileSync(file, 'utf8') : '';
       if (text !== x.now) {
         noLinks();
-        if (!putText(file, x.left, x.now, (f, half) => ownEdit(dir, f, half))) {
-          say(`• ${x.ids.join(', ')} ${x.ids.length > 1 ? 'are' : 'is'} not put back into ${x.file}: it was changed since that job. When nobody mended ${x.ids.length > 1 ? 'them' : 'it'}, the plan is not ready to build`);
-          continue;
-        }
+        if (text !== x.left || !putText(file, x.left, x.now, (f, half) => ownEdit(dir, f, half))) continue; // another one since
       }
       commitOwn([file], `docs(${p}): ${words} (gsdt-foreman ${id})`);
       say(`• ${words}: only a planner that mended ${x.ids.length > 1 ? 'them' : 'it'}, or you, may take ${x.ids.length > 1 ? 'them' : 'it'} out`);
+    }
+    const faults = stillGone(pd, readJson<Before>(`${jd}/before.json`)?.open ?? []);
+    if (faults.length === 0) return;
+    publish(`${jd}/gone.json`, faults);
+    const asked = readJson<Fault[]>(`${jd}/gone.json`) as Fault[]; // from before a kill, maybe
+    if (!sets(dir).some((s) => s.step === `gone-${id}`)) save(`gone-${id}`, goneAsks(id, pd, asked), []);
+  }
+  /** The question about such faults that waits for the owner; null = none, and what they said is done. About no file: a plan that changes once more does not take it away. */
+  function goneNext(): QuestionSet | null {
+    for (const s of sets(dir).filter((x) => x.step.startsWith('gone-') && closedWhy(dir, x.id) === null)) {
+      const jd = `${dir}/jobs/${s.step.slice('gone-'.length)}`, faults = readJson<Fault[]>(`${jd}/gone.json`) ?? [], said = s.questions.map((q) => answerOf(dir, q.id));
+      let put = readJson<ReturnType<typeof backInto>>(`${jd}/mend.json`);
+      if (put === null) {
+        if (stillGone(pd, faults).length === 0) {
+          closeSet(dir, s.id, 'they stand open in a plan again, or you left them');
+          continue;
+        }
+        if (said.includes(null)) return s;
+        const mend = faults.filter((_f, i) => said[i]?.choice !== 2), done = faults.filter((f) => !mend.includes(f)).map((f) => f.id);
+        put = backInto(pd, p, mend);
+        const open = put.find((x) => !clean(`${pd}/${x.file}`));
+        if (open !== undefined) halt(`${open.ids.join(', ')} ${open.ids.length > 1 ? 'go' : 'goes'} back into ${open.file}, as you said, and it has changes that are not committed: commit or undo them, then start again`);
+        if (done.length > 0) say(`• ${done.join(', ')}: closed, as you said`);
+        publish(`${jd}/mend.json`, put);
+      }
+      for (const x of put) {
+        const file = `${pd}/${x.file}`;
+        if (!isFile(file) || readFileSync(file, 'utf8') !== x.now) {
+          noLinks();
+          rmSync(`${pd}/${halfOf(x.file)}`, { force: true });
+          if (!isFile(file) || readFileSync(file, 'utf8') !== x.left || !putText(file, x.left, x.now, (f, half) => ownEdit(dir, f, half))) {
+            rmSync(`${jd}/mend.json`, { force: true });
+            halt(`${x.file} was changed at this moment: start again`);
+          }
+        }
+        const words = `${x.ids.join(', ')} ${x.ids.length > 1 ? 'stand' : 'stands'} open again in ${x.file}`;
+        commitOwn([file], `docs(${p}): ${words}, by the owner's word (gsdt-foreman ${s.id})`);
+        say(`• ${words}, as you said: the planner mends ${x.ids.length > 1 ? 'them' : 'it'} before the build`);
+      }
+      closeSet(dir, s.id, 'used');
+    }
+    return null;
+  }
+  /** What the owner said there about a fault is their answer to the question about the plan's open faults too, that one time: a fault that comes back later is asked about. */
+  function saidOnce(open: QuestionSet): void {
+    for (const s of sets(dir).filter((x) => x.step.startsWith('gone-'))) {
+      const jd = `${dir}/jobs/${s.step.slice('gone-'.length)}`;
+      if (!isFile(`${jd}/mend.json`)) continue;
+      publish(`${jd}/said.json`, { set: open.id });
+      if (readJson<{ set: string }>(`${jd}/said.json`)?.set !== open.id) continue;
+      for (const [i, f] of (readJson<Fault[]>(`${jd}/gone.json`) ?? []).entries()) {
+        const a = answerOf(dir, s.questions[i]?.id ?? ''), q = open.questions.find((x) => x.text.split('\n').at(-1)?.replace(/^F\d+: /, '') === f.text);
+        if (a !== null && a.choice !== 2 && q !== undefined && publish(`${dir}/answers/${q.id}.json`, { ...a, id: q.id })) say(`• ${q.findings?.[0]}: you said it already: ${a.words}`);
+      }
     }
   }
   /** A job that went too far, or left something running, stays open over every restart until the owner has looked. */
