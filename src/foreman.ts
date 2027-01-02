@@ -281,3 +281,30 @@ export function planEnd(code: number | null, text: string, record: unknown, now 
 export function untested(pd: string, p: string): string[] {
   return uatResults(pd, p).filter((x) => !['pass', 'passed', 'issue'].includes(x.result)).map((x) => `${x.title} (${x.result || 'no result'})`);
 }
+
+/** what a job's stream shows of its price: dollars for one weighted token of each model, when it ended with a price; else the weighted tokens */
+export type Spent = { rates?: Record<string, number>; used?: Record<string, number> };
+/**
+ * Claude tells the price only at the end, so a job that was cut tells none. But each message tells what it read, and a model's price for reading
+ * (new 1, from the cache a tenth, into it 1.25, or 2 when it is kept an hour) is nearly all of a long job. What it wrote is not told rightly in the stream: it is in
+ * the rate, which comes from finished jobs of the same model. Tried on 118 finished jobs over $1: from 0.7 to 1.2 of the real price, more than half of them within 7 %.
+ */
+export function spentOf(ev: object[], last: object | undefined): Spent {
+  const seen = new Map<string, { model: string; n: number }>(), used: Record<string, number> = {};
+  for (const e of ev) {
+    const m = (e as { type?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } }).message;
+    if ((e as { type?: unknown }).type !== 'assistant' || m?.usage === undefined || m.usage === null) continue;
+    const u = m.usage, num = (x: unknown): number => (typeof x === 'number' ? x : 0), hour = num((u.cache_creation as Record<string, unknown> | undefined)?.ephemeral_1h_input_tokens);
+    seen.set(String(m.id), { model: String(m.model), n: num(u.input_tokens) + 0.1 * num(u.cache_read_input_tokens) + 1.25 * (num(u.cache_creation_input_tokens) - hour) + 2 * hour });
+  }
+  for (const { model, n } of seen.values()) used[model] = (used[model] ?? 0) + n;
+  const end = last as { total_cost_usd?: unknown; modelUsage?: Record<string, { costUSD?: unknown }> } | undefined;
+  if (typeof end?.total_cost_usd !== 'number') return Object.keys(used).length === 0 ? {} : { used };
+  const rates = Object.fromEntries(Object.entries(end.modelUsage ?? {}).flatMap(([name, x]) => { const model = name.replace(/\[.*$/, ''), n = used[model] ?? 0; return n > 20_000 && typeof x?.costUSD === 'number' ? [[model, x.costUSD / n]] : []; }));
+  return Object.keys(rates).length === 0 ? {} : { rates };
+}
+/** The price of a cut job, from the rate in the middle of each model; null = a model in it has none. */
+export function guessedCost(used: Record<string, number>, jobs: Spent[]): number | null {
+  const parts = Object.entries(used).map(([model, n]) => { const all = jobs.flatMap((j) => j.rates?.[model] ?? []).sort((a, b) => a - b); return all.length === 0 ? null : n * (all[Math.floor((all.length - 1) / 2)] as number); });
+  return parts.includes(null) ? null : (parts as number[]).reduce((t, x) => t + x, 0);
+}

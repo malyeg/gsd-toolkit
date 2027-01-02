@@ -14,7 +14,7 @@ import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, 
 import { spawn, spawnSync } from 'node:child_process';
 import { mayWait } from '../../src/design-review.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
-import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, triesOf, yesesOf } from '../../src/foreman.ts';
+import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, spentOf, triesOf, yesesOf } from '../../src/foreman.ts';
 import { beforeGroup, withGroup, leftNamed, plainWord, onlyLeaves, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, LEFT_SAYS, beforeLeft, keepLeft, leftLine, leftLines, leftText, withLeft, openAsks, reviewIn, sinceAsked, twice, reopened } from '../../src/foreman-open.ts';
@@ -815,6 +815,26 @@ test('the numbers: a limit is waited for until its reset, not until the foreman 
   const t = numbers('/nowhere', [rec({ limitUntil: Date.parse('2026-12-01T10:03:00Z') }), rec({ id: '002-review', started: '2026-12-02T10:00:00.000Z' })]);
   assert.match(t, /usage limit 2 min/);
   assert.match(t, /002-review \| 2 \|/, 'which try of its kind');
+});
+
+test('the price of a job that was cut: guessed from what its stream shows and what finished jobs of the same model cost; else it stays unknown', () => {
+  const say = (id: string, model: string, usage: object): object => ({ type: 'assistant', message: { id, model, usage } });
+  const use = { input_tokens: 1000, cache_read_input_tokens: 100_000, cache_creation_input_tokens: 30_000, cache_creation: { ephemeral_1h_input_tokens: 10_000 }, output_tokens: 3 };
+  // 1000 + a tenth of the reads + the writes: 1.25, and 2 for those kept an hour
+  const end = { type: 'result', total_cost_usd: 0.184, modelUsage: { 'm-big[1m]': { costUSD: 0.184 } } };
+  const ev = [say('a', 'm-big', { input_tokens: 5 }), say('a', 'm-big', use), { type: 'user' }];
+  assert.deepEqual(spentOf([...ev, end], end), { rates: { 'm-big': 0.184 / 56_000 } });
+  assert.deepEqual(spentOf(ev, undefined), { used: { 'm-big': 56_000 } }, 'each message once, as it was said last');
+  assert.deepEqual(spentOf([], undefined), {});
+  assert.deepEqual(spentOf([say('a', 'm-big', { input_tokens: 500 }), end], end), {}, 'too little to tell a price from');
+  const rec = (o: object): JobRecord => ({ id: '001-execute', kind: 'execute', step: 'execute', started: '2026-12-01T10:00:00.000Z', ms: 60_000, how: 'ended', result: 'moved_on', said: '', moved: true, limitUntil: 0, cost: 1, tokens: 5, helpers: 0, left: [], caught: [], ...o });
+  const done = [1, 2, 9].map((x, i) => rec({ id: `00${i}-execute`, rates: { big: x / 1e6 } })), cut = rec({ id: '004-execute', how: 'time', cost: null, tokens: null, used: { big: 10e6 } });
+  const t = numbers('/nowhere', [...done, cut]);
+  assert.match(t, /004-execute \|.*\| about \$20\.00 \(cut\) \|/, 'the price in the middle');
+  assert.match(t, /cost about \$23\.00 \(estimate\)/);
+  assert.match(numbers('/nowhere', [cut]), /\| unknown \| unknown \|[\s\S]*cost at least \$0\.00/, 'no finished job tells a price');
+  assert.match(numbers('/nowhere', [...done, { ...cut, used: { big: 10e6, other: 1 } }]), /004-execute \|.*\| unknown \| unknown/, 'nor for a part of it');
+  assert.match(numbers('/nowhere', [...done, cut, rec({ id: '005-review', cost: null })]), /005-review.*unknown[\s\S]*cost at least about \$23\.00/);
 });
 
 // ── the plan review, run by code (src/foreman-review.ts) ────────────────────

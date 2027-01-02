@@ -990,6 +990,13 @@ it('the words of a build job: when to end between two plans, its orders to a bui
   assert.deepEqual([open('-replan'), open('-execute')], [1, 0], 'the plans still to build after it');
   assert.doesNotMatch(w.calls().find((c) => c.kind === 'replan')?.ask as string, /BUILD-NOTES|is ended at/);
 });
+it('a job that was cut tells no price: what it read is kept, for a guess', async (w) => {
+  await answered(w);
+  w.ways({ execute: `${w.does('cut', "say({type:'assistant',message:{id:'m1',model:'claude-x',usage:{input_tokens:7000}}});process.exit(1);")}!` });
+  await w.run('1', '--no-wait');
+  const job = readdirSync(`${w.state()}/jobs`).filter((d) => d.endsWith('-execute')).sort()[0] as string, rec = JSON.parse(readFileSync(`${w.state()}/jobs/${job}/record.json`, 'utf8')) as { cost: null; used?: object };
+  assert.deepEqual([rec.cost, rec.used], [null, { 'claude-x': 7000 }]);
+});
 it('a build job that only writes its notes has built nothing: three of them, and the owner is asked', async (w) => {
   await answered(w);
   w.ways({ execute: `${w.does('notes', "fs.appendFileSync(pd+'01-BUILD-NOTES.md','plan 01: more\\n');git('add .');git('commit -qm notes');say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'notes',questions:[]}});process.exit(0);")}!` });

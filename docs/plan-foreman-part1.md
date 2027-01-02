@@ -278,7 +278,8 @@ opened by hand. It stays as built, with no switch.
 - "Folded in by hand" is read from the Git history, not from commit times.
 - What went too far stays open over a restart until `--seen <job>`.
 - Remote branches are compared by name; one that does not answer is asked again.
-- Codex's usage limit is waited out. An unknown time or cost is `unknown`, and
+- Codex's usage limit is waited out. An unknown time or cost is `unknown` (the cost of a
+  Claude job that was cut is guessed: `spentOf` in `src/foreman.ts`), and
   its sum says "at least". Tokens and limit waiting are in the numbers.
 
 Codex's second look found 11 of the 15 fixed only in part and 5 new faults. All
