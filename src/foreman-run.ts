@@ -50,7 +50,7 @@ import { handChecksChanged, uatHow } from './uat.ts';
 import { relUnder, selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
-export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; /** plans it finished */ plans?: number; /** gsdt-plan did not end, and finished a group or more: the next try goes on from there */ further?: boolean; /** a review round of a phase in groups that counts: the work went on, though the file comes only with the last one */ round?: string; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
+export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; /** it gave up, and Claude Code had refused these tools in it. `clean`: git sees nothing new in the worktree */ denied?: { all: number; last: string[]; clean: boolean }; /** plans it finished */ plans?: number; /** gsdt-plan did not end, and finished a group or more: the next try goes on from there */ further?: boolean; /** a review round of a phase in groups that counts: the work went on, though the file comes only with the last one */ round?: string; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean; /** what the foreman settled of the same review */ decided?: Item[] };
 /** the steps that gsdt-plan does, when it is the planner */
@@ -388,7 +388,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0 || sound, handBefore: hand, same, unsaid: recs.length - 1 - recs.findLastIndex((r) => r.moved || !unsaid(r.said)), nothing: nothingAsked(recs), tries: recs.filter((r) => !((r.plans ?? 0) > 0) && r.round === undefined && r.further !== true).length, // a job that finished a plan, a review round or a group of plans is no try: a big phase has a job for each
-        blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? (own1 !== null && own1.by === undefined) || toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
+        blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, denied: recs.at(-1)?.denied !== undefined, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? (own1 !== null && own1.by === undefined) || toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       roundsNotNeeded();
       const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
       if (open !== undefined || d.do === 'wait') { // before "ready to finish": a late job may close its step and still ask
@@ -457,7 +457,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       if (d.do === 'stuck') {
-        const q = openSet(dir, `stuck-${step}`, about) ?? save(`stuck-${step}`, [{ text: `Phase ${n} is stuck at ${step}: ${d.why}. Last words: ${recs.at(-1)?.said || 'none'}. Try again?`, options: [{ label: 'Try again', effect: 'the tries start from zero' }, { label: 'Stop', effect: 'the foreman ends; the work stays in the worktree. Or say in your words what to do differently: the next try gets them' }], recommended: 2 }]);
+        const q = openSet(dir, `stuck-${step}`, about) ?? save(`stuck-${step}`, [{ text: `Phase ${n} is stuck at ${step}: ${d.why}. Last words: ${recs.at(-1)?.said || 'none'}.${deniedWords(recs.at(-1))} Try again?`, options: [{ label: 'Try again', effect: 'the tries start from zero' }, { label: 'Stop', effect: 'the foreman ends; the work stays in the worktree. Or say in your words what to do differently: the next try gets them' }], recommended: worthATry(records().filter((r) => r.step === step)) ? 1 : 2 }]);
         const a = answersOf(q);
         if (a === null) {
           if (!(await owner(q))) return 3;
@@ -1606,7 +1606,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (clear && (keeps || replanned) && first?.hand === true && first.about === was.about) write(`${dir}/first.json`, { ...first, about: end.about });
     const u = (last?.usage ?? null) as Record<string, unknown> | null;
     const tokens = u === null ? null : ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].reduce((t, k) => t + (Number(u[k]) || 0), 0);
-    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(was.done === undefined ? {} : { plans: Math.max(0, builtPlans(pd, p).done - was.done) }), ...(refused === '' ? {} : { refused }), ...(goodRound === '' ? {} : { round: goodRound }), ...(further ? { further } : {}), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
+    const denials = result === 'blocked' && !moved ? deniedIn(last) : [];
+    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(denials.length === 0 ? {} : { denied: { all: denials.length, last: denials.slice(-3), clean: treeState(top) === was.tree } }), ...(was.done === undefined ? {} : { plans: Math.max(0, builtPlans(pd, p).done - was.done) }), ...(refused === '' ? {} : { refused }), ...(goodRound === '' ? {} : { round: goodRound }), ...(further ? { further } : {}), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
     // applied = a replan ran with them and changed or finished something: from here they are listed before the merge. Before the
     // record: cut off in between, the end of the job is read again
     const rests: Record<string, string> = {};
@@ -1875,6 +1876,17 @@ const BRAVE_WORDS = '\n\nThis phase is brave: the foreman settles routine findin
 /** only the questions about the review sort findings into the plan */
 const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined, mends: undefined })) });
 type Event = Record<string, unknown> & { type?: string };
+/** what Claude Code refused in this job, each as a short quote */
+function deniedIn(last: Event | undefined): string[] {
+  const no = (last as { permission_denials?: unknown } | undefined)?.permission_denials;
+  return (Array.isArray(no) ? no : []).map((x: { tool_name?: unknown; tool_input?: Record<string, unknown> }) => {
+    const i = x.tool_input ?? {}, what = notOwner(String(i.command ?? i.file_path ?? i.path ?? i.url ?? '')).replace(/[\x00-\x1f\x7f]+/g, ' ');
+    return `${String(x.tool_name ?? 'a tool')}${what === '' ? '' : `: "${what.length > 300 ? `${what.slice(0, 300)}…` : what}"`}`;
+  });
+}
+const deniedWords = (r: JobRecord | undefined): string => (r?.denied === undefined ? '' : `\nClaude Code refused in it${r.denied.all > r.denied.last.length ? ` (the last ${r.denied.last.length} of ${r.denied.all})` : ''}:\n${r.denied.last.map((x) => `- ${x}`).join('\n')}\n${r.denied.clean ? 'Git sees nothing new in the worktree.' : 'It left something in the worktree that is not committed.'} In a new try nothing more is allowed: it can only find another way.`);
+/** another try is the better pick: something was refused, nothing is half done, and the job before did not end like that too */
+const worthATry = (rs: JobRecord[]): boolean => rs.at(-1)?.denied?.clean === true && rs.at(-2)?.denied === undefined;
 function events(text: string): Event[] {
   return text.split('\n').flatMap((l) => {
     try {

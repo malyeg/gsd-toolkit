@@ -962,11 +962,28 @@ it('a job that was refused something and changed nothing: the owner is asked aft
   w.ways({ execute: 'blocked!' });
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 3, r.out + r.err);
-  assert.match(r.out, /stuck at execute: the job was refused something it needs[\s\S]*no browser in here/);
+  assert.match(r.out, /stuck at execute: the job was refused something it needs[\s\S]*no browser in here[\s\S]*2\. Stop \(recommended\)/);
+  assert.doesNotMatch(r.out, /Claude Code refused/, 'it refused nothing');
   assert.equal(kinds(w).filter((k) => k === 'execute').length, 1);
   await w.run('answer', ID.exec(r.out)?.[1] ?? '', 'build it without');
   w.ways({});
   assert.equal((await w.run('1', '--no-wait')).rc, 0, 'the answer starts a new try');
+});
+
+for (const wrote of [false, true]) it(`a job that gave up, and Claude Code had refused something in it: the owner reads what${wrote ? '; it wrote something, so "Try again" is not recommended' : ', and "Try again" is recommended once, for nothing was written'}`, async (w) => {
+  await answered(w);
+  w.ways({ execute: wrote ? 'refusedwrote!' : 'refused!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 1, 'never again without the owner');
+  assert.match(r.out, /stuck at execute: the job gave up[^\n]*I could not go on[\s\S]*Claude Code refused in it \(the last 3 of 4\):\s*\n\s*- Bash: "cd x; cat a\.md"\n\s*- Write: "\/far\/b\.md"\n\s*- WebFetch: "https:\/\/example\.invalid\/"\n[^\n]*(Git sees nothing new|It left something in the worktree)/);
+  assert.match(r.out, wrote ? /left something in the worktree[\s\S]*2\. Stop \(recommended\)/ : /Git sees nothing new[\s\S]*1\. Try again \(recommended\)[^\n]*\n/);
+  assert.match(r.out, /nothing more is allowed/);
+  if (wrote) return;
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /stuck at execute[\s\S]*2\. Stop \(recommended\)/, two.out + two.err);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 2);
 });
 
 it('a plan that changes an agreed screen: the owner is asked, and only their yes starts the build', async (w) => {

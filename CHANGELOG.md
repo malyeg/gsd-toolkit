@@ -32,6 +32,8 @@ becomes its release notes.
   unless the changed plan needs a new review first: then the fault is asked about once more, with what that review found.
 - A review that you had worked in by hand stays worked in when the last look before the build mends a plan. Before, the foreman forgot it, paid up to three checks of old findings and asked about them.
   The same when the foreman is started for the first time in the middle of the build.
+- When a job of the foreman gives up and Claude Code had refused something in it, the question to you shows what was refused (at most three) and whether git sees anything new in the
+  worktree. When nothing is there, "Try again" is recommended, once. Nothing more is allowed in a new try, and none starts without your answer.
 - Under `gsdt-foreman` the two readers of the last look could never hold all plans of a big phase: they got the compact point of the other jobs (300,000), not their own (600,000).
   Now they get theirs, and so does the reader of all plans after a replan. Every other job keeps `compact_at`. When you run `gsdt-plan` by hand and exported a smaller point yourself, yours
   counts: then no second reader is paid that would run into the same limit, and it says at once that the plans were not looked at as a whole. The foreman does not use an exported point.

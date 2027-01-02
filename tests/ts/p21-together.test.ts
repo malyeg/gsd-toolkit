@@ -448,7 +448,7 @@ test('a point that the user exported wins; when it is too small for all plans, n
   assert.equal(q.rc, 0, q.err + q.out);
   assert.deepEqual(q.together.map((c: Any) => c.window), ['300000'], 'one reader, in the room the user gave');
   assert.match(q.out, /not looked at as a whole[^\n]*300000/);
-  const w = lastWorld(), r = w.run(['2', '--last-look'], [{ readers: { together: [looked('a', 1), looked('b', 1)] } }], { ...logs(w), ...small });
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [{ readers: { together: [looked('a', 1), looked('b', 1)] } }], { ...logs(w), ...small, CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300k' });
   assert.equal(r.rc, 0, r.err + r.out);
   assert.equal(r.together.length, 2, 'the two readers, and none a second time');
   assert.match(lookText(w), /^whole: not looked at$/m);

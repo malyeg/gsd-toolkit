@@ -24,7 +24,7 @@ import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { beforeLeft, faultWords, keepLeft, leftFaults } from '../foreman-open.ts';
 import type { Fault } from '../foreman-open.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
-import { COMPACT_ENV, compactEnv, compactResolve, roomEnv } from '../provider.ts';
+import { COMPACT_ENV, compactEnv, compactResolve, roomEnv, tokensOf } from '../provider.ts';
 import { claudeHome, compactions } from '../compactions.ts';
 import { joinSaid, rulesLook } from '../plan-rules.ts';
 import type { Rules } from '../plan-rules.ts';
@@ -766,7 +766,7 @@ async function plan(a: Args): Promise<number> {
 
   const room = roomEnv(String(Math.max(LAST_ROOM, Number(compact.value || 0))));
   /** the user exported a smaller point, and it wins: a fresh reader of all plans would hit the same wall */
-  const wall = room[COMPACT_ENV] === undefined && Number(process.env[COMPACT_ENV]) < LAST_ROOM ? `CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to ${process.env[COMPACT_ENV]} here, and a fresh reader would hit the same wall` : '';
+  const wall = room[COMPACT_ENV] === undefined && tokensOf(process.env[COMPACT_ENV] ?? '') < LAST_ROOM ? `CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to ${process.env[COMPACT_ENV]} here, and a fresh reader would hit the same wall` : '';
   const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin' | 'dirs'> & { minutes?: number; /** it must hold all plans to the end: more room */ room?: boolean; /** … and no old plans or records of other sessions */ wide?: boolean }): ReturnType<typeof askClaude> => {
     let mine: (() => void) | null = null;
     const minutes = o.minutes ?? a.minutes;
