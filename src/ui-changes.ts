@@ -1,6 +1,7 @@
 // A change that no picture shows is said in words (docs/plan-late-screens.md, piece 3): <P>-UI-CHANGES.md.
 // The yes to the screens records the commit it saw. Each product file that changed since gets one line, and a fresh
 // reviewer holds the words against the change. uiChangesProblem is THE answer to "is a line missing"; uiGate asks it.
+import { carriedFiles } from './carry.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -64,10 +65,13 @@ export function uiChanged(repo: string, pd: string, p: string): Changed[] | null
   try { loose = JSON.parse(uiFm(f, 'loose') || '[]') as string[]; } catch { /* then they count as changed */ }
   const was = blobsOf(repo, built);
   const now = blobs(repo, [...new Set([...files, ...untracked(repo), ...loose.map((x) => x.replace(/@[^@]*$/, ''))])].filter((x) => !TEST_NAME.test(x)).sort());
-  return [...now].filter(([file, blob]) => {
+  const out = [...now].filter(([file, blob]) => {
     const kept = loose.find((x) => x.startsWith(`${file}@`));
     return (kept !== undefined ? kept.slice(file.length + 1) : was.get(file) ?? 'gone') !== blob;
   }).map(([file, blob]) => ({ file, blob }));
+  // tests and plain docs that no product file names (src/carry.ts) change nothing that a user sees
+  const apart = carriedFiles(repo, pd, p, out.map((x) => x.file));
+  return out.filter((x) => !apart.has(x.file));
 }
 
 /** every line of the file, each with the commit of its `## Since` heading */

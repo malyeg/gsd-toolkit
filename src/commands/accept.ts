@@ -27,7 +27,7 @@ import { err, out } from '../stdio.ts';
 import { inspectReview, reviewRequired } from '../design-review.ts';
 import { uiCheckState, uiField, uiFields, uiFm, uiGate, uiStepCmd, uiTasks } from '../ui.ts';
 import { designReviewLate } from '../ui-loop.ts';
-import { acceptWalk, pagesWalk, resolveUrl } from './ui.ts';
+import { acceptWalk, pagesWalk, resetData, resolveUrl } from './ui.ts';
 
 export const HELP = `
 gsdt-accept — the owner test of a phase with screens. The repo's reviewer
@@ -200,6 +200,8 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
       if (signProblems.length > 0) return { ok: false, error: `## Sign in in ${path.basename(F.layout)} cannot be walked: ${signProblems.join('; ')}` };
       const u = resolveUrl(top, F.layout, parseInt(n.split('.')[0] as string, 10));
       if (!u.ok) return { ok: false, error: u.error };
+      const reset = resetData(top);
+      if (reset !== '') return { ok: false, error: reset };
       // the pictures stay local, like the check's
       mkdirSync(F.shots, { recursive: true });
       if (!isFile(`${F.shots}/.gitignore`)) writeFileSync(`${F.shots}/.gitignore`, '*\n');

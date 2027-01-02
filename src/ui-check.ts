@@ -21,7 +21,7 @@
 // `task` and `signin` hold one JSON object each (src/ui.ts TaskDef).
 import { captureDigest, COMPARE, comparedFile } from './capture.ts';
 import { onlyNoise } from './png.ts';
-import { backSpots, putSpots, readSpot, readSpots, spotHit, spotOnPage, textOutside, wipeSpots } from './spots.ts';
+import { backSpots, FITTED_NOWHERE, putSpots, readSpot, readSpots, spotHit, spotOnPage, textOutside, wipeSpots } from './spots.ts';
 import type { Spot, SpotText } from './spots.ts';
 import { createStateObserver } from './ui-state-probes.ts';
 import { inspectLayout, rememberAction } from './ui-probes.ts';
@@ -553,8 +553,10 @@ async function snap(page: PwPage, job: Job, conf: Conf, file: string, fullPage: 
     try {
       const at = new URL(page.url()).pathname;
       for (const s of conf.spots.filter((x) => spotOnPage(x, at))) {
+        s.seen = true;
         const texts: SpotText[] | null = await page.evaluate(readSpots, s.sel);
         const hits = (texts ?? []).map((t) => { const h = spotHit(s, t); return h === null ? null : { ...h, own: t.own }; });
+        hits.forEach((h, i) => { if (h !== null) ((s.did ??= new Map()).set(`${at}|${i}`, [...new Set([...(s.did.get(`${at}|${i}`) ?? []), h.own.slice(h.from, h.to)])])); });
         if (hits.some((h) => h !== null)) n += await page.evaluate(putSpots, hits);
       }
       if (n > 0) {
@@ -997,7 +999,9 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
 
   const pictured = [...shots.filter((x) => x.file).map((x) => x.file), ...walks.flatMap((w) => w.steps.map((st) => st.file))];
   const capture = captureDigest(job.out, pictured, undefined, true).slice(0, 12);
-  const moves = (conf.spots ?? []).map((s) => s.text);
+  // what each mark did, with the real values: the owner sees what is not compared
+  const moves = (conf.spots ?? []).filter((s) => s.did || !s.seen).map((s) => { if (!s.did) return `${s.text} — its page was not opened in this check`; const v = [...new Set([...s.did.values()].flat())]; return `${s.text} — ${s.did.size} place${s.did.size === 1 ? '' : 's'}: ${v.slice(0, 5).map((x) => cell(x, 40)).join(', ')}${v.length > 5 ? ` and ${v.length - 5} more` : ''}`; });
+  const nowhere = (conf.spots ?? []).filter((s) => s.seen && !s.did).map((s) => s.text);
   const failed = failures.length > 0 || (job.strict && unchecked.length > 0);
   const status = failed ? 'failed' : 'passed';
   const taken = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -1030,6 +1034,7 @@ export function report(job: Job, conf: Conf, pw: Playwright, shots: Shot[], walk
     section('Picture hashes', pictured.map((f) => `${f} | ${createHash('sha256').update(fs.readFileSync(comparedFile(job.out, f))).digest('hex').slice(0, 16)}`), 'None.'),
     // no section without a mark: the report of a phase that has none is as it always was
     ...(moves.length > 0 ? [section('Not compared', moves, 'None.')] : []),
+    ...(nowhere.length > 0 ? [section(FITTED_NOWHERE, nowhere, 'None.')] : []),
   ].join('\n');
   fs.writeFileSync(path.join(job.out, 'UI-CHECK.md'), md);
 
@@ -1064,7 +1069,7 @@ ul{margin:0;padding-left:20px}li{word-break:break-word}
 <p><span class="status">${esc(status)}</span> <span class="meta">capture ${esc(capture)} · ${esc(taken)} · ${esc(job.url)}</span></p>
 ${job.user ? `<p>For: ${esc(job.user)}</p>` : ''}
 ${sketch}
-${ul('Failures', failures)}${ul('Questions for the look', questions)}${ul('Not checked', unchecked)}${ul('Waived', waived)}${ul('Not compared, because it changes by itself', moves)}
+${ul('Failures', failures)}${ul('Questions for the look', questions)}${ul('Not checked', unchecked)}${ul('Waived', waived)}${ul('Not compared, because it changes by itself', moves)}${ul('Marked as changing by itself, but it fitted nowhere, so it is compared', nowhere)}
 ${jobs ? `<p class="part">The jobs, step by step</p>\n${jobs}` : ''}
 ${jobs && job.pages.length ? '<p class="part">The pages, as they open</p>' : ''}
 ${job.pages.map((p) => `<h2>${esc(p)}</h2><div class="row">${group(p).map((s) => (s.file

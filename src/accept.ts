@@ -10,6 +10,7 @@
 // whether the file counts. The command is `gsdt-accept` (src/commands/accept.ts); the walk is
 // the `gsdt-ui check` runner in its `accept` mode (src/commands/ui.ts acceptWalk); the briefs are
 // in src/accept-text.ts.
+import { carried } from './carry.ts';
 import type { SpawnSyncReturns } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -1173,7 +1174,7 @@ export function acceptStep(checkout: string, pd: string, p: string, main: string
   const cap = uiFm(F.check, 'capture');
   if ((doc.header.get('capture') ?? '') !== cap) return open('stale', `${name} tested other pictures (capture ${doc.header.get('capture') || '?'}, now ${cap || 'none'})`);
   // the same pictures can come from changed code: a file with a code: line is for that code only
-  if (!acceptCodeSame(doc.header.get('code') ?? '', uiFm(F.check, 'code'))) return open('stale', `${name} tested older code (the UI check ran again on changed code)`);
+  if (!carried(F.check).includes(doc.header.get('code') ?? '') && !acceptCodeSame(doc.header.get('code') ?? '', uiFm(F.check, 'code'))) return open('stale', `${name} tested older code (the UI check ran again on changed code)`);
   if ((doc.header.get('spec') ?? '') !== spec.hash) return open('stale', 'the requirements changed after the owner test');
   const over = acceptOverruled(doc);
   const failed = doc.results.filter((r) => r.verdict === 'fail' && !over.has(r.id));
@@ -1199,7 +1200,7 @@ export function acceptSheetBlock(pd: string, p: string, walkDir?: string): strin
   if (acceptanceProblem(F.acc) !== null) return '';
   const d = acceptParse(readText(F.acc) ?? '');
   const cap = uiFm(F.check, 'capture');
-  if (cap === '' || (d.header.get('capture') ?? '') !== cap || !acceptCodeSame(d.header.get('code') ?? '', uiFm(F.check, 'code'))) return '';
+  if (cap === '' || (d.header.get('capture') ?? '') !== cap || (!carried(F.check).includes(d.header.get('code') ?? '') && !acceptCodeSame(d.header.get('code') ?? '', uiFm(F.check, 'code')))) return '';
   const over = acceptOverruled(d);
   const n = (v: string): number => d.results.filter((r) => r.verdict === v).length;
   const color: Record<string, string> = { pass: '#15803d', fail: '#b91c1c', unclear: '#a16207' };

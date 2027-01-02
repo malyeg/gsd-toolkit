@@ -9,6 +9,24 @@ becomes its release notes.
 
 ## Next
 
+- A test, used by no command yet: `gsdt-sheet <plan>` makes a short sheet of a plan for the builder that builds it, by code and without AI: what the numbers in the plan say, its screens, the code it touches and what earlier plans left. It says what it left out and what it did not find.
+
+## 0.50.0
+
+**Not proven yet.** The new late steps have not run in a real phase, and no whole phase in groups has run through the foreman. `gsdt-foreman` is still for a
+made-up project only.
+
+**In short**
+
+- A spot that changes by itself, like a clock or a record number, no longer cancels your yes to the screens.
+- You are asked for that yes once, at the end, and a change that no picture shows is said in words.
+- Code that changed after its review is looked at again before the yes, and no file goes in unreviewed without a word.
+- A change in only tests no longer runs the live audit and the owner test again.
+- `gsdt-foreman` now takes a phase that is planned in groups through its review.
+- `gsdt-foreman` stops less for nothing and asks less, and says more when it does stop.
+
+After the update, in a project with screens (`ui_gates` not `off`), `gsdt-doctor` says that the instructions are older: run `gsdt-init --no-launch` there and commit.
+
 - `gsdt-foreman` no longer stops at a phase that is planned in groups. It makes the review itself, one round after the other: each group, a big group twice, and then
   where the groups meet. A good round is kept when the foreman is stopped or Codex reaches its usage limit, and it is not paid again. `<P>-REVIEWS.md` is written once, when all rounds are good.
 - The second reader of a big group cannot see what the first one found: git, the review file and the foreman's own records are shut for both, and that is tried before each round.
@@ -81,12 +99,20 @@ becomes its release notes.
 - **Code that changed after its review, or after secure, is looked at again before the yes**, only those files. A file counts as seen only when git shows it surely was:
   code in the same commit as a report, or not committed, was not. Only files named like tests, and README, CHANGELOG, LICENSE, CONTRIBUTING and `docs/**/*.md`, need no second look.
 - **No file goes in unreviewed without a word.** After two late reviews you are asked about the files that are left, also when your yes to the screens still holds. Then only these
-  files are asked about: let them go (`gsdt-ui approve <N> --left "<who: their words>"`), or have them reviewed once more. `gsdt-finish` names them before it merges, and
+  files are asked about, each one by its name: let them go (`gsdt-ui approve <N> --left "<who: their words>"`), or have them reviewed once more. `gsdt-finish` names them before it merges, and
   the proof calls them "not reviewed, left by the owner".
-- What a late code review finds is no longer hidden by the fixes of an older review. Verify-work opens again only for an unclear line that the last walk did not have.
+- A file that git does not know yet is named first: commit it or take it out. No review and no question before that.
+- What a late code review finds is no longer hidden by the fixes of an older review, and a line added later to the list of fixes covers no new code. Verify-work opens again only for an unclear line that the last walk did not have.
 - Your no to the screens is written down in your words (`gsdt-ui repair <N> --by "<who: their words>"`) and counts as a repair round.
-- After secure, one full live audit is enough for a retest of the mends. A changed layout still asks for a full one.
-- A test, used by no command yet: `gsdt-sheet <plan>` makes a short sheet of a plan for the builder that builds it, by code and without AI: what the numbers in the plan say, its screens, the code it touches and what earlier plans left. It says what it left out and what it did not find.
+- After secure, one full live audit is enough for a retest of the mends. A changed layout still asks for a full one. Before secure too, when only code changed and the
+  pictures are the same.
+- **A change in only tests, or in README, CHANGELOG, LICENSE or CONTRIBUTING at the top, runs the machine check, and no more.** The live audit and the owner test of the same
+  pictures hold. Any other text, `docs/` too, and a helper of the tests is product: the app may show it. So is a test or a text that the product names, or that it may load with
+  all others of its kind (`*.{md,mdx}`, `**/*`, a site made of its texts). In doubt product: that costs one round.
+- A mark for a spot that changes by itself now says what it did: "2 places: 4711, 1200", or that it fitted nowhere and is compared. A row with its label at one
+  edge and its value at the other needs no colon, when nothing stands over the value. A currency alone on the line under a value means it is compared.
+- New setting `ui_reset`: a command that sets the test data back before the pictures. When it fails, the check could not run; after 5 minutes, or when you stop the check, it ends with all that it started.
+- "Critical paths: all fine" in a visual review is no serious finding, and a waived line with another measure is no new point.
 - gsd-core 1.26.0 tells the session that leads a build to paste its own long files (about 150,000 letters) into the order of each builder. We never saw that happen in three tries. As a safeguard `gsdt-flow-next` and `gsdt-foreman` now say: name the files, do not paste them.
 
 ## 0.49.0

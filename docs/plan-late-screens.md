@@ -1,6 +1,6 @@
 # Plan: late fixes do not reopen the screens for nothing
 
-**Status: approved 2027-01-01, being built.** A is on `main` since 2027-01-02, B is being built, then C. Checked against 0.49.0 (`5d0d20e2`).
+**Status: built.** Approved 2027-01-01; A, B and C are on `main` since 2027-01-02, released in 0.50.0. Checked against 0.49.0 (`5d0d20e2`).
 
 Late in a real phase each small fix made the screen checks old: check, look, live retest, owner test and visual review ran again, and the owner was
 asked again. 14 rounds after the first yes, 4 more yeses, about 50 to 75 minutes for a round. 7 rounds came from tests only, 4 from product code with
@@ -123,7 +123,7 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
 
 - **A. Pieces 1 and 3 together.** Never 1 alone: it keeps more yeses, and so hides more changes that no picture shows.
 - **B. Piece 2.**
-- **C. Piece 4, then 5 and 6.**
+- **C. Piece 4, then 5 and 6.** Built, see "How C is built".
 
 ## How A is built
 
@@ -151,8 +151,7 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
   make the design review or the audit old. A new mark does change the picture for comparing once, and then the audit is asked
   again: a full one until two `full:` lines exist, a retest after that.
 
-- **Known limits:** "Invoice: 1200" or "No 120" may be an amount; the owner sees the mark on the sheet. `Order 1200` in one text, with the currency alone
-  on the line under it, is masked. A submodule that is moved a second time needs no
+- **Known limits:** "Invoice: 1200" or "No 120" may be an amount; the owner sees the mark on the sheet. A submodule that is moved a second time needs no
   new line in `<P>-UI-CHANGES.md`.
 
 **Changes that no picture shows** (`src/ui-changes.ts`, a new file `<P>-UI-CHANGES.md`):
@@ -220,12 +219,19 @@ only. The nets: the late round, the finish gate, the tests of the finish.
 mended after secure asks for a retest, with other steps in the layout for a full audit. A "no" and its mend ask code review and security for the changed files only.
 
 **How B is built.** `src/late.ts`: `lateScreens` (may the screens wait?) and `lateReviews` (which files changed after `<P>-REVIEW.md` and `<P>-SECURITY.md`: git's
-last commit of each is the commit it saw; files with a test's name and plain docs, `plainFile`, need no second look; only in phases with screens). `gsdt-flow-next` has the order, the guard asks
+last commit of each is the commit it saw; files with a test's name and plain docs, `plainFile`, need no second look; only in phases with screens, the others keep the old, wider list). `gsdt-flow-next` has the order, the guard asks
 `lateScreens` for verify-work and the visual review, the foreman drops the old review when the flow asks for a late one, so it is one review and never two. The
 verifier's own check comes before the round and the yes too. After two late reviews the files nobody reviewed belong to the yes: the owner lets them go
 (`left:` in `<P>-UI-APPROVAL.md`, each file with its content) or has them reviewed once more, also when the yes to the pictures holds. A file counts as seen only when git
-shows it surely was: not in the report's own commit, not uncommitted. The finish names what is left before it merges, and refuses nothing for it. A "no" is recorded with
+shows it surely was: not in the report's own commit, not uncommitted (a file git does not know is named first: commit it or take it out), and the fixes of a review end at its first fix list. The finish names what is left before it merges, and refuses nothing for it. A "no" is recorded with
 `gsdt-ui repair <N> --by "<who: their words>"`.
+
+**How C is built.** Piece 4: `src/carry.ts`; the check names the earlier checks with the same product files (`carries:`), and the audit and the owner test of one of
+those hold when the capture is the same. What is a test says `plainFile`, as in B.
+Of the texts only README, CHANGELOG, LICENSE and CONTRIBUTING beside the manifest at the top hold, and only when nothing in the product could load them: by a name, by a
+glob or a regex of a kind (`{md,mdx}`, `**/*`), or as a site made of its texts. `docs/` is product here, a helper of the tests too. A wrong yes costs more than a round. Piece 5: one `full:` line is enough when only `code` changed. Piece 6: `ui_reset`
+is read from the main checkout only, so a job cannot name a command; the film's own seed script is no product. An edge row without a colon counts only when nothing
+stands over its value (a heading "Price" of a column made of boxes looks the same): in a list of such rows only the first one counts.
 
 ## The owner's answer
 

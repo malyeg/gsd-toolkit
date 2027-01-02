@@ -7,6 +7,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { lateScreens, lateWords } from '../../src/late.ts';
+import { codeAfterReview } from '../../src/proof.ts';
 import { uiFinishGate, uiGate, uiInputsState } from '../../src/ui.ts';
 import { LAUNCH, git, gitAt, gsdt, tmp, touch, vals, write } from './g1-helpers.ts';
 import { uiFixAccept, uiFixAll, uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
@@ -274,6 +275,92 @@ test('a phase without screens has no late words at its finish', () => {
   assert.match(lateWords(p.main, p.wt, p.pd, '05').join(), /app\.js/);
   for (const x of ['UI-SPEC', 'LAYOUT']) rmSync(p.f(x));
   assert.deepEqual(lateWords(p.main, p.wt, p.pd, '05'), []);
+});
+
+test('a later line in the fix list does not cover code that came after the fixes', () => {
+  const p = phase('fixlist');
+  const list = (more: string): void => write(p.f('REVIEW-FIX'), `---\nfixed_at: 2027-01-01T11:00:00Z\n---\nCR-01 fixed.${more}\n`);
+  write(p.f('REVIEW'), '---\nstatus: issues_found\nreviewed: 2027-01-01T10:00:00Z\n---\n### CR-01: wrong sum\n\n**File:** `app.js:1`\n'); p.save('review');
+  write(`${p.wt}/app.js`, 'fixed\n'); p.save('the fix'); list(''); p.save('the fix list');
+  late(p);
+  assert.notEqual(step(p.wt), 'code-review', 'the fixes themselves are no new code');
+  mend(p, 'new', 'pay.js');
+  assert.equal(step(p.wt), 'code-review');
+  list(' Also mended pay.js'); p.save('noted in the fix list');
+  assert.equal(step(p.wt), 'code-review', 'pay.js was not reviewed');
+});
+
+for (const status of ['clean', 'skipped']) test(`a ${status} review has no fixes: the fix list of an older one covers nothing after it`, () => {
+  const p = phase(`oldlist-${status}`);
+  const list = (more: string): void => write(p.f('REVIEW-FIX'), `CR-01 fixed.${more}\n`);
+  write(p.f('REVIEW'), '---\nstatus: issues_found\nreviewed: 2027-01-01T10:00:00Z\n---\n### CR-01: wrong sum\n\n**File:** `app.js:1`\n'); p.save('review');
+  mend(p, 'the fix'); list(''); p.save('the fix list'); late(p);
+  mend(p, 'm1'); write(p.f('REVIEW'), `---\nstatus: ${status}\nreviewed: 2027-01-02T12:00:00Z\n---\nfine\n`); p.save('the newest review'); secure(p, '1');
+  mend(p, 'new', 'pay.js'); list(' Also mended pay.js'); p.save('a line in the old list');
+  assert.match(next(p.wt), /^run=\/gsd-code-review 5 --files=pay\.js$/m);
+  secure(p, '2');
+  assert.match(next(p.wt), /^run=\/gsd-code-review 5 --files=pay\.js$/m);
+});
+
+test('every file that a yes lets go is named, also more than six', () => {
+  const p = phase('many'), files = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `m${i}.js`);
+  const all = (x: string): void => { for (const f of files) write(`${p.wt}/${f}`, `${x}\n`); p.save(x); };
+  late(p); uiFixApproval(p.pd, '05', 'cap1'); p.save('the yes');
+  for (const i of ['1', '2']) { all(`mend ${i}`); review(p, i); secure(p, i); }
+  all('mend 3'); p.look(); p.save('round');
+  const names = (text: string, where: string): void => { for (const f of files) assert.ok(text.includes(f), `${where}: ${f} in ${text}`); };
+  const next = gsdt('flow-next', ['5', '--repo', p.wt]).out;
+  assert.match(next, /^step=ui-approve$/m, next);
+  names(next.split('\n').find((x) => x.startsWith('stop=')) ?? '', 'the question');
+  names(lateWords(p.main, p.wt, p.pd, '05').join(), 'the finish and the proof');
+  const yes = gsdt('ui', ['approve', '5', '--repo', p.wt, '--left', 'Mona: leave them']); assert.equal(yes.status, 0, yes.out);
+  names(readFileSync(p.f('UI-APPROVAL'), 'utf8'), 'the yes');
+  p.save('let go');
+  names(lateWords(p.main, p.wt, p.pd, '05').join(), 'let go, at the finish');
+});
+
+test('a file that is only not committed: commit it or take it out, before any review', () => {
+  const p = phase('stray');
+  late(p);
+  write(path.join(p.wt, 'my notes.js'), 'x\n'); write(path.join(p.wt, 'notes.md'), 'x\n'); write(path.join(p.wt, 'docs/how.md'), 'x\n');
+  const r = next(p.wt);
+  assert.match(r, /^then=.*commit it or take it out/m, r);
+  assert.doesNotMatch(r, /^run=/m);
+  assert.match(r, /my notes\.js/);
+  assert.doesNotMatch(r, /how\.md/, 'a text about the project is no such file');
+  assert.match(lateWords(p.main, p.wt, p.pd, '05').join(), /my notes\.js/, 'the finish still says it');
+  for (const x of ['my notes.js', 'notes.md', 'docs/how.md']) rmSync(path.join(p.wt, x));
+  assert.equal(step(p.wt), 'ui-approve');
+  write(path.join(p.wt, 'pay.js'), 'x\n'); p.save('new code');
+  assert.match(next(p.wt), /^run=\/gsd-code-review 5 --files=pay\.js$/m);
+});
+
+test('a phase without screens: a test folder is no new code, as before', () => {
+  const p = phase('plainphase');
+  for (const x of ['UI-SPEC', 'LAYOUT', 'UI-CHECK', 'UI-LOOK', 'UI-REVIEW', 'ACCEPTANCE', 'ACCEPTANCE-TESTS']) rmSync(p.f(x), { force: true });
+  write(p.f('SCREENS'), 'screens: no\nby: t\n'); late(p);
+  for (const f of ['src/test/java/PayTest.java', 'tests/helpers.ts']) write(path.join(p.wt, f), 'x\n');
+  p.save('tests');
+  const product = (): string[] => codeAfterReview(p.main, p.wt, p.pd, '05', true).product;
+  assert.deepEqual(product(), []);
+  mend(p, 'real', 'pay.js');
+  assert.deepEqual(product(), ['pay.js']);
+  write(path.join(p.wt, 'pay.js'), 'again\n'); write(p.f('REVIEW'), '---\nstatus: clean\n---\nwith code\n'); p.save('review and code');
+  assert.deepEqual(product(), []);
+});
+
+test('the security check is asked for a new date, and one more review names no file the shell would read', () => {
+  const p = phase('words');
+  late(p); uiFixApproval(p.pd, '05', 'cap1'); p.save('the yes');
+  mend(p, 'm1'); review(p, '1');
+  assert.match(next(p.wt), /^note=.*new date and time.*05-SECURITY\.md/m, next(p.wt));
+  secure(p, '1'); mend(p, 'm2'); review(p, '2'); secure(p, '2');
+  for (const f of ['a b.js', 'c,d.js', '$(x).js', 'ok.js']) write(path.join(p.wt, f), 'x\n');
+  p.save('m3'); p.look(); p.save('round');
+  const stop = next(p.wt).split('\n').find((x) => x.startsWith('stop=')) ?? '';
+  assert.match(stop, /one more review: \/gsd-code-review 5 --files=ok\.js[ ,;.]/, stop);
+  const rest = stop.split('Not in --files')[1] ?? '';
+  for (const f of ['a b.js', 'c,d.js', '$(x).js']) assert.ok(rest.includes(f), `${f}: ${stop}`);
 });
 
 test('the files left at a yes stay left until they change', () => {

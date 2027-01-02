@@ -7394,6 +7394,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -7663,6 +7664,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -7929,6 +7931,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -8195,6 +8198,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -8460,6 +8464,7 @@ The user chose not to look at the pages of this phase.
 status: failed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 1
 waived: 0
 questions: 1
@@ -8727,6 +8732,7 @@ The user chose not to look at the pages of this phase.
 status: failed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 1
 waived: 0
 questions: 1
@@ -8993,6 +8999,7 @@ The user chose not to look at the pages of this phase.
 status: failed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 1
 waived: 0
 questions: 1
@@ -9259,6 +9266,7 @@ The user chose not to look at the pages of this phase.
 status: failed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 1
 waived: 0
 questions: 1
@@ -10021,6 +10029,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -10534,6 +10543,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -11297,6 +11307,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -12554,6 +12565,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -13809,6 +13821,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -14072,6 +14085,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -14388,6 +14402,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -14697,6 +14712,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -15005,6 +15021,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -15321,6 +15338,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -15632,6 +15650,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -15948,6 +15967,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -16257,6 +16277,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -16584,6 +16605,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -16911,6 +16933,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -17137,7 +17160,7 @@ tasksnone	the sketch was skipped
 rc=0
 --- stdout
 ✔ .planning/phases/05-shop/05-UI-APPROVAL.md records the approval of capture capB
-  sheet: <W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+  sheet: <W>/app/.git/gsdt-galleries/05/capB/<P>/index.html
 
 --- stderr
 
@@ -17217,7 +17240,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -17234,6 +17257,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -17552,7 +17576,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -17569,6 +17593,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -17882,7 +17907,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -17899,6 +17924,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -18123,7 +18149,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 99 @@@
@@ -18218,7 +18244,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -18235,6 +18261,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -18459,7 +18486,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 100 @@@
@@ -18555,7 +18582,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -18572,6 +18599,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -18796,7 +18824,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 101 @@@
@@ -18884,7 +18912,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -18901,6 +18929,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -19125,7 +19154,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 102 @@@
@@ -19214,7 +19243,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -19231,6 +19260,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -19455,7 +19485,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 103 @@@
@@ -19550,7 +19580,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -19567,6 +19597,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -19791,7 +19822,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 104 @@@
@@ -19886,7 +19917,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -19903,6 +19934,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -20127,7 +20159,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 105 @@@
@@ -20222,7 +20254,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -20239,6 +20271,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capB
 code: <H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -20466,7 +20499,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 106 @@@
@@ -20556,7 +20589,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -20573,6 +20606,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capC
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -20800,7 +20834,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 107 @@@
@@ -20895,7 +20929,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -20912,6 +20946,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capC
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -21139,7 +21174,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 108 @@@
@@ -21234,7 +21269,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -21251,6 +21286,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capC
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -21475,7 +21511,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 109 @@@
@@ -21566,7 +21602,7 @@ html
 ---
 status: approved
 capture: capB
-gallery: gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f/index.html
+gallery: gsdt-galleries/05/capB/<P>/index.html
 by: Tester
 approved: <TS>
 listed: none
@@ -21583,6 +21619,7 @@ The user looked at the sheet of capture capB and said yes.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -21807,7 +21844,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 110 @@@
@@ -21909,6 +21946,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -22133,7 +22171,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 111 @@@
@@ -22442,7 +22480,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 112 @@@
@@ -22732,7 +22770,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 113 @@@
@@ -23022,7 +23060,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 114 @@@
@@ -23320,7 +23358,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 115 @@@
@@ -23614,7 +23652,7 @@ main_button	/ = Start now
 main_button	/cart = none
 expect	/cart = cart
 waive	C3 | * | * | .brand | agreed with the user
-before	<W>/app/.git/gsdt-galleries/05/capB/2284093f52fdbce8516c195fe70ce25749450220d76b2615419b53c6720bda0f
+before	<W>/app/.git/gsdt-galleries/05/capB/<P>
 tasksnone	the sketch was skipped
 
 @@@ 116 @@@
@@ -23712,6 +23750,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -24038,6 +24077,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -24429,6 +24469,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -24820,6 +24861,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -25203,6 +25245,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -25586,6 +25629,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -25969,6 +26013,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -26354,6 +26399,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -26737,6 +26783,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -27125,6 +27172,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -27509,6 +27557,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -27896,6 +27945,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -28279,6 +28329,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1
@@ -28661,6 +28712,7 @@ The user chose not to look at the pages of this phase.
 status: passed
 capture: capA
 code: <H>+<H>
+product: <P>
 failures: 0
 waived: 0
 questions: 1

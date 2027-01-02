@@ -13,7 +13,7 @@ import { baseRefs, beside, changedAfter, plainFile } from './code-changes.ts';
 import { exampleCoverage } from './domain.ts';
 import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import type { ReviewKind, Verdict } from './findings.ts';
-import { lateWords } from './late.ts';
+import { heldLate, lateWords } from './late.ts';
 import { flat, reviewRead, tables } from './planner.ts';
 import type { ReviewRead } from './planner.ts';
 import { hasLastLook, lastLeft, lastLookSaid, unsureWords } from './last-look.ts';
@@ -73,13 +73,15 @@ export function commitCode(repo: string, commit: string): string {
 }
 
 export const TEST_FILE = /(^|\/)(tests?|specs?|__tests__|e2e|cypress)\/|(^|\/)test[_-][^/]*$|[._-](test|tests|spec)\.[^/]+$/i;
-/** null = git cannot tell. What changed after `from`, and what came in the commit of the report itself. */
-const afterReport = (checkout: string, sha: string, from: string, bases: string[], known: string[]): string[] | null => {
+/** What needs no review: in a phase held to the late reviews (src/late.ts) their one short list; in any other one the wide list, as ever. */
+export const noReviewFor = (main: string, checkout: string, pd: string, p: string): ((f: string) => boolean) => (heldLate(main, checkout, pd, p) ? plainFile : (f) => TEST_FILE.test(f));
+/** null = git cannot tell. What changed after `from` and, in a phase held to the late reviews, what came in the commit of the report itself. */
+const afterReport = (checkout: string, sha: string, from: string, bases: string[], known: string[], held: boolean): string[] | null => {
   const after = changedAfter(checkout, from, bases, known);
-  return after === null ? null : [...new Set([...after, ...(known.some((k) => sha.startsWith(k) || k.startsWith(sha)) ? [] : beside(checkout, sha))])].sort();
+  return after === null ? null : [...new Set([...after, ...(!held || known.some((k) => sha.startsWith(k) || k.startsWith(sha)) ? [] : beside(checkout, sha))])].sort();
 };
 /**
- * The code that <P>-REVIEW.md did not see, as the row "code review" says it: `product` without the tests and the plain texts (plainFile),
+ * The code that <P>-REVIEW.md did not see, as the row "code review" says it: `product` without the tests and the plain texts (noReviewFor),
  * `all` with them. Code in the review's own commit is such code too, unless an answer names that commit. The fixes
  * of its own findings are no such code: the commits an answer names and, with `fixed`, everything up to <P>-REVIEW-FIX.md.
  */
@@ -87,11 +89,13 @@ export function codeAfterReview(main: string, checkout: string, pd: string, p: s
   const review = `${pd}/${p}-REVIEW.md`, fix = `${pd}/${p}-REVIEW-FIX.md`, sha = isFile(review) ? savedBy(checkout, review) : '';
   if (sha === '') return { product: [], all: [] };
   const inLine = (a: string, b: string): boolean => git(checkout, ['merge-base', '--is-ancestor', a, b]).status === 0;
-  const till = fixed && isFile(fix) ? savedBy(checkout, fix) : '', from = till !== '' && inLine(sha, till) ? till : sha;
+  // the first fix list after the review: a line added to it later covers no code that came in between. A clean review has
+  // no fixes: the list is one of an older review
+  const till = fixed && isFile(fix) && !/^(?:clean|skipped)$/.test(uiFm(review, 'status')) ? git(checkout, ['log', '--reverse', '--format=%H', `${sha}..HEAD`, '--', fix]).stdout.split('\n')[0] ?? '' : '', from = till !== '' && inLine(sha, till) ? till : sha;
   const ledger = `${pd}/${p}${FINDINGS_SUFFIX}`, answers = findingsAnswers('code', sha, isFile(ledger) ? lf(readFileSync(ledger, 'utf8')) : '');
   const known = answers.flatMap((a) => answerCommits(a, (c) => inLine(c, 'HEAD')));
-  const all = afterReport(checkout, sha, from, baseRefs(main, checkout), known) ?? [];
-  return { product: all.filter((x) => !plainFile(x)), all };
+  const all = afterReport(checkout, sha, from, baseRefs(main, checkout), known, heldLate(main, checkout, pd, p)) ?? [], none = noReviewFor(main, checkout, pd, p);
+  return { product: all.filter((x) => !none(x)), all };
 }
 
 const MANIFESTS = /(^|\/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|Cargo\.toml|go\.mod|Gemfile|composer\.json|pubspec\.yaml|Podfile|Package\.swift|[^/]+\.csproj|build\.gradle(\.kts)?|pom\.xml)$/;
@@ -428,11 +432,11 @@ export function phaseProof(o: ProofInput): PhaseProof {
   else {
     const { sha, fixes } = reviewed('code', 'REVIEW.md', codeReviewRead(read(f('REVIEW.md'))), 'code review', `/gsd-code-review ${n}`);
     const r = rows[rows.length - 1] as Row;
-    const late = sha === '' || landed ? [] : afterReport(checkout, sha, sha, bases, fixes);
+    const late = sha === '' || landed ? [] : afterReport(checkout, sha, sha, bases, fixes, heldLate(main, checkout, pd, p));
     if (late === null) {
       if (r.state === 'good') Object.assign(r, { state: 'unknown', why: 'git cannot say what changed after it' });
     } else {
-      const product = late.filter((x) => !plainFile(x));
+      const none = noReviewFor(main, checkout, pd, p), product = late.filter((x) => !none(x));
       if (r.state === 'good' && product.length > 0) Object.assign(r, { state: 'old', why: `changed after it or in its own commit, and no answer names that commit: ${some(product)}`, run: `/gsd-code-review ${n}` });
       else if (r.state === 'good' && late.length > 0) r.why += `; after it only tests or plain texts changed (${late.length} file${late.length === 1 ? '' : 's'})`;
     }

@@ -1,7 +1,7 @@
 # Roadmap
 
 What we want to do with the toolkit, in one place. This is the one plan with
-the state of every piece. Last checked: 2027-01-01.
+the state of every piece. Last checked: 2027-01-02.
 
 Nine jobs, each with its [steps](#steps) below. **Status** is one of: idea,
 designing, planned, running (a trial), building, built (not merged), merged (not
@@ -18,9 +18,9 @@ This file is public: no names of other projects.
 | Nr | Job | Importance | Status |
 |---|---|---|---|
 | | **Now** | | |
-| 1 | [The foreman ready for a real project](#1-the-foreman-ready-for-a-real-project) | high | 1a to 1c released; 1e is being built; 1d waits |
-| 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | released in 0.48.0 and 0.49.0, but for the tests 2f and 2g; 2c-2 is parked |
-| 9 | [What the second whole run showed](#9-what-the-second-whole-run-showed) | high | released in 0.49.0; what is open stands at each step |
+| 1 | [The foreman ready for a real project](#1-the-foreman-ready-for-a-real-project) | high | 1a to 1c released, and the first piece of 1e; 1d waits |
+| 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | released in 0.48.0 and 0.49.0, but for the tests 2f (built, not merged) and 2g; 2c-2 is parked |
+| 9 | [What the second whole run showed](#9-what-the-second-whole-run-showed) | high | released in 0.49.0, and 9r in 0.50.0; what is open stands at each step |
 | | **Next** | | |
 | 3 | [Small jobs stay cheap](#3-small-jobs-stay-cheap) | medium | waits for a real run with the scope rule |
 | 4 | [No proof, no merge: the last parts](#4-no-proof-no-merge-the-last-parts) | medium | planned |
@@ -53,7 +53,7 @@ This file is public: no names of other projects.
   the owner's yes. [Plan](plan-foreman.md). Open, for the owner: the
   [plan of number 4](plan-proof-before-merge.md) says that the foreman may merge only
   once number 4 is in. Does this step wait for it?
-- **1e. The foreman reviews the plan of a phase in groups** (feature): the first piece is on main, comes with the next release.
+- **1e. The foreman reviews the plan of a phase in groups** (feature): the first piece is released in 0.50.0.
   [Plan](plan-foreman-groups.md). Not tried on a whole phase yet: it makes each round itself, and goes on after a kill or a usage limit without paying twice. Next: a brave
   phase sends a fault that stayed open back to the planner by itself. A big phase of a real project needs this.
 
@@ -81,8 +81,8 @@ This file is public: no names of other projects.
 - **2e. A list of the files a phase may have** (feature): released in 0.48.0.
   [Plan](plan-big-phases.md), "A list of files for a phase". 117 kinds were counted in
   three projects.
-- **2f. A thin brief for the builder** (test): being built for the test only. What it is, how it is
-  tested and when it wins: [the plan](plan-thin-builder.md).
+- **2f. A thin brief for the builder** (test): built on its branch, not merged; its mends are in, its test is next. What it is,
+  how it is tested and when it wins: [the plan](plan-thin-builder.md).
 - **2g. Our own planner on a real phase** (test): not yet for a big one. In a big practice phase it left one serious
   clash between two plans that nothing would show ([numbers](plan-big-phases.md#the-big-practice-phase-planned-a-second-time)).
   [Plan](plan-planner-setting.md). `gsdt-plan` allows 36 tasks at most, and real
@@ -216,11 +216,18 @@ The fixes, the most valuable first:
   a small hole goes on a list the owner sees, and a replan may mend up to two times more at its end: [how](plan-big-phases.md#a-repair-keeps-the-agreed-screens). Open: a real run.
 - **9n. Two more faults from this run** (fix): released in 0.49.0. `gsdt-plan --groups` failed over the groups file of its own
   run, and "mend it after all" stopped the foreman when it changed an agreed screen.
-- **9r. Late fixes do not reopen the screens for nothing** (feature): approved 2027-01-01, being built. [Plan](plan-late-screens.md). In a real phase the owner
-  was asked 4 more times over a new time and number, and 14 check rounds ran. The first part is on `main` since 2027-01-02: marked spots that change
-  by themselves, drawing noise, and a change that no picture shows is said in words. Now: the yes moves to the end, after security. Later, not now: an
+- **9r. Late fixes do not reopen the screens for nothing** (feature): released in 0.50.0, all three parts; it is under
+  [Done](#done). [Plan](plan-late-screens.md). Open, for later: an
   icon before the label of a marked spot may pass; in a table the next cell is no text beside the value, and a footer, or a row whose first cell is
-  another label, is left out.
+  another label, is left out;
+  a submodule that the owner let go never comes back (`sub@gone`); phase files that git ignores stop at "commit 05-REVIEW.md";
+  `gsdt-ui approve` does not warn when late reviews are still to come; code between a review and its first fix list counts as its fixes;
+  a file that git knows and that is changed but not committed is not named before the finish;
+  a product that names a test by a name put together (``import(`./${n}.test.js`)``) is not seen; the film's seed script
+  after the yes costs a review and a check; a file under `routes/` or `pages/` is product whatever its name
+  (`orders.$id.test.tsx`); `_test.rb` is a test only inside a test folder; `import.meta.glob('../*')` at the top loads the texts too, and `./*.js` the tests
+  beside it; the time limit of the search does not count inside one long text; when a check is stopped, its `ui_reset` ends up to a second later, and a part of
+  it with a process group of its own does not; on Windows only the shell of `ui_reset` is ended, not its helpers.
 
 Not tried in the run: the same pictures keep the owner's yes. Not to be traced: whether a
 finding of a review came from a memory lost in a squeeze.
@@ -296,6 +303,8 @@ Not agreed. Each needs a talk first.
   guard commands and the order of the test steps stay word for word; when gsd-core changes its
   file, the builder gets the full one and it is said. A trial, after the checkpoints part of 9f
   has run in real phases.
+- A second language that reads naturally (feature): idea, medium importance, not
+  approved for building ([plan](plan-second-language.md)).
 
 ## Finished, waits for a release
 
@@ -308,6 +317,16 @@ Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 
 ## Done
 
 The last ones; the rest is in the [changelog](../CHANGELOG.md).
+
+In 0.50.0. The pieces of an open job stand at their step above.
+
+- **9r. Late fixes do not reopen the screens for nothing** (feature): [Plan](plan-late-screens.md). In a real phase the owner
+  was asked 4 more times over a new time and number, and 14 check rounds ran. Now marked spots that change by themselves and drawing noise do not
+  count, and a change that no picture shows is said in words. The yes comes once, at the end, after security, and files that changed after
+  their review are reviewed again before it, or named. A change in only tests keeps the live audit and the owner test. `ui_reset` sets the test data
+  back. Not tried in a real phase. What is open stands at [number 9](#9-what-the-second-whole-run-showed).
+- **The foreman takes a phase in groups through its review** (feature): the first piece of 1e. Not tried on a whole phase. [Plan](plan-foreman-groups.md).
+- **Fewer needless stops and questions of the foreman, and smaller fixes** (fix): each one stands in the [changelog](../CHANGELOG.md).
 
 In 0.49.0. What is still open stands at each step of [number 9](#9-what-the-second-whole-run-showed). The pieces with
 a number have not run together in a whole phase yet; the planning, without 9q and the last look, ran once for a big practice phase.

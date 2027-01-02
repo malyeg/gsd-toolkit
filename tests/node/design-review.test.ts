@@ -467,6 +467,19 @@ test('after secure one full audit is enough for a retest; a changed job in the l
   assert.match(problem(), /full review/, 'the layout holds the steps of each job');
 });
 
+test('before secure: one full audit is enough for a retest when only code changed and the pictures are the same', () => {
+  const { repo, dir, file, call } = setup();
+  const check = (cap: string): void => { uiFixCheck(dir, '05', 'passed', cap, uiInputsState(repo, dir, '05')); uiFixLook(dir, '05', cap); };
+  const problem = (): string => inspectReview(repo, dir, '05', 'audit').problem;
+  check('cap1'); call('audit'); complete(file('UX-AUDIT'));
+  write(repo + '/app.js', '2\n'); check('cap1');
+  assert.match(problem(), /changed: code; full review/, 'no full audit is named');
+  write(file('UX-AUDIT'), readFileSync(file('UX-AUDIT'), 'utf8').replace(/^capture: .*$/m, (l) => `${l}\nfull: cap1`));
+  assert.match(problem(), /changed: code; retest/);
+  check('cap2');
+  assert.match(problem(), /changed: capture, code; full review/, 'a changed picture asks as before');
+});
+
 test('the audit names capture, code and probes; the command prints the record to copy', () => {
   const { repo, dir, file, call } = setup();
   uiFixCheck(dir, '05');

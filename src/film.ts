@@ -975,7 +975,7 @@ export function filmCodeState(checkout: string, pd: string, p: string, filmText:
   return uiInputsState(checkout, pd, p, env, filmOwn(checkout, filmText));
 }
 /** the film's own seed scripts */
-function filmOwn(checkout: string, filmText: string): string[] {
+export function filmOwn(checkout: string, filmText: string): string[] {
   const own = [FILM_SEED_DEFAULT];
   const first = filmParse(filmText).seed.trim().split(/\s+/)[0] ?? '';
   const rel = first === '' ? '' : path.posix.normalize(first.replace(/\\/g, '/')).replace(/^\.\//, '');

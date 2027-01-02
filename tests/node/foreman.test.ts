@@ -1844,9 +1844,12 @@ it('late files with odd names are named to the review whole, none is dropped', a
 
 it('the merge question says it when the security check is older than the code', async (w) => {
   ready(w);
-  byHand(w, 'late.js', 'x\n');
+  const many = [...'abcdefghijkl'].map((x) => `late-${x}.js`);
+  for (const f of ['late.js', ...many]) byHand(w, f, 'x\n');
   const r = await w.run('1', '--no-wait');
-  assert.match(r.out, /The security check \(01-SECURITY\.md\) did not see what changed in: late\.js\n/);
+  assert.match(r.out, /The security check \(01-SECURITY\.md\) did not see what changed in: [^\n]*late\.js\n/);
+  const said = /did not see what changed in: ([^\n]*)/.exec(r.out)?.[1] ?? '';
+  for (const f of many) assert.ok(said.includes(f), `${f}: ${said}`);
   assert.doesNotMatch(r.out, /The code review \([^)]*\) did not see/);
 });
 
@@ -2017,6 +2020,20 @@ it('a yes to the screens that holds: only the files that nobody reviewed are ask
   assert.equal(readFileSync(`${w.wt}/${APPROVED}`, 'utf8').replace(/^left(_by)?: .*\n/gm, ''), was);
   assert.match(readFileSync(`${w.wt}/${APPROVED}`, 'utf8'), /^left: \["app\.js@[0-9a-f]{12}"\]\nleft_by: .*Leave them/m);
   assert.equal(reviewJobs(w).length, 0, 'let go: not reviewed again before the merge');
+});
+it('a file that git does not know, late in the phase: the foreman names it and stops, the old review stays and no new one is paid', async (w) => {
+  const pd = shown(w), ui = (...a: string[]): void => { const r = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout + r.stderr); };
+  ui('check', '1', '--skip', 'the owner: no browser here');
+  ui('approve', '1', '--waive', 'the owner: no need');
+  w.git(w.wt, 'add', '.'); w.git(w.wt, 'commit', '-qm', 'waived');
+  writeFileSync(`${w.wt}/my notes.js`, 'x\n');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out + r.err, /git does not know: my notes\.js\. Commit it or take it out, then start again/, r.out + r.err);
+  assert.ok(existsSync(`${pd}/01-REVIEW.md`));
+  assert.equal(reviewJobs(w).length, 0);
+  rmSync(`${w.wt}/my notes.js`);
+  const two = await w.run('1', '--no-wait');
+  assert.doesNotMatch(two.out + two.err, /git does not know/);
 });
 it('... the owner did not look at the screens, and the file changes while the question is open: the answer was about another file', async (w) => {
   const pd = shown(w), ui = (...a: string[]): void => { const r = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout + r.stderr); };

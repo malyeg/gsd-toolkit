@@ -7,6 +7,7 @@ import { domainHash, domainHashFile, gitIgnored } from './domain.ts';
 import { GROUPS_SUFFIX, plannedGroups } from './plan-groups.ts';
 import { isGapPlan } from './planning.ts';
 import { matchingSummaries } from './roadmap.ts';
+import { carried } from './carry.ts';
 import { codeForReview, uiField, uiFm, uiProbeDigest } from './ui.ts';
 
 export type ReviewKind = 'validate' | 'audit';
@@ -311,9 +312,9 @@ function recordNames(before: Entry[], now: Entry[], fulls: number, late: boolean
   for (const k of old.keys()) if (!cur.has(k)) sets.removed.add(label(k));
   const parts = Object.entries(sets).filter(([, s]) => s.size)
     .map(([what, s]) => `${what}: ${LABEL_ORDER.filter(l => s.has(l)).map(l => LABEL_WORDS[l]).join(', ')}`);
-  // two full audits are done (one, when the phase is past secure: its late round) and only the build moved: the repairs are retested, not the whole again
+  // two full audits are done (one, when the phase is past secure: its late round, or when the pictures are the same) and only the build moved: the repairs are retested, not the whole again
   const built = !sets.added.size && !sets.removed.size && [...sets.changed].every(l => ['capture', 'code', 'probes'].includes(l));
-  return parts.length ? `${parts.join('; ')}; ${built && fulls >= (late ? 1 : 2) ? 'retest' : FULL}` : '';
+  return parts.length ? `${parts.join('; ')}; ${built && fulls >= (late || [...sets.changed].every(l => l === 'code') ? 1 : 2) ? 'retest' : FULL}` : '';
 }
 
 /** the layout without its `moves:` lines: which spots are not compared is found after the build, and says nothing about the design */
@@ -353,6 +354,11 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   if (!pre) {
     snapshot.push({ label: 'capture', value: capture }, { label: 'code', value: codeForReview(dir, p, uiFm(check, 'code')) });
     if (probes) snapshot.push({ label: 'probes', value: probes });
+  }
+  // the audit of a check whose product files and pictures were the same (src/carry.ts): its `code` stands for the one of now
+  if (!pre && isFile(file)) {
+    const had = /^source: code "([0-9a-f+]+|[0-9a-f]+\+none)"\r?$/m.exec(readFileSync(file, 'utf8'))?.[1], at = snapshot.find((e) => e.label === 'code')!;
+    if (had !== undefined && carried(check).some((c) => codeForReview(dir, p, c) === had)) at.value = had;
   }
   const inputs = digest(snapshot);
   const record = snapshot.map(recordLine);

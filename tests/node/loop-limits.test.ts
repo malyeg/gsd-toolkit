@@ -1,5 +1,6 @@
 // The limits on repeating checks (docs/plan-loop-limits.md): repairs, later findings, the retest, the late agreement, gap rounds.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -936,14 +937,38 @@ test('the same pictures keep the yes to the screens, also with another sheet and
   assert.deepEqual(uiNewSinceYes(p.dir, '05'), []);
 });
 
+test('what was waived is one point, whatever it measures today; a mark is one point, whatever it held', () => {
+  const p = approved(), base = read(p.file('UI-CHECK')), now = (...parts: string[]): void => write(p.file('UI-CHECK'), `${base}\n${parts.join('\n\n')}\n`);
+  const waived = (words: string): string => `## Waived\n\n- ${words}`;
+  const yes = (): void => { assert.equal(p.ui('sheet').status, 0); const r = p.ui('approve'); assert.equal(r.status, 0, r.out); };
+  now(waived('C4 | / | 375 | .price | contrast 3.9:1, needs 4.5:1 — waived: Mona: fine, 2 weeks')); yes();
+  now(waived('C4 | / | 375 | .price | contrast 4.1:1, needs 4.5:1 — waived: Mona: fine, 2 weeks'));
+  assert.deepEqual(uiNewSinceYes(p.dir, '05'), []);
+  for (const other of ['C4 | / | 768 | .price | contrast 3.9:1, needs 4.5:1 — waived: Mona: fine, 2 weeks', 'C4 | / | 375 | .price2 | contrast 3.9:1, needs 4.5:1 — waived: Mona: fine, 2 weeks',
+    'C4 | / | 375 | .price | text is 9px — waived: Mona: fine, 2 weeks', 'C4 | / | 375 | .price | contrast 3.9:1, needs 4.5:1 — waived: Mona: fine, 3 weeks']) {
+    now(waived(other)); assert.equal(uiNewSinceYes(p.dir, '05').length, 1, other);
+  }
+  // a yes from before: its key held the numbers
+  const line = 'C4 | / | 375 | .price | contrast 3.9:1, needs 4.5:1 — waived: Mona: fine, 2 weeks', old = createHash('sha256').update(`Waived|${line}`).digest('hex').slice(0, 16);
+  now(waived(line)); write(p.file('UI-APPROVAL'), read(p.file('UI-APPROVAL')).replace(/^listed: .*$/m, `listed: ${old}`));
+  assert.deepEqual(uiNewSinceYes(p.dir, '05'), []);
+  const mark = '/ | .nr | record number';
+  now(`## Not compared\n\n- ${mark} — 2 places: #4711, #1200`); assert.match(uiNewSinceYes(p.dir, '05').join(), /changes by itself: .*2 places: #4711, #1200/); yes();
+  now(`## Not compared\n\n- ${mark} — 1 place: #9`); assert.deepEqual(uiNewSinceYes(p.dir, '05'), []);
+  now(`## Not compared\n\n- ${mark} — its page was not opened in this check`); assert.deepEqual(uiNewSinceYes(p.dir, '05'), []);
+  now(`## Marked, but fitted nowhere\n\n- ${mark}`); assert.deepEqual(uiNewSinceYes(p.dir, '05'), []);
+  now('## Marked, but fitted nowhere\n\n- / | .other | record number'); assert.match(uiNewSinceYes(p.dir, '05').join(), /fitted nowhere, so it is compared: .*other/);
+  assert.match(read(p.file('UI-APPROVAL')), /^listed: /m);
+});
+
 test('a serious finding that a new visual review brings is a new point; a review with nothing new and nothing serious is none', () => {
   const p = approved(), review = (words: string): void => write(p.file('UI-REVIEW'), `---\ncapture: cap1\n---\n${words}\n`);
-  for (const words of ['There are no BLOCKER findings.', 'No BLOCKER. Three WARNINGs, below.\n1. **WARNING: the label is faint**', '- BLOCKER: 0', '| BLOCKER | 0 |']) {
+  for (const words of ['There are no BLOCKER findings.', 'No BLOCKER. Three WARNINGs, below.\n1. **WARNING: the label is faint**', '- BLOCKER: 0', '| BLOCKER | 0 |', '- Critical paths: all fine', '**Critical user flows:** ok', '| Critical paths | working |']) {
     review(words);
     assert.deepEqual(uiNewSinceYes(p.dir, '05'), [], words);
     assert.equal(uiApprovalState(p.dir, '05'), 'ok', words);
   }
-  for (const words of ['1. **BLOCKER: "Save" cannot be reached by keyboard**', '- **W-V1 (BLOCKER, new):** the box hides "Sign out"', '| V-2 | critical | The total is cut off |', 'No other BLOCKER, but this BLOCKER: the text is gone']) {
+  for (const words of ['1. **BLOCKER: "Save" cannot be reached by keyboard**', '- **W-V1 (BLOCKER, new):** the box hides "Sign out"', '| V-2 | critical | The total is cut off |', 'No other BLOCKER, but this BLOCKER: the text is gone', '- Critical paths: all fine but the payment', '- Critical paths: broken', '- Critical: all fine']) {
     review(words);
     assert.equal(uiNewSinceYes(p.dir, '05').length, 1, words);
     assert.equal(uiApprovalState(p.dir, '05'), 'stale', words);
