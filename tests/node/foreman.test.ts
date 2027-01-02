@@ -1660,6 +1660,7 @@ const yesCommits = (w: World, f: string): number => w.git(w.wt, 'log', '--format
 it('one stop at the end: one question with both parts, and one answer writes both, each with its commit', async (w) => {
   const { out, id } = await askedBoth(w);
   assert.match(out, /Do you agree that Save waits\?[\s\S]*Look at the pictures[^\n]*index\.html/);
+  assert.doesNotMatch(out, /gap open|does not cover/);
   assert.match(out, /1\. Yes to both \(recommended\)[^\n]*\n[^\n]*your yes to the changed words[^\n]*your yes to the screens[\s\S]*2\. Yes to the words only[\s\S]*3\. Stop here/);
   assert.equal(out.match(/gsdt-foreman answer/g)?.length, 1);
   await w.run('answer', id, '1');

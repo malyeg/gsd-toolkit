@@ -1559,6 +1559,9 @@ it('rounds count over several gaps jobs: a job that was cut gives no new ones; "
   const r = await w.run('1', '--no-wait');
   assert.equal(gaps().length, 2, r.out + r.err);
   assert.match(r.out, /after 2 rounds of mending/);
+  // the watcher of the second job knows the round of the first one
+  const at = `${w.state()}/jobs`, told = readdirSync(at).filter((x) => x.endsWith('-gaps')).sort().map((x) => (JSON.parse(readFileSync(`${at}/${x}/ask.json`, 'utf8')) as { gaps?: { before: { status: string }[]; limit: number } }).gaps);
+  assert.deepEqual(told.map((x) => [x?.limit, (x?.before.length ?? 0) > 0]), [[2, false], [2, true]]);
   await w.run('answer', ID.exec(r.out)?.[1] ?? '', '2');
   await w.run('1', '--no-wait');
   assert.match(gaps()[2] ?? '', /write the owner's decision into the promise of the plan that made it, save a to-do/);
@@ -1588,6 +1591,19 @@ it('a job that asks for one more round itself: its question goes into the one of
   const r = await w.run('1', '--no-wait');
   assert.equal(allIds(r.out).length, 1, r.out + r.err);
   assert.match(r.out, /after 2 rounds of mending[\s\S]*The job asks too[\s\S]*Shall I mend the last hole\? \(Mend it \/ Do not\)[\s\S]*1\. One more round/);
+});
+
+it('two gap plans from before the foreman are two rounds: it asks at once, and no job runs only to ask', async (w) => {
+  const { pd, gaps } = gapPhase(w, "round('9')");
+  for (const k of ['2', '3']) {
+    byHand(w, `.planning/phases/01-x/01-0${k}-PLAN.md`, `---\nphase: 01\nplan: 0${k}\ngap_closure: true\n---\n# gap\n`);
+    writeFileSync(`${pd}/01-0${k}-SUMMARY.md`, `---\nphase: 01\nplan: 0${k}\n---\ndone\n`);
+    writeFileSync(`${pd}/01-VERIFICATION.md`, GAP(k));
+    byHand(w, 'app.js', `${k}\n`);
+  }
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /after 2 rounds of mending[\s\S]*Still open:\n\s*- Save waits: 3/, r.out + r.err);
+  assert.equal(gaps().length, 0);
 });
 
 it('the rounds are used, and somebody mended the gap by hand since: nobody is asked', async (w) => {
