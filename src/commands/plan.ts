@@ -278,7 +278,7 @@ function keptParts(top: string, pd: string, P: string, gs: Group[], /** null = a
     const all = splitParts(arrange(joinParts(k.parts)).data, k.parts.map((p) => ({ ...p, answers: [] })));
     return gs.map((g, i) => {
       const was = all[i] ?? null;
-      const same = (basis === null || k.basis === basis) && then[i] === JSON.stringify(g) && g.plans.length > 0 && g.plans.every((f) => k.files?.[f] !== undefined && [(t: string): string => t, beforeLeft].some((as) => hashOf(as(readText(`${pd}/${f}`))) === k.files?.[f]));
+      const same = (basis === null || k.basis === basis) && then[i] === JSON.stringify(g) && g.plans.length > 0 && g.plans.every((f) => k.files?.[f] !== undefined && [(t: string): string => t, beforeLeft, (t: string): string => beforeLeft(t, true)].some((as) => hashOf(as(readText(`${pd}/${f}`))) === k.files?.[f]));
       return { was, part: same ? was : null };
     });
   } catch {

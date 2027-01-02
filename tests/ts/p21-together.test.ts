@@ -46,6 +46,26 @@ test('gsdt-plan --last-look: a fault that the owner left by code in a kept plan:
   assert.match(plan(), /g2 gives 0/);
   assert.match(plan(), LEFT1);
 });
+test('gsdt-plan --last-look: a second "leave it" by code in a plan where the planner wrote the first one: still looked at as a whole, and both stand in one part', () => {
+  const w = seamWorld(), plan = (): string => text(w, '02-04-PLAN.md'), C = seam({ what: 'plan 4 shows the wrong total' });
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('look-1', 0, [seam()]), looked('look-2', 0, [seam({ what: 'plan 4 still waits' }), seam({ what: 'plan 4 rounds down' })])] } }, mended('F460', 4, 'something else')], logs(w));
+  assert.equal(r.rc, 3, r.err + r.out);
+  const [id, two2] = planOpen(w.pd, '02').map((x) => x.id) as [string, string];
+  assert.ok(two2 !== undefined, plan());
+  for (const f of readdirSync(w.stub).filter((x) => x.startsWith('call-'))) rmSync(path.join(w.stub, f));
+  const s = w.run(['2', '--replan', '--decline', `${id}: leave it`], [{ out: rev({ answers: [{ finding: id, real: false, how: 'the owner lives with it', task: '' }, { finding: two2, real: true, how: 'it rounds up', task: '4.1' }], changes: [{ task: '4.1', edits: [], done: ['it rounds up'] }] }) }, { readers: { together: [looked('a', 0, [C]), looked('b', 0, [C])] } }, mended('F460', 4, 'yet another')], { ...logs(w), GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
+  assert.equal(s.rc, 3, s.err + s.out);
+  assert.match(plan(), /## Left as it is[\s\S]*## Open: not ready/);
+  write(path.join(w.pd, '02-04-PLAN.md'), leftText(plan(), new Map(planOpen(w.pd, '02').map((x) => [x.id, 'that too']))));
+  commit(w, '2030-01-05T00:00:00Z');
+  for (const f of readdirSync(w.stub).filter((x) => x.startsWith('call-'))) rmSync(path.join(w.stub, f));
+  const q = w.run(['2', '--last-look'], [lastLooks([SILENT]), mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.doesNotMatch(q.out, /nobody looked at all plans together/);
+  assert.equal(plan().split('## Left as it is').length, 2, plan());
+  assert.match(plan(), /owner: "leave it"/);
+  assert.match(plan(), /owner: "that too"/);
+});
 test('gsdt-plan --last-look: two fresh readers, none knows of the other, each asked for the rules in a session of its own; nothing found: build', () => {
   const w = lastWorld(), before = [1, 2, 3, 4].map((k) => text(w, `02-0${k}-PLAN.md`)), r = w.run(['2', '--last-look'], [{ readers: { together: two() } }], logs(w));
   assert.equal(r.rc, 0, r.err + r.out);

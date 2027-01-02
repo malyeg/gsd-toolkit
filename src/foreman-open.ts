@@ -89,12 +89,14 @@ export function leftText(text: string, words: Map<string, string>): string {
   }
   return `${out.join(eol).replace(/(\r?\n)+$/, '')}${eol}`;
 }
-/** The same plan as it was before leftText: the program kept it as data, and the owner's "leave it" is no change of what it says. */
-export function beforeLeft(text: string): string {
+/** The same plan as it was before leftText: the program kept it as data, and the owner's "leave it" is no change of what it says. `last`: only the last
+    such part, for the one above it was written by the planner already (withLeft). */
+export function beforeLeft(text: string, last = false): string {
+  const ls = text.split('\n'), bare = (l: string): string => l.replace(/\r$/, ''), from = last ? ls.findLastIndex((l) => bare(l) === LEFT) : 0;
   let on = false;
-  return text.split('\n').map((l) => {
-    const t = l.replace(/\r$/, ''), end = l.slice(t.length);
-    if (/^(#|<)/.test(t)) on = t === LEFT;
+  return ls.map((l, i) => {
+    const t = bare(l), end = l.slice(t.length);
+    if (/^(#|<)/.test(t)) on = t === LEFT && i >= from;
     return !on ? l : `${t === LEFT ? PLAN_OPEN : t === LEFT_SAYS ? PLAN_OPEN_SAYS : t.replace(/^(- F\d+: .*) — owner: ".*"$/, '$1')}${end}`;
   }).join('\n');
 }
