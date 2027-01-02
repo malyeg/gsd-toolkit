@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { acceptStep } from '../../src/accept.ts';
 import { carried, carriedFiles, productState } from '../../src/carry.ts';
 import { inspectReview } from '../../src/design-review.ts';
@@ -73,6 +74,9 @@ test('a text that the app may show is product: each way to load texts without na
     'a name put together': { 'src/app.js': 'await import(`../${name}.md?raw`)\n' },
     'by slug': { 'src/app.js': "readFileSync(path.join(root, slug + '.md'))\n" },
     'its name alone': { 'src/app.js': "readFileSync(find('README')); readFileSync('../changelog')\n" },
+    'glob of a name': { 'src/app.js': "import.meta.glob('../README.*'); import.meta.glob('../CHANGELOG.{md,txt}')\n" },
+    'a script that copies them': { 'package.json': '{"scripts":{"build":"cp README* CHANGELOG* public/ && vite build"}}\n' },
+    'a path without quotes': { 'content.yml': 'about: ../CHANGELOG\nhow: ../README\n' },
     jekyll: { '_config.yml': 'title: x\n' },
     mkdocs: { 'mkdocs.yml': 'site_name: Help\n' },
     mdbook: { 'book.toml': '[book]\n' },
@@ -209,6 +213,18 @@ test('ui_reset may say much; one that takes too long ends with all that it start
   assert.match(resetData(p.repo, 400), /did not end within .*started/);
   await new Promise((r) => setTimeout(r, 2500));
   assert.equal(existsSync(late), false, 'its helper wrote on');
+});
+
+test('a check that is stopped by hand ends its ui_reset too', { skip: WIN }, async () => {
+  const p = phase(), here = path.join(served, 'started'), late = path.join(served, 'after-stop');
+  p.put('.gsd.conf', `base = develop\nui_reset = echo x > '${here}'; sleep 4; echo late > '${late}'\n`);
+  const child = spawn(process.execPath, ['--input-type=module', '-e', `import { resetData } from ${JSON.stringify(pathToFileURL(path.join(import.meta.dirname, '../../src/commands/ui.ts')).href)}; resetData(${JSON.stringify(p.repo)});`], { stdio: 'ignore' });
+  for (let i = 0; i < 100 && !existsSync(here); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.ok(existsSync(here), 'it runs');
+  const ended = new Promise((r) => child.once('exit', r));
+  child.kill('SIGKILL'); await ended;
+  await new Promise((r) => setTimeout(r, 5500));
+  assert.equal(existsSync(late), false, 'the old reset wrote on');
 });
 
 test('ui_reset counts only as the main checkout says it: a job in a worktree cannot name a command', () => {

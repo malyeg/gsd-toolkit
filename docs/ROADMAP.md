@@ -229,7 +229,10 @@ The fixes, the most valuable first:
   `gsdt-ui approve` does not warn when late reviews are still to come; code between a review and its first fix list counts as its fixes;
   a file that git knows and that is changed but not committed is not named before the finish;
   a product that names a test by a name put together (``import(`./${n}.test.js`)``) is not seen; the film's seed script
-  after the yes costs a review and a check; a check stopped by hand (Ctrl-C) leaves its `ui_reset` running to its end.
+  after the yes costs a review and a check; a file under `routes/` or `pages/` is product whatever its name
+  (`orders.$id.test.tsx`); `_test.rb` is a test only inside a test folder; `import.meta.glob('../*')` at the top loads the texts too, and `./*.js` the tests
+  beside it; the time limit of the search does not count inside one long text; when a check is stopped, its `ui_reset` ends up to a second later, and a part of
+  it with a process group of its own does not; on Windows only the shell of `ui_reset` is ended, not its helpers.
 
 Not tried in the run: the same pictures keep the owner's yes. Not to be traced: whether a
 finding of a review came from a memory lost in a squeeze.

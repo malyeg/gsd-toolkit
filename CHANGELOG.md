@@ -93,7 +93,7 @@ becomes its release notes.
   all others of its kind (`*.{md,mdx}`, `**/*`, a site made of its texts). In doubt product: that costs one round.
 - A mark for a spot that changes by itself now says what it did: "2 places: 4711, 1200", or that it fitted nowhere and is compared. A row with its label at one
   edge and its value at the other needs no colon, when nothing stands over the value. A currency alone on the line under a value means it is compared.
-- New setting `ui_reset`: a command that sets the test data back before the pictures. When it fails, the check could not run; after 5 minutes it ends with all that it started.
+- New setting `ui_reset`: a command that sets the test data back before the pictures. When it fails, the check could not run; after 5 minutes, or when you stop the check, it ends with all that it started.
 - "Critical paths: all fine" in a visual review is no serious finding, and a waived line with another measure is no new point.
 - gsd-core 1.26.0 tells the session that leads a build to paste its own long files (about 150,000 letters) into the order of each builder. We never saw that happen in three tries. As a safeguard `gsdt-flow-next` and `gsdt-foreman` now say: name the files, do not paste them.
 

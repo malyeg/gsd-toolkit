@@ -28,9 +28,10 @@ function loadsTexts(texts: string[]): (text: string) => string[] {
   const ends = [...new Set(texts.map((f) => path.posix.extname(f)).filter(Boolean))].map((x) => esc(x.slice(1)));
   const names = texts.map((f): [string, RegExp] => [f, new RegExp(`(?:^|[^\\w-])${esc(f)}(?![\\w-])`, 'm')]);
   const alone = texts.map((f): [string, RegExp] => [f, new RegExp(`['"\`/]${esc(path.posix.basename(f, path.posix.extname(f)))}['"\`](?!\\s*:)`, 'i')]); // not a key like "license": "MIT"
+  const open = texts.map((f): [string, RegExp] => [f, new RegExp(`(?:^|[^\\w-])${esc(path.posix.basename(f, path.posix.extname(f)))}(?:\\*|\\?|\\.[*{[]|[ \\t]*$)`, 'm')]); // README*, README.*, README.{md,txt}, "file: ../README"
   const all = new RegExp([...ends.flatMap((x) => [`(?:^|[^\\w-])\\\\?\\.${x}x?(?![\\w-])`, `[{(|,]\\s*${x}x?\\s*[|,})]`, `['"\`]${x}x?['"\`]`]), // ".md", "*.md", /\.mdx?$/, {md,mdx}, (md|mdx), 'md'
     `\\*\\*/\\*['"\`]`, `['"\`](?:\\.{0,2}/)*\\*\\*['"\`]`].join('|'), 'i');
-  return (text) => (SITE_WORD.test(text) || all.test(text) ? texts : [...names, ...alone].filter(([, re]) => re.test(text)).map(([f]) => f));
+  return (text) => (SITE_WORD.test(text) || all.test(text) ? texts : [...names, ...alone, ...open].filter(([, re]) => re.test(text)).map(([f]) => f));
 }
 
 /** The files of these that a text names: the name whole or without its end, as a word of its own. One pass over the text for all of them. */

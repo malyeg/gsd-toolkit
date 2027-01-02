@@ -218,7 +218,9 @@ export function resetData(checkout: string, limit = 300_000): string {
   const main = findMain(checkout) || checkout, command = confGet(main, 'ui_reset');
   if (command === '') return '';
   // in a group of its own, so that what it started ends with it: an old reset must not write on while the next check runs
-  const r = spawnSync(SH, ['-c', command], { cwd: checkout, timeout: limit, killSignal: 'SIGKILL', maxBuffer: Infinity, encoding: 'utf8', detached: !WIN } as SpawnSyncOptionsWithStringEncoding);
+  // it ends too when this process is stopped (Ctrl-C, a job that is ended): a group of its own gets no signal from ours
+  const watched = '(while kill -0 "$1" 2>/dev/null; do sleep 1; done; kill -9 -- -$$) >/dev/null 2>&1 & w=$!; (eval "$2"); r=$?; kill $w 2>/dev/null; exit $r';
+  const r = spawnSync(SH, WIN ? ['-c', command] : ['-c', watched, 'ui_reset', String(process.pid), command], { cwd: checkout, timeout: limit, killSignal: 'SIGKILL', maxBuffer: Infinity, encoding: 'utf8', detached: !WIN } as SpawnSyncOptionsWithStringEncoding);
   const late = (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
   if (late && !WIN && r.pid > 0) try { process.kill(-r.pid, 'SIGKILL'); } catch { /* all gone */ }
   const last = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.trim().split('\n').at(-1)?.slice(0, 300) ?? '';

@@ -91,7 +91,7 @@ export function codeAfterReview(main: string, checkout: string, pd: string, p: s
   const inLine = (a: string, b: string): boolean => git(checkout, ['merge-base', '--is-ancestor', a, b]).status === 0;
   // the first fix list after the review: a line added to it later covers no code that came in between. A clean review has
   // no fixes: the list is one of an older review
-  const till = fixed && isFile(fix) && uiFm(review, 'status') !== 'clean' ? git(checkout, ['log', '--reverse', '--format=%H', `${sha}..HEAD`, '--', fix]).stdout.split('\n')[0] ?? '' : '', from = till !== '' && inLine(sha, till) ? till : sha;
+  const till = fixed && isFile(fix) && !/^(?:clean|skipped)$/.test(uiFm(review, 'status')) ? git(checkout, ['log', '--reverse', '--format=%H', `${sha}..HEAD`, '--', fix]).stdout.split('\n')[0] ?? '' : '', from = till !== '' && inLine(sha, till) ? till : sha;
   const ledger = `${pd}/${p}${FINDINGS_SUFFIX}`, answers = findingsAnswers('code', sha, isFile(ledger) ? lf(readFileSync(ledger, 'utf8')) : '');
   const known = answers.flatMap((a) => answerCommits(a, (c) => inLine(c, 'HEAD')));
   const all = afterReport(checkout, sha, from, baseRefs(main, checkout), known, heldLate(main, checkout, pd, p)) ?? [], none = noReviewFor(main, checkout, pd, p);
