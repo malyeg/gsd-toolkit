@@ -78,6 +78,6 @@ export class GapWatch {
 /** What the report calls a gap, in its own words (`gaps:` of its frontmatter, as gsd-verifier writes it); [] = none that code can read. */
 export function openGaps(report: string): string[] {
   const head = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(lf(report))?.[1] ?? '', part = /^gaps:[ \t]*\n((?:[ \t]+.*\n?|[ \t]*-.*\n?|\n)*)/m.exec(`${head}\n`)?.[1] ?? '';
-  const say = (t: string, k: string): string => (new RegExp(`^\\s*(?:-\\s+)?${k}:[ \\t]*(.+)$`, 'm').exec(t)?.[1] ?? '').trim().replace(/^(["'])(.*)\1$/, '$2');
+  const say = (t: string, k: string): string => (new RegExp(`^\\s*(?:-\\s+)?${k}:[ \\t]*(.+)$`, 'm').exec(t)?.[1] ?? '').trim().replace(/^'(.*)'$/, (_m, x: string) => x.replace(/''/g, "'")).replace(/^"(.*)"$/, (_m, x: string) => x.replace(/\\(.)/g, '$1'));
   return part.split(/^(?=[ \t]*-[ \t]+truth:)/m).flatMap((x) => { const truth = say(x, 'truth'), why = say(x, 'reason'); return truth === '' ? [] : [why === '' ? truth : `${truth}: ${why}`]; });
 }

@@ -118,5 +118,6 @@ it('the watcher sees a third mend after a report that says passed', { skip }, as
 it('the gaps that a report names, in its own words; none to read = said so', () => {
   const t = '---\nstatus: gaps_found\ngaps:\n  - truth: "A late answer is told to nobody else"\n    status: failed\n    reason: "the line comes back after another sign-in"\n  - truth: Save waits\n    status: partial\n---\n';
   assert.deepEqual(openGaps(t), ['A late answer is told to nobody else: the line comes back after another sign-in', 'Save waits']);
+  assert.deepEqual(openGaps(`---\ngaps:\n  - truth: "the line \\"Not saved\\" is late"\n  - truth: 'it''s late'\n---\n`), ['the line "Not saved" is late', "it's late"]);
   assert.deepEqual(openGaps('---\nstatus: gaps_found\n---\n\n## Gaps\n\n- one\n'), []);
 });

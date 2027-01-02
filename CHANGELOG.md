@@ -14,6 +14,10 @@ becomes its release notes.
   A job that goes on all the same is ended after five minutes; nothing it left is thrown away or committed.
 - `gsdt-foreman`: a choice that adds work says its size. Under it you read what is done and about how long (a guess, or "not known"), which checks that ran already may run again and
   how long they took last time, and whether you may be asked for your yes again. Several such choices in one question share the last two lines. A question that adds no work is as short as before.
+- `gsdt-foreman`, the question about the screens: when only the words are right, answer `Yes to the words. Not yet to the screens: <what is wrong>`. Your yes to the words is kept, the rest is mended,
+  and only the pictures are asked again. Any other answer in your own words is a no to both, as before.
+- The same question names what the pictures do not show (from the owner test and the browser check), so that no yes goes to something unseen. And a question about changed words says so when the last
+  check of the phase still has a gap open.
 
 ## 0.50.0
 

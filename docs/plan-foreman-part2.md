@@ -89,6 +89,22 @@ Code sees an offer where the job names work, beside a "leave it", and at one mor
 repairs. It cannot see that a job left the work of any other choice empty. Prices stay in the
 report at the end.
 
+### The question about the screens
+
+It has two parts, the changed words and the built screens (`src/screens-question.ts`).
+
+- A clear yes to the words is kept when the answer has the form that the question shows, or one
+  of its few twins. When the free part after it speaks of words, a text or a sentence, or cannot
+  be read for sure, both parts are asked again. The other way round is asked again too: mending
+  words usually changes the pictures. The kept yes ends by itself when the mend changes
+  `<P>-UI-SPEC.md`.
+- What the pictures do not show is named, five lines at most: the unclear and untested lines of
+  the owner test, and what the browser check did not check. Code cannot see a missing picture
+  that nobody noted.
+- While the last check has a gap open, a question about the words says so. "The same sentence"
+  stands there only when the same quoted text is in both. Code cannot see a hole that the report
+  does not call a gap.
+
 ### An approval nobody gave
 
 Unchanged: an owner's file that a job wrote or changed stops the phase
