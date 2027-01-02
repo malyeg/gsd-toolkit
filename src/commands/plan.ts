@@ -1754,6 +1754,9 @@ async function plan(a: Args): Promise<number> {
       const said = planOpen(pd, P).flatMap((x, i) => { const id = named[i]?.id ?? x.id, o = a.owner.find((w) => w.declined && w.by === undefined && w.finding === id); return o === undefined ? [] : [{ fault: { ...x, id }, words: o.words }]; });
       const mended = new Set([...round.back.map((x) => faultWords(x.text)), ...[...round.review, ...round.dark, ...round.open].filter((f) => data.answers.some((x) => x.finding === f.id && x.real)).map((f) => faultWords(f.text))]);
       keepLeft(files, new Map(readdirSync(pd).filter((f) => PLAN_RE(P).test(f)).sort().map((f) => [f, readText(`${pd}/${f}`)])), said, (x) => mended.has(faultWords(x.text)));
+      // the same fault in other words is for a person to see: the builder would read both
+      const still = [...files].flatMap(([f, t]) => leftFaults(f, t)).filter((x) => !said.some((o) => o.fault.id === x.id));
+      if (still.length > 0 && data.answers.some((x) => x.real)) say(`  still left as it is, as the owner said, and the builder reads it so:\n${still.map((x) => `    - ${x.id}: ${x.text}`).join('\n')}\n  Is one of them what this run mended? Then take it back: gsdt-plan ${n} --replan --owner "${still[0]?.id}: mend it"`);
     }
     record.plans = [...files.keys()];
     record.answers = data.answers;

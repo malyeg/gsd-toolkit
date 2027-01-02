@@ -2318,6 +2318,7 @@ test('gsdt-plan --replan: a review that finds a left fault again in the same wor
   const no = y.run(5, [], [{ out: rev({ answers: [{ finding: 'F1', real: false, how: 'the owner lives with it', task: '' }] }) }, noFinding]);
   assert.equal(no.rc, 0, no.err + no.out);
   assert.ok(y.plan().includes(y.line));
+  assert.doesNotMatch(no.out, /still left as it is/, 'nothing was mended');
 });
 test('gsdt-plan --replan: the last look finds the very fault that the owner left: no mend is paid, nothing is open, the owner\'s word stays once', () => {
   const x = leftOne(), again = lastSays('fault', 'still an old name');
@@ -2328,6 +2329,7 @@ test('gsdt-plan --replan: the last look finds the very fault that the owner left
   assert.match(r.out, /left as it is, as the owner said: .*still an old name/);
   assert.equal(x.plan().split('still an old name').length, 2, x.plan());
   assert.ok(x.plan().includes(x.line));
+  assert.match(r.out, /still left as it is[^\n]*\n\s+- F105: still an old name[^\n]*\n[^\n]*--owner "F105: mend it"/, 'a mended finding may be that fault in other words: nobody but a person can tell');
   // one of other words is a fault like any other, and gets a number of its own
   const y = leftOne();
   y.review(4, 'nobody tests ten');
