@@ -279,6 +279,8 @@ test('an older fault found after the yes to the screens is shown to the owner, o
   write(p.file('UI-REVIEW'), '---\ncapture: cap1\n---\n');
   write(p.file('UAT'), '---\nstatus: complete\n---\n');
   write(p.file('REVIEW'), '---\nstatus: clean\n---\n');
+  write(p.file('VALIDATION'), '---\nstatus: complete\nnyquist_compliant: true\n---\n');
+  write(p.file('SECURITY'), '---\nthreats_open: 0\n---\n');
   const f = p.file('DESIGN-REVIEW'), clean = read(f), first = read(p.file('UI-AGREED'));
   const door = (id: string, severity: string): string => row(id, severity, LATER).replace('| lost draft |', '| next door: the same without this phase; two bills |');
   const rows = (...r: string[]): void => write(f, clean.replace('findings: none', 'findings: listed') + r.join('\n') + '\n');
