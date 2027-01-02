@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { comparedFile } from './capture.ts';
-import { baseRefs, changedAfter } from './code-changes.ts';
+import { TEST_NAME, baseRefs, changedAfter } from './code-changes.ts';
 import { chomp, findMain, git, isFile, lf, run } from './common.ts';
 import { approvedPictures } from './gallery.ts';
 import { confScreens, uiCheckList, uiFm } from './ui.ts';
@@ -16,7 +16,6 @@ export interface ChangeLine { since: string; file: string; blob: string; kind: C
 type Changed = { file: string; blob: string };
 
 /** a test by the end of its own name (`x.test.ts`, `x_test.go`); everything else is a product file here (also a helper, a seed, `product-specs.tsx`) */
-const TEST_NAME = /(?:\.(?:test|spec)\.[cm]?[jt]sx?|_test\.(?:go|py|rb|dart|exs)|_spec\.rb)$/;
 const nul = (s: string): string[] => s.split('\0').filter(Boolean);
 const OUTSIDE = ['--', '.', ':(exclude).planning'];
 const untracked = (repo: string): string[] => nul(git(repo, ['ls-files', '-z', '-o', '--exclude-standard', ...OUTSIDE]).stdout);

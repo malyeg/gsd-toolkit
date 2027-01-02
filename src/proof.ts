@@ -9,10 +9,11 @@ import { cleanLine } from './attention.ts';
 import { base, chomp, codeLines, finishCheck, git, isFile, lf, phaseCompletionProblem, phaseFileNames, planningOnly, planReviewPast, reviewsProblem, run, uatVerdict, validationPast, validationProblem, verificationReport, workflowFlag, confGet } from './common.ts';
 import type { PhaseDir, Skip } from './common.ts';
 import { groupReview, roundsProblem, roundsRead } from './group-review.ts';
-import { baseRefs, changedAfter } from './code-changes.ts';
+import { baseRefs, beside, changedAfter, plainFile } from './code-changes.ts';
 import { exampleCoverage } from './domain.ts';
 import { FINDINGS_SUFFIX, answerCommits, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import type { ReviewKind, Verdict } from './findings.ts';
+import { lateWords } from './late.ts';
 import { flat, reviewRead, tables } from './planner.ts';
 import type { ReviewRead } from './planner.ts';
 import { hasLastLook, lastLeft, lastLookSaid, unsureWords } from './last-look.ts';
@@ -72,8 +73,14 @@ export function commitCode(repo: string, commit: string): string {
 }
 
 export const TEST_FILE = /(^|\/)(tests?|specs?|__tests__|e2e|cypress)\/|(^|\/)test[_-][^/]*$|[._-](test|tests|spec)\.[^/]+$/i;
+/** null = git cannot tell. What changed after `from`, and what came in the commit of the report itself. */
+const afterReport = (checkout: string, sha: string, from: string, bases: string[], known: string[]): string[] | null => {
+  const after = changedAfter(checkout, from, bases, known);
+  return after === null ? null : [...new Set([...after, ...(known.some((k) => sha.startsWith(k) || k.startsWith(sha)) ? [] : beside(checkout, sha))])].sort();
+};
 /**
- * The code that <P>-REVIEW.md did not see, as the row "code review" says it: `product` without the tests, `all` with them. The fixes
+ * The code that <P>-REVIEW.md did not see, as the row "code review" says it: `product` without the tests and the plain texts (plainFile),
+ * `all` with them. Code in the review's own commit is such code too, unless an answer names that commit. The fixes
  * of its own findings are no such code: the commits an answer names and, with `fixed`, everything up to <P>-REVIEW-FIX.md.
  */
 export function codeAfterReview(main: string, checkout: string, pd: string, p: string, fixed: boolean): { product: string[]; all: string[] } {
@@ -82,8 +89,9 @@ export function codeAfterReview(main: string, checkout: string, pd: string, p: s
   const inLine = (a: string, b: string): boolean => git(checkout, ['merge-base', '--is-ancestor', a, b]).status === 0;
   const till = fixed && isFile(fix) ? savedBy(checkout, fix) : '', from = till !== '' && inLine(sha, till) ? till : sha;
   const ledger = `${pd}/${p}${FINDINGS_SUFFIX}`, answers = findingsAnswers('code', sha, isFile(ledger) ? lf(readFileSync(ledger, 'utf8')) : '');
-  const all = changedAfter(checkout, from, baseRefs(main, checkout), answers.flatMap((a) => answerCommits(a, (c) => inLine(c, 'HEAD')))) ?? [];
-  return { product: all.filter((x) => !TEST_FILE.test(x)), all };
+  const known = answers.flatMap((a) => answerCommits(a, (c) => inLine(c, 'HEAD')));
+  const all = afterReport(checkout, sha, from, baseRefs(main, checkout), known) ?? [];
+  return { product: all.filter((x) => !plainFile(x)), all };
 }
 
 const MANIFESTS = /(^|\/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|Cargo\.toml|go\.mod|Gemfile|composer\.json|pubspec\.yaml|Podfile|Package\.swift|[^/]+\.csproj|build\.gradle(\.kts)?|pom\.xml)$/;
@@ -420,15 +428,18 @@ export function phaseProof(o: ProofInput): PhaseProof {
   else {
     const { sha, fixes } = reviewed('code', 'REVIEW.md', codeReviewRead(read(f('REVIEW.md'))), 'code review', `/gsd-code-review ${n}`);
     const r = rows[rows.length - 1] as Row;
-    const late = sha === '' || landed ? [] : changedAfter(checkout, sha, bases, fixes);
+    const late = sha === '' || landed ? [] : afterReport(checkout, sha, sha, bases, fixes);
     if (late === null) {
       if (r.state === 'good') Object.assign(r, { state: 'unknown', why: 'git cannot say what changed after it' });
     } else {
-      const product = late.filter((x) => !TEST_FILE.test(x));
-      if (r.state === 'good' && product.length > 0) Object.assign(r, { state: 'old', why: `changed after it, in no commit that an answer names: ${some(product)}`, run: `/gsd-code-review ${n}` });
-      else if (r.state === 'good' && late.length > 0) r.why += `; after it only tests changed (${late.length} file${late.length === 1 ? '' : 's'})`;
+      const product = late.filter((x) => !plainFile(x));
+      if (r.state === 'good' && product.length > 0) Object.assign(r, { state: 'old', why: `changed after it or in its own commit, and no answer names that commit: ${some(product)}`, run: `/gsd-code-review ${n}` });
+      else if (r.state === 'good' && late.length > 0) r.why += `; after it only tests or plain texts changed (${late.length} file${late.length === 1 ? '' : 's'})`;
     }
   }
+
+  // the late reviews of a phase with screens (src/late.ts): what the owner let go is never good
+  if (!landed) notTested.push(...lateWords(main, checkout, pd, p));
 
   // screens, the owner test, the owner's yes
   const screens = uiPhaseScreens(pd, p);

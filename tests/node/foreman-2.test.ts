@@ -729,7 +729,7 @@ it('own words at a job\'s own question about a left finding, then a report chang
 it('own words about the screens, then a report changed, and the mend changed something: they are carried out, no later job gets them, and nobody is told that nothing changed', async (w) => {
   await w.run('answer', await firstAsk(w), 'make the title bigger');
   reportMoves(w);
-  w.ways({ mend: w.does('title', TITLE), ui: 'nothing!', ux: 'nothing!' });
+  w.ways({ mend: w.does('title', TITLE), ui: 'nothing!', ux: 'nothing!', secure: w.does('secured', "put('SECURITY.md','---\\nstatus: verified\\nthreats_open: 0\\n---\\ntitle.txt too\\n');done();") });
   await w.run('1', '--no-wait');
   assert.match(w.calls().find((c) => c.kind === 'mend')?.ask ?? '', /make the title bigger/);
   const jobs = realCalls(w);

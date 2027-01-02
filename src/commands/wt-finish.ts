@@ -47,6 +47,7 @@
 // Still outside this file: gsdt-planning-repair (found on PATH, as bash did) and
 // the project's own pre-merge script / test command (children).
 import { branchInstructionProblem, incomingInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
+import { lateWords } from '../late.ts';
 import { SH, WIN, normalizePath, selfArgv, shellPath, spawnSyncX as spawnSync } from '../spawn.ts';
 import path from 'node:path';
 import {
@@ -364,6 +365,8 @@ function run(argv: string[]): number {
       const own = tree.ok ? phaseDir(tree.wt, BRANCH) : null;
       if (own) {
         keepOut = unpublished(tree.wt, own.pd);
+        // said before the merge: the lines of the proof come after it
+        for (const x of lateWords(MAIN, tree.wt, own.pd, own.p)) err(`⚠ ${x}\n`);
         proof = phaseProof({ main: MAIN, checkout: tree.wt, phase: own, skipped });
       }
     } catch (e) {

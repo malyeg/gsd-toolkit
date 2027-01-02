@@ -9,6 +9,7 @@
 import { automaticAudit } from '../compact-audit.ts';
 import { branchInstructionProblem, legacyInstructionProblem } from '../instruction-files.ts';
 import { planningSize } from '../context.ts';
+import { lateWords } from '../late.ts';
 import { addRepo } from '../repos.ts';
 import { SH, WIN, normalizePath, shellPath, spawnSyncX as spawnSync } from '../spawn.ts';
 import { copyLocalFiles } from '../local-files.ts';
@@ -497,6 +498,7 @@ function run(argv: string[]): number {
       try {
         const phase = tree.ok ? phaseDir(tree.wt, BR) : null;
         if (phase === null) return;
+        for (const x of lateWords(MAIN, tree.wt, phase.pd, phase.p)) err(`⚠ ${x}\n`);
         const proof: PhaseProof = phaseProof({ main: MAIN, checkout: tree.wt, phase, tested: t, skipped: gateSkips });
         const s = proofShort(proof);
         out(`▶ ${s.head}\n`);

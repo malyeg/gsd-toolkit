@@ -131,13 +131,13 @@ describe('gsdt-flow-next — the acceptance step', () => {
       git(wt, 'add', '-A');
       gitAt(wt, date, 'commit', '-q', '--allow-empty', '-m', msg);
     };
-    uiFixAccept(wt, pd, '05'); // passed, A2 unclear
+    uiFixAccept(wt, pd, '05', { results: [ACCEPT_LINES[0] as never] }); // all passed
     commitAt('2026-01-01T10:00:00', 'owner test');
     write(path.join(pd, '05-UAT.md'), '---\nstatus: complete\n---\n');
     commitAt('2026-01-01T11:00:00', 'uat');
     assert.equal(step(wt), 'code-review', 'the UAT came after the owner test: nothing to ask again');
-    // the owner test ran again after the complete UAT and has an unclear line
-    writeFileSync(path.join(pd, '05-ACCEPTANCE.md'), `${readFileSync(path.join(pd, '05-ACCEPTANCE.md'), 'utf8')}\n`);
+    // the owner test ran again after the complete UAT and has an unclear line that it did not have then: A2
+    uiFixAccept(wt, pd, '05');
     assert.equal(step(wt), 'code-review', 'not committed yet: taken as current, nothing reopens');
     commitAt('2026-01-01T12:00:00', 'owner test again');
     const o = next(wt).stdout;

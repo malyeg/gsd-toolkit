@@ -203,6 +203,10 @@ export function shown(w: World, cap = 'cap1'): string {
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'review');
   put('01-01-PLAN.md', `${readFileSync(`${pd}/01-01-PLAN.md`, 'utf8')}\nfolded in\n`);
+  // the code first: what comes in the commit of a report was not seen by it
+  writeFileSync(`${w.wt}/app.js`, 'code\n');
+  w.git(w.wt, 'add', 'app.js');
+  w.git(w.wt, 'commit', '-qm', 'the code');
   put('01-01-SUMMARY.md', '---\nphase: 01\nplan: 01\n---\ndone\n');
   put('01-VERIFICATION.md', '---\nstatus: passed\n---\n');
   put('01-UAT.md', '---\nstatus: complete\n---\n');
@@ -211,7 +215,6 @@ export function shown(w: World, cap = 'cap1'): string {
   put('01-SECURITY.md', '---\nstatus: verified\nthreats_open: 0\n---\n');
   put('01-UI-SPEC.md', '# screens\n');
   put('01-LAYOUT.md', '# layout\n');
-  writeFileSync(`${w.wt}/app.js`, 'code\n');
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'built');
   pictures(w, cap);

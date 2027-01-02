@@ -33,7 +33,7 @@ import { unseenChanges } from '../ui-changes.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
-import { acceptCoverageOf, acceptStep } from '../accept.ts';
+import { acceptCoverageOf, acceptNewUnclear, acceptStep } from '../accept.ts';
 import { FILM_RESULT_SUFFIX, FILM_SUFFIX, filmStep } from '../film.ts';
 import { PERSONAS_FILE, personasState } from '../personas.ts';
 import { summaryCoverageProblems, uatChecksAfterReviewFix } from '../uat.ts';
@@ -902,7 +902,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 8b the rendered pages, checked by the machine and looked at by the agent
   // BEFORE anyone asks the user to try them (verify-work) or to approve them.
   // gsd_ui_gate (src/ui.ts uiGate) names the first open one; the guard and
-  // gsdt-finish ask it too. ui-approve, the user's yes, comes after the code review.
+  // gsdt-finish ask it too. ui-approve, the user's yes, comes last, after validate and secure.
   let gstep = '';
   let gwhy = '';
   let gstate = '';
@@ -991,6 +991,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const uatPrefix = `${P}-`;
   /** the newest commit time of a complete UAT file; -1n = one is not committed (it is current) */
   let uatTime = 0n;
+  let uatFile = '';
   for (const n of names(pd)) {
     // "$pd/$P"-*UAT.md: P- then anything (even nothing) then UAT.md
     if (!(n.startsWith(uatPrefix) && n.endsWith('UAT.md') && n.length >= uatPrefix.length + 6)) continue;
@@ -1000,15 +1001,16 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if (st === 'pending' || st === 'partial') open += ` ${n}(${st})`;
     else if (uatTime >= 0n) {
       const t = commitTime(REPO, `${pd}/${n}`);
+      if (t > uatTime) uatFile = `${pd}/${n}`;
       uatTime = t === 0n ? -1n : t > uatTime ? t : uatTime;
     }
   }
   // the owner test ran again after verify-work was complete and has unclear lines: those are asked
-  // again. By commit times: <P>-ACCEPTANCE.md committed after the newest complete UAT file. An
+  // again, but only when one is there that the test did not have at that UAT. By commit times: <P>-ACCEPTANCE.md committed after the newest complete UAT file. An
   // uncommitted ACCEPTANCE.md or UAT file is taken as current: nothing reopens.
   let accNewer = false;
   if (uats === 'yes' && open === '' && askOnly !== '' && uatTime > 0n) {
-    accNewer = commitTime(REPO, `${pd}/${P}-ACCEPTANCE.md`) > uatTime;
+    accNewer = commitTime(REPO, `${pd}/${P}-ACCEPTANCE.md`) > uatTime && acceptNewUnclear(REPO, pd, P, uatFile);
   }
   if (uats === '') {
     emit('verify-work', `/gsd-verify-work ${N}`, '', '', `agent-driven UAT walk (Playwright/screenshots), recorded as agent-verified: start the app in this worktree first and try every item yourself; ask the user only what you could not check, and say what you already saw. Use headless Playwright (no window) — never the user's own browser (Claude in Chrome, the browser pane, open <url>)${UI === 'yes' && workflowFlag(REPO, 'deep_verify') !== 'true' ? '. Deep verify is off (workflow.deep_verify): turn it on in .planning/config.json so an agent clicks through the new screens before the walk' : ''}${askOnly}`);
@@ -1056,12 +1058,15 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if ((o === '' ? '0' : o) !== '0') emit('secure', `/gsd-secure-phase ${N}`, '', '', `${o} open threat(s)`);
   }
   // 12a code that changed after its review or after secure: both see these files again, before the round and the yes (src/late.ts)
-  const late = UI === 'yes' && GATES !== 'off' && !uiExempt(REPO, pd, P) ? lateReviews(findMain(REPO, env) || REPO, REPO, pd, P) : { review: [], secure: [], left: [] };
+  const late = UI === 'yes' && GATES !== 'off' && !uiExempt(REPO, pd, P) ? lateReviews(findMain(REPO, env) || REPO, REPO, pd, P) : { review: [], secure: [], left: [], loose: '' as const };
   const some = (files: string[]): string => `${files.slice(0, 6).join(', ')}${files.length > 6 ? ` and ${files.length - 6} more` : ''}`;
+  if (late.loose !== '') {
+    emit(late.loose === 'REVIEW' ? 'code-review' : 'secure', '', `commit ${relPd}/${P}-${late.loose}.md`, '', `${P}-${late.loose}.md is written but not committed: commit it, by itself and not together with code, so that it can be said which code it saw`);
+  }
   if (late.review.length > 0) {
     const there = late.review.filter((x) => isFile(`${REPO}/${x}`) && /^[\w./@+-]+$/.test(x)), rest = late.review.filter((x) => !there.includes(x));
     emit('code-review', `/gsd-code-review ${N}${there.length === 0 ? '' : ` --files=${there.join(',')}`}`, `commit ${relPd}/${P}-REVIEW.md`, '',
-      `the code changed after its review (${some(late.review)}): only these files are reviewed again, once for all mends, before the user is asked for the yes${rest.length === 0 ? '' : `. Not in --files, look at them too (taken out, or a name that does not fit): ${some(rest.map((x) => JSON.stringify(x)))}`}. Do not write over what ${P}-REVIEW.md found before and nobody mended or answered`);
+      `the code changed after its review (${some(late.review)}): only these files are reviewed again, once for all mends, before the user is asked for the yes${rest.length === 0 ? '' : `. Not in --files, look at them too (taken out, or a name that does not fit): ${some(rest.map((x) => JSON.stringify(x)))}`}. Write a new date and time in its reviewed: line, and commit it by itself: code in the same commit counts as not seen. Do not write over what ${P}-REVIEW.md found before and nobody mended or answered`);
   }
   if (late.secure.length > 0) emit('secure', `/gsd-secure-phase ${N}`, `commit ${relPd}/${P}-SECURITY.md`, '', `the code changed after the security check: look only at ${some(late.secure)} and say in ${P}-SECURITY.md what you saw there`);
 
@@ -1081,12 +1086,16 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (agreeLate) agreeScreens();
   // 12c ui-approve — the user sees the sheet only after the agent checked, looked at, walked and reviewed the
   // pages, and after validate and secure: their fixes may change a screen, and the user is asked once.
+  const again = `/gsd-code-review ${N} --files=${late.left.join(',')}`;
+  if (gstep === '' && late.left.length > 0) {
+    emit('ui-approve', '', `gsdt-ui approve ${N} --left "<who: their words>"`, `the yes to the screens holds and the screens did not change: do not show them again. Ask the user only about these files: nobody reviewed ${some(late.left)}, they changed after the last review and the limit of late reviews is reached. Either they stay as they are (then the command after this, with the user's words; commit ${P}-UI-APPROVAL.md), or one more review: ${again}, and commit it`, 'files that nobody reviewed');
+  }
   if (lookOpen || gstep === 'ui-approve') {
     const why = gstep === 'ui-approve' ? gwhy : 'after the look';
     const off = putOffItems(pd, P);
     const unseen = unseenChanges(pd, P);
     const unseenWords = unseen.length ? `. Changed since the last yes and in no picture, so say it in words: ${unseen.map((x) => x.words).join('; ')}` : '';
-    const leftOut = late.left.length ? `. ${some(late.left)} changed after the last review and the limit of late reviews is reached, so nobody reviewed them: tell the user, they choose for each: one more round, a to-do, or leave it` : '';
+    const leftOut = late.left.length ? `. Nobody reviewed ${some(late.left)}: changed after the last review, and the limit of late reviews is reached. Tell the user before the yes, which lets these files go as they are; if they want one more review instead: ${again}, commit it, then ask` : '';
     const offWords = off.length ? `. Name these to the user too, in plain words: they were found and left out of this phase — ${off.join('; ')}` : '';
     emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>" (only on the user's word; the reason says who said it)${unseenWords}${offWords}${leftOut}. On a no: gsdt-ui repair ${N} --by "<who: their words>" first (it counts as a repair round), then mend all of it in one go`, why);
   }

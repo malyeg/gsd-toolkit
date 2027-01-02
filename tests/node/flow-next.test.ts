@@ -223,6 +223,8 @@ test('walks the order as artifacts appear', () => {
   fm('SECURITY.md', 'verified', 'threats_open: 2');
   assert.equal(step(), 'secure', '2 open threats → secure');
   fm('SECURITY.md', 'verified', 'threats_open: 0');
+  assert.equal(step(), 'code-review', '0 open, but the reports are not in git → commit them, the review first');
+  savedReports(REPO);
   assert.equal(step(), 'ui-approve', '0 open → the yes to the screens');
   uiFixApproval(PD, '07');
   assert.equal(step(), 'film', '0 open → film (the video, the last step)');
@@ -231,6 +233,12 @@ test('walks the order as artifacts appear', () => {
   write(path.join(PD, '07-FILM-RESULT.md'), '# Film result\n\nstatus: error\nreason: no-ffmpeg: ffmpeg is not on PATH\n');
   assert.equal(step(), 'done', 'a film that could not run does not hold the phase → done');
 });
+
+/** the code first, then the reports: what comes in the commit of a report was not seen by it */
+function savedReports(repo: string, ...only: string[]): void {
+  git(repo, 'add', '-A', '--', '.', ':(exclude).planning'); git(repo, 'commit', '-q', '--allow-empty', '-m', 'code');
+  git(repo, 'add', '-A', '--', ...(only.length > 0 ? only : ['.'])); git(repo, 'commit', '-q', '--allow-empty', '-m', 'reports');
+}
 
 test('details', () => {
   assert.equal(join(vals(out('7', REPO), 'run')), 'gsdt-finish', 'done run= is gsdt-finish');
@@ -412,6 +420,9 @@ test('UI gates (design system, layout, the checks of the rendered pages)', () =>
   assert.equal(ustep(), 'validate', 'reviewed capture → validate and secure first');
   write(path.join(UPD, '05-VALIDATION.md'), '---\nnyquist_compliant: true\n---\n');
   write(path.join(UPD, '05-SECURITY.md'), '---\nthreats_open: 0\n---\n');
+  assert.equal(ustep(), 'secure', 'a report that is not in git → commit it');
+  write(path.join(UPD, '05-REVIEW.md'), '---\nstatus: clean\n---\nreviewed after the last code\n');
+  savedReports(U, '.planning/phases/*/05-REVIEW.md', '.planning/phases/*/05-SECURITY.md');
   assert.equal(ustep(), 'ui-approve', 'reviewed capture → owner approval');
   assert.equal(count(out('5', U), /^stop=show the user the sheet/), 1, '…stop= asks the user first');
   assert.equal(join(vals(out('5', U), 'then')), 'gsdt-ui approve 5', '…then= gsdt-ui approve 5');

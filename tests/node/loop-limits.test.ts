@@ -281,6 +281,9 @@ test('an older fault found after the yes to the screens is shown to the owner, o
   write(p.file('REVIEW'), '---\nstatus: clean\n---\n');
   write(p.file('VALIDATION'), '---\nstatus: complete\nnyquist_compliant: true\n---\n');
   write(p.file('SECURITY'), '---\nthreats_open: 0\n---\n');
+  // the code first, then the reports: what comes in the commit of a report was not seen by it
+  git(p.repo, 'add', '-A', '--', '.', ':(exclude).planning'); git(p.repo, 'commit', '-q', '--allow-empty', '-m', 'code');
+  git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-qm', 'reports');
   const f = p.file('DESIGN-REVIEW'), clean = read(f), first = read(p.file('UI-AGREED'));
   const door = (id: string, severity: string): string => row(id, severity, LATER).replace('| lost draft |', '| next door: the same without this phase; two bills |');
   const rows = (...r: string[]): void => write(f, clean.replace('findings: none', 'findings: listed') + r.join('\n') + '\n');

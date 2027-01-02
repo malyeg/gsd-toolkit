@@ -46,6 +46,9 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
+  gsdt-ui approve [<N>] --left "<who: their words>"
+                                the yes holds: record only that the files
+                                nobody reviewed stay as they are
   gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
@@ -182,6 +185,9 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
+  gsdt-ui approve [<N>] --left "<who: their words>"
+                                the yes holds: record only that the files
+                                nobody reviewed stay as they are
   gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
@@ -320,6 +326,9 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
+  gsdt-ui approve [<N>] --left "<who: their words>"
+                                the yes holds: record only that the files
+                                nobody reviewed stay as they are
   gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
@@ -458,6 +467,9 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
+  gsdt-ui approve [<N>] --left "<who: their words>"
+                                the yes holds: record only that the files
+                                nobody reviewed stay as they are
   gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"
@@ -626,6 +638,9 @@ Usage:
   gsdt-ui approve [<N>]          record the user's yes in <P>-UI-APPROVAL.md
   gsdt-ui approve [<N>] --waive "<reason>"
                                 record that the user chose not to look
+  gsdt-ui approve [<N>] --left "<who: their words>"
+                                the yes holds: record only that the files
+                                nobody reviewed stay as they are
   gsdt-ui sheet [<N>]            print the local sheet path (passed captures survive finish)
   gsdt-ui shots [<N>]            pictures only, with the Playwright CLI (no
                                 checks, no Node script); --skip "<reason>"

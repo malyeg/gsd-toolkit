@@ -2,13 +2,14 @@
 // src/late.ts lateScreens through gsdt-flow-next and the guard. Throwaway repos with a throwaway HOME.
 // Run: node --test tests/node/late-steps.test.ts
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { lateScreens } from '../../src/late.ts';
 import { uiFinishGate, uiGate, uiInputsState } from '../../src/ui.ts';
-import { git, gsdt, tmp, touch, vals, write } from './g1-helpers.ts';
-import { uiFixAccept, uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
+import { LAUNCH, git, gitAt, gsdt, tmp, touch, vals, write } from './g1-helpers.ts';
+import { uiFixAccept, uiFixAll, uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
 
 const VALIDATION = '---\nphase: 5\nstatus: complete\nnyquist_compliant: true\n---\n# Validation\n\n## Requirement to test map\n\n| Requirement | Test |\n|---|---|\n| R1 | tests/a.test.js |\n';
 /** Phase 5 with screens: built, checked, looked at, tested as the owner, walked, reviewed. Open: validate, secure and the yes. */
@@ -165,7 +166,7 @@ test('a report of security that is not committed yet, or is gone: no late review
   const p = phase('loose');
   write(path.join(p.wt, 'app.js'), '2\n'); write(p.f('VALIDATION'), VALIDATION); p.save('mend');
   write(p.f('SECURITY'), '---\nthreats_open: 0\n---\nfine\n');
-  assert.equal(step(p.wt), 'ui-check', 'git does not know yet what it saw');
+  assert.equal(step(p.wt), 'secure', 'git does not know yet what it saw: commit it');
   p.save('secured');
   assert.equal(step(p.wt), 'code-review', 'now it does');
   rmSync(p.f('SECURITY')); p.save('taken out');
@@ -210,8 +211,9 @@ test('after two late reviews the owner is asked, and told what nobody reviewed: 
   write(path.join(p.wt, 'app.js'), 'mend 3\n'); p.save('mend 3'); p.look(); p.save('the round');
   const o = next(p.wt);
   assert.equal(vals(o, 'step')[0], 'ui-approve', o);
-  assert.match(o, /app\.js changed after the last review .*nobody reviewed/);
-  assert.match(o, /one more round, a to-do, or leave it/);
+  assert.match(vals(o, 'stop')[0] ?? '', /Nobody reviewed app\.js: .*Tell the user before the yes.*\/gsd-code-review 5 --files=app\.js/);
+  const r = gsdt('ui', ['approve', '5', '--repo', p.wt, '--left', 'Mona: leave it']);
+  assert.deepEqual([r.status, /the yes to the screens is open itself/.test(r.out)], [1, true], r.out);
   assert.equal(gsdt('ui', ['repair', '5', '--repo', p.wt, '--by', 'Mona: look at it once more']).status, 0); p.save('the owner spoke');
   assert.equal(step(p.wt), 'code-review', 'the count starts again');
 });
@@ -226,4 +228,182 @@ test('a no to the screens counts as a repair round', () => {
   assert.equal(r.status, 0, r.out);
   assert.match(r.out, /Mona: the button is too small/);
   assert.match(readFileSync(p.f('UI-ROUNDS'), 'utf8'), /^repair: 1 \|.*Mona: the button is too small/m);
+});
+
+/** the code changes and both reports are made again, each in a commit of its own; `found` = the review finds something */
+const review = (p: ReturnType<typeof phase>, n: string, found = false): void => { write(p.f('REVIEW'), `---\nstatus: ${found ? 'issues_found' : 'clean'}\n---\n${n}\n`); p.save(`review ${n}`); };
+const secure = (p: ReturnType<typeof phase>, n: string): void => { write(p.f('SECURITY'), `---\nthreats_open: 0\n---\n${n}\n`); p.save(`security ${n}`); };
+const mend = (p: ReturnType<typeof phase>, t: string, file = 'app.js'): void => { write(path.join(p.wt, file), `${t}\n`); p.save(`mend ${t}`); };
+
+test('a yes that holds does not hide files that nobody reviewed: the owner is asked about them alone, and the yes stays as it was', () => {
+  const p = phase('held');
+  late(p); uiFixApproval(p.pd, '05', 'cap1'); p.save('the yes');
+  for (const i of ['1', '2']) { mend(p, `m${i}`); assert.equal(step(p.wt), 'code-review', i); review(p, i); secure(p, i); p.look(); p.save('round'); assert.ok(!['code-review', 'secure', 'ui-approve'].includes(step(p.wt)), step(p.wt)); }
+  mend(p, '3'); p.look(); p.save('round');
+  const o = next(p.wt), was = readFileSync(p.f('UI-APPROVAL'), 'utf8');
+  assert.equal(vals(o, 'step')[0], 'ui-approve', o);
+  assert.match(vals(o, 'stop')[0] ?? '', /the screens did not change.*only.*app\.js/);
+  assert.equal(vals(o, 'then')[0], 'gsdt-ui approve 5 --left "<who: their words>"');
+  const r = gsdt('ui', ['approve', '5', '--repo', p.wt, '--left', 'Mona: leave it']);
+  assert.equal(r.status, 0, r.out);
+  const now = readFileSync(p.f('UI-APPROVAL'), 'utf8');
+  assert.equal(now.replace(/^left(_by)?: .*\n/gm, ''), was, 'only the files let go are added');
+  p.save('let go');
+  assert.ok(!['code-review', 'secure', 'ui-approve'].includes(step(p.wt)), step(p.wt));
+  mend(p, '4');
+  assert.equal(step(p.wt), 'code-review', 'changed again: not that file any more');
+});
+
+test('the files left at a yes stay left until they change', () => {
+  const p = phase('left');
+  late(p);
+  for (const i of ['1', '2']) { mend(p, `m${i}`); review(p, i); secure(p, i); }
+  mend(p, '3'); p.look(); p.save('round');
+  assert.equal(step(p.wt), 'ui-approve');
+  uiFixApproval(p.pd, '05', 'cap1');
+  assert.equal(gsdt('ui', ['approve', '5', '--repo', p.wt, '--left', 'Mona: leave it']).status, 0); p.save('the yes');
+  assert.ok(!['code-review', 'secure', 'ui-approve'].includes(step(p.wt)), next(p.wt));
+});
+
+test('what a late review finds is open whatever the dates say', () => {
+  for (const how of ['no date', 'an older date', 'both reports in one commit', 'its fixes came before security']) {
+    const p = phase('lost');
+    write(p.f('REVIEW'), '---\nstatus: issues_found\nreviewed: 2027-01-01T10:00:00Z\n---\nCR-01\n'); p.save('review');
+    if (how !== 'its fixes came before security') { write(p.f('REVIEW-FIX'), '---\nfixed_at: 2027-01-01T11:00:00Z\n---\nfixed\n'); p.save('fix'); }
+    else write(p.f('REVIEW-FIX'), '---\nfixed_at: 2027-01-01T11:00:00Z\n---\nfixed\n');
+    late(p);
+    mend(p, '3');
+    write(p.f('REVIEW'), `---\nstatus: issues_found\n${how === 'an older date' ? 'reviewed: 2027-01-01\n' : ''}---\nCR-02 a serious one\n`);
+    if (how === 'both reports in one commit') write(p.f('SECURITY'), '---\nthreats_open: 0\n---\nalso app.js\n');
+    p.save('reviewed again');
+    assert.deepEqual([step(p.wt), vals(next(p.wt), 'run')[0]], ['code-review', '/gsd-code-review 5 --fix'], how);
+  }
+});
+
+test('code in the commit of a report, or not committed, was not seen', () => {
+  const p = phase('same');
+  late(p);
+  write(path.join(p.wt, 'app.js'), '2\n'); write(p.f('REVIEW'), '---\nstatus: clean\n---\nfine 2\n'); p.save('the review and more code');
+  assert.equal(step(p.wt), 'code-review', 'the report and the code in one commit');
+  const s = phase('same2'); late(s);
+  write(path.join(s.wt, 'pay.js'), '2\n'); write(s.f('SECURITY'), '---\nthreats_open: 0\n---\nfine 2\n'); s.save('security and more code'); review(s, '2');
+  assert.equal(step(s.wt), 'secure', 'the code came with the report of security');
+  const q = phase('open'); late(q);
+  write(path.join(q.wt, 'new.js'), '1\n');
+  assert.equal(step(q.wt), 'code-review', 'a file that git does not know yet');
+});
+
+test('a report of security that is not committed is named until it is', () => {
+  const p = phase('loosesec');
+  write(p.f('VALIDATION'), VALIDATION); write(path.join(p.wt, 'app.js'), '2\n'); p.save('mend');
+  write(p.f('SECURITY'), '---\nthreats_open: 0\n---\nfine\n'); p.look();
+  const o = next(p.wt);
+  assert.equal(vals(o, 'step')[0], 'secure', o);
+  assert.match(vals(o, 'note')[0] ?? '', /commit it/);
+});
+
+test('only a real test and a real text need no late review', () => {
+  for (const f of ['requirements.txt', 'CMakeLists.txt', 'prompts/system.md', 'content/terms.md', 'app/tests/page.tsx', 'src/test/app.js', 'specs/api.json', 'test_mode.js', 'test_mode.py', 'public/test-page.html', 'docs/list.txt']) {
+    const p = phase('kind'); late(p); mend(p, 'x', f);
+    assert.equal(step(p.wt), 'code-review', f);
+  }
+  const p = phase('plainkind'); late(p);
+  for (const f of ['README.md', 'CHANGELOG.md', 'LICENSE', 'docs/a/how.md', 'src/app.test.js', 'pay_test.go', 'tests/test_pay.py']) mend(p, 'x', f);
+  p.look(); p.save('round');
+  assert.equal(step(p.wt), 'ui-approve');
+});
+
+let year = 35;
+/** a commit that is surely newer than all before it */
+const later = (wt: string, m: string): void => { git(wt, 'add', '-A'); gitAt(wt, `20${year++}-01-01T00:00:00Z`, 'commit', '-qm', m); };
+
+test('verify-work does not open again over unclear lines that the last walk had', () => {
+  const p = phase('unclear');
+  const unclear = (id: string, saw = 'not on a screen'): void => uiFixAccept(p.wt, p.pd, '05', { capture: 'cap1', results: [{ id: 'A1', verdict: 'pass', name: 'Buys', saw: 'seen', picture: 'a1-2.png' }, { id, verdict: 'unclear', name: 'Mail', saw, picture: '' }] });
+  unclear('A2'); p.save('owner test'); write(p.f('UAT'), '---\nstatus: complete\n---\nasked\n'); p.save('uat');
+  late(p);
+  unclear('A2', 'no screen shows a mail'); later(p.wt, 'the owner test again, the same line in other words');
+  assert.ok(!all(p.wt).includes('verify-work'), next(p.wt, '--all'));
+  unclear('A3'); later(p.wt, 'a new unclear line');
+  assert.ok(all(p.wt).includes('verify-work'));
+});
+
+test('what came from the base branch is not the phase\'s to review', () => {
+  const p = phase('basework');
+  late(p);
+  write(path.join(p.main, 'base.js'), '1\n'); git(p.main, 'add', '-A'); git(p.main, 'commit', '-qm', 'work of others');
+  git(p.wt, 'merge', '-q', '--no-edit', 'develop');
+  const steps = all(p.wt);
+  assert.deepEqual(steps.filter((x) => x === 'code-review' || x === 'secure'), [], next(p.wt));
+});
+
+test('the fixes of a late review are no new code for it, but security sees them', () => {
+  const p = phase('fixes');
+  late(p); mend(p, 'm1'); review(p, '1', true);
+  assert.equal(vals(next(p.wt), 'run')[0], '/gsd-code-review 5 --fix');
+  mend(p, 'fixed'); write(p.f('REVIEW-FIX'), '---\nstatus: all_fixed\n---\nCR\n'); p.save('the fixes');
+  assert.equal(step(p.wt), 'secure');
+});
+
+test('the limit is for reviews: security still sees what it did not see, and its files are named with the others', () => {
+  const p = phase('limit');
+  late(p); mend(p, 'm1'); review(p, '1'); secure(p, '1'); mend(p, 'm2'); review(p, '2');
+  assert.equal(step(p.wt), 'secure', 'two late reviews, and nothing is left for a third');
+  mend(p, 'm3', 'pay.js'); p.look(); p.save('round');
+  assert.match(vals(next(p.wt), 'stop')[0] ?? '', /Nobody reviewed pay\.js, app\.js:/);
+});
+
+test('an old review with another word in it is no new review: its date and time stayed', () => {
+  const p = phase('word'), put = (at: string, t: string): void => { write(p.f('REVIEW'), `---\nstatus: clean\nreviewed: ${at}\n---\n${t}\n`); p.save(t); };
+  put('2027-01-01T10:00:00Z', 'fine'); late(p); mend(p, 'm1'); put('2027-01-01T10:00:00Z', 'fine.');
+  const o = next(p.wt);
+  assert.equal(vals(o, 'step')[0], 'code-review', o);
+  assert.match(vals(o, 'note')[0] ?? '', /new date and time in its reviewed: line/);
+  put('2027-01-01T12:00:00Z', 'fine too');
+  assert.equal(step(p.wt), 'secure');
+  // a day alone cannot tell
+  const q = phase('day'), day = (t: string): void => { write(q.f('REVIEW'), `---\nstatus: clean\nreviewed: 2027-01-01\n---\n${t}\n`); q.save(t); };
+  day('fine'); late(q); mend(q, 'm1'); day('looked at it again');
+  assert.equal(step(q.wt), 'secure');
+});
+
+/** three mends after the yes, the third one reviewed by nobody */
+const third = (name: string, conf = ''): ReturnType<typeof phase> => {
+  const p = phase(name, conf);
+  late(p); uiFixAll(p.pd, '05'); p.look(); p.save('the yes');
+  for (const i of ['1', '2']) { mend(p, `m${i}`); review(p, i); secure(p, i); }
+  mend(p, 'm3'); p.look(); p.save('round');
+  return p;
+};
+
+test('the finish names the files before it merges, refuses nothing for them, and the proof never calls them reviewed', () => {
+  for (const asked of [false, true]) {
+    const p = third(asked ? 'finleft' : 'finopen', 'film = off\ntest = none\n');
+    if (asked) { assert.equal(gsdt('ui', ['approve', '5', '--repo', p.wt, '--left', 'Mona: leave it']).status, 0); p.save('let go'); }
+    const words = asked ? 'not reviewed, left by the owner: app.js' : 'not reviewed, and the owner was not asked: app.js';
+    const proof = gsdt('list', ['5', '--json'], { cwd: p.main }).stdout;
+    assert.ok((JSON.parse(proof) as { notTested: string[] }).notTested.some((x) => x.startsWith(words)), proof);
+    const r = spawnSync('sh', ['-c', `"${process.execPath}" "${LAUNCH}" wt-finish 5 2>&1`], { cwd: p.main, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout);
+    assert.ok(r.stdout.includes(words) && r.stdout.indexOf(words) < r.stdout.indexOf('▶ merging'), r.stdout);
+  }
+});
+
+test('the yes at the sheet lets the files go too, and the sheet names them', () => {
+  const p = phase('sheet');
+  late(p);
+  for (const i of ['1', '2']) { mend(p, `m${i}`); review(p, i); secure(p, i); }
+  mend(p, 'm3'); uiFixAll(p.pd, '05'); rmSync(p.f('UI-APPROVAL')); p.look(); p.save('round');
+  const sheet = gsdt('ui', ['sheet', '5', '--repo', p.wt]);
+  assert.match(sheet.out, /nobody reviewed them — tell the user at the yes:\n {2}- app\.js\n/);
+  const yes = gsdt('ui', ['approve', '5', '--repo', p.wt]);
+  assert.equal(yes.status, 0, yes.out);
+  assert.match(yes.out, /nobody reviewed app\.js: with this yes it stays as it is/);
+  assert.match(readFileSync(p.f('UI-APPROVAL'), 'utf8'), /^left: \["app\.js@[0-9a-f]{12}"\]$/m);
+  p.save('the yes');
+  assert.ok(!all(p.wt).includes('ui-approve'), next(p.wt));
+  // nothing waits: no word is written
+  const none = gsdt('ui', ['approve', '5', '--repo', p.wt, '--left', 'Mona: leave it']);
+  assert.deepEqual([none.status, /no file that nobody reviewed/.test(none.out)], [1, true], none.out);
+  assert.equal(gsdt('ui', ['approve', '5', '--repo', p.wt, '--left', '…']).status, 64, 'no words');
 });
