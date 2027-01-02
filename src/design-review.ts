@@ -299,7 +299,7 @@ function onlyDesign(before: Entry[], now: Entry[]): boolean {
 }
 
 /** `changed: …; added: …; removed: …; full review` — fixed words only (never a `|`). */
-function recordNames(before: Entry[], now: Entry[], fulls: number): string {
+function recordNames(before: Entry[], now: Entry[], fulls: number, late: boolean): string {
   const old = new Map(before.map(e => [entryKey(e), JSON.stringify(e.value)]));
   const cur = new Map(now.map(e => [entryKey(e), JSON.stringify(e.value)]));
   const label = (k: string): string => k.split('\0')[0]!;
@@ -311,9 +311,9 @@ function recordNames(before: Entry[], now: Entry[], fulls: number): string {
   for (const k of old.keys()) if (!cur.has(k)) sets.removed.add(label(k));
   const parts = Object.entries(sets).filter(([, s]) => s.size)
     .map(([what, s]) => `${what}: ${LABEL_ORDER.filter(l => s.has(l)).map(l => LABEL_WORDS[l]).join(', ')}`);
-  // two full audits are done and only the build moved: the repairs are retested, not the whole again
+  // two full audits are done (one, when the phase is past secure: its late round) and only the build moved: the repairs are retested, not the whole again
   const built = !sets.added.size && !sets.removed.size && [...sets.changed].every(l => ['capture', 'code', 'probes'].includes(l));
-  return parts.length ? `${parts.join('; ')}; ${built && fulls >= 2 ? 'retest' : FULL}` : '';
+  return parts.length ? `${parts.join('; ')}; ${built && fulls >= (late ? 1 : 2) ? 'retest' : FULL}` : '';
 }
 
 /** the layout without its `moves:` lines: which spots are not compared is found after the build, and says nothing about the design */
@@ -433,7 +433,7 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
         const late = `stale review (changed: design system; the build changed it). After the build, compare only the changed lines of DESIGN.md with the reviewed design, once. Then update inputs: ${inputs}`;
         return result(specProblem ? `${late}. ${specProblem}` : late, true, { late: specProblem ? 'both' : 'design' });
       }
-      if (stored) names = recordNames(stored, snapshot, fulls.size);
+      if (stored) names = recordNames(stored, snapshot, fulls.size, isFile(prefix + 'SECURITY.md'));
     }
     const stale = `stale review (${names || 'no per-input record; ' + FULL}). Retest changes before updating inputs: ${inputs}${pre ? '' : ' and capture: ' + capture}${roundsUsed ? `. ${USED}` : ''}`;
     return result(specProblem ? `${stale}. ${specProblem}` : stale, true, { roundsUsed });

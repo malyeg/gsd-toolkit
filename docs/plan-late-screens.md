@@ -186,7 +186,8 @@ pictures changed; a retest in place of an audit (piece 5). One round for all lat
 - Finish every report of the round first. Then mend all its finds in one go: one repair round of the [limits](plan-loop-limits.md).
 - After the mend: the machine check, then only what the mend touches: the changed pictures, the fixed findings, the owner test's changed walks.
 - No fresh full audit, except when a serious find (high or critical) changed a screen's flow: the steps of a job in `<P>-LAYOUT.md` or of a walk are other
-  ones now. Code sees that in the walk's step labels; a changed color or text is no such thing.
+  ones now. The steps of each job stand in the layout, so a changed layout or requirement asks for a full one, as ever; a changed color or text
+  does not. After secure one `full:` line is enough for a retest (before it: two).
 - Small finds (low, suggestion) go to the owner's list at the yes and are not mended in the round.
 - Faults of one family (a third audit finds one more of the same kind): the mend names the family and searches the phase's files for all of it. The retest
   holds that list. It does not wait for the next audit to find the next one.
@@ -215,8 +216,14 @@ round when nothing changed. A review or security file with no commit in it count
 **What can slip.** A fault on a screen is seen later when only code changed since the first pass, and a mend after secure is reviewed in its own files
 only. The nets: the late round, the finish gate, the tests of the finish.
 
-**First tests.** An old check and an open validate name validate. A failed check is named before validate. `done` and the finish refuse an old check. A serious find
-with the same walk steps asks for a retest, with other steps for a full audit. A "no" and its mend ask code review and security for the changed files only.
+**First tests.** An old check and an open validate name validate. A failed check is named before validate. `done` and the finish refuse an old check. A find
+mended after secure asks for a retest, with other steps in the layout for a full audit. A "no" and its mend ask code review and security for the changed files only.
+
+**How B is built.** `src/late.ts`: `lateScreens` (may the screens wait?) and `lateReviews` (which files changed after `<P>-REVIEW.md` and `<P>-SECURITY.md`: git's
+last commit of each is the commit it saw; tests and plain docs need no second look; only in phases with screens). `gsdt-flow-next` has the order, the guard asks
+`lateScreens` for verify-work and the visual review, the foreman drops the old review when the flow asks for a late one, so it is one review and never two. The
+verifier's own check comes before the round and the yes too. After two late reviews the files nobody reviewed are named to the owner at the yes. A "no" is recorded with
+`gsdt-ui repair <N> --by "<who: their words>"`.
 
 ## The owner's answer
 
