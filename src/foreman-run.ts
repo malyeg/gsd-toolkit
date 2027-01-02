@@ -16,7 +16,7 @@ import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts'
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import { few, lateFiles, leftByOwner, nobodySaw } from './late.ts';
-import { plainFile } from './code-changes.ts';
+import { plainFile as noReview } from './code-changes.ts';
 import { builtPlans, carryHolds, inspectReview, plansWait } from './design-review.ts';
 import { isGapPlan } from './planning.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
@@ -753,7 +753,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     const file = `${p}-SECURITY.md`, saved = isFile(`${pd}/${file}`) ? savedBy(top, `${pd}/${file}`) : '';
     if (saved === '') return '';
     const log = git(top, ['log', '-z', '--format=', '--name-only', `${saved}..HEAD`, '--', '.', ':(exclude).planning']).stdout;
-    const unseen = [...new Set(log.split('\0').map((x) => x.replace(/^\n+/, '')).filter((x) => x !== '' && !plainFile(x)))].sort();
+    const unseen = [...new Set(log.split('\0').map((x) => x.replace(/^\n+/, '')).filter((x) => x !== '' && !noReview(x)))].sort();
     const gone = leftByOwner(top, pd, p), yours = gone.length === 0 ? '' : `\nNobody reviewed these files, and you let them go: ${few(gone)}`;
     return unseen.length === 0 ? yours : `${yours}\nThe security check (${file}) did not see what changed in: ${unseen.slice(0, 10).join(', ')}${unseen.length > 10 ? ` and ${unseen.length - 10} more` : ''}`;
   }

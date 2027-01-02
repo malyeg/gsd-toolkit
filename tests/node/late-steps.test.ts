@@ -266,7 +266,7 @@ test('the files left at a yes stay left until they change', () => {
 });
 
 test('what a late review finds is open whatever the dates say', () => {
-  for (const how of ['no date', 'an older date', 'both reports in one commit', 'its fixes came before security']) {
+  for (const how of ['no date', 'an older date', 'both reports in one commit', 'its fixes came before security', 'the old fixes changed in its commit']) {
     const p = phase('lost');
     write(p.f('REVIEW'), '---\nstatus: issues_found\nreviewed: 2027-01-01T10:00:00Z\n---\nCR-01\n'); p.save('review');
     if (how !== 'its fixes came before security') { write(p.f('REVIEW-FIX'), '---\nfixed_at: 2027-01-01T11:00:00Z\n---\nfixed\n'); p.save('fix'); }
@@ -275,6 +275,7 @@ test('what a late review finds is open whatever the dates say', () => {
     mend(p, '3');
     write(p.f('REVIEW'), `---\nstatus: issues_found\n${how === 'an older date' ? 'reviewed: 2027-01-01\n' : ''}---\nCR-02 a serious one\n`);
     if (how === 'both reports in one commit') write(p.f('SECURITY'), '---\nthreats_open: 0\n---\nalso app.js\n');
+    if (how === 'the old fixes changed in its commit') write(p.f('REVIEW-FIX'), '---\nfixed_at: 2027-01-01T11:00:00Z\n---\nfixed.\n');
     p.save('reviewed again');
     assert.deepEqual([step(p.wt), vals(next(p.wt), 'run')[0]], ['code-review', '/gsd-code-review 5 --fix'], how);
   }
