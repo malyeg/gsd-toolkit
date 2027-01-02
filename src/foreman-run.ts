@@ -1884,7 +1884,7 @@ function deniedIn(last: Event | undefined): string[] {
     return `${String(x.tool_name ?? 'a tool')}${what === '' ? '' : `: "${what.length > 300 ? `${what.slice(0, 300)}…` : what}"`}`;
   });
 }
-const deniedWords = (r: JobRecord | undefined): string => (r?.denied === undefined ? '' : `\nClaude Code refused in it${r.denied.all > r.denied.last.length ? ` (the last ${r.denied.last.length} of ${r.denied.all})` : ''}:\n${r.denied.last.map((x) => `- ${x}`).join('\n')}\n${r.denied.clean ? 'Git sees nothing new in the worktree.' : 'It left something in the worktree that is not committed.'} In a new try nothing more is allowed: it can only find another way.`);
+const deniedWords = (r: JobRecord | undefined): string => (r?.denied === undefined ? '' : `\nClaude Code refused in it${r.denied.all > r.denied.last.length ? ` (the last ${r.denied.last.length} of ${r.denied.all})` : ''}:\n${r.denied.last.map((x) => `- ${x}`).join('\n')}\n${r.denied.clean ? 'Git sees nothing new in the worktree.' : 'It left something in the worktree.'} In a new try nothing more is allowed: it can only find another way.`);
 /** another try is the better pick: something was refused, nothing is half done, and the job before did not end like that too */
 const worthATry = (rs: JobRecord[]): boolean => rs.at(-1)?.denied?.clean === true && rs.at(-2)?.denied === undefined;
 function events(text: string): Event[] {

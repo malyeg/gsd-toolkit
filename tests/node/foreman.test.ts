@@ -979,6 +979,7 @@ for (const wrote of [false, true]) it(`a job that gave up, and Claude Code had r
   assert.match(r.out, /stuck at execute: the job gave up[^\n]*I could not go on[\s\S]*Claude Code refused in it \(the last 3 of 4\):\s*\n\s*- Bash: "cd x; cat a\.md"\n\s*- Write: "\/far\/b\.md"\n\s*- WebFetch: "https:\/\/example\.invalid\/"\n[^\n]*(Git sees nothing new|It left something in the worktree)/);
   assert.match(r.out, wrote ? /left something in the worktree[\s\S]*2\. Stop \(recommended\)/ : /Git sees nothing new[\s\S]*1\. Try again \(recommended\)[^\n]*\n/);
   assert.match(r.out, /nothing more is allowed/);
+  assert.doesNotMatch(r.out, /not committed/, 'it did commit');
   if (wrote) return;
   await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
   const two = await w.run('1', '--no-wait');
