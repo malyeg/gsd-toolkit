@@ -228,10 +228,12 @@ export function plainWord(words: string, f: Finding, alone: boolean): 'leave' | 
 }
 /** These words say nothing but that findings stay as they are. */
 export const onlyLeaves = (words: string, left: { f: Finding; alone: boolean }[]): boolean => { const all = plainly(words) ?? []; return all.length > 0 && all.every((x) => left.some((y) => y.f.key.split(' ')[0] === x.id && plainWord(words, y.f, y.alone) === 'leave')); };
-/** What to recommend when they are asked: does each part of a sentence that names the finding speak of leaving it? Else their newest words win: mend it. */
+/** What to recommend when they are asked. To leave it only when each part that names it is a whole known form of that, and no part says mend
+    without the number of another finding ("No, mend it"). Else to mend it: a wrong pick here is seen, a mend that nobody hears is not. */
 export function leansLeave(words: string, f: Finding): boolean {
-  const id = new RegExp(`(?<![\\w-])${(f.key.split(' ')[0] as string)}(?![\\w-])`, 'i'), parts = sentences(words).flatMap((x) => x.split(/,|\b(?:and|but)\b/i)).filter((x) => id.test(x));
-  return parts.length > 0 && parts.every((x) => /\b(?:leave|keep|stays?)\b/i.test(x) && !/\b(?:mend|fix|repair|not\b)|n['’]t\b|\bdont\b/i.test(x));
+  const id = new RegExp(`(?<![\\w-])${(f.key.split(' ')[0] as string)}(?![\\w-])`, 'i'), parts = sentences(words).flatMap((x) => x.split(/,|\b(?:and|but)\b/i)).map((x) => x.trim());
+  const mine = parts.filter((x) => id.test(x));
+  return mine.length > 0 && mine.every((x) => LEAVE.test(x)) && !parts.some((x) => /\b(?:mend|fix|repair)\b/i.test(x) && !/\b[A-Z]+-?\d+\b/i.test(x));
 }
 /** The owner's word that stands on this finding now; '' = none. */
 export function wordOn(pd: string, f: Finding): string {

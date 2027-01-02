@@ -1567,7 +1567,7 @@ test('plainWord: every sentence of the answer is a known short form, or the owne
   for (const t of ['Leave UX-6 as it is. Make the title bigger', 'Mend UX-6', 'Leave UX-6. Mend R4', 'Leave UX-6. Leave UX-7', 'Ok', '']) assert.equal(onlyLeaves(t, both), false, t);
   // what is recommended when it asks: only the part that names it counts
   for (const t of [unsure[0] as string, 'leave UX-6 as it is, but make the title bigger', 'UX-6 stays. Nobody mended the date', 'Mend UX-1 and leave UX-6']) assert.equal(leansLeave(t, f), true, t);
-  for (const t of ['mend UX-1 and UX-6', 'Not yet. ux-6: mend it after all', "don't leave UX-6 as it is", 'Dont\nleave UX-6 as it is', 'UX-6 is fine', 'do not keep UX-6', 'Leave UX-6. Mend UX-6', 'leave UX-66, UX-6 hurts']) assert.equal(leansLeave(t, f), false, t);
+  for (const t of ['mend UX-1 and UX-6', 'Not yet. ux-6: mend it after all', "don't leave UX-6 as it is", 'Dont\nleave UX-6 as it is', 'UX-6 is fine', 'do not keep UX-6', 'Leave UX-6. Mend UX-6', 'leave UX-66, UX-6 hurts', 'leave UX-6. No, mend it', 'Never leave UX-6 as it is', 'Leave UX-6 as it is. Nope, please fix', 'leave UX-6, no, repair it', 'Leave UX-6. Mend it and R4', 'I will not have UX-6 stay', 'The pages are right']) assert.equal(leansLeave(t, f), false, t);
 });
 
 test('mendChoices: a choice for each finding that stands as left, by report, number and text; only that one is taken back, Windows line ends stay', () => {
