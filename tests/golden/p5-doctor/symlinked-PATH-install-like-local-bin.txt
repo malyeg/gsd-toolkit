@@ -170,6 +170,8 @@ rc=1
 -> <W>/pkg/bin/gsdt-screens
 ### ibin/gsdt-setup
 -> <W>/pkg/bin/gsdt-setup
+### ibin/gsdt-sheet
+-> <W>/pkg/bin/gsdt-sheet
 ### ibin/gsdt-stack
 -> <W>/pkg/bin/gsdt-stack
 ### ibin/gsdt-start
