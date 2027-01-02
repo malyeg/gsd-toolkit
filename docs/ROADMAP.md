@@ -81,7 +81,7 @@ This file is public: no names of other projects.
 - **2e. A list of the files a phase may have** (feature): released in 0.48.0.
   [Plan](plan-big-phases.md), "A list of files for a phase". 117 kinds were counted in
   three projects.
-- **2f. A thin brief for gsd-core's builder** (test): planned, no plan of its own yet. Each builder reads
+- **2f. A thin brief for the builder** (test): designed 2027-01-02, not built ([plan](plan-thin-builder.md)). Each builder reads
   about 75,000 tokens of gsd-core's text, 43,000 to 56,000 of them through its brief.
   One short brief of ours may save 8 to 18% of the builders' cost with their builder kept
   (a replay on paper). Test: one saved plan of the made-up project, three builds as today and

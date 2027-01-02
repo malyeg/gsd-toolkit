@@ -1,0 +1,86 @@
+# A short sheet for each builder
+
+State: design only, 2027-01-02. Nothing is built.
+
+## The problem
+
+In a big practice build all 19 builders ran out of room, 4 to 9 minutes in, half of them before they had written a file. Each had read 78,000 to 170,000 letters of rules, 76,000 to 201,000 of phase papers, 120,000 to 237,000 of code, and only 40,000 to 53,000 of its plan. A builder whose session is cut down forgets what it read and reads it again, and we pay twice. Smaller plans did not help, because the plan is the small part.
+
+## Who tells the builder to read what
+
+Measured in gsd-core 1.25.0, in our code, and in a big practice phase (16 plans). Letters, not tokens.
+
+| Who says it | What | Letters | Used while building? |
+|---|---|---|---|
+| gsd-core, the builder's own prompt (`agents/gsd-executor.md`) | its rules | 47,000 | partly |
+| gsd-core, `workflows/execute-phase.md` | `execute-plan.md` | 41,000 | partly |
+| | worktree path safety, in every build | 34,000 | about 1,000 |
+| | test-first rules | 21,000 | partly |
+| | summary form | 12,000 | at the end |
+| | files these name again (git, state, thinking, bootstrap …) | 43,000 | hardly |
+| | examples | 6,000 | no |
+| **our planner**, `<context>` of each PLAN.md | 10 papers whole: PROJECT, ROADMAP, STATE, SPEC, CONTEXT, UI-SPEC, LAYOUT, DOMAIN, STACK-CHOICE, DESIGN | 184,000 | partly |
+| | the SUMMARY of each plan before it | 4,000 to 17,000 each | partly |
+| **our planner**, `<read_first>` of each task | whole code files; gsd-core makes it a must | 186,000 to 277,000 | partly |
+| ours, rules blocks and the quality skill | | about 10,000 | partly |
+
+The rules come to about 220,000 letters when all are read. We judge that 20,000 to 30,000 of them are used while code is written. That number is a judgment, not a count.
+
+What a plan already holds: the decisions of CONTEXT (`D-…`) word for word, and the `UI#` rows. What it only names by number: `AC#`, `EDGE#`, `NOT#`, `EX-…`, threats. What it does not hold, and a builder needs: the words and the states of its own pages in UI-SPEC (25,000 to 37,000 letters; the whole file has 64,000). PROJECT, ROADMAP and STATE were not needed by any of the three plans we looked at.
+
+## What we would build
+
+**1. One sheet for each plan, made by code, no AI.** `gsdt-sheet <plan>` writes it beside the repo's git data (never committed) and prints its path. The builder runs it as its first step, so the code places are those of now, also for files that an earlier plan made.
+
+In it, in this order, 45,000 letters at most:
+1. The sentences behind each number the plan names (`AC#`, `EDGE#`, `NOT#`, `EX-`, `UI#`, threats), word for word.
+2. Of UI-SPEC: "Shared", and the pages of this plan, whole, with the words in each language.
+3. The code: of each file in `read_first` its path, size, exports with their line, and the lines around each place that the plan names. The builder opens the parts it needs. A file it will change it reads before it changes it, as now.
+4. Of the SUMMARYs before it: only what they made and what they did other than planned.
+5. What is left out: each paper with its headings, sizes, and one line on when to look there.
+6. **What code could not find:** each number without a sentence, each place that is not there. The builder must look those up itself. An empty list is printed too, so nobody takes silence for "all found".
+
+Too long: the sheet drops part 4, then the far lines of part 3, never part 1, 2 or 6, and says so.
+
+**2. Our own small builder, `gsdt-builder`.** The sheet alone leaves the 220,000 letters of rules. gsd-core lets a plan name another builder (`agent_hint:` in its first lines, `per-plan-executor-routing.md`). Ours has about 12,000 letters: test first and see it fail; one commit for each task, only its own files; never push, never leave the worktree; what to do when the plan does not fit (mend a small thing and write it down, stop for a big one); stop at a question for a person; BUILD-NOTES; the SUMMARY form; check your own work at the end. Each rule names the place in gsd-core it comes from, and a test fails when that place changes in a new version, so that a new rule there is seen.
+
+Where the hint does not work (another program, routing switched off), gsd-core's own builder builds as today, with the same plan. It must still find its papers: the planner keeps the lines of `<context>`, and the sheet's first line says that it stands in for them.
+
+**3. A switch.** `builder = gsd` (as today) or `gsdt`. Nothing changes until the test below is good.
+
+## The danger, and what stands against it
+
+A builder that reads less may miss a rule. So: the plan is always read whole; nothing is shortened by an AI, parts are whole or not there; what is left out is named; the checks after the build (tests, screens, reviews, owner test) stay as they are. If a check finds more after thin builds than after full ones, the switch stays on `gsd`.
+
+## The test
+
+**Three plans of the practice build**, chosen before any result is known: one mostly server, one mostly a page, and one late plan that leans on many earlier ones. Each is built twice from the very commit its real build began with: FULL (as today) and THIN (sheet and small builder). Same model, same room, same words of the job, nobody helps. Six builds.
+
+**Made before the first build, by a helper that never sees one:**
+- the list of checks: each must-have, each row of the plan's proofs, and each project rule that touches this plan, with what would show it;
+- for each plan five small faults to be put into finished code, one behind each of five must-haves.
+
+**"No check lost" is measured blind.**
+1. Code runs the plan's own checks and the whole test set on both.
+2. Code puts the five faults into each build, one at a time. How many do the builder's own tests notice?
+3. A fresh judge gets the two results of each plan as P and Q. A coin thrown by code says which is which; the key goes to somebody who is not the judge. Taken out before: the SUMMARY, the commit words, the names of the builder, the sheet. The judge marks each line of the list: done and tested, done but not tested, or missing, with file and line.
+4. A second fresh judge gets the same with P and Q swapped. Where the two do not agree, both places are looked at, still blind.
+5. Only then the key is opened.
+
+**THIN is good when all of these hold:**
+- it costs at least 20% less over the three plans together, and no single plan costs more;
+- no line of the list is missing or untested in THIN that is done and tested in FULL;
+- THIN's tests notice at least as many of the put-in faults;
+- no THIN builder is cut down before it has written its first file.
+
+Each builder's first minutes are counted too: letters read before the first written file, how often the sheet's "left out" papers were opened, and which. A paper that two of three builders open belongs in the sheet.
+
+One build each way can be luck. If the price falls between 10% and 30% less, or one line of the list decides, that plan is built once more each way.
+
+If THIN fails on a check, the cause is looked for first (not in the sheet, or there and not done), mended, and only that plan is tried again. Twice failed: we keep gsd-core's builder and only shorten what our own planner writes.
+
+## Not in this
+
+- Shorter papers, or other plans. The planner changes one thing: it names the builder.
+- Reading less in the reviews and checks after the build.
+- Builders of Codex.
