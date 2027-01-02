@@ -88,11 +88,12 @@ becomes its release notes.
 - Your no to the screens is written down in your words (`gsdt-ui repair <N> --by "<who: their words>"`) and counts as a repair round.
 - After secure, one full live audit is enough for a retest of the mends. A changed layout still asks for a full one. Before secure too, when only code changed and the
   pictures are the same.
-- **A change in only tests or plain docs (README, docs/) runs the machine check, and no more.** The live audit and the owner test of the same pictures hold. Only files
-  named like tests and plain texts count so, the same list as for the late reviews; a helper of the tests, and a test or text that the product names anywhere, is product.
+- **A change in only tests, or in README, CHANGELOG, LICENSE or CONTRIBUTING at the top, runs the machine check, and no more.** The live audit and the owner test of the same
+  pictures hold. Any other text, `docs/` too, and a helper of the tests is product: the app may show it. So is a test or a text that the product names, or that it may load with
+  all others of its kind (`*.{md,mdx}`, `**/*`, a site made of its texts). In doubt product: that costs one round.
 - A mark for a spot that changes by itself now says what it did: "2 places: 4711, 1200", or that it fitted nowhere and is compared. A row with its label at one
   edge and its value at the other needs no colon, when nothing stands over the value. A currency alone on the line under a value means it is compared.
-- New setting `ui_reset`: a command that sets the test data back before the pictures. When it fails, the check could not run.
+- New setting `ui_reset`: a command that sets the test data back before the pictures. When it fails, the check could not run; after 5 minutes it ends with all that it started.
 - "Critical paths: all fine" in a visual review is no serious finding, and a waived line with another measure is no new point.
 - gsd-core 1.26.0 tells the session that leads a build to paste its own long files (about 150,000 letters) into the order of each builder. We never saw that happen in three tries. As a safeguard `gsdt-flow-next` and `gsdt-foreman` now say: name the files, do not paste them.
 

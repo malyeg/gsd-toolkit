@@ -227,8 +227,9 @@ shows it surely was: not in the report's own commit, not uncommitted (a file git
 `gsdt-ui repair <N> --by "<who: their words>"`.
 
 **How C is built.** Piece 4: `src/carry.ts`; the check names the earlier checks with the same product files (`carries:`), and the audit and the owner test of one of
-those hold when the capture is the same. What is a test or a plain doc says `plainFile`, as in B, and a doc counts only directly beside a manifest or in a `docs` folder
-there; any other `.md` is product, a helper of the tests too, and so is every text when a product file names `*.md`. Piece 5: one `full:` line is enough when only `code` changed. Piece 6: `ui_reset`
+those hold when the capture is the same. What is a test says `plainFile`, as in B.
+Of the texts only README, CHANGELOG, LICENSE and CONTRIBUTING beside the manifest at the top hold, and only when nothing in the product could load them: by a name, by a
+glob or a regex of a kind (`{md,mdx}`, `**/*`), or as a site made of its texts. `docs/` is product here, a helper of the tests too. A wrong yes costs more than a round. Piece 5: one `full:` line is enough when only `code` changed. Piece 6: `ui_reset`
 is read from the main checkout only, so a job cannot name a command; the film's own seed script is no product. An edge row without a colon counts only when nothing
 stands over its value (a heading "Price" of a column made of boxes looks the same): in a list of such rows only the first one counts.
 

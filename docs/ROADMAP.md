@@ -227,7 +227,9 @@ The fixes, the most valuable first:
   another label, is left out.
   Later too: a submodule that the owner let go never comes back (`sub@gone`); phase files that git ignores stop at "commit 05-REVIEW.md";
   `gsdt-ui approve` does not warn when late reviews are still to come; code between a review and its first fix list counts as its fixes;
-  a file that git knows and that is changed but not committed is not named before the finish.
+  a file that git knows and that is changed but not committed is not named before the finish;
+  a product that names a test by a name put together (``import(`./${n}.test.js`)``) or a text by its end (`README.${EXT}`) is not seen; the film's seed script
+  after the yes costs a review and a check; a check stopped by hand (Ctrl-C) leaves its `ui_reset` running to its end.
 
 Not tried in the run: the same pictures keep the owner's yes. Not to be traced: whether a
 finding of a review came from a memory lost in a squeeze.
