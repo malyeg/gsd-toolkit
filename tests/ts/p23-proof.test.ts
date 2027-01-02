@@ -151,7 +151,7 @@ function whole(t: TestContext, over: Record<string, string | null> = {}, conf = 
   return { s, w, sha, answer, list, json, row };
 }
 
-test('code in the commit of the review was not seen by it: the row is old, and says which; a plain text is none', (t) => {
+test('with screens, code in the commit of the review was not seen by it: the row is old, and says which; a plain text is none', (t) => {
   const f = whole(t);
   f.answer();
   assert.equal(f.row('code review').state, 'good');
@@ -159,6 +159,8 @@ test('code in the commit of the review was not seen by it: the row is old, and s
   write(path.join(f.w, 'docs/how.md'), '# How\n');
   write(path.join(f.w, `${pd}/01-REVIEW.md`), code({ status: 'clean', total: 0, body: '' }));
   commitAll(f.w, 'the review and more code');
+  assert.equal(f.row('code review').state, 'good', 'a phase without screens: as before');
+  write(path.join(f.w, `${pd}/01-SCREENS.md`), 'screens: yes\nby: t\n');
   const r = f.row('code review');
   assert.deepEqual([r.state, /src\/b\.ts/.test(r.why), /how\.md/.test(r.why)], ['old', true, false], r.why);
 });

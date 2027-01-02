@@ -13,6 +13,7 @@
 //  - `pages:` entries are split on commas and blanks (no globbing);
 //  - the stub runner is run as a command: a missing/non-executable file gives
 //    rc 127/126 and a bash-style line in the run's err.txt.
+import { carriesOf, productState } from '../carry.ts';
 import { createHash } from 'node:crypto';
 import { carryHolds, cellsOf, inspectReview, openRow, ownersWord, plansWait, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
@@ -206,6 +207,18 @@ export function resolveUrl(repoDir: string, layout: string, int: number, probe =
     if (r.status !== 0) return { ok: false, error: `nothing answers at ${u} — start the app (e.g. npm run dev in this worktree), then re-run` };
   }
   return { ok: true, url: u };
+}
+
+/**
+ * `ui_reset` of the main checkout's .gsd.conf: a command that sets the test data back before the pictures, so that what an earlier walk
+ * bought or booked is not in them. '' = done or not set, else why it failed. Never read from the phase's worktree: a job could write one there.
+ */
+export function resetData(checkout: string): string {
+  const main = findMain(checkout) || checkout, command = confGet(main, 'ui_reset');
+  if (command === '') return '';
+  const r = spawnSync(SH, ['-c', command], { cwd: checkout, timeout: 300_000, encoding: 'utf8' });
+  const last = `${r.stdout}\n${r.stderr}`.trim().split('\n').at(-1)?.slice(0, 300) ?? '';
+  return r.status === 0 ? '' : `the test data could not be set back: ui_reset in .gsd.conf (${command}) ${r.status === null ? 'did not end within 5 minutes' : `ended with exit ${r.status}`}: ${last || 'no output'}`;
 }
 
 /** the LAYOUT pages, each with a leading / */
@@ -796,6 +809,8 @@ function run(argv: string[]): number {
     if (jobs.problems.length > 0) cannotRun(`the jobs in ${path.basename(LAYOUT)} cannot be walked: ${jobs.problems.join('; ')}`);
     const u = resolveUrl(repoDir, LAYOUT, int);
     if (!u.ok) cannotRun(u.error);
+    const reset = resetData(repoDir);
+    if (reset !== '') cannotRun(reset);
     const URL = (u as { ok: true; url: string }).url;
 
     const RUN = `${SHOTS_DIR}/.run`;
@@ -807,6 +822,7 @@ function run(argv: string[]): number {
       approot = uiField(LAYOUT, 'app');
       approotFrom = `app: in ${path.basename(LAYOUT)}`;
     }
+    const product = productState(repoDir, PD, P);
     const strict = uiGates(repoDir) === 'strict';
     const axe = `${pkg}/lib/vendor/axe-core/axe.min.js`;
     const axeOn = isFile(axe);
@@ -840,6 +856,9 @@ function run(argv: string[]): number {
       if (e.isFile() && (e.name.endsWith('.png') || e.name === 'index.html')) move(`${RUN}/${e.name}`, `${SHOTS_DIR}/${e.name}`);
     }
     moveCompared(RUN, SHOTS_DIR);
+    // what earlier checks of the same product files were about: the audit and the owner test hold for it, with the same pictures
+    const text = readFileSync(`${RUN}/UI-CHECK.md`, 'utf8'), code = uiFm(`${RUN}/UI-CHECK.md`, 'code'), carries = carriesOf(CHECK_MD, product, code);
+    if (product !== '') writeFileSync(`${RUN}/UI-CHECK.md`, text.replace(/^code: .*$/m, (l) => `${l}\nproduct: ${product}${carries.length > 0 ? `\ncarries: ${carries.join(' ')}` : ''}`));
     move(`${RUN}/UI-CHECK.md`, CHECK_MD);
     rmSync(RUN, { recursive: true, force: true });
     const fm = (k: string): string => uiFm(CHECK_MD, k);

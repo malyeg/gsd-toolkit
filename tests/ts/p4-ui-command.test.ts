@@ -166,7 +166,7 @@ const RUNNER_ENV = { GSD_UI_RUNNER: (w: World): string => path.join(w.stub, 'run
 test('gsdt-ui: src/commands/ui.ts, step by step', async () => {
   await startServer();
   const base = PORT - 5;
-  const PN = (t: string): string => subst(t, String(PORT), '<PORT>').replace(new RegExp(`\\b${base}\\b`, 'g'), '<BASE>').replace(/\b[0-9a-f]{40}\b/g, '<H>').replace(/@[0-9a-f]{12}"/g, '@<B>"');
+  const PN = (t: string): string => subst(t, String(PORT), '<PORT>').replace(new RegExp(`\\b${base}\\b`, 'g'), '<BASE>').replace(/\b[0-9a-f]{40}\b/g, '<H>').replace(/\b[0-9a-f]{64}\b/g, '<P>').replace(/@[0-9a-f]{12}"/g, '@<B>"');
   const w = makeWorld('new', base);
   const FULL = 'sketch: skip a test\npages: /, cart\napp: apps/web\nmain_button: / = Start now\nmain_button: /cart = none\nexpect: /cart = cart\nwaive: C3 | * | * | .brand | agreed with the user\n';
   const steps: Step[] = [

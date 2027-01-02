@@ -1,6 +1,7 @@
 // The limits on repeating checks (docs/plan-loop-limits.md).
 // They decide who may start another repair. They never close a step: the gates
 // in ui.ts, design-review.ts and gsd-core's verifier keep their own answers.
+import { FITTED_NOWHERE, PLACES } from './spots.ts';
 import { createHash } from 'node:crypto';
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { git, isFile } from './common.ts';
@@ -79,10 +80,17 @@ export function designPutOffDigest(dir: string, p: string): string {
 /** The lines of the visual review that call something serious. It has no fixed form, so a line counts unless all it says is that there is none. */
 export function seriousInReview(dir: string, p: string): string[] {
   const none = /\b(?:no|not a|without|zero|0)\s+(?:\w+\s+)?(?:blocker|critical)s?\b|\b(?:blocker|critical)s?\b[*\s]*[:|=]\s*(?:0|none|no)\b/gi;
-  return [...new Set(text(`${dir}/${p}-UI-REVIEW.md`).split('\n').map((l) => l.trim()).filter((l) => /\bblocker|\bcritical\b/i.test(l.replace(none, ''))))];
+  // "Critical paths: all fine" names what was looked at; anything else said about them counts
+  const fine = /^[-*\d.\s|]*critical\s+(?:user\s+)?(?:paths?|flows?|journeys?|jobs?|screens?|pages?|tasks?|actions?)[*\s]*[:|][*\s]*(?:all\s+)?(?:fine|ok|okay|good|pass|passed|works?|working|covered|clear)[.\s|*]*$/i;
+  return [...new Set(text(`${dir}/${p}-UI-REVIEW.md`).split('\n').map((l) => l.trim()).filter((l) => !fine.test(l)).filter((l) => /\bblocker|\bcritical\b/i.test(l.replace(none, ''))))];
 }
+/** check | page | width | target stay whole; of the message only its numbers go, and the reason stays */
+const waivedKey = (x: string): string => {
+  const c = x.split(' | '), said = c.slice(4).join(' | '), at = said.lastIndexOf(' — waived: ');
+  return at < 0 ? x : [...c.slice(0, 4), said.slice(0, at).replace(/\d+(?:[.,]\d+)*/g, '#') + said.slice(at)].join(' | ');
+};
 /** Every point the sheet shows the owner beside the pictures, with a key that stays the same from run to run. */
-function sheetPoints(dir: string, p: string): { key: string; text: string }[] {
+function sheetPoints(dir: string, p: string): { key: string; text: string; /** its key in a yes from before */ old?: string }[] {
   const check = `${dir}/${p}-UI-CHECK.md`;
   return [
     ...putOffItems(dir, p).map((x) => {
@@ -92,8 +100,12 @@ function sheetPoints(dir: string, p: string): { key: string; text: string }[] {
     }),
     ...seriousInReview(dir, p).map((x) => ({ key: `review|${x}`, text: `the visual review: ${x}` })),
     ...unseenChanges(dir, p).map((x) => ({ key: `no picture|${x.file}|${x.blob}|${x.words}`, text: `in no picture: ${x.file}: ${x.words}` })),
-    ...uiCheckList(check, 'Not compared').map((x) => ({ key: `Not compared|${x}`, text: `not compared, because it changes by itself: ${x}` })),
-    ...['Waived', 'Not checked'].flatMap((s) => uiCheckList(check, s).map((x) => ({ key: `${s}|${x}`, text: `${s.toLowerCase()}: ${x}` }))),
+    // the mark is the point, not the values that it held today
+    ...uiCheckList(check, 'Not compared').map((x) => ({ key: `Not compared|${x.replace(PLACES, '')}`, text: `not compared, because it changes by itself: ${x}` })),
+    ...uiCheckList(check, FITTED_NOWHERE).map((x) => ({ key: `Not compared|${x}`, text: `marked as changing by itself, but it fitted nowhere, so it is compared: ${x}` })),
+    // what was waived is the finding at its place: 3.9:1 today and 4.1:1 tomorrow are one point
+    ...uiCheckList(check, 'Waived').map((x) => ({ key: `Waived|${waivedKey(x)}`, text: `waived: ${x}`, old: `Waived|${x}` })),
+    ...uiCheckList(check, 'Not checked').map((x) => ({ key: `Not checked|${x}`, text: `not checked: ${x}` })),
   ];
 }
 const pointHash = (key: string): string => createHash('sha256').update(key).digest('hex').slice(0, 16);
@@ -102,7 +114,7 @@ export const sheetListed = (dir: string, p: string): string => sheetPoints(dir, 
 /** the points that are not in that line */
 export function newOnSheet(dir: string, p: string, listed: string): string[] {
   const known = new Set(listed.split(' '));
-  return sheetPoints(dir, p).filter((x) => !known.has(pointHash(x.key))).map((x) => x.text);
+  return sheetPoints(dir, p).filter((x) => !known.has(pointHash(x.key)) && !(x.old !== undefined && known.has(pointHash(x.old)))).map((x) => x.text);
 }
 
 // ── the record of repairs: <P>-UI-ROUNDS.md ─────────────────────────────────

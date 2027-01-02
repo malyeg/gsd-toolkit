@@ -122,6 +122,12 @@ const COMPARED: [string, string, string?][] = [
   ['an empty sign between', '<style>.e::before{content:"€"}</style><div style="display:flex;gap:4px"><span>Order:</span><i class=e></i><b class=v>1200</b></div>'],
   ['a sign drawn as a picture of the style', '<style>.e::before{content:"";background:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=);display:inline-block;width:9px;height:9px}</style><p>Order: <i class=e></i><b class=v>1200</b></p>'],
   ['a drawn sign before it', '<p>Order <svg width=12 height=12><rect width=12 height=12 /></svg> <b class=v>1200</b></p>'],
+  ['the currency alone on the line under it', '<p>Order: <b class=v>1200</b></p><div>EUR</div>'],
+  ['the currency under it in the same block', '<p>Order <b class=v>1200</b><br>€</p>'],
+  ['the currency in Arabic under it', '<div>Order</div><div class=v>1200</div><div>جنيه</div>'],
+  ['an edge row with a third text', '<div style="display:flex;justify-content:space-between"><span>Order</span><b class=v>1200</b><span>left</span></div>'],
+  ['an edge row, its label in two texts', '<div style="display:flex;justify-content:space-between"><span><i>Price per</i> Order</span><b class=v>1200</b></div>'],
+  ['an edge row with more of its label over it', '<div>Price per</div><div style="display:flex;justify-content:space-between"><span>Order</span><b class=v>1200</b></div>'],
   ['a picture after it', '<p>Order: <b class=v>1200</b> <img width=12 height=12 src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></p>'],
   ['a choice of the currency after it', '<p>Order: <b class=v>1200</b> <select><option>EUR</select></p>'],
 ];
@@ -136,6 +142,8 @@ const MASKED: [string, string, string?][] = [
   ['a row with its heading', '<table style=width:100%><tr><th>State</th><td>open</td></tr><tr><th>Order</th><td class=v>4711</td></tr></table>'],
   ['a heading over it', '<div>Order</div><div class=v>4711</div><p>Seats: 30</p>'],
   ['a row from edge to edge', '<div style="display:flex;justify-content:space-between"><span>State:</span><span>open</span></div><div style="display:flex;justify-content:space-between"><span>Order:</span><span class=v>4711</span></div>'],
+  ['a row from edge to edge, its label in two pieces', '<div style="display:flex;justify-content:space-between"><span><i>Ord</i>er:</span><b class=v>4711</b></div>'],
+  ['a row from edge to edge without a colon', '<p style=margin-bottom:40px>Shop</p><div style="display:flex;justify-content:space-between"><span>Order</span><b class=v>4711</b></div><p style=margin-top:40px>Seats: 30</p>'],
   ['close rows', '<div>State: open</div><div class=v>Order: 4711</div><div>Seats: 30</div>'],
   ['a value on the next line', '<p style=width:60px;line-height:3>Order <b class=v>4711</b></p>'],
   ['label elements', '<style>label{display:block}</style><label>Order</label><div class=v>4711</div><label>Seats</label><div>30</div>'],
@@ -177,7 +185,7 @@ fs.writeFileSync(a[a.indexOf('-o') + 1], ans);
   kill = () => void srv.kill();
   PORT = await new Promise((r) => srv.stdout.once('data', (d) => r(String(d).trim())));
   initRepo(ENV, R);
-  w(path.join(R, '.gsd.conf'), 'base = develop\ninstall = none\nui_gates = strict\nreview_provider = codex\n');
+  w(path.join(R, '.gsd.conf'), `base = develop\ninstall = none\nui_gates = strict\nreview_provider = codex\nui_reset = echo 1 >> ${path.join(W, 'resets')}\n`);
   w(path.join(R, 'src/app.js'), '1\n');
   w(path.join(R, 'tests/a.test.js'), '1\n');
   commit('init');
@@ -186,6 +194,7 @@ fs.writeFileSync(a[a.indexOf('-o') + 1], ans);
   w(path.join(IN, 'scen.md'), '## Scenarios\n\n### A1: Buys\nreq: R1 "A buyer buys"\nstart: /shop\n- click: Buy now\n- see: Bought\n\n### A2: Orders\nreq: R2 "sees orders"\nstart: /orders\n- see: Orders\n');
   layout();
   all();
+  assert.equal(read(path.join(W, 'resets')).trim().split('\n').length, 2, 'the data is set back before the check and before the walk of the owner test');
   holds();
 });
 
@@ -193,8 +202,12 @@ test('each mark is a point on the sheet, and the pictures shown are the real one
   const check = read(f('UI-CHECK'));
   assert.match(check, /^## Not compared$/m);
   for (const m of MARKS) assert.ok(check.includes(`- ${m.slice(7)}`), m);
+  assert.match(check, /^- .* — \d+ places?: .*\d/m, 'with what it held');
+  assert.match(check, /^- \/orders .* — its page was not opened in this check$/m);
+  assert.match(check, /^## Marked, but fitted nowhere\n\n- \/shop \| \.sum \| 4 digits after "Bestellung:"$/m, `the price under a mark is compared, and the sheet says so\n${check.slice(check.indexOf('## Not compared'))}`);
   const sheet = read(path.join(PD, '07-SHOTS/index.html'));
-  assert.match(sheet, /Not compared, because it changes by itself \(4\)/);
+  assert.match(sheet, /Not compared, because it changes by itself \(3\)/);
+  assert.match(sheet, /it fitted nowhere, so it is compared \(1\)/);
   assert.ok(!sheet.includes('compare/'), 'the sheet links the real pictures');
   assert.ok(existsSync(path.join(PD, '07-SHOTS/compare')) && existsSync(path.join(PD, '07-SHOTS/accept/compare')));
   for (const d of ['07-SHOTS', '07-SHOTS/accept']) for (const x of readdirSync(path.join(PD, d, 'compare'))) assert.ok(!readFileSync(path.join(PD, d, x)).equals(readFileSync(path.join(PD, d, 'compare', x))), `${d}/${x}: the real value is back before the next picture`);
@@ -242,7 +255,7 @@ test('a new mark asks the owner; a mark that cannot be read stops the check; wit
   layout([...MARKS, 'moves: /shop | .no | record number']);
   again();
   assert.equal(uiApprovalState(PD, '07'), 'stale');
-  assert.deepEqual(uiNewSinceYes(PD, '07'), ['not compared, because it changes by itself: /shop | .no | record number']);
+  assert.deepEqual(uiNewSinceYes(PD, '07'), ['marked as changing by itself, but it fitted nowhere, so it is compared: /shop | .no | record number']);
   layout([...MARKS, 'moves: /shop | .no | 4 digits']);
   const r = gsdt(ENV, 'gsdt-ui', ['check', '7'], { cwd: R });
   assert.equal(r.status, 2, r.out);

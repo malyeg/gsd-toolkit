@@ -15,8 +15,7 @@ import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSince
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
-import { few, lateFiles, leftByOwner, nobodySaw } from './late.ts';
-import { plainFile as noReview } from './code-changes.ts';
+import { lateFiles, leftByOwner, named as allOf, nobodySaw } from './late.ts';
 import { builtPlans, carryHolds, inspectReview, plansWait } from './design-review.ts';
 import { isGapPlan } from './planning.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
@@ -38,7 +37,7 @@ import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, baseNow, clashes, tipOf, untidy } from './foreman-finish.ts';
 import type { Result, Try } from './foreman-finish.ts';
-import { codeAfterReview, badRows, phaseProof, proofShort, proofView } from './proof.ts';
+import { codeAfterReview, badRows, noReviewFor, phaseProof, proofShort, proofView } from './proof.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
 import type { Said } from './foreman-limits.ts';
@@ -706,6 +705,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   function reviewAgain(fixed: boolean): boolean {
     const review = `${pd}/${p}-REVIEW.md`, ledger = `${pd}/${p}${FINDINGS_SUFFIX}`;
     const code = codeAfterReview(main, top, pd, p, fixed), late = lateFiles(main, top, pd, p), gone = leftByOwner(top, pd, p), files = reviewFiles().filter(isFile);
+    if (late.bare.length > 0) halt(`there ${late.bare.length === 1 ? 'is a file' : 'are files'} that git does not know: ${allOf(late.bare)}. Commit ${late.bare.length === 1 ? 'it or take it' : 'each or take it'} out, then start again`);
     // the same list as the flow's (src/late.ts), without what the owner let go
     const product = [...new Set([...code.product, ...late.review, ...late.left])].filter((x) => !gone.includes(x)).sort(), all = [...new Set([...code.all, ...product])].filter((x) => !gone.includes(x)).sort();
     if (product.length === 0 || !files.every(clean)) return false;
@@ -753,8 +753,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     const file = `${p}-SECURITY.md`, saved = isFile(`${pd}/${file}`) ? savedBy(top, `${pd}/${file}`) : '';
     if (saved === '') return '';
     const log = git(top, ['log', '-z', '--format=', '--name-only', `${saved}..HEAD`, '--', '.', ':(exclude).planning']).stdout;
-    const unseen = [...new Set(log.split('\0').map((x) => x.replace(/^\n+/, '')).filter((x) => x !== '' && !noReview(x)))].sort();
-    const gone = leftByOwner(top, pd, p), yours = gone.length === 0 ? '' : `\nNobody reviewed these files, and you let them go: ${few(gone)}`;
+    const none = noReviewFor(main, top, pd, p), unseen = [...new Set(log.split('\0').map((x) => x.replace(/^\n+/, '')).filter((x) => x !== '' && !none(x)))].sort();
+    const gone = leftByOwner(top, pd, p), yours = gone.length === 0 ? '' : `\nNobody reviewed these files, and you let them go: ${allOf(gone)}`;
     return unseen.length === 0 ? yours : `${yours}\nThe security check (${file}) did not see what changed in: ${unseen.slice(0, 10).join(', ')}${unseen.length > 10 ? ` and ${unseen.length - 10} more` : ''}`;
   }
   function listLine(x: Item): string {
@@ -1031,7 +1031,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   /** the files that a yes lets go: nobody reviewed them, and the limit of late reviews is reached ('' = none) */
   function nobodyWords(): string {
     const { left } = lateFiles(main, top, pd, p);
-    return left.length === 0 ? '' : `\nNobody reviewed these files, they changed after the last review: ${few(left)}. A yes leaves them as they are.`;
+    return left.length === 0 ? '' : `\nNobody reviewed these files, they changed after the last review: ${allOf(left)}. A yes leaves them as they are.`;
   }
   /** the lines of the reviews of the screens with the owner's word on them */
   function leftLines(): string[] { return ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn); }
@@ -1110,7 +1110,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   function askScreens(over: string[], before = ''): QuestionSet {
     // the yes to the screens holds: no sheet, only the files
     const nobody = lateFiles(main, top, pd, p).left;
-    if (nobody.length > 0 && uiGate(top, pd, p) === '') return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}The screens of phase ${n} did not change, and your yes to them holds. This is only about files that nobody reviewed: ${few(nobody)}. They changed after the last review, and the limit of late reviews is reached. Can they stay as they are? If something is to be mended, say it in your words.`, options: [{ label: ONE_MORE, effect: 'only these files are reviewed once more, then the phase goes on' }, { label: 'Leave them', effect: 'the phase goes on, and the proof says that nobody reviewed them', records: 'files_left' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
+    if (nobody.length > 0 && uiGate(top, pd, p) === '') return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}The screens of phase ${n} did not change, and your yes to them holds. This is only about files that nobody reviewed: ${allOf(nobody)}. They changed after the last review, and the limit of late reviews is reached. Can they stay as they are? If something is to be mended, say it in your words.`, options: [{ label: ONE_MORE, effect: 'only these files are reviewed once more, then the phase goes on' }, { label: 'Leave them', effect: 'the phase goes on, and the proof says that nobody reviewed them', records: 'files_left' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
     const now = sheetNow(), { sheet } = now;
     if (sheet === '') halt(`the pictures of the screens cannot be shown: ${now.why}`);
     // the owner said yes to these very pictures: only what is new on the sheet since is asked, by itself

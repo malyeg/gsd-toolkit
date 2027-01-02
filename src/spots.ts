@@ -15,9 +15,11 @@
 // label before the value; the label of a number is made of words that name a record; a date or a time lies close before the check.
 
 export type SpotKind = 'digits' | 'record' | 'time' | 'date' | 'date and time';
-export interface Spot { page: string; sel: string; kind: SpotKind; n: number; after: string[]; also: string[]; /** the line as it was written, for the sheet */ text: string }
+/** what a mark did, behind it in `## Not compared`, and the list of those that did nothing (written by src/ui-check.ts) */
+export const PLACES = / — (?:\d+ places?: .*|its page was not opened in this check)$/, FITTED_NOWHERE = 'Marked, but fitted nowhere';
+export interface Spot { page: string; sel: string; kind: SpotKind; n: number; after: string[]; also: string[]; /** the line as it was written, for the sheet */ text: string; /** where it fitted in this run, with the real values */ did?: Map<string, string[]>; /** a picture of its page was taken */ seen?: boolean }
 /** one element as the page shows it */
-export interface SpotText { own: string; /** the label before it in the same block or right beside it on the line */ before: string; /** a text close over an element that holds its own label */ over: string; /** without a label before it: the whole one above it, or of its cell */ above: string; /** the text right after it on the line */ after: string; /** a sign that is no text stands beside it */ odd: boolean; lang: string }
+export interface SpotText { own: string; /** the label before it in the same block or right beside it on the line */ before: string; /** a text close over an element that holds its own label */ over: string; /** without a label before it: the whole one above it, or of its cell */ above: string; /** the text right after it on the line */ after: string; /** what stands alone on the line right under it */ under?: string; /** a sign that is no text stands beside it */ odd: boolean; lang: string }
 
 const LANGS = ['en', 'ar', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'tr', 'fa', 'he', 'ur', 'pl', 'ru', 'uk', 'sv', 'da', 'nb', 'fi', 'cs', 'el', 'hi', 'id', 'ja', 'ko', 'zh'];
 const BIDI = /[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g;
@@ -157,11 +159,14 @@ function justNow(v: string, kind: SpotKind, lang: string, now: Date): boolean {
   });
 }
 
+/** "EUR", "€", "kr": nothing but a currency; "All" and "Try" are words of a page */
+const onlyMoney = (s: string): boolean => { const w = s.trim().replace(/[().]/g, ''); return /^\p{Sc}$/u.test(w) || (/^\p{L}+$/u.test(w) && (w === w.toUpperCase() || w.length <= 2) && isMoney(w)); };
 export interface SpotHit { from: number; to: number; put: string }
 /** Where the value of this mark stands in the element, and what is put there; null = nothing that fits, so it is compared as it is. */
 export function spotHit(s: Spot, t: SpotText, now = new Date()): SpotHit | null {
   const own = t.own;
   if (t.odd || own.trim() === '' || Array.from(flat(own)).length > 120) return null; // a row, a card or a table is no spot
+  if (onlyMoney(t.under ?? '')) return null; // the currency on a line of its own
   const lang = t.lang;
   let hits: { from: number; to: number; put: string }[] = [];
   const add = (re: RegExp, put: (v: string) => string | null): void => {
@@ -294,9 +299,11 @@ export function readSpots(sel: string): SpotText[] | null {
     const rtl = getComputedStyle(block(v)).direction === 'rtl', earlier = (n: any): boolean => all.indexOf(n) < at;
     const ahead = (n: any): boolean => { const a = lines(n)[0], b = lines(v)[0]; return !!a && !!b && (rtl ? a.left >= b.right - 2 : a.right <= b.left + 2); };
     let first = from.filter((n) => earlier(n) && (block(n) === block(v) || gap(n, v) <= 24));
-    if (first.length === 0 && !cell) { // a label with a colon at the other edge of a row that holds nothing else
+    if (first.length === 0 && !cell) { // a label at the other edge of a row that holds nothing else
       const l = all[at - 1];
-      if (l && gap(l, v) < Infinity && ahead(l) && /[:：]\s*$/.test(l.nodeValue)) {
+      const colon = l && /[:：]\s*$/.test(l.nodeValue);
+      // without one a text anywhere over the value may be the heading of its column ("Price")
+      if (l && gap(l, v) < Infinity && ahead(l) && (colon || from.every((n) => over(n, v) === Infinity))) {
         let r = v.parentElement;
         while (!r.contains(l)) r = r.parentElement;
         if (all.every((n) => !r.contains(n) || mine.includes(n) || block(n) === block(l))) first = [l];
@@ -315,6 +322,9 @@ export function readSpots(sel: string): SpotText[] | null {
       }
       t.above = said(label);
     }
+    const under = (n: any): boolean => { const a = lines(last).at(-1), b = lines(n)[0]; return !!a && !!b && b.top - a.bottom > -Math.min(a.height, b.height) / 2 && b.top - a.bottom <= 24; };
+    const low = all.filter((n) => !mine.includes(n) && under(n) && all.every((x) => x === n || gap(x, n) === Infinity));
+    t.under = low.length === 1 ? low[0].nodeValue : '';
     t.odd = drawn([...mine, ...label]);
     const next = all[all.indexOf(last) + 1];
     if (next && (block(next) === block(last) || gap(last, next) <= 12)) t.after = (gap(last, next) > 2 ? ' ' : '') + next.nodeValue;

@@ -24,8 +24,8 @@ export function lateScreens(checkout: string, pd: string, p: string, main: strin
 }
 
 /** `review`, `secure` = the files that <P>-REVIEW.md and <P>-SECURITY.md did not surely see; `left` = the same, when the late reviews are used up;
- *  `loose` = this report was never committed: git cannot say what it saw */
-export interface LateReviews { review: string[]; secure: string[]; left: string[]; loose: '' | 'REVIEW' | 'SECURITY' }
+ *  `loose` = this report was never committed: git cannot say what it saw; `bare` = of all these the ones that git does not know */
+export interface LateReviews { review: string[]; secure: string[]; left: string[]; bare: string[]; loose: '' | 'REVIEW' | 'SECURITY' }
 
 const inLine = (checkout: string, a: string, b: string): boolean => git(checkout, ['merge-base', '--is-ancestor', a, b]).status === 0;
 const list = (checkout: string, a: string[]): string[] => git(checkout, a).stdout.split('\0').map((x) => x.replace(/^\n+/, '')).filter(Boolean);
@@ -48,7 +48,7 @@ export const leftByOwner = (checkout: string, pd: string, p: string): string[] =
  * them go, or asks for one more round. No endless loop, and never silence.
  */
 export function lateReviews(main: string, checkout: string, pd: string, p: string): LateReviews {
-  const none: LateReviews = { review: [], secure: [], left: [], loose: '' }, review = `${pd}/${p}-REVIEW.md`, security = `${pd}/${p}-SECURITY.md`;
+  const none: LateReviews = { review: [], secure: [], left: [], bare: [], loose: '' }, review = `${pd}/${p}-REVIEW.md`, security = `${pd}/${p}-SECURITY.md`;
   if (!isFile(review) || !isFile(security)) return none;
   const seen = savedBy(checkout, security), first = firstOf(checkout, security), last = savedBy(checkout, review);
   if (last === '' || seen === '' || first === '') return { ...none, loose: last === '' ? 'REVIEW' : 'SECURITY' };
@@ -62,28 +62,32 @@ export function lateReviews(main: string, checkout: string, pd: string, p: strin
     secure: code([...since(seen), ...beside(checkout, seen)]),
   };
   if (out.review.length === 0 && out.secure.length === 0) return none;
+  none.bare = code(open).filter((f) => open.includes(f));
   const spoke = ['UI-APPROVAL', 'UI-ROUNDS'].flatMap((x) => { const c = savedBy(checkout, `${pd}/${p}-${x}.md`); return c === '' ? [] : [`^${c}`]; });
   // a commit that only took the old review away (the foreman does that) is no review
   const used = chomp(git(checkout, ['log', '--diff-filter=AM', '--format=%H', 'HEAD', `^${first}`, ...spoke, '--', review]).stdout).split('\n').filter(Boolean).length;
   return used >= ROUND_LIMIT && out.review.length > 0 ? { ...none, left: [...new Set([...out.review, ...out.secure])] } : { ...none, ...out };
 }
 
-/** lateReviews for a phase that is held to it: its screens are checked, and its reviews are not on the base from before. Else nothing. */
+/** is the phase held to lateReviews: its screens are checked, and its reviews are not on the base from before */
+export const heldLate = (main: string, checkout: string, pd: string, p: string, env?: NodeJS.ProcessEnv): boolean => uiPhaseScreens(pd, p) && uiGates(main, env) !== 'off' && !uiExempt(checkout, pd, p, env);
+/** lateReviews for such a phase. Else nothing. */
 export function lateFiles(main: string, checkout: string, pd: string, p: string, env?: NodeJS.ProcessEnv): LateReviews {
-  return uiPhaseScreens(pd, p) && uiGates(main, env) !== 'off' && !uiExempt(checkout, pd, p, env) ? lateReviews(main, checkout, pd, p) : { review: [], secure: [], left: [], loose: '' };
+  return heldLate(main, checkout, pd, p, env) ? lateReviews(main, checkout, pd, p) : { review: [], secure: [], left: [], bare: [], loose: '' };
 }
 
 /** what a question about the yes is about beside the sheet: these files as they are now, let go or not */
 export const nobodySaw = (main: string, checkout: string, pd: string, p: string): string[] => [...new Set([...lateFiles(main, checkout, pd, p).left, ...leftByOwner(checkout, pd, p)])].sort().map((f) => fileNow(checkout, f));
-export const few = (files: string[]): string => `${files.slice(0, 6).map((x) => x.replace(/[\x00-\x1f\x7f]+/g, ' ')).join(', ')}${files.length > 6 ? ` and ${files.length - 6} more` : ''}`;
+/** all of them by name, never "and 3 more": a yes lets each of them go */
+export const named = (files: string[]): string => files.map((x) => x.replace(/[\x00-\x1f\x7f]+/g, ' ')).join(', ');
 /** What the proof says and the finish says before it merges, in words: never as good, and no gate ([] = nothing) */
 export function lateWords(main: string, checkout: string, pd: string, p: string): string[] {
   const by = leftByOwner(checkout, pd, p), { review, secure, left } = lateFiles(main, checkout, pd, p);
   const open = [...new Set([...review, ...left])], unsafe = secure.filter((x) => !open.includes(x));
   return [
-    ...(by.length > 0 ? [`not reviewed, left by the owner: ${few(by)}`] : []),
-    ...(open.length > 0 ? [`not reviewed, and the owner was not asked: ${few(open)} (changed after the code review)`] : []),
-    ...(unsafe.length > 0 ? [`not seen by the security check: ${few(unsafe)}`] : []),
+    ...(by.length > 0 ? [`not reviewed, left by the owner: ${named(by)}`] : []),
+    ...(open.length > 0 ? [`not reviewed, and the owner was not asked: ${named(open)} (changed after the code review)`] : []),
+    ...(unsafe.length > 0 ? [`not seen by the security check: ${named(unsafe)}`] : []),
   ];
 }
 
