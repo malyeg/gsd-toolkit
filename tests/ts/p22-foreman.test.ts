@@ -2046,6 +2046,17 @@ test('a job asks for a tool: a script of the worktree runs in the box, and one o
   }
 });
 
+test('gsdt-foreman check --help and tool --help print the help and ask for nothing: a run of the browser tests is paid for', () => {
+  const d = mkdtempSync(path.join(tmpdir(), 'gsdt-help-'));
+  try {
+    for (const [what, flag] of [['check', '--help'], ['check', '-h'], ['tool', '--help']] as const) {
+      const r = spawnSync(process.execPath, [path.resolve('src/launch.mjs'), 'foreman', what, flag], { env: { ...process.env, GSDT_CHECK_ASKS: d, GSDT_CHECK_ANSWERS: d }, encoding: 'utf8', timeout: 15_000 });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.match(r.stdout, /gsdt-foreman check \[args\]/);
+      assert.deepEqual(readdirSync(d), [], 'no wish');
+    }
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
 test('gsdt-foreman check without the key says so', async () => {
   const r = await askCheck([], {});
   assert.equal(r.code, 64);

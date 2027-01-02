@@ -38,6 +38,7 @@ becomes its release notes.
 - "Try again" after a refused command now tells the next job which command that was and why it was refused. The question to you shows the reason too.
 - When a plan changes the agreed screens, one step writes the change into the screen words and has a fresh helper review it. Before, one job wrote it and ended, and a second one
   reviewed it. You are asked for your yes after that, as before.
+- `gsdt-foreman check --help` prints the help. Before, it ran all the browser tests, and that counted as a full run.
 - A build job of the foreman knows when its time is over and ends between two plans, not in the middle of one. What it ordered a builder beyond the plan stands in `<P>-BUILD-NOTES.md`,
   so the next job sees to it. And a refused clean-up (its own pictures, a throwaway file) no longer stops a builder half way.
 - When a job of the foreman gives up and Claude Code had refused something in it, the question to you shows what was refused (at most three) and whether git sees anything new in the

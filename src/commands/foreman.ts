@@ -38,6 +38,7 @@ export async function main(argv: string[]): Promise<number> {
   if (a === '--watch' && rest[0] !== undefined) return watchJob(rest[0]);
   if (a === '--accept' && rest[0] !== undefined) return acceptBoxed(rest[0], process.env as Record<string, string>);
   if (a === '' || a === '-h' || a === '--help') return out(HELP), a === '' ? 64 : 0;
+  if ((a === 'check' || a === 'tool') && rest.length === 1 && ['-h', '--help'].includes(rest[0] as string)) return out(HELP), 0; // handed on, it ran all the browser tests
   if (a === 'check' || a === 'tool') {
     const r = await (a === 'check' ? askCheck : askTool)(rest);
     return out(r.text), r.code;
