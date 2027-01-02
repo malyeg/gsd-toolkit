@@ -1,6 +1,6 @@
 # A short sheet for each builder
 
-State: design only, 2027-01-02. Nothing is built.
+State: design, 2027-01-02. It is built for the test only, on a branch of its own. It is merged only when the test is good and the owner has said yes to a builder of our own.
 
 ## The problem
 
@@ -38,7 +38,7 @@ In it, in this order, 45,000 letters at most:
 3. The code: of each file in `read_first` its path, size, exports with their line, and the lines around each place that the plan names. The builder opens the parts it needs. A file it will change it reads before it changes it, as now.
 4. Of the SUMMARYs before it: only what they made and what they did other than planned.
 5. What is left out: each paper with its headings, sizes, and one line on when to look there.
-6. **What code could not find:** each number without a sentence, each place that is not there. The builder must look those up itself. An empty list is printed too, so nobody takes silence for "all found".
+6. **What code could not find:** each number without a sentence, each place that is not there. The builder must look those up itself. An empty list is printed too, so nobody takes silence for "all found". The builder copies the list into one line of its SUMMARY, so that the planner's side hears of the hole and it does not come back in each phase.
 
 Too long: the sheet drops part 4, then the far lines of part 3, never part 1, 2 or 6, and says so.
 
@@ -56,6 +56,8 @@ A builder that reads less may miss a rule. So: the plan is always read whole; no
 
 **Three plans of the practice build**, chosen before any result is known: one mostly server, one mostly a page, and one late plan that leans on many earlier ones. Each is built twice from the very commit its real build began with: FULL (as today) and THIN (sheet and small builder). Same model, same room, same words of the job, nobody helps. Six builds.
 
+**Who does what:** the one who wrote the code runs no build, makes no list and judges nothing. The one who runs the builds does neither of the other two. The helper and the judges are fresh.
+
 **Made before the first build, by a helper that never sees one:**
 - the list of checks: each must-have, each row of the plan's proofs, and each project rule that touches this plan, with what would show it;
 - for each plan five small faults to be put into finished code, one behind each of five must-haves.
@@ -71,9 +73,10 @@ A builder that reads less may miss a rule. So: the plan is always read whole; no
 - it costs at least 20% less over the three plans together, and no single plan costs more;
 - no line of the list is missing or untested in THIN that is done and tested in FULL;
 - THIN's tests notice at least as many of the put-in faults;
-- no THIN builder is cut down before it has written its first file.
+- no THIN builder is cut down before it has written its first file;
+- no THIN builder reads more than half of the letters of the papers that the sheet stands in for.
 
-Each builder's first minutes are counted too: letters read before the first written file, how often the sheet's "left out" papers were opened, and which. A paper that two of three builders open belongs in the sheet.
+Each builder's first minutes are counted too: letters read before the first written file, how often the sheet's "left out" papers were opened, and which. A paper that two of three builders open belongs in the sheet. And what is read **after** the sheet is counted by letters for each builder: when THIN opens most of the whole papers anyway, the saving was luck and the sheet is wrong, whatever the price says.
 
 One build each way can be luck. If the price falls between 10% and 30% less, or one line of the list decides, that plan is built once more each way.
 
