@@ -1704,6 +1704,50 @@ it('one stop at the end: own words write neither, the mend job gets them with bo
   assert.match(r.out, /You said: "the button is too small"\. The job changed nothing[\s\S]*Do you agree that Save waits\?[\s\S]*1\. Yes to both/);
 });
 
+it('one stop at the end: a clear yes to the words in the form of the question is kept; the rest is mended, and only the pictures are asked again', async (w) => {
+  const { pd, out, id } = await askedBoth(w);
+  assert.match(out, /Yes to the words\. Not yet to the screens: <what is wrong>/);
+  await w.run('answer', id, 'Yes to the words. Not yet to the screens: the button is too small');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /written down: your yes to the changed words/, r.out + r.err);
+  assert.equal(yesCommits(w, AGREED), 1);
+  assert.ok(!existsSync(`${pd}/01-UI-APPROVAL.md`), 'no yes to the screens');
+  const mends = w.calls().filter((c) => c.kind === 'mend');
+  assert.equal(mends.length, 1);
+  assert.match(mends[0]?.ask ?? '', /the button is too small/);
+  assert.match(r.out, /The job changed nothing[\s\S]*Are they right\?/);
+  assert.doesNotMatch(r.out, /Yes to both/);
+});
+
+it('one stop at the end: that yes to the words ends when the mend changes them: both are asked again', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  w.ways({ mend: `${w.does('mends', "fs.appendFileSync(f('UI-SPEC.md'),'The button is big\\n');git('commit -qam bigger')")}!` });
+  await w.run('answer', id, 'Yes to the words. Not yet to the screens: the button is too small');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /Do you agree that Save waits\?/, r.out + r.err);
+  assert.ok(!existsSync(`${pd}/01-UI-APPROVAL.md`));
+});
+
+it('one stop at the end: the free part speaks of the words: neither yes is kept', async (w) => {
+  const { pd, id } = await askedBoth(w);
+  await w.run('answer', id, 'Yes to the words. Not yet to the screens: the word Save is wrong');
+  const r = await w.run('1', '--no-wait');
+  assert.match(readFileSync(`${pd}/01-UI-AGREED.md`, 'utf8'), /2026-01-01/);
+  assert.match(r.out, /1\. Yes to both/, r.out + r.err);
+});
+
+it('the question about the screens names what no picture shows', async (w) => {
+  const { out } = await askedBoth(w, (pd) => writeFileSync(`${pd}/01-UI-CHECK.md`, `${readFileSync(`${pd}/01-UI-CHECK.md`, 'utf8')}\n## Not checked\n\n- /trips in Arabic: nobody is signed in\n`));
+  assert.match(out, /your yes does not cover it:\n {2}- \/trips in Arabic: nobody is signed in\n/);
+});
+
+it('the question about the words says that the last check still has a gap open, and when it is the same sentence', async (w) => {
+  const { out } = await askedBoth(w, (pd) => writeFileSync(`${pd}/01-VERIFICATION.md`, '---\nstatus: gaps_found\ngaps:\n  - truth: "a late answer is told to somebody else"\n---\n'));
+  assert.match(out, /Do you agree that Save waits\?\n\s*The last check of the phase still has a gap open: a late answer is told to somebody else\. These words may change again\./, out);
+  assert.doesNotMatch(out, /Yes to both|same sentence/);
+});
+
 it('one stop at the end: "Stop here" writes nothing and ends', async (w) => {
   const { pd, id } = await askedBoth(w);
   await w.run('answer', id, '3');

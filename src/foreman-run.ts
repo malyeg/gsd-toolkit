@@ -5,19 +5,19 @@ import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, 
 import { parse as parseLimit } from './codex-wait.ts';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { acceptRoomWall } from './accept.ts';
+import { acceptRoomWall, acceptUnclear, acceptUntested } from './accept.ts';
 import { Awake, mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
 import { NOT_ADDED, NOT_KEPT, lastLeft, lastLookSaid, toAsk, unsureWords } from './last-look.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, leftAsAgreed, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO, NO_PASTE } from './common.ts';
-import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiAgree, uiPlanChangesDigest, uiLookState, uiScreensAnswer, uiYesKept } from './ui.ts';
+import { DESIGN_NO_LIMIT, designNoRounds, uiCheckList, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiAgree, uiPlanChangesDigest, uiLookState, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
 import { lateFiles, leftByOwner, named as allOf, nobodySaw } from './late.ts';
 import { builtPlans, carryHolds, inspectReview, plansWait } from './design-review.ts';
-import { isGapPlan } from './planning.ts';
+import { frontmatterValues, isGapPlan } from './planning.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, nothingAsked, planEnd, planWords, recordOf, recordsProblem, guessedCost, spentOf, triesOf, untested, yesesOf } from './foreman.ts';
@@ -48,6 +48,7 @@ import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
 import { LEAVE_GAP, agreeWaits, gapStop, openItems, putOffItems, seriousInReview } from './ui-loop.ts';
 import { sized, type Again } from './offers.ts';
+import { WORDS_YES, gapLine, notSeen, wordsYes } from './screens-question.ts';
 import { GAP_LIMIT, gapCount, lookNow, looksOf, openGaps } from './gap-rounds.ts';
 import type { Look } from './gap-rounds.ts';
 import { plainFile as noApp } from './code-changes.ts';
@@ -1081,8 +1082,13 @@ async function runPhase(o: RunAsk): Promise<number> {
   function aboutOne(a: Finding, b: Finding): boolean { return a.file === b.file && a.key === b.key && a.text === b.text; }
   /** Is this very finding there, and not fixed? */
   function standsOpen(f: Finding): boolean { const now = findingIn(`${pd}/${f.file}`, f.key); return typeof now !== 'string' && now.text === f.text; }
-  function builtPart(s: { sheet: string; left: string; mends: Ask['options'] }): string { return `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${s.sheet}${s.left === '' ? '' : `\n${s.left}`}${s.mends.length === 0 ? '' : '\nTo mend something after all that you left, take its own choice below: then nobody has to ask what you mean.'}`; }
+  function builtPart(s: { sheet: string; left: string; mends: Ask['options'] }): string { const dark = unseenInPictures(); return `The screens of phase ${n} are built and checked. Look at the pictures, the jobs step by step: ${s.sheet}${dark === '' ? '' : `\n${dark}`}${s.left === '' ? '' : `\n${s.left}`}${s.mends.length === 0 ? '' : '\nTo mend something after all that you left, take its own choice below: then nobody has to ask what you mean.'}`; }
 
+  /** what the owner test could not judge or never tried, and what the browser check did not check */
+  function unseenInPictures(): string {
+    const acc = `${p}-ACCEPTANCE.md`, check = `${p}-UI-CHECK.md`;
+    return notSeen([{ file: acc, items: [...acceptUnclear(pd, p), ...acceptUntested(pd, p).map((x) => `${x} (no scenario tested it)`)] }, { file: check, items: uiCheckList(`${pd}/${check}`, 'Not checked') }]);
+  }
   /** One stop at the end (joinsScreens): the job's question about the changed words, whole, and the pictures. false = ask it as it is. */
   function askedBoth(of: string, ask: Ask[], count: number): boolean {
     const q = ask[0] as Ask, gate = (): string => uiGate(top, pd, p).split('|')[0] as string;
@@ -1111,7 +1117,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     return [...flowNext([n, '--repo', top, '--all'], { ...process.env, GSD_SESSION_PROVIDER: 'claude' }, top).stdout.matchAll(/^step=(\S+)/gm)].map((m) => m[1] as string);
   }
   function saveBoth(of: string, first: string, now: ReturnType<typeof sheetNow>): void {
-    const text = `${first}${PART2}${builtPart(now)}\n\nAre both right? If something is wrong, answer in your words: nothing is written down, it is mended, and you are asked again.`;
+    const text = `${first}${PART2}${builtPart(now)}\n\nAre both right? If something is wrong, answer in your words: nothing is written down, it is mended, and you are asked again. Are only the words right, answer in this form, and your yes to them is kept: ${WORDS_YES}`;
     const over = [...new Set([...overOf('screens_agreed'), ...overOf('screens_approved')])];
     save('ui-approve', [{ text, options: [{ label: 'Yes to both', effect: 'the phase goes on', records: 'screens_agreed', also: ['screens_approved'] }, { label: 'Yes to the words only', effect: 'the pictures are asked about by themselves next', records: 'screens_agreed' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }, ...now.mends], recommended: 1 }], over, shownNow(), undefined, undefined, of);
   }
@@ -1153,7 +1159,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     next: for (const s of sets(dir)) {
       if (closedWhy(dir, s.id) !== null || s.questions.some((q) => leaveOf(q) !== '')) continue; // those: recordLeaves
       // `more` = the same choice says this too: its own commit mark, so a kill between the two leaves the second to be written
-      const picks = s.questions.flatMap((q) => { const a = answerOf(dir, q.id), o = a === null ? undefined : q.options[a.choice - 1]; return a === null || o?.records === undefined ? [] : [o.records, ...(o.also ?? [])].map((k, i) => ({ a, k, more: i > 0 })); });
+      // the joined question: a clear yes to the words alone is kept too, and the rest of that answer goes to the mend (ownWords)
+      const picks = s.questions.flatMap((q) => { const a = answerOf(dir, q.id), o = a === null ? undefined : q.options[a.choice - 1]; return a !== null && a.choice === 0 && s.of !== undefined && wordsYes(a.words) !== null ? [{ a, k: 'screens_agreed', more: false }] : a === null || o?.records === undefined ? [] : [o.records, ...(o.also ?? [])].map((k, i) => ({ a, k, more: i > 0 })); });
       if (picks.length === 0 || s.questions.some((q) => answerOf(dir, q.id) === null)) continue;
       // killed between the rename of the draft and the commit: the same words now stand in the SPEC
       const half = picks.some(({ k }) => isReqs(k)) && !isFile(`${pd}/${p}-REQS-DRAFT.md`) && isFile(`${pd}/${p}-SPEC.md`) && aboutHash(pd, s.over, { [`${p}-REQS-DRAFT.md`]: `${p}-SPEC.md` }) === s.about;
@@ -1807,11 +1814,16 @@ async function runPhase(o: RunAsk): Promise<number> {
         say(`• its question is not asked: ${found}`);
         continue;
       }
-      const over = found === undefined ? overAsks(kind, qs) : overFinding(found), ask = found === undefined ? qs : qs.map((q) => withFinding(found, q));
+      const over = found === undefined ? overAsks(kind, qs) : overFinding(found), ask = found === undefined ? qs.map(withGap) : qs.map((q) => withFinding(found, q));
       if (asked !== null && asked[step] !== aboutHash(pd, over, {}, textsOf(over, ask))) continue; // it speaks of what was there then
       if (step !== `job-${id}` && askedBoth(step, ask, asks.length)) continue;
       save(step, ask.map(noted), over);
     }
+  }
+  /** the question about the words of the screens, while the last check still has a gap open: it says so */
+  function withGap(q: Ask): Ask {
+    const file = `${p}-VERIFICATION.md`, text = built() && q.options.some((o) => o.records === 'screens_agreed') && isFile(`${pd}/${file}`) ? readFileSync(`${pd}/${file}`, 'utf8') : '';
+    return frontmatterValues(lf(text).split('\n')).get('status') !== 'gaps_found' ? q : { ...q, text: `${q.text}\n${gapLine(openGaps(text), q.text, file)}` };
   }
   /** a finding about the screens to be built is also about what the plans change in them */
   function overFinding(f: Finding): string[] { return [`${f.file}#${f.key}`, ...(f.file === `${p}-DESIGN-REVIEW.md` ? [`${p}-plan-changes`] : [])]; }
