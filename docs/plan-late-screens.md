@@ -1,6 +1,6 @@
 # Plan: late fixes do not reopen the screens for nothing
 
-**Status: approved 2027-01-01, being built** (A, then B, then C). Checked against 0.49.0 (`5d0d20e2`).
+**Status: approved 2027-01-01, being built.** A is on `main` since 2027-01-02, B is being built, then C. Checked against 0.49.0 (`5d0d20e2`).
 
 Late in a real phase each small fix made the screen checks old: check, look, live retest, owner test and visual review ran again, and the owner was
 asked again. 14 rounds after the first yes, 4 more yeses, about 50 to 75 minutes for a round. 7 rounds came from tests only, 4 from product code with
@@ -93,6 +93,10 @@ First test: one `full:` line and a change of code ask for a retest. A changed pi
 before the pictures; the film's own seed script does not count as code of the screens. Each with its own test first; a reset that fails is "could not
 run", never a pass.
 
+From the reader of part A, in this order: (1) each mark says what it did: the sheet shows the places and the real values ("2 places: 4711, 1200"), or "fitted
+nowhere, so compared"; today such a mark still stands under `## Not compared`, which is not true. (2) A row with exactly one label and one value at its two
+ends counts also without a colon. (3) A currency alone on the line right under a value means compare.
+
 ## Rejected
 
 - **Freeze the browser's clock, seed its random numbers.** A time made by the server still differs (ran), and the page may ask for the wrong day.
@@ -147,7 +151,8 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
   make the design review or the audit old. A new mark does change the picture for comparing once, and then the audit is asked
   again: a full one until two `full:` lines exist, a retest after that.
 
-- **Known limits:** "Invoice: 1200" or "No 120" may be an amount; the owner sees the mark on the sheet. A submodule that is moved a second time needs no
+- **Known limits:** "Invoice: 1200" or "No 120" may be an amount; the owner sees the mark on the sheet. `Order 1200` in one text, with the currency alone
+  on the line under it, is masked. A submodule that is moved a second time needs no
   new line in `<P>-UI-CHANGES.md`.
 
 **Changes that no picture shows** (`src/ui-changes.ts`, a new file `<P>-UI-CHANGES.md`):
@@ -181,7 +186,8 @@ pictures changed; a retest in place of an audit (piece 5). One round for all lat
 - Finish every report of the round first. Then mend all its finds in one go: one repair round of the [limits](plan-loop-limits.md).
 - After the mend: the machine check, then only what the mend touches: the changed pictures, the fixed findings, the owner test's changed walks.
 - No fresh full audit, except when a serious find (high or critical) changed a screen's flow: the steps of a job in `<P>-LAYOUT.md` or of a walk are other
-  ones now. Code sees that in the walk's step labels; a changed color or text is no such thing.
+  ones now. The steps of each job stand in the layout, so a changed layout or requirement asks for a full one, as ever; a changed color or text
+  does not. After secure one `full:` line is enough for a retest (before it: two).
 - Small finds (low, suggestion) go to the owner's list at the yes and are not mended in the round.
 - Faults of one family (a third audit finds one more of the same kind): the mend names the family and searches the phase's files for all of it. The retest
   holds that list. It does not wait for the next audit to find the next one.
@@ -210,8 +216,16 @@ round when nothing changed. A review or security file with no commit in it count
 **What can slip.** A fault on a screen is seen later when only code changed since the first pass, and a mend after secure is reviewed in its own files
 only. The nets: the late round, the finish gate, the tests of the finish.
 
-**First tests.** An old check and an open validate name validate. A failed check is named before validate. `done` and the finish refuse an old check. A serious find
-with the same walk steps asks for a retest, with other steps for a full audit. A "no" and its mend ask code review and security for the changed files only.
+**First tests.** An old check and an open validate name validate. A failed check is named before validate. `done` and the finish refuse an old check. A find
+mended after secure asks for a retest, with other steps in the layout for a full audit. A "no" and its mend ask code review and security for the changed files only.
+
+**How B is built.** `src/late.ts`: `lateScreens` (may the screens wait?) and `lateReviews` (which files changed after `<P>-REVIEW.md` and `<P>-SECURITY.md`: git's
+last commit of each is the commit it saw; files with a test's name and plain docs, `plainFile`, need no second look; only in phases with screens). `gsdt-flow-next` has the order, the guard asks
+`lateScreens` for verify-work and the visual review, the foreman drops the old review when the flow asks for a late one, so it is one review and never two. The
+verifier's own check comes before the round and the yes too. After two late reviews the files nobody reviewed belong to the yes: the owner lets them go
+(`left:` in `<P>-UI-APPROVAL.md`, each file with its content) or has them reviewed once more, also when the yes to the pictures holds. A file counts as seen only when git
+shows it surely was: not in the report's own commit, not uncommitted. The finish names what is left before it merges, and refuses nothing for it. A "no" is recorded with
+`gsdt-ui repair <N> --by "<who: their words>"`.
 
 ## The owner's answer
 

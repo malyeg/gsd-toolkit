@@ -15,6 +15,8 @@ import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSince
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
+import { few, lateFiles, leftByOwner, nobodySaw } from './late.ts';
+import { plainFile as noReview } from './code-changes.ts';
 import { builtPlans, carryHolds, inspectReview, plansWait } from './design-review.ts';
 import { isGapPlan } from './planning.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
@@ -36,7 +38,7 @@ import { leftAs, startJob, stillHolds, waitJob } from './foreman-job.ts';
 import type { JobAsk, JobEnd } from './foreman-job.ts';
 import { findTry, judge, landed, lastTry, putBack, resultOf, runTry, baseNow, clashes, tipOf, untidy } from './foreman-finish.ts';
 import type { Result, Try } from './foreman-finish.ts';
-import { TEST_FILE, codeAfterReview, badRows, phaseProof, proofShort, proofView } from './proof.ts';
+import { codeAfterReview, badRows, phaseProof, proofShort, proofView } from './proof.ts';
 import { boxProblem } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
 import type { Said } from './foreman-limits.ts';
@@ -53,6 +55,8 @@ import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWri
 export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; /** it gave up, and Claude Code had refused these tools in it. `clean`: git sees nothing new in the worktree */ denied?: { all: number; last: string[]; clean: boolean }; /** plans it finished */ plans?: number; /** the plans still to build after it */ open?: number; /** for the price of a job that was cut (spentOf) */ rates?: Record<string, number>; used?: Record<string, number>; /** it changed files outside .planning */ code?: boolean; /** gsdt-plan did not end, and finished a group or more: the next try goes on from there */ further?: boolean; /** a review round of a phase in groups that counts: the work went on, though the file comes only with the last one */ round?: string; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean; /** what the foreman settled of the same review */ decided?: Item[] };
+/** the choice at a yes that holds: the files that nobody reviewed are reviewed, without a yes */
+const ONE_MORE = 'One more review';
 /** the steps that gsdt-plan does, when it is the planner */
 const PLANNERS = ['replan', 'plan', 'last-look'];
 type Before = { /** how far gsdt-plan had come with the groups (planSteps) */ steps?: number; /** the review round of a phase in groups that it makes */ round?: { label: string; mark: string }; /** the design review before the job, when a finding waits for a group in it */ holds?: string; /** the plans that were finished before the job */ done?: number; /** the settled points this replan got as the foreman's, by job: the ids */ decided?: Record<string, string[]>; /** plansAndStamp before the job */ kept?: Record<string, string>; /** the open faults of the plans before the job */ open?: Fault[]; /** and the whole design review, as a hash */ design?: string; /** pastOwner before the job */ past?: string[]; /** gsdt-plan only: what it was told to leave out, which it writes down itself */ said?: Said[]; /** there was no plan, and the requirements were as the owner approved them */ agreed?: boolean; /** the sets whose answers it got */ handed?: string[]; level?: string; /** a mend of what the owner overruled: the set of those questions */ back?: string; kind: string; step: string; started: string; mark: string; about: string; tree: string; refs: Record<string, string>; owner: Record<string, string>; remote: Record<string, string>; run: string; env?: string[]; /** prepare for gsdt-plan, and brave: the findings, id → text */ findings?: Record<string, string>; /** prepare in a brave phase */ brave?: { review: string; severity: Record<string, string>; /** darkRests, by id */ parts?: Record<string, string[]> } };
@@ -462,7 +466,8 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       // The code changed after its review: it is reviewed again before the owner is asked for a yes to it. A question that is open goes on
-      if ((d.do === 'finish' && !sets(dir).some((s) => s.step === 'finish' && closedWhy(dir, s.id) === null && s.commit === at)) || (d.do === 'approve' && step === 'ui-approve' && look === null) || (d.do === 'job' && step === 'ui-agree' && built() && shownTo === null)) {
+      if ((d.do === 'finish' && !sets(dir).some((s) => s.step === 'finish' && closedWhy(dir, s.id) === null && s.commit === at)) || (d.do === 'approve' && step === 'ui-approve' && look === null && lateFiles(main, top, pd, p).left.length === 0) || (d.do === 'job' && step === 'ui-agree' && built() && shownTo === null)
+        || (d.do === 'job' && step === 'code-review' && lateFiles(main, top, pd, p).review.length > 0)) { // flow-next asks for it: the same commit, so it is one review and never two
         if (reviewAgain(d.do !== 'finish')) continue;
       }
       if (d.do === 'finish') {
@@ -484,6 +489,11 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       if (d.do === 'approve') {
+        if (look !== null && looked !== null && looked.choice > 0 && look.questions[0]?.options[looked.choice - 1]?.label === ONE_MORE) {
+          closeSet(dir, look.id, 'used'); // the count of the late reviews starts at this answer. Killed here: asked again
+          if (!reviewAgain(true)) halt(`one more review cannot start: commit or undo what is changed in ${path.relative(top, pd)}, then start again`);
+          continue;
+        }
         // "stop" is the choice that writes nothing down
         if (look !== null && looked !== null && looked.choice > 0 && look.questions[0]?.options[looked.choice - 1]?.records === undefined) {
           closeSet(dir, look.id, 'stopped by the owner'); // the next start asks again; and this one, when "stop" was said to the one before
@@ -695,7 +705,9 @@ async function runPhase(o: RunAsk): Promise<number> {
       it came again LIMITS.same times since the owner last spoke: then they are asked, and the proof says that it is old. */
   function reviewAgain(fixed: boolean): boolean {
     const review = `${pd}/${p}-REVIEW.md`, ledger = `${pd}/${p}${FINDINGS_SUFFIX}`;
-    const { product, all } = codeAfterReview(main, top, pd, p, fixed), files = reviewFiles().filter(isFile);
+    const code = codeAfterReview(main, top, pd, p, fixed), late = lateFiles(main, top, pd, p), gone = leftByOwner(top, pd, p), files = reviewFiles().filter(isFile);
+    // the same list as the flow's (src/late.ts), without what the owner let go
+    const product = [...new Set([...code.product, ...late.review, ...late.left])].filter((x) => !gone.includes(x)).sort(), all = [...new Set([...code.all, ...product])].filter((x) => !gone.includes(x)).sort();
     if (product.length === 0 || !files.every(clean)) return false;
     const spoke = sets(dir).filter((s) => /^(ui-approve|ui-agree|finish$|back-)/.test(s.step)).flatMap((s) => s.questions.flatMap((q) => answerOf(dir, q.id)?.at ?? [])).sort().at(-1) ?? '';
     const before = lateReviews().filter((x) => x.at > spoke).length, names = `${product.slice(0, 6).join(', ')}${product.length > 6 ? ` and ${product.length - 6} more` : ''}`;
@@ -741,8 +753,9 @@ async function runPhase(o: RunAsk): Promise<number> {
     const file = `${p}-SECURITY.md`, saved = isFile(`${pd}/${file}`) ? savedBy(top, `${pd}/${file}`) : '';
     if (saved === '') return '';
     const log = git(top, ['log', '-z', '--format=', '--name-only', `${saved}..HEAD`, '--', '.', ':(exclude).planning']).stdout;
-    const unseen = [...new Set(log.split('\0').map((x) => x.replace(/^\n+/, '')).filter((x) => x !== '' && !TEST_FILE.test(x)))].sort();
-    return unseen.length === 0 ? '' : `\nThe security check (${file}) did not see what changed in: ${unseen.slice(0, 10).join(', ')}${unseen.length > 10 ? ` and ${unseen.length - 10} more` : ''}`;
+    const unseen = [...new Set(log.split('\0').map((x) => x.replace(/^\n+/, '')).filter((x) => x !== '' && !noReview(x)))].sort();
+    const gone = leftByOwner(top, pd, p), yours = gone.length === 0 ? '' : `\nNobody reviewed these files, and you let them go: ${few(gone)}`;
+    return unseen.length === 0 ? yours : `${yours}\nThe security check (${file}) did not see what changed in: ${unseen.slice(0, 10).join(', ')}${unseen.length > 10 ? ` and ${unseen.length - 10} more` : ''}`;
   }
   function listLine(x: Item): string {
     const said = (existsSync(`${dir}/unchanged`) ? readdirSync(`${dir}/unchanged`) : []).filter((f) => f.startsWith(`${keyOf(x)}@`)).flatMap((f) => readJson<{ words: string; at?: string }>(`${dir}/unchanged/${f}`) ?? []).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).at(-1);
@@ -1012,8 +1025,13 @@ async function runPhase(o: RunAsk): Promise<number> {
     const [cmd, args] = selfArgv('ui', ['sheet', n]);
     const r = spawnSyncX(cmd, args, { cwd: top, encoding: 'utf8', timeout: 60_000 });
     const serious = seriousInReview(pd, p).map((x) => `\n  - ${x.replace(/[\x00-\x1f\x7f]+/g, ' ').slice(0, 300)}`).join('');
-    const left = `${leftWords(putOffItems(pd, p), leftLines())}${serious === '' ? '' : `\nThe visual review calls serious:${serious}`}`.trim();
+    const left = `${leftWords(putOffItems(pd, p), leftLines())}${serious === '' ? '' : `\nThe visual review calls serious:${serious}`}${nobodyWords()}`.trim();
     return { sheet: r.status === 0 ? (chomp(r.stdout).split('\n').at(-1) ?? '') : '', left, why: chomp(r.stderr), mends: mendChoices(leftNamed(pd, p)) };
+  }
+  /** the files that a yes lets go: nobody reviewed them, and the limit of late reviews is reached ('' = none) */
+  function nobodyWords(): string {
+    const { left } = lateFiles(main, top, pd, p);
+    return left.length === 0 ? '' : `\nNobody reviewed these files, they changed after the last review: ${few(left)}. A yes leaves them as they are.`;
   }
   /** the lines of the reviews of the screens with the owner's word on them */
   function leftLines(): string[] { return ['UI-LOOK.md', 'UX-AUDIT.md'].map((x) => `${pd}/${p}-${x}`).filter(isFile).flatMap(leftIn); }
@@ -1090,17 +1108,21 @@ async function runPhase(o: RunAsk): Promise<number> {
 
   /** The question about the screens: with the pictures, and what was found and put off. */
   function askScreens(over: string[], before = ''): QuestionSet {
+    // the yes to the screens holds: no sheet, only the files
+    const nobody = lateFiles(main, top, pd, p).left;
+    if (nobody.length > 0 && uiGate(top, pd, p) === '') return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}The screens of phase ${n} did not change, and your yes to them holds. This is only about files that nobody reviewed: ${few(nobody)}. They changed after the last review, and the limit of late reviews is reached. Can they stay as they are? If something is to be mended, say it in your words.`, options: [{ label: ONE_MORE, effect: 'only these files are reviewed once more, then the phase goes on' }, { label: 'Leave them', effect: 'the phase goes on, and the proof says that nobody reviewed them', records: 'files_left' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }], recommended: 1 }], over, shownNow());
     const now = sheetNow(), { sheet } = now;
     if (sheet === '') halt(`the pictures of the screens cannot be shown: ${now.why}`);
     // the owner said yes to these very pictures: only what is new on the sheet since is asked, by itself
     const fresh = before === '' ? uiNewSinceYes(pd, p) : [];
-    if (fresh.length > 0) return save('ui-approve', [{ text: `The pictures of phase ${n} are the same as at your yes to the screens. New on the sheet since then:\n${fresh.map((x) => `  - ${leftItem(x)}`).join('\n')}\nThe sheet: ${sheet}\nCan that stay so? If not, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }, ...now.mends], recommended: 1 }], over, shownNow());
+    if (fresh.length > 0) return save('ui-approve', [{ text: `The pictures of phase ${n} are the same as at your yes to the screens. New on the sheet since then:\n${fresh.map((x) => `  - ${leftItem(x)}`).join('\n')}${nobodyWords()}\nThe sheet: ${sheet}\nCan that stay so? If not, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }, ...now.mends], recommended: 1 }], over, shownNow());
     return save('ui-approve', [{ text: `${before === '' ? '' : `${before}\n\n`}${builtPart(now)}\nAre they right? If something is wrong, answer in your words: it is mended, and you are asked again.`, options: [{ label: 'Yes', effect: 'the phase goes on', records: 'screens_approved' }, { label: 'Stop here', effect: 'the foreman ends; start it again when you want to look' }, ...now.mends], recommended: 1 }], over, shownNow());
   }
-  /** the sheet that gsdt-ui sheet showed last, with its reviews */
+  /** the sheet that gsdt-ui sheet showed last, with its reviews, and the files nobody reviewed */
   function shownNow(): string {
     const f = `${chomp(git(top, ['rev-parse', '--absolute-git-dir']).stdout)}/gsdt-shown-gallery-${p}`;
-    return isFile(f) ? createHash('sha256').update(readFileSync(f)).digest('hex') : '';
+    const nobody = nobodySaw(main, top, pd, p), sheet = isFile(f) ? createHash('sha256').update(readFileSync(f)).digest('hex') : '';
+    return nobody.length === 0 ? sheet : createHash('sha256').update([sheet, ...nobody].join('\n')).digest('hex');
   }
   function overOf(records: string | undefined): string[] {
     return (recordOf(records)?.over ?? []).map((x) => `${p}-${x}`);
@@ -1141,7 +1163,7 @@ async function runPhase(o: RunAsk): Promise<number> {
           if (r.status !== 0) {
             const why = chomp(r.stderr) || `exit ${r.status}`;
             // no job stands behind this one, so nothing would end asking for it again: the owner has to look
-            if (k === 'screens_approved' && !/changed since it was shown/.test(why)) halt(`${what.says} could not be written down: ${why}`);
+            if ((k === 'screens_approved' || k === 'files_left') && !/changed since it was shown/.test(why)) halt(`${what.says} could not be written down: ${why}`);
             closeSet(dir, s.id, `it could not be written down: ${why}`);
             // the check before the question sees nothing wrong: asking again would go round in a circle
             if (isReqs(k) && sheetReady() && refusal() === '') halt(`${what.says} could not be written down, and nothing says why before you are asked: ${why}`);

@@ -74,6 +74,18 @@ becomes its release notes.
 - **Drawing noise does not count.** A picture that differs by at most 2 of 255 in each colour from the one you said yes to is the same picture.
 - **A change that no picture shows is said in words.** After a yes, each changed file needs one line in `<P>-UI-CHANGES.md`, and a fresh reviewer checks
   it. What a user would see goes on the sheet and asks you; "nothing visible" stands on the proof page.
+- **You are asked for the yes to the screens once, at the end.** The order is now: code review, visual review, validate, secure, then your yes. When only code changed since
+  the screens were judged, they wait and get one round after secure for all late mends. Before, each late mend could start all screen checks again and ask you again.
+  A failed check, an open finding or a changed layout still comes first, and with
+  `ui_gates = strict` the finish still refuses an old check (else it warns, as before).
+- **Code that changed after its review, or after secure, is looked at again before the yes**, only those files. A file counts as seen only when git shows it surely was:
+  code in the same commit as a report, or not committed, was not. Only files named like tests, and README, CHANGELOG, LICENSE, CONTRIBUTING and `docs/**/*.md`, need no second look.
+- **No file goes in unreviewed without a word.** After two late reviews you are asked about the files that are left, also when your yes to the screens still holds. Then only these
+  files are asked about: let them go (`gsdt-ui approve <N> --left "<who: their words>"`), or have them reviewed once more. `gsdt-finish` names them before it merges, and
+  the proof calls them "not reviewed, left by the owner".
+- What a late code review finds is no longer hidden by the fixes of an older review. Verify-work opens again only for an unclear line that the last walk did not have.
+- Your no to the screens is written down in your words (`gsdt-ui repair <N> --by "<who: their words>"`) and counts as a repair round.
+- After secure, one full live audit is enough for a retest of the mends. A changed layout still asks for a full one.
 
 ## 0.49.0
 

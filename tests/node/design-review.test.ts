@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { gsdt, git, tmp, write } from './g1-helpers.ts';
 import { uiFixCheck, uiFixLook } from './ui-fixture.ts';
@@ -448,6 +448,23 @@ test('a moves: line does not make the audit old by itself', () => {
   assert.equal(inspectReview(repo, dir, '05', 'audit').problem, '');
   write(file('LAYOUT'), layout + 'main_button: none\n'); check();
   assert.match(inspectReview(repo, dir, '05', 'audit').problem, /changed: layout, code/);
+});
+
+test('after secure one full audit is enough for a retest; a changed job in the layout still asks for a full one', () => {
+  const { repo, dir, file, call } = setup();
+  const check = (cap: string): void => { uiFixCheck(dir, '05', 'passed', cap, uiInputsState(repo, dir, '05')); uiFixLook(dir, '05', cap); };
+  const problem = (): string => inspectReview(repo, dir, '05', 'audit').problem;
+  check('cap1'); call('audit'); complete(file('UX-AUDIT'));
+  check('cap2');
+  write(file('SECURITY'), '---\nthreats_open: 0\n---\n');
+  assert.match(problem(), /full review/, 'no full audit is named');
+  rmSync(file('SECURITY'));
+  write(file('UX-AUDIT'), readFileSync(file('UX-AUDIT'), 'utf8').replace(/^capture: .*$/m, (l) => `${l}\nfull: cap1`));
+  assert.match(problem(), /full review/, 'before secure: as ever');
+  write(file('SECURITY'), '---\nthreats_open: 0\n---\n');
+  assert.match(problem(), /changed: capture; retest/);
+  write(file('LAYOUT'), readFileSync(file('LAYOUT'), 'utf8') + 'main_button: none\n'); check('cap3');
+  assert.match(problem(), /full review/, 'the layout holds the steps of each job');
 });
 
 test('the audit names capture, code and probes; the command prints the record to copy', () => {

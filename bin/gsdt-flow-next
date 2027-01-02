@@ -32,12 +32,12 @@
 #                since (screens only)
 #   ui-look      <P>-UI-LOOK.md: every picture and rule     gsdt-ui look
 #                answered, for that capture
-#   ui-approve   <P>-UI-APPROVAL.md names that capture      gsdt-ui sheet, gsdt-ui approve
 #   ui-review    <P>-UI-REVIEW.md (screens only)            /gsd-ui-review
 #   validate     <P>-VALIDATION.md nyquist_compliant: true,  /gsd-validate-phase
 #                or a "## Validation Audit" (manual-only left)
 #                — not with workflow.nyquist_validation false
 #   secure       <P>-SECURITY.md, threats_open: 0           /gsd-secure-phase
+#   ui-approve   <P>-UI-APPROVAL.md names that capture      gsdt-ui sheet, gsdt-ui approve
 #   done         → gsdt-finish
 #
 # Usage:

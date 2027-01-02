@@ -396,12 +396,14 @@ async function settledAndBuilt(w: World): Promise<string> {
   w.git(main, 'commit', '-qam', 'conf');
   w.git(main, 'push', '-q', 'origin', 'main');
   w.git(w.wt, 'merge', '-q', '--no-edit', 'main');
+  writeFileSync(`${w.wt}/app.js`, 'code\n');
+  w.git(w.wt, 'add', 'app.js');
+  w.git(w.wt, 'commit', '-qm', 'the code');
   put('01-VERIFICATION.md', '---\nstatus: passed\n---\n');
   put('01-UAT.md', '---\nstatus: complete\n---\n');
   put('01-REVIEW.md', '---\nstatus: clean\n---\n');
   put('01-SECURITY.md', '---\nstatus: verified\nthreats_open: 0\n---\n');
   put('01-VALIDATION.md', '---\nstatus: complete\nnyquist_compliant: true\n---\n');
-  writeFileSync(`${w.wt}/app.js`, 'code\n');
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'checked');
   w.ways({});
@@ -463,7 +465,7 @@ it('the list before the merge: what the foreman settled, and a way back that nev
   assert.match(two.out, /Changed after your answer[^\n]*\n\s+- F3 [^\n]*you said "Mend it"/, 'that a job changed something does not say it is the right thing');
   assert.doesNotMatch(two.out, /- F[12] [^\n]*you said/);
   assert.match(two.out, /The security check \(01-SECURITY\.md\) did not see what changed in: app\.js\n/);
-  assert.equal(kinds(w).filter((k) => k === 'code').length, 1, 'the code review ran again');
+  assert.equal(kinds(w).filter((k) => k === 'code').length, 1, `the code review ran again: ${two.out}`);
   assert.doesNotMatch(r.out, /did not see what changed/);
   assert.equal(merged(w), 0);
   assert.equal((await w.run('answer', FIN.exec(two.out)?.[1] ?? '', '1')).rc, 0);
@@ -1730,13 +1732,16 @@ function ready(w: World, script = 'exit 0'): string {
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'review');
   put('01-01-PLAN.md', `${readFileSync(`${pd}/01-01-PLAN.md`, 'utf8')}\nfolded in\n`);
+  // the code first: what comes in the commit of a report was not seen by it
+  writeFileSync(`${w.wt}/app.js`, 'code\n');
+  w.git(w.wt, 'add', 'app.js');
+  w.git(w.wt, 'commit', '-qm', 'the code');
   put('01-01-SUMMARY.md', '---\nphase: 01\nplan: 01\n---\ndone\n');
   put('01-VERIFICATION.md', '---\nstatus: passed\n---\n');
   put('01-UAT.md', '---\nstatus: complete\n---\n');
   put('01-REVIEW.md', '---\nstatus: clean\n---\n');
   put('01-SECURITY.md', '---\nstatus: verified\nthreats_open: 0\n---\n');
   put('01-VALIDATION.md', '---\nstatus: complete\nnyquist_compliant: true\n---\n');
-  writeFileSync(`${w.wt}/app.js`, 'code\n');
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'built');
   return w.git(w.wt, 'rev-parse', 'HEAD');
@@ -1789,9 +1794,11 @@ for (const gone of [false, true]) it(`a finding of the review that is taken away
   ready(w);
   const pd = `${w.wt}/.planning/phases/01-x`;
   writeFileSync(`${pd}/01-REVIEW.md`, '---\nstatus: issues_found\n---\n\n### WR-01: the sum is wrong at zero\n\ntext\n\n### WR-02: a name is cut\n\ntext\n');
-  writeFileSync(`${pd}/01-REVIEW-FIX.md`, '---\nstatus: partial\n---\n');
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'a review with two findings');
+  writeFileSync(`${pd}/01-REVIEW-FIX.md`, '---\nstatus: partial\n---\n'); // after it: in one commit it would be of an older review
+  w.git(w.wt, 'add', '.');
+  w.git(w.wt, 'commit', '-qm', 'its fixes');
   if (gone) w.git(w.wt, 'rm', '-q', 'app.js'), w.git(w.wt, 'commit', '-qm', 'taken out');
   const sha = w.git(w.wt, 'log', '-1', '--format=%h', '--abbrev=7', '--', REVIEW_FILE), fix = w.git(w.wt, 'rev-parse', '--short=7', 'HEAD~1');
   if (!gone) byHand(w, 'late.js', 'a late mend elsewhere\n');
@@ -1851,9 +1858,12 @@ it('a mend after the owner looked at the screens: the code review comes before t
   w.git(w.wt, 'commit', '-qm', 'the first fixes');
   byHand(w, 'app.js', 'mended once more\n');
   pictures(w, 'cap3');
+  w.does('secured', "put('SECURITY.md','---\\nstatus: verified\\nthreats_open: 0\\n---\\napp.js too\\n');done();");
+  w.ways({ secure: 'run:secured!' });
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 3, r.out + r.err);
-  assert.equal(reviewJobs(w).length, 1);
+  assert.equal(reviewJobs(w).length, 1, 'one review: the flow asks for it, and the foreman has no second one');
+  assert.equal(w.calls().filter((c) => c.kind === 'secure').length, 1, 'security sees the changed file too');
   assert.ok(after(w, lastOf(w, REVIEW_FILE), lastOf(w, 'app.js')));
   assert.equal(existsSync(`${pd}/01-REVIEW-FIX.md`), false, 'those fixes were of the older review');
   assert.match(r.out, /screens/);
@@ -1959,10 +1969,6 @@ it('a check by hand that GSD Core still holds the phase for opens nothing: no fi
 
 it('the screens: the same pictures keep the yes, the finish says so, and a new point is asked by itself', async (w) => {
   const pd = shown(w);
-  writeFileSync(`${pd}/01-SECURITY.md`, '---\nstatus: verified\nthreats_open: 0\n---\n');
-  writeFileSync(`${pd}/01-VALIDATION.md`, '---\nstatus: complete\nnyquist_compliant: true\n---\n');
-  w.git(w.wt, 'add', '.');
-  w.git(w.wt, 'commit', '-qm', 'checked');
   const one = await w.run('1', '--no-wait');
   assert.match(one.out, /The screens of phase 1 are built and checked/, one.out + one.err);
   await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
@@ -1981,6 +1987,59 @@ it('the screens: the same pictures keep the yes, the finish says so, and a new p
   assert.match(four.out, /pictures of phase 1 are the same as at your yes[\s\S]*New on the sheet since then:\n\s+- no date is shown \(UX-1, high\)/);
   assert.doesNotMatch(four.out, /are built and checked|Merge /);
   assert.equal(allIds(four.out).length, 1);
+});
+
+/** a yes to the screens that holds, then three mends that change no picture; only the first two were reviewed */
+async function thirdMend(w: World): Promise<void> {
+  const pd = shown(w);
+  await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', '1');
+  await w.run('1', '--no-wait');
+  for (const i of [1, 2, 3]) {
+    byHand(w, 'app.js', `mend ${i}\n`);
+    if (i < 3) for (const [f, t] of [['REVIEW', `status: clean\n---\nmend ${i}`], ['SECURITY', `status: verified\nthreats_open: 0\n---\nmend ${i}`]]) byHand(w, `.planning/phases/01-x/01-${f}.md`, `---\n${t}\n`);
+  }
+  pictures(w, 'cap1');
+  // writes the line of what no picture shows
+  const look = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', 'look', '1'], { cwd: w.wt, env: w.env, encoding: 'utf8' }), f = `${pd}/01-UI-CHANGES.md`;
+  assert.ok(existsSync(f), look.stdout + look.stderr);
+  writeFileSync(f, readFileSync(f, 'utf8').replace(/ \|  \| $/gm, ' | nothing visible: how the sum is kept | checked by a fresh helper: it keeps the sum anew'));
+  w.git(w.wt, 'add', '.'); w.git(w.wt, 'commit', '-qm', 'said in words');
+}
+it('a yes to the screens that holds: only the files that nobody reviewed are asked about, and "leave them" keeps the yes as it was', async (w) => {
+  await thirdMend(w);
+  const was = readFileSync(`${w.wt}/${APPROVED}`, 'utf8'), r = await w.run('1', '--no-wait');
+  assert.match(r.out, /The screens of phase 1 did not change, and your yes to them holds\. .*nobody reviewed: app\.js\./, r.out + r.err);
+  assert.doesNotMatch(r.out, /are built and checked|Merge /);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '2');
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /Merge [\s\S]*Nobody reviewed these files, and you let them go: app\.js/, two.out + two.err);
+  assert.equal(readFileSync(`${w.wt}/${APPROVED}`, 'utf8').replace(/^left(_by)?: .*\n/gm, ''), was);
+  assert.match(readFileSync(`${w.wt}/${APPROVED}`, 'utf8'), /^left: \["app\.js@[0-9a-f]{12}"\]\nleft_by: .*Leave them/m);
+  assert.equal(reviewJobs(w).length, 0, 'let go: not reviewed again before the merge');
+});
+it('... the owner did not look at the screens, and the file changes while the question is open: the answer was about another file', async (w) => {
+  const pd = shown(w), ui = (...a: string[]): void => { const r = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout + r.stderr); };
+  ui('check', '1', '--skip', 'the owner: no browser here');
+  ui('approve', '1', '--waive', 'the owner: no need');
+  w.git(w.wt, 'add', '.'); w.git(w.wt, 'commit', '-qm', 'waived');
+  for (const i of [1, 2, 3]) {
+    byHand(w, 'app.js', `mend ${i}\n`);
+    if (i < 3) for (const [f, t] of [['REVIEW', `status: clean\n---\nmend ${i}`], ['SECURITY', `status: verified\nthreats_open: 0\n---\nmend ${i}`]]) byHand(w, `.planning/phases/01-x/01-${f}.md`, `---\n${t}\n`);
+  }
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /nobody reviewed: app\.js\./, one.out + one.err);
+  byHand(w, 'app.js', 'mend 4\n');
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '2');
+  const two = await w.run('1', '--no-wait');
+  assert.doesNotMatch(readFileSync(`${pd}/01-UI-APPROVAL.md`, 'utf8'), /^left:/m);
+  assert.match(two.out, /nobody reviewed: app\.js\./, two.out + two.err);
+});
+it('... and "one more review" reviews only them, and the phase goes on', async (w) => {
+  await thirdMend(w);
+  await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', '1');
+  const two = await w.run('1', '--no-wait');
+  assert.equal(reviewJobs(w).length, 1, two.out + two.err);
+  assert.match(reviewJobs(w)[0] ?? '', /--files=app\.js\b/);
 });
 
 it('the finish: "not yet" and own words merge nothing; the next start asks again', async (w) => {

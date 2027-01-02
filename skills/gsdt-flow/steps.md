@@ -150,11 +150,7 @@ Invoke/follow `gsd-code-review <N> --fix` when issues exist. A phase has one `<P
 
 ## `ui-review`
 
-Invoke/follow `gsd-ui-review <N>`. Compare the pictures in `<P>-SHOTS/` and the look file with the chosen sketch, the layout rules and the walkthrough. If you fix the pages, run `gsdt-flow-next <N>` again to catch any required rechecks. Review the resulting pictures and add `capture: <capture from UI-CHECK frontmatter>` to the frontmatter of `<P>-UI-REVIEW.md`. Commit the review before asking the owner to approve.
-
-## `ui-approve`
-
-Run `gsdt-ui sheet <N>` and give the user the path of the sheet: the jobs come first, step by step, each with a link to try it. **Stop**, name what `stop=` lists as found and left out, and ask for a yes. Only after it: `gsdt-ui approve <N>`, then commit. If the user does not want to look: `gsdt-ui approve <N> --waive "<their reason>"` (the reason says who said it).
+Invoke/follow `gsd-ui-review <N>`. Compare the pictures in `<P>-SHOTS/` and the look file with the chosen sketch, the layout rules and the walkthrough. If you fix the pages, run `gsdt-flow-next <N>` again to catch any required rechecks. Review the resulting pictures and add `capture: <capture from UI-CHECK frontmatter>` to the frontmatter of `<P>-UI-REVIEW.md`. Commit the review.
 
 ## `validate`
 
@@ -163,6 +159,14 @@ Invoke/follow `gsd-validate-phase <N>`: it finds requirements with no test and w
 ## `secure`
 
 Invoke/follow `gsd-secure-phase <N>` as the last code gate.
+
+After it the screens get **one** round for all late mends, when only code changed since they were judged: check, the look, the live audit's retest, the owner test. Finish every report of that round first, then mend all it found in one go. A small find (low, suggestion) is not mended then: it goes on the user's list for the yes. When the same kind of fault comes back, search the phase's files for all of it. When the flow names `code-review` or `secure` once more, files changed after them: look only at the files it names, and keep what the report found before. Commit each report by itself, never together with code: code in the same commit counts as not seen.
+
+## `ui-approve`
+
+After `validate` and `secure`, so the user is asked once. Run `gsdt-ui sheet <N>` and give the user the path of the sheet: the jobs come first, step by step, each with a link to try it. **Stop**, name what `stop=` lists as found and left out, and ask for a yes. Only after it: `gsdt-ui approve <N>`, then commit. If the user does not want to look: `gsdt-ui approve <N> --waive "<their reason>"` (the reason says who said it). On a no: `gsdt-ui repair <N> --by "<who: their words>"` first (it counts as a repair round), then mend all of it in one go; the flow names what has to look again.
+
+When `stop=` says that the yes holds and only some files were reviewed by nobody: do not show the sheet. Ask about these files alone: leave them (`then=`, with the user's words, and commit), or the review that `stop=` names, committed.
 
 ## `film`
 

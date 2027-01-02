@@ -128,7 +128,11 @@ function whole(t: TestContext, over: Record<string, string | null> = {}, conf = 
   tools(s);
   write(path.join(s.stub, 'gsd_run'), GSD_RUN, 0o755);
   const files = Object.fromEntries(Object.entries({ ...FULL, ...over }).filter((x): x is [string, string] => x[1] !== null));
-  const w = phase(s, '1', 'catalog', files);
+  // the code first, then the reports: what comes in the commit of a report was not seen by it
+  const plans = (x: string): boolean => x.startsWith('.planning/');
+  const w = phase(s, '1', 'catalog', Object.fromEntries(Object.entries(files).filter(([k]) => !plans(k))));
+  for (const [k, v] of Object.entries(files)) if (plans(k)) write(path.join(w, k), v);
+  commitAll(w, 'the reports');
   const sha = git(w, 'rev-parse', '--short', 'HEAD').trim();
   const answer = (lines?: string): void => {
     write(path.join(w, 'src/a.ts'), 'export const a = 2;\n');
@@ -146,6 +150,18 @@ function whole(t: TestContext, over: Record<string, string | null> = {}, conf = 
   const row = (name: string, env: Record<string, string> = {}) => json(env).rows.find((x) => x.name === name) ?? assert.fail(`no row ${name}`);
   return { s, w, sha, answer, list, json, row };
 }
+
+test('code in the commit of the review was not seen by it: the row is old, and says which; a plain text is none', (t) => {
+  const f = whole(t);
+  f.answer();
+  assert.equal(f.row('code review').state, 'good');
+  write(path.join(f.w, 'src/b.ts'), 'export const b = 1;\n');
+  write(path.join(f.w, 'docs/how.md'), '# How\n');
+  write(path.join(f.w, `${pd}/01-REVIEW.md`), code({ status: 'clean', total: 0, body: '' }));
+  commitAll(f.w, 'the review and more code');
+  const r = f.row('code review');
+  assert.deepEqual([r.state, /src\/b\.ts/.test(r.why), /how\.md/.test(r.why)], ['old', true, false], r.why);
+});
 
 test('a phase that did every step: every proof good, nothing to warn of', (t) => {
   const f = whole(t);

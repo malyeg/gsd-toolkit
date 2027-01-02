@@ -16,11 +16,12 @@
 import { createHash } from 'node:crypto';
 import { carryHolds, cellsOf, inspectReview, openRow, ownersWord, plansWait, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
+import { fileNow, lateFiles, leftByOwner } from '../late.ts';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
 import path from 'node:path';
-import { chomp, commandOnPath, confGet, git, gsdPkg, isDir, isFile, isPlan, leftAsAgreed, lf, SCREENS_NO, screensNo } from '../common.ts';
+import { chomp, commandOnPath, confGet, findMain, git, gsdPkg, isDir, isFile, isPlan, leftAsAgreed, lf, SCREENS_NO, screensNo } from '../common.ts';
 import { ownerOnly } from '../questions.ts';
 import { putWhole } from '../foreman-leave.ts';
 import { domainHash, domainHashFile, fileKey, gitIgnored } from '../domain.ts';
@@ -346,6 +347,7 @@ function run(argv: string[]): number {
   let NO = '';
   let reviewNo = false;
   let ANSWER = '';
+  let LEFT = '';
   for (let i = 0; i < args.length; i++) {
     const a = args[i] as string;
     switch (a) {
@@ -367,6 +369,10 @@ function run(argv: string[]): number {
         WAIVE = oneLine(args[++i] as string);
         if (WAIVE.trim() === '') die('--waive needs a reason');
         waiving = true;
+        break;
+      case '--left':
+        if (args.length - i < 2 || !/[\p{L}\p{N}]/u.test(args[i + 1] as string)) usageDie('--left needs who said it, in their words: --left "<who: their words>"');
+        LEFT = oneLine(args[++i] as string);
         break;
       case '--by':
         if (args.length - i < 2 || (args[i + 1] as string).trim() === '') usageDie('--by needs who said it, in their words: --by "<who: their words>"');
@@ -396,6 +402,7 @@ function run(argv: string[]): number {
   if (no !== '') die(no);
   if (sub !== 'check' && sub !== 'shots' && skipping) die('--skip goes with check or shots');
   if (waiving && sub !== 'approve') die('--waive goes with approve');
+  if (LEFT !== '' && (sub !== 'approve' || waiving)) die('--left goes with approve, and not with --waive');
   if (OUT !== '' && sub !== 'walk') die('--out goes with walk');
   if (byGiven && sub !== 'agree' && sub !== 'screens' && sub !== 'repair') die('--by goes with agree, screens or repair');
   if (sub === 'repair' && byGiven && !/[\p{L}\p{N}]/u.test(BY)) usageDie('--by needs who said it, in their words: --by "<who: their words>"');
@@ -744,6 +751,8 @@ function run(argv: string[]): number {
       echo(sheet);
       const off = putOffItems(PD, P), unseen = unseenChanges(PD, P);
       if (unseen.length > 0) err(`Changed since the last yes, and in no picture — tell the user at the yes:\n${unseen.map((x) => `  - ${x.words} (${x.file})\n`).join('')}`);
+      const nobody = lateFiles(mainOf(), repoDir, PD, P).left;
+      if (nobody.length > 0) err(`Changed after the last review, and nobody reviewed them — tell the user at the yes:\n${nobody.map((x) => `  - ${x}\n`).join('')}`);
       if (off.length > 0) err(`Found and left out of this phase — tell the user at the yes:\n${off.map((x) => `  - ${x}\n`).join('')}`);
       if (process.stdout.isTTY) {
         const opener = WIN ? 'explorer' : commandOnPath('open') ? 'open' : commandOnPath('xdg-open') ? 'xdg-open' : '';
@@ -1000,6 +1009,8 @@ function run(argv: string[]): number {
     const waits = repairWaits(repoDir, PD, P, N);
     if (waits) die(waits);
     const open = openItems(PD, P);
+    // the owner's no at the yes is open too, in their words
+    if (open.length === 0 && byGiven) open.push(`the owner said no: ${oneLine(BY)}`);
     if (open.length === 0) die(`nothing is open in ${rel(LOOK_MD)}${reviews ? ` or ${path.basename(PD)}/${P}-UX-AUDIT.md` : ''}: no repair is needed`);
     const list = open.map((x) => `  - ${x}\n`).join('');
     if (!repairRecorded(PD, P)) {
@@ -1019,7 +1030,28 @@ function run(argv: string[]): number {
     return 0;
   }
 
+  /** The files that nobody reviewed are let go with the owner's word (src/late.ts). A yes to the screens that holds keeps its date and its words. */
+  function leaveFiles(): number {
+    const open = uiGate(repoDir, PD, P);
+    if (open !== '') die(`the yes to the screens is open itself (${open.slice(open.lastIndexOf('|') + 1)}): gsdt-flow-next ${N}. A yes to the screens lets the files go too`);
+    const { left } = lateFiles(mainOf(), repoDir, PD, P);
+    if (left.length === 0) die(`there is no file that nobody reviewed and that waits for the user's word: gsdt-flow-next ${N}`);
+    const text = lf(readFileSync(APPROVAL_MD, 'utf8')).replace(/^left(_by)?: .*\n/gm, '');
+    writeFileSync(APPROVAL_MD, text.replace(/\n---\n/, () => `\n${leftLines(left)}left_by: ${LEFT}\n---\n`));
+    echo(`✔ ${rel(APPROVAL_MD)}: ${left.join(', ')} stay${left.length === 1 ? 's' : ''} as reviewed by nobody, with the user's word, until ${left.length === 1 ? 'it changes' : 'one changes'}. The yes to the screens is as it was. Commit it`);
+    return 0;
+  }
+  function mainOf(): string { return findMain(repoDir) || repoDir; }
+  /** the line that names them, with the older ones that are still as they were ('' = none) */
+  function leftLines(left: string[]): string {
+    const all = [...new Set([...leftByOwner(repoDir, PD, P), ...left])];
+    return all.length === 0 ? '' : `left: ${JSON.stringify(all.map((f) => fileNow(repoDir, f)))}\n`;
+  }
+
   function doApprove(): number {
+    if (LEFT !== '') return leaveFiles();
+    const unseen = lateFiles(mainOf(), repoDir, PD, P).left, leftLine = leftLines(unseen); // read while the yes before is still there
+    const saidLeft = (): void => { if (unseen.length > 0) echo(`  nobody reviewed ${unseen.join(', ')}: with this yes ${unseen.length === 1 ? 'it stays as it is' : 'they stay as they are'}, and the proof says so`); };
     const later = putOffDigest(PD, P);
     const laterLine = later ? `later: ${later}\n` : '';
     if (reviews) {
@@ -1034,10 +1066,11 @@ function run(argv: string[]): number {
     if (waiving) {
       writeFileSync(
         APPROVAL_MD,
-        `---\nstatus: waived\nreason: ${oneLine(WAIVE)}\nby: ${who}\napproved: ${now()}\ncapture: ${uiFm(CHECK_MD, 'capture')}\n${laterLine}---\n\n# Phase ${N} UI approval\n\nThe user chose not to look at the pages of this phase.\n`,
+        `---\nstatus: waived\nreason: ${oneLine(WAIVE)}\nby: ${who}\napproved: ${now()}\ncapture: ${uiFm(CHECK_MD, 'capture')}\n${laterLine}${leftLine}---\n\n# Phase ${N} UI approval\n\nThe user chose not to look at the pages of this phase.\n`,
       );
       recordYes(PD, P);
       echo(`✔ ${rel(APPROVAL_MD)} records the waiver: ${WAIVE}`);
+      saidLeft();
       return 0;
     }
     const gate = uiGate(repoDir, PD, P);
@@ -1060,10 +1093,11 @@ function run(argv: string[]): number {
     writeFileSync(
       APPROVAL_MD,
       // listed: every point that was on the sheet, so that a later one is known as new (uiApprovalState)
-      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n${laterLine}listed: ${listed}\n${builtLines(repoDir)}---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
+      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n${laterLine}listed: ${listed}\n${builtLines(repoDir)}${leftLine}---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
     );
     recordYes(PD, P);
     echo(`✔ ${rel(APPROVAL_MD)} records the approval of capture ${cap}\n  sheet: ${gallery.sheet}`);
+    saidLeft();
     return 0;
   }
 

@@ -15,14 +15,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { acceptanceProblem, codeLines, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
+import { acceptanceProblem, chomp, codeLines, commandOnPath, confGet, findMain, git, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
 import { judgeBrief, sendBack, testsBrief } from './accept-text.ts';
 import { comparedFile } from './capture.ts';
 import { domainToday } from './domain.ts';
 import { PERSONAS_FILE, personasState } from './personas.ts';
 import { REVIEW_PROVIDER_AMBIGUOUS, reviewerRun, roomWallCheckArgv } from './provider.ts';
 import type { ReviewerRoom } from './provider.ts';
-import { spawnSyncX as spawnSync } from './spawn.ts';
+import { relUnder, spawnSyncX as spawnSync } from './spawn.ts';
 import { TASK_WIDTHS, uiCheckList, uiExempt, uiField, uiFm, uiGates, uiPhaseScreens, uiTasks, uiTasksText } from './ui.ts';
 import type { TaskDef } from './ui.ts';
 
@@ -390,6 +390,17 @@ export function acceptUnclear(pd: string, p: string): string[] {
   return acceptParse(t)
     .results.filter((r) => r.verdict === 'unclear')
     .map((r) => `${r.id} — ${r.name}${r.saw !== '' ? `: ${r.saw}` : ''}`);
+}
+
+/** Has the owner test an unclear or untested line now that it did not have when the UAT file was committed? The reviewer's words on a line do not
+ *  count: each run says them anew. What cannot be compared (no such file then) is new. */
+export function acceptNewUnclear(checkout: string, pd: string, p: string, uat: string): boolean {
+  const acc = acceptFiles(pd, p).acc, now = readText(acc), at = chomp(git(checkout, ['log', '-1', '--format=%H', '--', uat]).stdout);
+  const then = at === '' ? null : git(checkout, ['show', `${at}:${relUnder(checkout, acc)}`]);
+  const open = (t: string): string[] => { const d = acceptParse(t); return [...d.results.filter((r) => r.verdict === 'unclear'), ...d.reqs.filter((q) => q.state === 'no test').map((q) => ({ id: q.id, name: q.text }))].map((x) => `${x.id} ${x.name}`); };
+  if (now === null || then === null || then.status !== 0) return true;
+  const had = open(then.stdout);
+  return open(now).some((x) => !had.includes(x));
 }
 
 // ── the requirements the reviewer reads ─────────────────────────────────────

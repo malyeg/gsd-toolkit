@@ -2,6 +2,19 @@
 import { base, git } from './common.ts';
 
 const OUTSIDE = ['--', '.', ':(exclude).planning'];
+/** a name that only a test has (src/ui-changes.ts asks it too) */
+export const TEST_NAME = /(?:\.(?:test|spec)\.[cm]?[jt]sx?|_test\.(?:go|py|rb|dart|exs)|_spec\.rb)$/;
+/** pytest's name for a test, and only inside a folder of tests: `test_mode.py` beside the code is product */
+const PY_TEST = /(?:^|\/)tests?\/(?:.*\/)?test_[^/]+\.py$/;
+const DOC_NAME = /(?:^|\/)(?:(?:README|CHANGELOG|CONTRIBUTING)(?:[._-][\w-]+)?\.md|LICENSE(?:\.md|\.txt)?)$|(?:^|\/)docs\/(?:.*\/)?[^/]+\.md$/;
+/** THE list of files that are surely a test or a text about the project: no review has anything to read in them. Never *.txt,
+ *  never a folder called test. The late reviews, the proof and the foreman ask it. */
+export const plainFile = (f: string): boolean => TEST_NAME.test(f) || PY_TEST.test(f) || DOC_NAME.test(f);
+
+/** Code that came in the very commit of a report: nobody knows whether the report saw it, so it did not. */
+export const beside = (checkout: string, commit: string): string[] => (commit === '' ? []
+  : git(checkout, ['show', '-z', '--name-only', '--no-renames', '--format=', commit, ...OUTSIDE]).stdout.split('\0').map((x) => x.replace(/^\n+/, '')).filter(Boolean));
+
 /** null = git cannot tell. The code that changed after `from`: not the base's own commits, not `.planning/`, not the commits in `known`. */
 export function changedAfter(checkout: string, from: string, bases: string[], known: string[]): string[] | null {
   const log = (extra: string[]): { status: number; stdout: string } =>
