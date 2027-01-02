@@ -2298,6 +2298,10 @@ test('gsdt-plan --replan: the owner takes a "leave it" back by its number: the p
   assert.equal(no.rc, 3, no.err + no.out);
   assert.doesNotMatch(z.plan(), /Left as it is/);
   assert.match(z.plan(), /## Open: not ready to build[\s\S]*- F\d+: still an old name/);
+  // the planner says that nothing has to change: the owner's old word is gone all the same
+  const u = leftOne(), nope = u.run(4, ['--owner', 'F105: mend it after all'], [{ out: rev({ answers: [{ finding: 'F105', real: false, how: 'app/prices.py:1 stops it already', task: '' }] }) }, { readers: { last: [{ session: 'last-1', cost: 0.1, out: { compared: [], findings: [] } }] } }]);
+  assert.equal(nope.rc, 0, nope.err + nope.out);
+  assert.doesNotMatch(u.plan(), /Left as it is/);
   // only the owner takes it back
   const f = leftOne();
   assert.equal(f.run(4, ['--foreman', 'F105: mend it'], []).rc, 64);

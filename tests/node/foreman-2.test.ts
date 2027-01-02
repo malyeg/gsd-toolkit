@@ -1705,6 +1705,25 @@ it('"mend it" for such a fault, and the plan has changes that are not committed:
   assert.equal(w.git(w.wt, 'log', '--format=%s').split('\n').filter((l) => /F104, F105 stand open again/.test(l)).length, 1);
 });
 
+it('"mend it", and the plan is changed at the very moment the faults go back into it: nothing is written over it, and the next start puts them beside what is there now', async (w) => {
+  const { pd, plan, ids } = await changedSince(w);
+  for (const id of ids) await w.run('answer', id, '1');
+  const was = plan(), real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), cut = `${w.root}/cut`;
+  writeFileSync(`${w.root}/bin/git`, `#!/bin/sh\ncase "$*" in *commit*"stand open again"*) if [ ! -f '${cut}' ]; then : > '${cut}'; kill -9 $PPID; exit 1; fi;; esac\nexec '${real}' "$@"\n`);
+  chmodSync(`${w.root}/bin/git`, 0o755);
+  await w.run('1', '--no-wait');
+  assert.ok(existsSync(cut), 'it was killed between its note and its commit');
+  writeFileSync(`${pd}/01-01-PLAN.md`, `${was}\nby a person\n`);
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'theirs');
+  const no = await w.run('1', '--no-wait');
+  assert.match(no.out + no.err, /01-01-PLAN\.md was changed at this moment: start again/);
+  assert.equal(plan(), `${was}\nby a person\n`);
+  await w.run('1', '--no-wait');
+  assert.match(plan(), /\nby a person\n/);
+  assert.match(plan(), FAULTS);
+});
+
 it('the owner is asked about such faults and puts them back into the plan by hand: that question is over', async (w) => {
   const { pd, plan, ids } = await changedSince(w);
   writeFileSync(`${pd}/01-01-PLAN.md`, `${plan()}\n## Open: not ready to build\n\n- F104: Two people saving at once lose one bill\n- F105: The old table is still read\n`);

@@ -121,10 +121,12 @@ const bodyOf = (t: string): string => t.replace(/^#{1,6} .*$/m, '').trim();
 const plainText = (t: string): string => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 /**
  * A section without the two forms that say nothing of the review, each whole and exactly so; what stands beside them is still looked at.
- * One line that only hands over to the owner; and "the tests … do not verify|check", which speaks of the tests, in a sentence where no reviewer speaks of itself.
+ * One line that only hands over to the owner; and one sentence that says of the tests alone that they do not verify the contract. Any other thing that the
+ * tests do not verify may be a gap, and a second half may say one: then it is a part to answer.
  */
-const known = (t: string): string => t.replace(/^[\s*_]*Next [—–-] (?:the )?owner to review the findings and authorize the corrections[\s*_.]*$/gim, '').split(/((?<=[.!?])\s+|\n\s*\n|\n(?=\s*(?:[-*+]|\d+\.)\s))/)
-  .map((s) => (/\b(?:I|we|review\w*)\b/i.test(s) ? s : s.replace(/\btests\s+(?:[^.;]*,\s+but\s+(?:they\s+)?)?do\s+not\s+(?=(?:verify|check)\b)/i, 'tests '))).join('');
+const HANDS_OVER = /^[\s*_]*Next [—–-] (?:the )?owner to review the findings and authorize the corrections[\s*_.]*$/gim;
+const TESTS_ONLY = /^(?:\s*(?:[-*+]|\d+\.)\s)?[\s*_]*(?:the|these) (?:(?:existing|unit) )?tests (?:(?:demonstrate|show|cover) (?:several|some|many) cases, but (?:they )?)?do not (?:verify|check) (?:that|this|it|the (?:shared )?contract(?: across all groups)?)[\s*_.]*$/i;
+const known = (t: string): string => t.replace(HANDS_OVER, '').split(/((?<=[.!?])\s+|\n\s*\n|\n(?=\s*(?:[-*+]|\d+\.)\s))/).filter((s) => !TESTS_ONLY.test(s.replace(/\s+/g, ' '))).join('');
 /** `rest` = what stands in that part beside its findings, by section. The job settles it only with words out of each section (its heading is none of them), and a clear no to all else;
     and never where code itself reads a severity, a word of security, or that the reviewer did not see all. */
 function restRoute(v: unknown, rest: string[]): Route {

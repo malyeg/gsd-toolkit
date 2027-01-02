@@ -187,16 +187,15 @@ const REFUSED = '(what this plan changes in the agreed screens was refused)';
  * What the owner left as it is comes back when they name it now (`back`): then it is open like the rest.
  */
 function roundFindings(top: string, pd: string, P: string, owner: OwnerWord[]): { review: Finding[]; open: Finding[]; /** in groups: a part of the review, whole */ dark: Finding[]; to: Map<string, number[]>; /** the groups that the review read twice */ twice: number[]; back: Fault[] } {
-  const wanted = leftIn(pd, P).filter((x) => owner.some((o) => o.by === undefined && !o.declined && o.finding === x.id)), waits = planOpen(pd, P);
+  const back = leftIn(pd, P).filter((x) => owner.some((o) => o.by === undefined && !o.declined && o.finding === x.id)), waits = planOpen(pd, P);
   const file = `${pd}/${P}-REVIEWS.md`, saw = lastCommit(top, file);
   // folded in: the ledger of a plan names the commit of this very review; a date or a later commit of the plan proves nothing
-  const past = waits.length + wanted.length > 0 && saw !== '' && notInGit(top, path.relative(top, file)) === '' && (foldedIn(pd, P) || readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`))));
+  const past = waits.length + back.length > 0 && saw !== '' && notInGit(top, path.relative(top, file)) === '' && (foldedIn(pd, P) || readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`))));
   const gs = plannedGroups(readText(`${pd}/${P}${GROUPS_SUFFIX}`)), every = gs.map((g) => g.nr), to = new Map<string, number[]>();
   const parts = gs.length > 0 && !past ? readRounds(readText(file)) : [];
   for (const x of parts) for (const f of [...x.findings, ...x.dark]) to.set(f.id, every.filter((nr) => x.part === `group ${nr}` || !every.some((n) => x.part === `group ${n}`)));
   const review = past ? [] : gs.length > 0 ? parts.flatMap((x) => x.findings) : reviewFindings(readText(file));
-  // a number of this review, or of what is open, is never one that was left
-  const back = wanted.filter((x) => !to.has(x.id) && ![...review, ...waits].some((f) => f.id === x.id)), from = [...waits, ...back];
+  const from = [...waits, ...back];
   // what is open keeps its number, unless a finding of this review has it: no two with one number
   const taken = new Set(to.keys()), left = gs.length === 0 ? from : from.map((x) => { const id = freeId(x.id, taken); taken.add(id); return { ...x, id }; });
   // the owner's words may name a hole that was left (leftAsAgreed): its text goes along, and in groups the one that left it is asked too
