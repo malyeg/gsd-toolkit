@@ -561,8 +561,12 @@ test('a gap plan changes the agreed screens while a plan is built: the yes and t
   write(p.file('02-PLAN'), `---\nphase: 5\ngap_closure: true\nui_deviation_from: ${hash}\n---\n\n## Changes to the agreed screens\n\nA dialog before, now a page.\n`);
   const save = (): void => { git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '--allow-empty', '-m', 'x', '--date', '2030-02-01T00:00:00Z'); };
   save();
-  assert.match(p.next(), /^step=ui-agree$/m);
+  // the words go into the UI-SPEC and the review looks at them in one step: written at ui-agree, they only send the work back to the review
+  assert.match(p.next(), /^step=design-validate$/m);
+  assert.match(p.next(), /^run=gsdt-screens validate 5$/m);
+  assert.match(p.next(), /^note=.*First write into 05-UI-SPEC\.md what the plan changes in the screens, nothing else/m);
   write(spec, agreed + 'Now a page\n');
+  assert.match(p.next(), /^step=design-validate$/m, 'written, and not looked at yet');
   write(f, read(f).replace(/^spec: .*$/m, inspectReview(p.repo, p.dir, '05', 'validate').template.match(/^spec: .*$/m)![0]));
   save();
   assert.match(p.next(), /^then=gsdt-ui agree 5 --by .*--no "/m, 'both answers are named');
