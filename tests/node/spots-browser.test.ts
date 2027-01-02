@@ -115,6 +115,7 @@ const MASKED: [string, string, string?][] = [
   ['in one text', '<h1>Shop</h1><p class=v>Order: 4711</p>'],
   ['in one line', '<h1>Shop</h1><p>Order: <b class=v>4711</b></p><p>Seats: 30</p>'],
   ['a list', '<dl><dt>State</dt><dd>open</dd><dt>Order</dt><dd class=v>4711</dd><dt>Seats</dt><dd>30</dd></dl>'],
+  ['a list with a short label', '<dl><dt>طلب</dt><dd>1</dd><dt style=font-size:9px>Order</dt><dd class=v>4711</dd></dl>'],
   ['a list in rows', '<dl style="display:grid;grid-template-columns:1fr 1fr"><dt>State</dt><dd>open</dd><dt>Order</dt><dd class=v>4711</dd><dt>Seats</dt><dd>30</dd></dl>'],
   ['a column', '<table style=width:100%><tr><th>Seats</th><th>Order</th></tr><tr><td>30</td><td>4700</td></tr><tr><td>31</td><td class=v>4711</td></tr></table>'],
   ['a row with its heading', '<table style=width:100%><tr><th>State</th><td>open</td></tr><tr><th>Order</th><td class=v>4711</td></tr></table>'],

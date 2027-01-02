@@ -260,7 +260,7 @@ export function readSpots(sel: string): SpotText[] | null {
     const inside = (e: any): any[] => all.filter((n) => e.contains(n));
     if (cell.tagName === 'DD') {
       const dt = cell.previousElementSibling, l = dt?.tagName === 'DT' && dt.previousElementSibling?.tagName !== 'DT' ? inside(dt) : [];
-      return l.some((n) => gap(n, v) < Infinity || over(n, v) <= 24) ? l : [];
+      return l.length > 0 && (gap(dt, v) < Infinity || over(dt, v) <= 24) ? l : [];
     }
     const tr = cell.parentElement, table = cell.closest('table'), first = tr?.children[0];
     if (!table || cell.tagName !== 'TD') return [];
