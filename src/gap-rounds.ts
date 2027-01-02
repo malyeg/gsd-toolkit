@@ -3,10 +3,11 @@
 // (<state>/jobs/<id>/looks/), and the foreman counts them over all gaps jobs since the owner's last word about the gap.
 // What code cannot see: docs/plan-foreman-part2.md "Rounds of one gap". Tests: tests/node/gap-rounds.test.ts.
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { git, isFile, lf } from './common.ts';
 import { plainFile } from './code-changes.ts';
 import { frontmatterValues } from './planning.ts';
+import { publish, readJson } from './questions.ts';
 
 export const GAP_LIMIT = 2;
 /** What stood there at one moment: the report and the code. `code` = all but .planning, `app` = of it what is no test and no text */
@@ -33,17 +34,45 @@ export function lookNow(top: string, pd: string, p: string): Look | null {
   return { at: new Date().toISOString(), report: hash(t), status, code: of(all), app: of(all.filter(([f]) => !plainFile(f))) };
 }
 
-/** `stop`: 'gap' = the check after round 2 still finds a gap; 'mend' = it found none, and the app was changed once more after it. */
-export function gapCount(looks: Look[]): { rounds: number; stop: '' | 'gap' | 'mend' } {
+/** `stop`: 'gap' = the check after the last round (`limit`) still finds a gap; 'mend' = it found none, and the app was changed once more after it. */
+export function gapCount(looks: Look[], limit = GAP_LIMIT): { rounds: number; stop: '' | 'gap' | 'mend' } {
   let rounds = 0, at = looks[0], second: Look | undefined;
   for (const x of looks) {
     if (at === undefined || x.report === at.report) continue;
     if (x.code !== at.code) rounds++; // else written anew over the same code
-    if (rounds >= GAP_LIMIT && second === undefined) second = x;
+    if (rounds >= limit && second === undefined) second = x;
     at = x;
   }
   const last = looks.at(-1);
   return { rounds, stop: second === undefined || last === undefined ? '' : last.status === 'gaps_found' ? 'gap' : last.app !== second.app ? 'mend' : '' };
+}
+
+/** the looks of one job, in their order */
+export const looksOf = (job: string): Look[] => (existsSync(`${job}/looks`) ? readdirSync(`${job}/looks`) : []).filter((x) => /^\d+\.json$/.test(x)).sort().flatMap((x) => readJson<Look>(`${job}/looks/${x}`) ?? []);
+/** What the watcher of a gaps job is told. `before`: the looks of the gaps jobs before it, since the owner's last word about the gap */
+export type GapAsk = { p: string; before: Look[]; limit: number; /** to commit, or to name, what is half done */ graceMs: number; /** tests only */ everyMs?: number };
+/** Looks at the worktree while the job runs, and writes down what is new. */
+export class GapWatch {
+  private readonly seen: Look[] = [];
+  private last = 0;
+  private stopAt = 0;
+  private readonly x: { dir: string; top: string; pd: string; ask: GapAsk };
+  constructor(x: { dir: string; top: string; pd: string; ask: GapAsk }) { this.x = x; }
+  /** true = the rounds are used, and the time to end by itself is over. `now`: the last look, whatever the time */
+  look(now = false): boolean {
+    const { dir, top, pd, ask } = this.x;
+    if (now || Date.now() - this.last >= (ask.everyMs ?? 3000)) {
+      const x = lookNow(top, pd, ask.p), was = this.seen.at(-1);
+      this.last = Date.now(); // after the look: a slow one is not followed by the next at once
+      if (x !== null && (was === undefined || x.report !== was.report || x.code !== was.code)) {
+        publish(`${dir}/looks/${String(this.seen.length).padStart(5, '0')}.json`, x);
+        this.seen.push(x);
+      }
+      if (gapCount([...ask.before, ...this.seen], ask.limit).stop === '') this.stopAt = 0;
+      else if (this.stopAt === 0) this.stopAt = Date.now();
+    }
+    return this.stopAt > 0 && Date.now() - this.stopAt >= ask.graceMs;
+  }
 }
 
 /** What the report calls a gap, in its own words (`gaps:` of its frontmatter, as gsd-verifier writes it); [] = none that code can read. */
