@@ -37,6 +37,25 @@ it('makes the sheet outside the work tree and says where it is, how long, and wh
   assert.equal(git(d, 'status', '--porcelain').stdout.trim(), '');
 });
 
+it('a place of the plan is looked up as it was when the plan was last changed; the line that names the builder is no change', () => {
+  const d = project('sheet-moved'), f = path.join(d, `${D}/02-02-PLAN.md`), code = path.join(d, 'src/list.ts'), commit = (m: string): void => { git(d, 'commit', '-qam', m); };
+  const sheet = (): string => { const r = gsdt('sheet', ['02-02'], { cwd: d }); assert.equal(r.status, 0, r.out); return lf(readFileSync(path.join(d, '.git/gsdt-sheets/02-02.md'), 'utf8')); };
+  write(f, lf(readFileSync(f, 'utf8')).replace('EX-1,', 'EX-1, src/list.ts:1,'));
+  // not committed yet: it speaks of the code as it is
+  assert.match(sheet(), /^### src\/list\.ts:1\n1: export const list = 1;$/m);
+  commit('plan');
+  write(code, `// new\n${lf(readFileSync(code, 'utf8'))}`);
+  commit('another plan');
+  assert.match(sheet(), /^### src\/list\.ts:1, now line 2\n/m);
+  write(f, lf(readFileSync(f, 'utf8')).replace('phase: 02-catalog\n', 'phase: 02-catalog\nagent_hint: gsdt-builder\n'));
+  assert.match(sheet(), /^### src\/list\.ts:1, now line 2\n/m, 'the hint not committed');
+  commit('the same plan');
+  assert.match(sheet(), /^### src\/list\.ts:1, now line 2\n/m, 'the hint committed');
+  write(f, lf(readFileSync(f, 'utf8')).replace('Show it', 'Show them'));
+  commit('replan');
+  assert.match(sheet(), /^### src\/list\.ts:1\n1: \/\/ new/m, 'a new plan speaks of the code of its own day');
+});
+
 it('takes the path of a plan too, and a linked work tree keeps its own sheet', () => {
   const d = project('sheet-wt'), wt = `${d}-wt`;
   git(d, 'worktree', 'add', '-q', wt, '-b', 'worktree-agent-1');

@@ -4,7 +4,7 @@ import { lf } from './common.ts';
 
 export type Paper = { path: string; text: string };
 export type SheetInput = { /** 11-10 */ plan: string; text: string; items: { id: string; text: string }[]; /** the files under <context>, without the SUMMARYs */ papers: Paper[]; summaries: Paper[]; /** files under <context> that are not there */ gone?: string[];
-  /** a code file of the worktree, null = not there */ read: (path: string) => string | null; /** the rules of gsd-core that are no more what our builder was written from (src/builder.ts) */ rules?: string[]; /** letters */ most: number };
+  /** a code file of the worktree, null = not there */ read: (path: string) => string | null; /** the same file on the day the plan was written; missing = as it is now */ then?: (path: string) => string | null; /** the rules of gsd-core that are no more what our builder was written from (src/builder.ts) */ rules?: string[]; /** letters */ most: number };
 export type Sheet = { text: string; missing: string[]; /** still longer than `most` with all dropped that may be */ over: boolean };
 
 const esc = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -66,10 +66,18 @@ function offers(ls: string[]): string[] {
   const out = pick(/^export\b/);
   return out.length > 0 ? out : pick(/^(?:async )?(?:function|const|class|let)\b/);
 }
-/** The code that the plan speaks of, as it is now: what each file offers, and the lines around each place the plan names. */
-export function codePart(plan: string, read: SheetInput['read']): { text: string; places: string; missing: string[] } {
+/** Where the lines `a`-`b` of `was` stand in `now`, from 1. The same lines more than once: the neighbours they had must settle it, up to three on each side. A number = how often they stand there. */
+function placeNow(was: string[], now: string[], a: number, b: number): { at: number } | number {
+  let all = now.map((_l, i) => i + 1).filter((i) => was.slice(a - 1, b).every((l, k) => now[i - 1 + k] === l));
+  const many = all.length;
+  for (let k = 1; k <= 3 && all.length > 1; k++) all = all.filter((i) => was[a - 1 - k] === now[i - 1 - k] && was[b - 1 + k] === now[i - 1 + b - a + k]);
+  return all.length === 1 ? { at: all[0] as number } : many;
+}
+/** The code that the plan speaks of, as it is now: what each file offers, and the lines around each place the plan names. Other plans moved
+ *  lines since: a place is the text that stood there then (`then`), never the line that has its number now. */
+export function codePart(plan: string, read: SheetInput['read'], then: SheetInput['read'] = read): { text: string; places: string; missing: string[] } {
   const t = lf(plan), own = made(plan), missing: string[] = [], files: string[] = [], places: string[] = [];
-  const lines = (f: string): string[] | null => { const x = read(f); return x === null ? null : lf(x).replace(/\n$/, '').split('\n'); };
+  const lines = (f: string, of = read): string[] | null => { const x = of(f); return x === null ? null : lf(x).replace(/\n$/, '').split('\n'); };
   for (const f of plannedReads(plan)) {
     const ls = lines(f);
     if (ls !== null) files.push(`### ${f} — ${ls.length} lines, ${(read(f) as string).length} letters\n${offers(ls).join('\n')}`.trimEnd());
@@ -77,33 +85,40 @@ export function codePart(plan: string, read: SheetInput['read']): { text: string
     else missing.push(`${f}, which the plan says to read first`);
   }
   for (const [at, f = '', from = '', to = from] of new Map([...t.matchAll(/(?<![\w/.-])((?:[\w.-]+\/)+[\w.-]+\.(?!md\b)\w+):(\d+)(?:[-–](\d+))?/g)].map((m) => [m[0], m])).values()) {
-    const ls = lines(f), a = Number(from), b = Math.max(a, Number(to || from));
-    if (ls === null) missing.push(`${at} (there is no such file)`);
-    else if (a < 1 || b > ls.length) missing.push(`${at} (the file has ${ls.length} lines)`);
-    else places.push(`### ${at}\n${ls.slice(Math.max(0, a - 3), b + 2).map((l, i) => `${Math.max(1, a - 2) + i}: ${l}`).join('\n')}`);
+    const ls = lines(f), was = lines(f, then), a = Number(from), b = Math.max(a, Number(to || from));
+    if (ls === null) { missing.push(`${at} (there is no such file)`); continue; }
+    if (was === null) { missing.push(`${at} (the file was not there when the plan was written)`); continue; }
+    if (a < 1 || b > was.length) { missing.push(`${at} (the file had ${was.length} lines)`); continue; }
+    const now = placeNow(was, ls, a, b), said = `"${(was[a - 1] as string).trim().slice(0, 80)}"`;
+    if (typeof now === 'number') missing.push(`${at} (${now === 0 ? `not there any more; when the plan was written it said: ${said}` : `stands there ${now} times now, and it is not clear which was meant: ${said}`})`);
+    else places.push(`### ${at}${now.at === a ? '' : `, now line${b > a ? `s ${now.at}-${now.at + b - a}` : ` ${now.at}`}`}\n${ls.slice(Math.max(0, now.at - 3), now.at + b - a + 2).map((l, i) => `${Math.max(1, now.at - 2) + i}: ${l}`).join('\n')}`);
   }
   return { text: files.join('\n\n'), places: places.join('\n\n'), missing };
 }
 
-/** What an earlier plan left for others: what it made, what it settled, and what it did other than planned. */
-function leftBy(s: Paper): string {
+/** the parts of a SUMMARY that speak to the plans after it */
+const FOR_LATER = /\bdeviations?\b|\blater plans?\b|^next phase\b/i;
+/** What an earlier plan left for others: what it made, how, what it settled, what it did other than planned, and what it says to the plans after it. */
+function leftBy(s: Paper, deviations = true): string {
   const t = lf(s.text), front = /^---\n([\s\S]*?)\n---/.exec(t)?.[1] ?? '';
   const key = (k: string): string => new RegExp(`^${k}:.*(?:\\n(?:[ \\t]+|- ).*)*`, 'm').exec(front)?.[0] ?? '';
-  const other = sections(t).find((x) => /\bdeviations?\b/i.test(x.head))?.text.replace(/^##/, '###') ?? '';
-  return [`### ${base(s.path)}`, key('provides'), key('key-decisions'), key('patterns-established'), other].filter((x) => x !== '').join('\n');
+  const stack = key('tech-stack').split('\n'), i = stack.findIndex((l) => /^[ \t]+patterns:/.test(l)), deep = /^[ \t]*/.exec(stack[i] ?? '')?.[0].length ?? 0;
+  const end = stack.findIndex((l, k) => k > i && /^[ \t]*[\w-]+:/.test(l) && (/^[ \t]*/.exec(l)?.[0].length ?? 0) <= deep);
+  const patterns = (i < 0 ? /^tech-stack:[ \t]*\{.*?(patterns:[ \t]*\[.*?\])/.exec(stack[0] as string)?.[1] ?? '' : stack.slice(i, end < 0 ? undefined : end).join('\n').trim()).replace(/^patterns:[ \t]*\[[ \t]*\]$/, '');
+  return [`### ${base(s.path)}`, key('provides'), patterns, key('key-decisions'), key('patterns-established'), ...sections(t).filter((x) => FOR_LATER.test(x.head) && (deviations || !/\bdeviations?\b/i.test(x.head))).map((x) => x.text.replace(/^##/, '###'))].filter((x) => x !== '').join('\n');
 }
 
 const LOOK = 'Open one of them only when this sheet and the plan leave a question open, and then only the part you need, by its heading.';
 export function sheetOf(o: SheetInput): Sheet {
-  const ui = o.papers.find((p) => /-UI-SPEC\.md$/i.test(p.path)), ids = sheetIds(o.text, o.items, o.papers), screens = uiPart(o.text, ui?.text ?? ''), code = codePart(o.text, o.read);
+  const ui = o.papers.find((p) => /-UI-SPEC\.md$/i.test(p.path)), ids = sheetIds(o.text, o.items, o.papers), screens = uiPart(o.text, ui?.text ?? ''), code = codePart(o.text, o.read, o.then);
   const missing = [...ids.missing, ...screens.missing, ...code.missing, ...(o.gone ?? []).map((f) => `${f}, which the plan lists under <context>`)];
-  const rest = o.papers.map((p) => {
-    const heads = sections(p.text).map((s) => s.head).filter((h) => p !== ui || !screens.taken.includes(h));
+  const rest = [...o.papers, ...o.summaries].map((p) => {
+    const heads = sections(p.text).map((s) => s.head).filter((h) => (p === ui ? !screens.taken.includes(h) : o.papers.includes(p) || !FOR_LATER.test(h)));
     return `- ${p.path} (${p.text.length} letters): ${heads.length === 0 ? 'no headings' : heads.join(', ')}`;
   });
-  const before = o.summaries.map(leftBy);
-  /** without the first `cut` earlier plans: the last ones are the nearest */
-  const make = (cut: number, places = true): string => [
+  const before = o.summaries.map((s) => leftBy(s)), names = (a: Paper[]): string => a.map((s) => base(s.path)).join(', ');
+  /** without the deviations of the first `short` earlier plans, and without the first `cut` of them: the last ones are the nearest */
+  const make = (short: number, cut: number, places = true): string => [
     `# Sheet of plan ${o.plan}`,
     'Made by code from the papers and the code as they are now. It stands in for the files that the plan lists under <context>, and for reading the whole files under <read_first>. A file that you change you read before you change it. The plan itself you read whole.',
     '# 1. What the numbers in the plan say',
@@ -113,14 +128,15 @@ export function sheetOf(o: SheetInput): Sheet {
     '# 3. The code',
     [code.text || 'The plan names no file to read first.', places ? code.places : 'Left out, it was too long: the lines around the places that the plan names. Open those places yourself.'].filter((x) => x !== '').join('\n\n'),
     '# 4. What earlier plans left you',
-    [...(cut > 0 ? [`Left out, it was too long: what these earlier plans left you. Read in ${o.summaries.slice(0, cut).map((s) => base(s.path)).join(', ')}: provides, key-decisions, and "Deviations from Plan".`] : []), ...before.slice(cut)].join('\n\n') || 'This plan waits for no other.',
+    [...(cut > 0 ? [`Left out, it was too long: what these earlier plans left you. Read in ${names(o.summaries.slice(0, cut))}: provides, patterns, key-decisions, patterns-established, "Deviations from Plan", "For later plans" and "Next Phase Readiness".`] : []), ...(short > cut ? [`Left out, it was too long: "Deviations from Plan" of ${names(o.summaries.slice(cut, short))}.`] : []), ...o.summaries.slice(cut).map((s, i) => (i + cut < short ? leftBy(s, false) : before[i + cut] as string))].join('\n\n') || 'This plan waits for no other.',
     '# 5. What is not in this sheet',
     rest.length === 0 ? 'Nothing: the plan lists no other paper.' : `${LOOK}\n${rest.join('\n')}`,
     '# 6. Not found',
-    missing.length === 0 ? 'Nothing: every number and every place was found.'
+    missing.length === 0 ? 'Nothing of what code looks for: numbers like AC#2 and EX-10, pages of the UI-SPEC, files to read first, and places like server/app.ts:12. Not looked for: places in papers (.md), and files named without their folder.'
       : `The plan names these, and code could not find them. Look them up yourself before you build on them.\n${missing.map((x) => `- ${x}`).join('\n')}\n\nCopy this line into your SUMMARY, under "Issues Encountered":\nSheet: not found: ${missing.join('; ')}`,
     ...(o.rules === undefined || o.rules.length === 0 ? [] : ['# 7. Rules of gsd-core that changed', `They changed after your own rules were written from them. Read each of them under ~/.claude, only that part. Where it says something new, it counts.\n${o.rules.map((x) => `- ${x}`).join('\n')}`]),
   ].join('\n\n') + '\n';
-  const last = make(before.length, false), text = [...[0, ...before.map((_x, i) => i + 1)].map((cut) => make(cut)), last].find((x) => x.length <= o.most) ?? last;
+  const n = before.length, upTo = [...Array(n + 1).keys()], last = make(n, n, false);
+  const text = [...upTo.map((i) => make(i, 0)), ...upTo.map((i) => make(n, i)), last].find((x) => x.length <= o.most) ?? last;
   return { text, missing, over: text.length > o.most };
 }

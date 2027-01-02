@@ -34,6 +34,18 @@ Exit: 0 made; 1 no such plan; 64 usage.
 const MOST = 60_000;
 const C = cli('gsdt-sheet');
 
+/** The commit that last changed what the plan says; '' = it is not committed like that yet. Only the line that names the builder added is no change: the plan still speaks of the code of its own day. */
+function writtenAt(top: string, file: string): string {
+  const says = (x: string): string => lf(x).replace(/^agent_hint:.*\n/m, ''), at = (h: string): string => { const r = git(top, ['show', `${h}:${file}`]); return r.status === 0 ? says(r.stdout) : ''; };
+  let text = says(readText(`${top}/${file}`)), from = '';
+  for (const h of chomp(git(top, ['log', '--format=%H', '--', file]).stdout).split('\n').filter((x) => x !== '')) {
+    const t = at(h);
+    if (t !== text) break;
+    text = t; from = h;
+  }
+  return from;
+}
+
 function make(repo: string, arg: string): number {
   const id = /^(\d+(?:\.\d+)?)-(\d+[\w.-]*?)(?:-PLAN\.md)?$/.exec(path.basename(arg));
   if (id === null || (arg.includes('/') && !/-PLAN\.md$/.test(arg))) C.usage(`no plan: ${arg} (for example: gsdt-sheet 11-10)`);
@@ -46,12 +58,13 @@ function make(repo: string, arg: string): number {
   const pd = `${phases}/${dirs[0]}`, text = readText(`${pd}/${name}-PLAN.md`);
   const listed = [...(/<context>([\s\S]*?)<\/context>/.exec(text)?.[1] ?? '').matchAll(/^@(\S+)/gm)].map((m) => m[1] as string);
   const there = listed.filter((f) => isFile(`${top}/${f}`)).map((f) => ({ path: f, text: readText(`${top}/${f}`) })), sum = (f: { path: string }): boolean => /-SUMMARY\.md$/.test(f.path);
+  const day = writtenAt(top, `.planning/phases/${dirs[0]}/${name}-PLAN.md`), now = (f: string): string | null => (isFile(`${top}/${f}`) ? readText(`${top}/${f}`) : null);
   const own = `${top}/.claude`, core = isFile(`${own}/gsd-core/VERSION`) ? own : coreDir('claude');
   const s = sheetOf({
     plan: name, text, most: MOST, items: phaseItemsOn(top, pd, P, P.split('.').map((x) => String(parseInt(x, 10))).join('.')),
     papers: there.filter((f) => !sum(f)), summaries: there.filter(sum), gone: listed.filter((f) => !isFile(`${top}/${f}`)),
     rules: rulesChanged((f) => (core !== null && isFile(`${core}/${f}`) ? readText(`${core}/${f}`) : null)),
-    read: (f) => (isFile(`${top}/${f}`) ? readText(`${top}/${f}`) : null),
+    read: now, then: day === '' ? now : (f) => { const r = git(top, ['show', `${day}:${f}`]); return r.status === 0 ? r.stdout : null; },
   });
   mkdirSync(path.dirname(to), { recursive: true });
   writeFileSync(to, s.text);
