@@ -44,8 +44,9 @@ becomes its release notes.
   before the merge, as before. When only the log of a reader could not be read, a careful phase says so in one line and builds.
 - What you left as it is in a plan always stands in that plan, so its builder reads it: also when a planner mended another fault in the same run, and after each later
   change by `gsdt-plan`. Before, it stood only in the list of answers, or was lost when the plan was written anew.
-  You can take it back as long as nothing is built: `gsdt-plan <N> --replan --owner "F105: mend it"`, with the number that stands in the plan (`--findings` shows it too). Its line
-  then leaves the plan, so the builder never reads two orders. When a later look finds the very same fault in the same words, nobody asks you again and no mend is paid.
+  You can take it back as long as nothing is built: `gsdt-plan <N> --replan --owner "F105: mend it"`, with the number that `--findings` shows: the one in the plan, or the next free one when a
+  finding or another line has that number too. A fault that stays open in the same run gets another number. Its line then leaves the plan. Code cannot tell that a mended finding is the
+  same fault in other words: then `gsdt-plan` and the foreman name what is still left as it is, and how to take it back. When a later look finds the very same fault in the same words, nobody asks you again and no mend is paid.
 - A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.
 - `gsdt-plan --help` now says it as it is: a plan that is too long is cut in two, and only one that cannot be cut is saved whole, with a warning.
 - Still only for a made-up project, and no whole phase in groups has run this way yet.

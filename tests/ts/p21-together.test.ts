@@ -73,6 +73,22 @@ test('gsdt-plan, all plans together: a fault that the owner left is not raised a
   assert.match(plan(y.w), /it waits no more/);
   assert.doesNotMatch(plan(y.w), /Left as it is/);
 });
+test('gsdt-plan --replan: what a run leaves open never gets the number of a fault that the owner left in that run: "mend it" for the new one keeps the old "leave it"', () => {
+  const w = seamWorld(), plan = (): string => text(w, '02-04-PLAN.md'), C = seam({ what: 'plan 4 shows the wrong total' });
+  const forget = (): void => { for (const f of readdirSync(w.stub).filter((x) => x.startsWith('call-'))) rmSync(path.join(w.stub, f)); };
+  assert.equal(w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('look-1', 0, [seam()]), looked('look-2', 0, [seam({ what: 'plan 4 still waits' }), seam({ what: 'plan 4 rounds down' })])] } }, mended('F460', 4, 'something else')], logs(w)).rc, 3);
+  const [a, b] = planOpen(w.pd, '02').map((x) => x.id) as [string, string];
+  forget();
+  const s = w.run(['2', '--replan', '--decline', `${a}: leave it`, '--owner', `${b}: mend it`], [{ out: rev({ answers: [{ finding: a, real: false, how: 'the owner lives with it', task: '' }, { finding: b, real: true, how: 'it rounds up', task: '4.1' }], changes: [{ task: '4.1', edits: [], done: ['it rounds up'] }] }) }, { readers: { together: [looked('a', 0, [C]), looked('b', 0, [C])] } }, mended('F460', 4, 'yet another')], { ...logs(w), GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
+  assert.equal(s.rc, 3, s.err + s.out);
+  forget();
+  const open = planOpen(w.pd, '02')[0]?.id as string;
+  assert.notEqual(open, a);
+  const t = w.run(['2', '--replan', '--owner', `${open}: mend it`], [{ out: rev({ answers: [{ finding: open, real: true, how: 'the total is right', task: '4.1' }], changes: [{ task: '4.1', edits: [], done: ['the total is right'] }] }) }, FITS], { ...logs(w), GIT_COMMITTER_DATE: '2030-01-05T00:00:00Z' });
+  assert.equal(t.rc, 0, t.err + t.out);
+  assert.doesNotMatch(t.calls[0].stdin, /^F\d+ .*still waits/m, 'nobody took that one back');
+  assert.match(plan(), /still waits.* — owner: "leave it"/);
+});
 test('gsdt-plan --last-look: a second "leave it" by code in a plan where the planner wrote the first one: still looked at as a whole, and both stand in one part', () => {
   const w = seamWorld(), plan = (): string => text(w, '02-04-PLAN.md'), C = seam({ what: 'plan 4 shows the wrong total' });
   const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('look-1', 0, [seam()]), looked('look-2', 0, [seam({ what: 'plan 4 still waits' }), seam({ what: 'plan 4 rounds down' })])] } }, mended('F460', 4, 'something else')], logs(w));
@@ -83,6 +99,8 @@ test('gsdt-plan --last-look: a second "leave it" by code in a plan where the pla
   const s = w.run(['2', '--replan', '--decline', `${id}: leave it`], [{ out: rev({ answers: [{ finding: id, real: false, how: 'the owner lives with it', task: '' }, { finding: two2, real: true, how: 'it rounds up', task: '4.1' }], changes: [{ task: '4.1', edits: [], done: ['it rounds up'] }] }) }, { readers: { together: [looked('a', 0, [C]), looked('b', 0, [C])] } }, mended('F460', 4, 'yet another')], { ...logs(w), GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
   assert.equal(s.rc, 3, s.err + s.out);
   assert.match(plan(), /## Left as it is[\s\S]*## Open: not ready/);
+  const lines = (): string[] => plan().split('\n').filter((l) => /^- F\d+: /.test(l)), ids = lines().map((l) => /F\d+/.exec(l)?.[0]);
+  assert.equal(new Set(ids).size, 2, lines().join('\n'));
   write(path.join(w.pd, '02-04-PLAN.md'), leftText(plan(), new Map(planOpen(w.pd, '02').map((x) => [x.id, 'that too']))));
   commit(w, '2030-01-05T00:00:00Z');
   for (const f of readdirSync(w.stub).filter((x) => x.startsWith('call-'))) rmSync(path.join(w.stub, f));

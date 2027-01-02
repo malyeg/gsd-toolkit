@@ -1622,6 +1622,8 @@ async function runPhase(o: RunAsk): Promise<number> {
     publish(`${jd}/record.json`, rec);
     for (const x of [...refs.note, ...far.note]) say(`• ${x}`);
     say(`  ${was.kind}: ${result}, ${mins(rec.ms)}${end.how === 'ended' ? '' : ` (${end.how})`}${end.helpers > 0 ? `, ${end.helpers} helper(s) had to be ended` : ''}`);
+    const stays = plan === null || !replanned ? [] : readJson<{ still_left?: Fault[] }>(was.run)?.still_left ?? []; // gsdt-plan says it too, in a log that the owner does not see
+    if (stays.length > 0) say(`  still left as it is, as you said, and the builder reads it so:\n${stays.map((x) => `    - ${x.id}: ${x.text}`).join('\n')}\n  Is one of them what was mended now? Then take it back before the build: stop this run (Ctrl-C), then gsdt-plan ${n} --replan --owner "${stays[0]?.id}: mend it"`);
     unresolved();
     return rec;
   }

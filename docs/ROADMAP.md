@@ -277,6 +277,9 @@ Not agreed. Each needs a talk first.
 - "Mend it" for an open fault that a job took out of a plan: when the changed plan needs a new review first, the question after that review holds the fault once more. Carry the
   answer over to the planner instead.
 - After a job that the foreman stopped and that the owner let pass with `--seen`, a review worked in by hand no longer counts as that: one check too many, on the safe side.
+- "Left as it is" in a plan, small ones: the same words left in two plans, and taking one back removes both lines; a line written by hand without a number is lost when the plan is made
+  anew; taking one back after the last look makes no new look, and says "plans were changed by hand".
+- A review that only counts in words beside its numbered findings ("two HIGH and one MEDIUM concerns. The export is worse.") still passes as read, though its second sentence says something.
 - The foreman counts "nothing to ask" twice for one step, also when a new review came between the two.
 - A question of the foreman shows the words that the owner agreed to before. A first try settled
   such a finding without a word, and was taken out on purpose.

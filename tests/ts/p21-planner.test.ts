@@ -2279,6 +2279,7 @@ const toLast = (finding: string, last: Any[]): Any[] => [mended1(finding, 'first
 test('gsdt-plan --replan: the owner takes a "leave it" back by its number: the planner mends it, and its line leaves the plan', () => {
   const x = leftOne(), list = x.w.run(['2', '--findings'], []);
   assert.doesNotMatch(list.out, /F105/, 'it is no finding that waits');
+  assert.match(list.out, /^F1\b/m, 'the review is shown, also when it is folded in');
   assert.match(list.err, /F105: .*still an old name/, 'but the owner reads how to take it back');
   const r = x.run(4, ['--owner', 'F105: mend it after all'], [mended1('F105', 'an old name never wins'), noFinding]);
   assert.equal(r.rc, 0, r.err + r.out);
@@ -2286,6 +2287,7 @@ test('gsdt-plan --replan: the owner takes a "leave it" back by its number: the p
   assert.match(r.calls[0].stdin, /mend it after all/);
   assert.match(x.plan(), /an old name never wins/);
   assert.doesNotMatch(x.plan(), /Left as it is|we live with it/);
+  assert.doesNotMatch(r.out, /still left as it is/, 'nothing is');
   // beside a new review too, and a number that nobody left is still refused
   const y = leftOne();
   y.review(4, 'nobody tests ten');
@@ -2305,6 +2307,48 @@ test('gsdt-plan --replan: the owner takes a "leave it" back by its number: the p
   // only the owner takes it back
   const f = leftOne();
   assert.equal(f.run(4, ['--foreman', 'F105: mend it'], []).rc, 64);
+});
+test('gsdt-plan --replan: a left line whose number somebody else has too: the number means the finding, and the line is shown and taken back by a free one', () => {
+  const byHand = (x: Any, ...lines: string[]): void => { const f = path.join(x.w.pd, '02-01-PLAN.md'); write(f, x.plan().replace(x.line, [x.line, ...lines].join('\n'))); sh(x.w.wt, 'git', ['add', '-A']); spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'by hand'], { cwd: x.w.wt, env: { ...process.env, GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' } }); };
+  const noon = '- F1: the shop closes at noon — owner: "my own line"', all = (...ids: string[]): Any => ({ out: good({ answers: ids.map((finding) => ({ finding, real: true, how: 'EX-2 tests zero', task: '1.1' })) }) }); // a plan changed by hand is made anew
+  const x = leftOne();
+  byHand(x, noon);
+  x.review(5, 'nobody tests ten');
+  assert.match(x.w.run(['2', '--findings'], []).err, /"F2: <their words>" takes it back\): F2: the shop closes/);
+  const r = x.run(6, ['--owner', 'F1: test it with 10 and 11'], [all('F1'), noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.doesNotMatch(r.calls[0].stdin, /closes at noon/);
+  assert.ok(x.plan().includes(noon), x.plan());
+  // by the number that it is shown with, it is taken back; two lines with one number are two
+  const y = leftOne();
+  byHand(y, noon, noon.replace('at noon', 'on Monday'));
+  y.review(5, 'nobody tests ten');
+  const s = y.run(6, ['--owner', 'F3: no, mend it'], [all('F1', 'F3'), noFinding]);
+  assert.equal(s.rc, 0, s.err + s.out);
+  assert.match(s.calls[0].stdin, /^F3 .*on Monday/m);
+  assert.doesNotMatch(y.plan(), /on Monday —/);
+  assert.ok(y.plan().includes(noon), y.plan());
+  assert.ok(y.plan().includes(y.line), y.plan());
+  // a review that is folded in has no finding that waits: the number is the line's own
+  const v = leftOne();
+  byHand(v, noon);
+  assert.match(v.w.run(['2', '--findings'], []).err, /F1: the shop closes/);
+  const u = v.run(6, ['--owner', 'F1: no, mend it'], [all('F1'), noFinding]);
+  assert.equal(u.rc, 0, u.err + u.out);
+  assert.doesNotMatch(v.plan(), /closes at noon/);
+  // a fault that is open keeps its number
+  const open = reviewedTwo(), plan1 = path.join(open.pd, '02-01-PLAN.md');
+  assert.equal(open.run(['2', '--replan'], lastBad(), LATER).rc, 3);
+  write(plan1, readFileSync(plan1, 'utf8').replace('## Open: not ready', () => `## Left as it is: the owner said so\n\n- F105: the shop closes at noon — owner: "my own line"\n\n## Open: not ready`));
+  const says = open.run(['2', '--findings'], []);
+  assert.match(says.out, /F105\b[^\n]*still an old name/);
+  assert.match(says.err, /F106: the shop closes/);
+  // two lines with one number, by hand: both are told, each with its own
+  const z = leftOne();
+  byHand(z, z.line.replace(/^(- F\d+: ).*( — )/, '$1the shop opens late$2'));
+  z.review(5, 'nobody tests ten');
+  const q = z.run(6, [], [all('F1'), noFinding]);
+  assert.match(q.out, /still left as it is[^\n]*\n\s+- F105: [^\n]*\n\s+- F106: the shop opens late/);
 });
 test('gsdt-plan --replan: a review that finds a left fault again in the same words: mended, its line goes; else the owner\'s word stays', () => {
   const words = (l: string): string => l.replace(/^- F105: /, '').replace(/ — owner: ".*"$/, '');

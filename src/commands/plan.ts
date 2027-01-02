@@ -184,26 +184,30 @@ const REFUSED = '(what this plan changes in the agreed screens was refused)';
  * What this round is about: the findings of the review, and after them what the last look at the plan left open.
  * A review that is folded in already does not come back: then only what is open. In groups each has the ones that answer it (`to`):
  * its own round goes to a group, the seams and what stands outside the rounds to every one, a no of the owner to each that changes a screen.
- * What the owner left as it is comes back when they name it now (`back`): then it is open like the rest.
+ * What the owner left as it is (`left`) comes back when they name it now (`back`): then it is open like the rest. They name it by its number, so each has one here that nobody else has:
+ * a line written by hand may hold the number of a finding, and then the number means the finding.
  */
-function roundFindings(top: string, pd: string, P: string, owner: OwnerWord[]): { review: Finding[]; open: Finding[]; /** in groups: a part of the review, whole */ dark: Finding[]; to: Map<string, number[]>; /** the groups that the review read twice */ twice: number[]; back: Fault[] } {
-  const back = leftIn(pd, P).filter((x) => owner.some((o) => o.by === undefined && !o.declined && o.finding === x.id)), waits = planOpen(pd, P);
+function roundFindings(top: string, pd: string, P: string, owner: OwnerWord[]): { review: Finding[]; open: Finding[]; /** in groups: a part of the review, whole */ dark: Finding[]; to: Map<string, number[]>; /** the groups that the review read twice */ twice: number[]; left: Fault[]; back: Fault[] } {
+  const waits = planOpen(pd, P);
   const file = `${pd}/${P}-REVIEWS.md`, saw = lastCommit(top, file);
   // folded in: the ledger of a plan names the commit of this very review; a date or a later commit of the plan proves nothing
-  const past = waits.length + back.length > 0 && saw !== '' && notInGit(top, path.relative(top, file)) === '' && (foldedIn(pd, P) || readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`))));
+  const folded = saw !== '' && notInGit(top, path.relative(top, file)) === '' && (foldedIn(pd, P) || readdirSync(pd).some((f) => PLAN_RE(P).test(f) && ledgerOf(readText(`${pd}/${f}`)).split('\n').some((l) => /^### Round \d+ — /.test(l) && l.endsWith(` ${saw}`))));
   const gs = plannedGroups(readText(`${pd}/${P}${GROUPS_SUFFIX}`)), every = gs.map((g) => g.nr), to = new Map<string, number[]>();
-  const parts = gs.length > 0 && !past ? readRounds(readText(file)) : [];
-  for (const x of parts) for (const f of [...x.findings, ...x.dark]) to.set(f.id, every.filter((nr) => x.part === `group ${nr}` || !every.some((n) => x.part === `group ${n}`)));
-  const review = past ? [] : gs.length > 0 ? parts.flatMap((x) => x.findings) : reviewFindings(readText(file));
-  const from = [...waits, ...back];
+  const said = { parts: gs.length > 0 ? readRounds(readText(file)) : [], one: gs.length > 0 ? [] : reviewFindings(readText(file)) };
   // what is open keeps its number, unless a finding of this review has it: no two with one number
-  const taken = new Set(to.keys()), left = gs.length === 0 ? from : from.map((x) => { const id = freeId(x.id, taken); taken.add(id); return { ...x, id }; });
+  const others = new Set(folded ? [] : [...said.one, ...said.parts.flatMap((x) => [...x.findings, ...x.dark])].map((f) => f.id)), free = (x: Fault): Fault => { const id = freeId(x.id, others); others.add(id); return { ...x, id }; };
+  const open = gs.length === 0 ? waits : waits.map(free);
+  for (const x of open) others.add(x.id);
+  const left = leftIn(pd, P).map(free), back = left.filter((x) => owner.some((o) => o.by === undefined && !o.declined && o.finding === x.id)), from = [...open, ...back];
+  const past = folded && from.length > 0, parts = past ? [] : said.parts;
+  for (const x of parts) for (const f of [...x.findings, ...x.dark]) to.set(f.id, every.filter((nr) => x.part === `group ${nr}` || !every.some((n) => x.part === `group ${n}`)));
+  const review = past ? [] : gs.length > 0 ? parts.flatMap((x) => x.findings) : said.one;
   // the owner's words may name a hole that was left (leftAsAgreed): its text goes along, and in groups the one that left it is asked too
   const holes = leftAsAgreed(pd, P).items;
   const changing = gs.filter((g) => g.plans.some((p) => uiChangingPlans(pd, P).includes(p))).map((g) => g.nr);
   const asked = (words: string): number[] => every.filter((nr) => changing.includes(nr) || holesIn(holes, words).some((h) => gs.find((g) => g.nr === nr)?.plans.includes(`${P}-${h.plan}-PLAN.md`)));
-  for (const x of left) to.set(x.id, x.file === `${P}-${SCREENS_NO}` ? (asked(x.text).length > 0 ? asked(x.text) : every) : [gs.find((g) => g.plans.includes(x.file))?.nr ?? 1]);
-  return { to, back, twice: every.filter((nr) => parts.filter((x) => x.part === `group ${nr}`).length > 1), dark: parts.flatMap((x) => x.dark), review, open: left.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${withHoles(holes, x.text)}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
+  for (const x of from) to.set(x.id, x.file === `${P}-${SCREENS_NO}` ? (asked(x.text).length > 0 ? asked(x.text) : every) : [gs.find((g) => g.plans.includes(x.file))?.nr ?? 1]);
+  return { to, left, back, twice: every.filter((nr) => parts.filter((x) => x.part === `group ${nr}`).length > 1), dark: parts.flatMap((x) => x.dark), review, open: from.map((x) => ({ id: x.id, severity: 'high', text: x.file === `${P}-${SCREENS_NO}` ? `${REFUSED} ${withHoles(holes, x.text)}` : `(left open by the last look at the plan) ${x.text.replace(/^\(left open by the last look at the plan\) /, '')}` })) };
 }
 
 /** what the owner left as it is, in the plans as they are */
@@ -645,7 +649,7 @@ async function plan(a: Args): Promise<number> {
     const now = roundFindings(top, pd, P, a.owner), found = [...now.review, ...now.dark, ...now.open];
     if (a.list) {
       say(findingList(found));
-      for (const x of leftIn(pd, P)) err(`left as it is, as the owner said (--replan --owner "${x.id}: <their words>" takes it back): ${x.id}: ${x.text}\n`);
+      for (const x of now.left) err(`left as it is, as the owner said (--replan --owner "${x.id}: <their words>" takes it back): ${x.id}: ${x.text}\n`);
       return 0;
     }
     for (const o of a.owner) if (!found.some((f) => f.id === o.finding)) usage(`${P}-REVIEWS.md has no finding ${o.finding} (gsdt-plan ${n} --findings lists them)`);
@@ -811,8 +815,8 @@ async function plan(a: Args): Promise<number> {
     const r = a.last ? null : roundFindings(top, pd, P, a.owner), again = r === null ? [] : [...r.review, ...r.dark, ...r.open].map((f) => faultWords(f.text));
     return new Set(!a.replan ? [] : leftIn(pd, P).map((x) => faultWords(x.text)).filter((x) => !again.includes(x)));
   })();
-  /** the number of a fault that stays open: also none that a fault has which the owner left, for they name that one by it */
-  const openNr = (id: string, group: number, open: Finding[]): string => freeId(openId(id, group), new Set([...(a.replan ? leftIn(pd, P) : []), ...open].map((x) => x.id)));
+  /** the number of a fault that stays open: also none that a fault has which the owner left, before or in this very run, for they name that one by it */
+  const openNr = (id: string, group: number, open: Finding[]): string => freeId(openId(id, group), new Set([...(a.replan ? leftIn(pd, P) : []), ...open].map((x) => x.id).concat(a.owner.filter((o) => o.declined).map((o) => o.finding))));
   const news = <T extends { text: string }>(fs: T[]): T[] => fs.filter((f) => {
     const was = leftStill.has(faultWords(f.text));
     if (was) say(`  left as it is, as the owner said: ${f.text}`);
@@ -1294,7 +1298,7 @@ async function plan(a: Args): Promise<number> {
     const inGroups = async ({ groups, tail }: { groups: Group[]; tail: string }): Promise<Made> => {
       const of = groups.length;
       const kept = a.replan ? keptParts(top, pd, P, groups, a.last ? null : whole.basis) : groups.map(() => ({ part: null, was: null }));
-      const given = a.last ? { review: [], open: [], dark: [], to: new Map<string, number[]>(), twice: [], back: [] } : a.replan ? roundFindings(top, pd, P, a.owner) : null;
+      const given = a.last ? { review: [], open: [], dark: [], to: new Map<string, number[]>(), twice: [], left: [], back: [] } : a.replan ? roundFindings(top, pd, P, a.owner) : null;
       const forGroup = (fs: Finding[] | undefined, i: number): Finding[] => (fs ?? []).filter((f) => given?.to.get(f.id)?.includes(i + 1));
       const now = hashOf(JSON.stringify([whole.basis, a.last ? ['last look', was, a.looks] : a.replan ? [was, a.owner, given?.open, ...(a.said.length > 0 ? [a.said] : [])] : 'plan']));
       const key = (i: number): string => hashOf(JSON.stringify([now, groups.slice(0, i + 1)]));
@@ -1768,8 +1772,9 @@ async function plan(a: Args): Promise<number> {
       const mended = new Set([...round.back.map((x) => faultWords(x.text)), ...[...round.review, ...round.dark, ...round.open].filter((f) => data.answers.some((x) => x.finding === f.id && x.real)).map((f) => faultWords(f.text))]);
       keepLeft(files, new Map(readdirSync(pd).filter((f) => PLAN_RE(P).test(f)).sort().map((f) => [f, readText(`${pd}/${f}`)])), said, (x) => mended.has(faultWords(x.text)));
       // the same fault in other words is for a person to see: the builder would read both
-      const still = [...files].flatMap(([f, t]) => leftFaults(f, t)).filter((x) => !said.some((o) => o.fault.id === x.id));
-      if (still.length > 0 && data.answers.some((x) => x.real)) say(`  still left as it is, as the owner said, and the builder reads it so:\n${still.map((x) => `    - ${x.id}: ${x.text}`).join('\n')}\n  Is one of them what this run mended? Then take it back: gsdt-plan ${n} --replan --owner "${still[0]?.id}: mend it"`);
+      const now = [...files].flatMap(([f, t]) => leftFaults(f, t)).map((x) => x.text), still = data.answers.some((x) => x.real) ? round.left.filter((x) => now.includes(x.text)) : [];
+      record.still_left = still;
+      if (still.length > 0) say(`  still left as it is, as the owner said, and the builder reads it so:\n${still.map((x) => `    - ${x.id}: ${x.text}`).join('\n')}\n  Is one of them what this run mended? Then take it back: gsdt-plan ${n} --replan --owner "${still[0]?.id}: mend it"`);
     }
     record.plans = [...files.keys()];
     record.answers = data.answers;

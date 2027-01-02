@@ -520,5 +520,8 @@ require('child_process').spawnSync(${JSON.stringify(`${root}/bin/gsd_run-real`)}
     assert.doesNotMatch(plan(4), /Left as it is/);
     assert.doesNotMatch(three.out, /--seen|only the owner/, three.out);
     assert.match(three.out, /replan: moved_on[\s\S]*▶ last-look…/, 'and it goes on');
+    // the builder may read two orders, and only a person can tell
+    assert.match(three.out, new RegExp(`replan: moved_on[^\\n]*\\n  still left as it is, as you said, and the builder reads it so:\\n    - ${o1}: [^\\n]*still waits[^\\n]*\\n[^\\n]*mended now\\? Then take it back[^\\n]*gsdt-plan 2 --replan --owner "${o1}: mend it"`), three.out);
+    assert.doesNotMatch(two.out, /still left as it is/, 'that run mended nothing else that it could be');
   } finally { p.end(); }
 });
