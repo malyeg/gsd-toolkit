@@ -6,7 +6,7 @@ For the one who runs the six builds. What is tested, and when THIN is good, stan
 
 ## 1. Before the first build
 
-1. **Same gsd-core for all six builds.** Write down `cat ~/.claude/gsd-core/VERSION`. If it changes before the last build, all builds of that plan are made again. Our builder was written from 1.26.0. From that version on, the session that starts a builder pastes gsd-core's long files into its order (about 150,000 letters), so FULL is dearer than in older builds: never compare THIN with an old build, only with the FULL of this test.
+1. **Same gsd-core for all six builds.** Write down `cat ~/.claude/gsd-core/VERSION`. If it changes before the last build, all builds of that plan are made again. Our builder was written from 1.26.0. Its text tells the session that starts a builder to paste gsd-core's long files into the order (about 150,000 letters); in three tries it did not, it only named them. So write down the length of each order, of FULL too: the counter shows it. Never compare THIN with an old build, only with the FULL of this test.
 2. **Three plans**, chosen by what they are, before any result: one mostly server, one mostly a page, one late plan that leans on many. Each alone in its wave, or with the other plans of its wave taken out of both copies.
 3. **For each plan two fresh clones** of the practice project (`git clone`, never a worktree of it), both at the commit that its real build began with, both with the same installed packages. One is FULL, one is THIN. Their folders have neutral names (`a1`, `a2` …); which is which stands only in the key.
 4. **The list of checks and the five faults for each plan** come from a fresh helper that never sees a build: before the first build, in a folder that you do not read.
