@@ -1000,6 +1000,8 @@ function run(argv: string[]): number {
     const waits = repairWaits(repoDir, PD, P, N);
     if (waits) die(waits);
     const open = openItems(PD, P);
+    // the owner's no at the yes is open too, in their words
+    if (open.length === 0 && byGiven) open.push(`the owner said no: ${oneLine(BY)}`);
     if (open.length === 0) die(`nothing is open in ${rel(LOOK_MD)}${reviews ? ` or ${path.basename(PD)}/${P}-UX-AUDIT.md` : ''}: no repair is needed`);
     const list = open.map((x) => `  - ${x}\n`).join('');
     if (!repairRecorded(PD, P)) {

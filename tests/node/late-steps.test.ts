@@ -164,4 +164,10 @@ test('a no to the screens counts as a repair round', () => {
   const p = phase('no');
   late(p);
   assert.match(next(p.wt), /gsdt-ui repair 5 --by "<who: their words>"/);
+  const asked = (...by: string[]) => gsdt('ui', ['repair', '5', '--repo', p.wt, ...by]);
+  assert.notEqual(asked().status, 0, 'nothing is open and nobody said no');
+  const r = asked('--by', 'Mona: the button is too small');
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /Mona: the button is too small/);
+  assert.match(readFileSync(p.f('UI-ROUNDS'), 'utf8'), /^repair: 1 \|.*Mona: the button is too small/m);
 });

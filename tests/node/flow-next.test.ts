@@ -197,9 +197,7 @@ test('walks the order as artifacts appear', () => {
   touch(path.join(PD, '07-REVIEW-FIX.md'));
   assert.equal(step(), 'ui-review', 'code review fixed → visual review');
   write(path.join(PD, '07-UI-REVIEW.md'), '---\ncapture: cap1\n---\n');
-  assert.equal(step(), 'ui-approve', 'visual review complete → owner approval');
-  uiFixApproval(PD, '07');
-  assert.equal(step(), 'validate', 'approval → validate (no VALIDATION.md)');
+  assert.equal(step(), 'validate', 'visual review complete → validate (no VALIDATION.md): the yes waits until secure is done');
   assert.equal(join(vals(out('7', REPO), 'run')), '/gsd-validate-phase 7', '…run= is validate-phase');
   const val = path.join(PD, '07-VALIDATION.md');
   write(val, '---\nphase: 7\nstatus: draft\nnyquist_compliant: false\n---\n\n# Validation\n\n---\n');
