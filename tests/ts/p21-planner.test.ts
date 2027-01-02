@@ -16,7 +16,8 @@ import type { PlanData } from '../../src/planner.ts';
 import { cutLong, cutPlan, trueHeads } from '../../src/plan-cut.ts';
 import { joinParts, checkGroups, groupLimits, groupsFrom, oneAnswer, idsIn, plannedGroups, readGroups, renderGroups } from '../../src/plan-groups.ts';
 import { exampleCoverage } from '../../src/domain.ts';
-import { readWriter } from '../../src/writer-lock.ts';
+import { readWriter, releaseWriter, takeWriter } from '../../src/writer-lock.ts';
+import { procOf } from '../../src/ai-run.ts';
 import { cli as gsdCli, planOpen, wordCount } from '../../src/common.ts';
 import { ROADMAP, REQS, SPEC, FILES, task, plan, good, items, ctx, problems, one, META, LEDGER, UISPEC, uiItems, UI_IDS, proof, screen, stored, uiTask, uiGood, uiProblems, rev, base, three, quiet, PLAN_PKG, world, clean, head, noFinding, KINDS, found, answer, change, agreedScreens, agreedPlan, smallFix, AFTER_NO, forget, reviewed, LATER, reviewedTwo, mend, AT, toCut, bare, later, lastSays, grp, cut, partOf, FITS, seamWorld, text, reviewedScreens, refuses } from './p21-helpers.ts';
 import type { Any, World } from './p21-helpers.ts';
@@ -2288,6 +2289,15 @@ test('gsdt-plan --replan: the owner takes a "leave it" back by its number: the p
   assert.match(x.plan(), /an old name never wins/);
   assert.doesNotMatch(x.plan(), /Left as it is|we live with it/);
   assert.doesNotMatch(r.out, /still left as it is/, 'nothing is');
+  // while somebody works in the worktree, no plan is changed under them
+  const k = leftOne(), held = { XDG_CONFIG_HOME: path.join(path.dirname(k.w.wt), 'held') }, env = { ...process.env, ...held };
+  const lock = takeWriter(k.w.wt, { kind: 'foreman', phase: '2', holder: procOf(process.pid) }, env);
+  const busy = k.w.run(['2', '--replan', '--owner', 'F105: mend it'], [mended1('F105', 'an old name never wins'), noFinding], { ...held, GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
+  assert.equal(busy.rc, 1, busy.out);
+  assert.match(busy.err, /a job still runs here, .*so no "leave it" is taken back now: gsdt-foreman works in this worktree/);
+  assert.equal(busy.calls.length, 0);
+  assert.match(k.plan(), /we live with it/);
+  if (lock.ok) releaseWriter(k.w.wt, lock.token, env);
   // beside a new review too, and a number that nobody left is still refused
   const y = leftOne();
   y.review(4, 'nobody tests ten');
@@ -2329,6 +2339,16 @@ test('gsdt-plan --replan: a left line whose number somebody else has too: the nu
   assert.doesNotMatch(y.plan(), /on Monday —/);
   assert.ok(y.plan().includes(noon), y.plan());
   assert.ok(y.plan().includes(y.line), y.plan());
+  // what a run prints at its end is taken back by that very command: the numbers are the ones after it
+  const c = leftOne();
+  byHand(c, noon, noon.replace('F1: the shop closes at noon', 'F2: the shop opens on Monday'));
+  c.review(5, 'nobody tests ten');
+  const o = c.run(6, [], [all('F1'), noFinding]), says1 = /--owner "(F\d+): mend it"/.exec(o.out)?.[1] as string, line1 = new RegExp(`^\\s+- ${says1}: (.*)$`, 'm').exec(o.out)?.[1] as string;
+  assert.match(o.out, /- F1: the shop closes at noon\n\s+- F2: the shop opens on Monday/);
+  const back = c.run(7, ['--owner', `${says1}: mend it`], [mended1(says1, 'mended after all'), noFinding]);
+  assert.equal(back.rc, 0, back.err + back.out);
+  assert.ok(back.calls[0].stdin.includes(line1), line1);
+  assert.equal(c.plan().includes(`${line1} —`), false, c.plan());
   // a review that is folded in has no finding that waits: the number is the line's own
   const v = leftOne();
   byHand(v, noon);

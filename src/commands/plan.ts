@@ -36,7 +36,7 @@ import { putWhole } from '../foreman-leave.ts';
 import { foldedIn, readRounds } from '../group-review.ts';
 import { DESIGN_NO, uiAgreeState, uiChangingPlans } from '../ui.ts';
 import { gsdVersion } from '../version.ts';
-import { borrowSession } from '../writer-lock.ts';
+import { borrowSession, writerProblem } from '../writer-lock.ts';
 
 export const HELP = `
 gsdt-plan — EXPERIMENTAL: plan one phase, in its phase-<N>-* worktree, when
@@ -666,6 +666,8 @@ async function plan(a: Args): Promise<number> {
   const f0 = flowStep(top, n, a.ui);
   // the owner takes a "leave it" back: nothing is open, so the flow is past the replan, and it may start all the same while nothing is built (below)
   const takesBack = a.replan && !a.last && ['execute', 'last-look'].includes(f0.step) && roundFindings(top, pd, P, a.owner).back.length > 0;
+  const busy = takesBack ? writerProblem(top) : '';
+  if (busy !== '') die(`a job still runs here, and its plan would change under it, so no "leave it" is taken back now: ${busy}`);
   if (f0.step !== want && !takesBack) die(f0.step === '' ? `gsdt-flow-next ${n} gives no step: ${f0.words}` : `gsdt-flow-next ${n} says step=${f0.step}, not step=${want}${f0.step === 'replan' ? ' (add --replan)' : ''}`);
   const lookFile = `${pd}/${P}${LAST_LOOK_SUFFIX}`, asked = a.last && lastLook(pd, P).state === 'ask' ? lastLeft(pd, P).left : [], openLooks = toAsk(asked).map((x) => x.id);
   const given0 = a.looks.length;
@@ -1772,8 +1774,10 @@ async function plan(a: Args): Promise<number> {
       const mended = new Set([...round.back.map((x) => faultWords(x.text)), ...[...round.review, ...round.dark, ...round.open].filter((f) => data.answers.some((x) => x.finding === f.id && x.real)).map((f) => faultWords(f.text))]);
       keepLeft(files, new Map(readdirSync(pd).filter((f) => PLAN_RE(P).test(f)).sort().map((f) => [f, readText(`${pd}/${f}`)])), said, (x) => mended.has(faultWords(x.text)));
       // the same fault in other words is for a person to see: the builder would read both
-      const now = [...files].flatMap(([f, t]) => leftFaults(f, t)).map((x) => x.text), still = data.answers.some((x) => x.real) ? round.left.filter((x) => now.includes(x.text)) : [];
-      record.still_left = still;
+      // with the numbers that the next run knows them by: this review is folded in then, and only what is open has one before them
+      const others = new Set(open.map((x) => x.id)), before = new Set(round.left.map((x) => x.text));
+      const now = [...files].sort(([x], [y]) => (x < y ? -1 : 1)).flatMap(([f, t]) => leftFaults(f, t)).map((x) => { const id = freeId(x.id, others); others.add(id); return { ...x, id }; });
+      const still = data.answers.some((x) => x.real) ? now.filter((x) => before.has(x.text)) : [];
       if (still.length > 0) say(`  still left as it is, as the owner said, and the builder reads it so:\n${still.map((x) => `    - ${x.id}: ${x.text}`).join('\n')}\n  Is one of them what this run mended? Then take it back: gsdt-plan ${n} --replan --owner "${still[0]?.id}: mend it"`);
     }
     record.plans = [...files.keys()];

@@ -46,7 +46,7 @@ becomes its release notes.
   change by `gsdt-plan`. Before, it stood only in the list of answers, or was lost when the plan was written anew.
   You can take it back as long as nothing is built: `gsdt-plan <N> --replan --owner "F105: mend it"`, with the number that `--findings` shows: the one in the plan, or the next free one when a
   finding or another line has that number too. A fault that stays open in the same run gets another number. Its line then leaves the plan. Code cannot tell that a mended finding is the
-  same fault in other words: then `gsdt-plan` and the foreman name what is still left as it is, and how to take it back. When a later look finds the very same fault in the same words, nobody asks you again and no mend is paid.
+  same fault in other words: then `gsdt-plan` names what is still left as it is, and how to take it back. Nothing is taken back while a job still runs in the worktree. When a later look finds the very same fault in the same words, nobody asks you again and no mend is paid.
 - A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.
 - `gsdt-plan --help` now says it as it is: a plan that is too long is cut in two, and only one that cannot be cut is saved whole, with a warning.
 - Still only for a made-up project, and no whole phase in groups has run this way yet.

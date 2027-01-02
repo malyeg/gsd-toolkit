@@ -82,6 +82,7 @@ test('gsdt-plan --replan: what a run leaves open never gets the number of a faul
   const s = w.run(['2', '--replan', '--decline', `${a}: leave it`, '--owner', `${b}: mend it`], [{ out: rev({ answers: [{ finding: a, real: false, how: 'the owner lives with it', task: '' }, { finding: b, real: true, how: 'it rounds up', task: '4.1' }], changes: [{ task: '4.1', edits: [], done: ['it rounds up'] }] }) }, { readers: { together: [looked('a', 0, [C]), looked('b', 0, [C])] } }, mended('F460', 4, 'yet another')], { ...logs(w), GIT_COMMITTER_DATE: '2030-01-04T00:00:00Z' });
   assert.equal(s.rc, 3, s.err + s.out);
   forget();
+  assert.doesNotMatch(s.out, /still left as it is/, 'they said it just now');
   const open = planOpen(w.pd, '02')[0]?.id as string;
   assert.notEqual(open, a);
   const t = w.run(['2', '--replan', '--owner', `${open}: mend it`], [{ out: rev({ answers: [{ finding: open, real: true, how: 'the total is right', task: '4.1' }], changes: [{ task: '4.1', edits: [], done: ['the total is right'] }] }) }, FITS], { ...logs(w), GIT_COMMITTER_DATE: '2030-01-05T00:00:00Z' });
