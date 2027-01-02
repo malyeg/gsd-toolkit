@@ -226,10 +226,11 @@ export function gapRounds(repo: string, dir: string, p: string): number {
   if (fresh.some((x) => isGapPlan(text(`${dir}/${x}`)))) answer();
   return rounds;
 }
+/** how a gap is left out of the phase, on the owner's word only */
+export const LEAVE_GAP = "write the owner's decision into the promise of the plan that made it, save a to-do, then a fresh gsd-verifier checks the phase again and writes the report";
 /** the owner's stop when verification still finds gaps after the allowance, '' before */
 export function gapStop(repo: string, dir: string, p: string, n: string): string {
   if (gapRounds(repo, dir, p) < ROUND_LIMIT) return '';
   return `${ROUND_LIMIT} gap rounds are used and ${p}-VERIFICATION.md still reports gaps. Change nothing. Show the owner each gap in plain words with your pick. `
-    + `One more round: /gsd-plan-phase ${n} --gaps, then /gsd-execute-phase ${n} --gaps-only. Leave it out of this phase: write the owner's decision into the promise of the plan that made it, save a to-do, `
-    + `then a fresh gsd-verifier checks the phase again and writes the report. Only on the owner's word; nobody edits the report's status`;
+    + `One more round: /gsd-plan-phase ${n} --gaps, then /gsd-execute-phase ${n} --gaps-only. Leave it out of this phase: ${LEAVE_GAP}. Only on the owner's word; nobody edits the report's status`;
 }

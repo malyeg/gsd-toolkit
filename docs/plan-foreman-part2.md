@@ -88,6 +88,30 @@ with the id of an answer, and the owner sees it again with the screens.
 `gaps` writes new plans. The owner's answer to the review of the first plans goes on
 holding: they were not asked about other plans.
 
+### Rounds of one gap
+
+A job of `gaps` that mends and checks by itself writes no new plan, so the limit on gap
+plans never saw it: in a practice run one job went round six times. Now a round is counted
+when the code changed and a new `<P>-VERIFICATION.md` came after it, whoever made it: a job
+by itself, or a gap plan that was built (`src/gap-rounds.ts`). There are two rounds, over
+all gaps jobs since the owner last answered about them; "one more round" gives one. A gap
+that the report calls closed is over, and a later one is counted anew.
+
+The job reads the rule at its start and ends by itself. The watcher is the net: it writes
+down each look, and five minutes after the last round it ends a job that still runs. What is
+half done stays in the worktree; the foreman commits none of it and throws none away. Then
+the foreman asks one question: what was mended, what is open, what is not committed, and one
+more round or leave it out. A mend after a check that found no gap is asked about too, and
+the question says that the check had passed.
+
+What code cannot see:
+
+- a check that is only told and writes no new report;
+- a hole that the report does not call a gap: it counts only when the app is changed again;
+- a change of only tests after the last report: it ends no job;
+- whether a mend was a good one;
+- rounds in other jobs: a verifier or a mending job is not counted, only `gaps`.
+
 ### The report
 
 Time, tries, money for each job, waiting, the questions with their answers, and **what was not

@@ -111,7 +111,7 @@ export async function watchJob(dir: string): Promise<number> {
   setHelpers(ask.top, ask.token, [me, ...left]);
   const missing = end.code === 126 || end.code === 127;
   const how = end.startError !== '' || missing ? 'no-start' : end.timedOut ? 'limit' : silent ? 'silent' : round ? 'rounds' : 'ended';
-  return over({ how, code: end.code, ms: end.ms, helpers: helpers.length, left, why: missing ? `${ask.cmd} could not be started (exit ${end.code})` : end.startError + unknown });
+  return over({ how, code: end.code, ms: end.ms, helpers: helpers.length, left, why: missing ? `${ask.cmd} could not be started (exit ${end.code})` : how === 'rounds' ? `it was ended: it went on after its last round of mending a gap${unknown}` : end.startError + unknown });
 }
 
 export async function startJob(dir: string, ask: JobAsk): Promise<Proc> {
