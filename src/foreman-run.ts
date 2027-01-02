@@ -9,7 +9,7 @@ import { acceptRoomWall } from './accept.ts';
 import { Awake, mayLive, procOf } from './ai-run.ts';
 import type { Proc } from './ai-run.ts';
 import { flowNext } from './commands/flow-next.ts';
-import { NOT_ADDED, lastLeft, toAsk } from './last-look.ts';
+import { NOT_ADDED, NOT_KEPT, lastLeft, lastLookSaid, toAsk, unsureWords } from './last-look.ts';
 import { base, chomp, confGet, findMain, git, isDir, isFile, leftAsAgreed, lf, phaseDir, openNo, planOpen, plansHash, SCREENS_NO } from './common.ts';
 import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSinceYes, uiReviewProblem, uiAgree, uiPlanChangesDigest, uiScreensAnswer, uiYesKept } from './ui.ts';
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
@@ -297,7 +297,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       if (((cut?.kind === 'replan' && confGet(main, 'planner') === 'gsdt') || cut?.kind === 'last-look') && cut.result === 'failed' && !clean(pd)) halt(`the planner was cut off, and ${path.relative(top, pd)} has changes that are not committed: look at them (git status), undo or commit them, then start again`);
       const review = isFile(`${pd}/${p}-REVIEWS.md`) ? createHash('sha256').update(readFileSync(`${pd}/${p}-REVIEWS.md`)).digest('hex') : '';
       const about = aboutHash(pd);
-      if (!isFile(`${dir}/first.json`)) publish(`${dir}/first.json`, { review, about, hand: step === 'execute' || step === 'last-look' ? foldedByHand() : step === 'replan' && planOpen(pd, p).length > 0 && reviewIn(top, pd, p) });
+      if (!isFile(`${dir}/first.json`)) publish(`${dir}/first.json`, { review, about, hand: step === 'replan' ? planOpen(pd, p).length > 0 && reviewIn(top, pd, p) : step !== 'review' && foldedByHand() }); // also when it first runs in the middle of the build
       const first = readJson<{ review: string; about: string; hand: boolean }>(`${dir}/first.json`);
       const saved = readJson<Answered>(givenFile);
       const given = saved !== null && saved.review === review && saved.about === about ? saved : null;
@@ -613,19 +613,13 @@ async function runPhase(o: RunAsk): Promise<number> {
         findings = list.ids;
       }
       // brave builds it, and the list before the merge names it; careful asks once
-      if (kind === 'execute' && levelNow() === 'careful') {
-        const duties = lastLeft(pd, p).left.filter((x) => x.screen === undefined), left1 = 'last-look-left', put = sets(dir).filter((s) => s.step === left1 && closedWhy(dir, s.id) === null).at(-1), more = duties.length > 1;
-        if (duties.length > 0 && builtPlans(pd, p).done === 0) {
-          const told = (put?.questions ?? []).flatMap((q) => answerOf(dir, q.id) ?? []).at(-1);
-          if (told === undefined || told.choice === 0) {
-            if (!(await owner(put !== undefined && told === undefined ? put : save(left1, [{ text: `The last look at all plans found ${more ? `${duties.length} clashes` : 'a clash'} that its mends did not surely close. ${duties.map((x) => `${x.id}, plan ${x.plan}: ${x.what} ${x.test === '' ? `No test can show it, a person looks: ${x.hand}` : `The test for it: ${x.test}`}.`).join(' ')} Do we build now?${told === undefined ? '' : ` You said: "${told.words}". Please answer 1 or 2: words alone cannot settle this one.`}`, findings: [], options: [{ label: 'Build it with the test', effect: 'the plan has it as a must: the test is written first and has to go green; what no test shows stands in the list before the merge', leaves_out: [] }, { label: 'Stop here', effect: `nothing is built. You may change the plan by hand; ${NEW_REVIEW}`, leaves_out: [] }], recommended: 1 }])))) return 3;
-            continue;
-          }
-          if (told.choice === 2) {
-            closeSet(dir, (put as QuestionSet).id, 'used'); // the next start asks again
-            halt(`you said stop before the build, because of ${duties.map((x) => x.id).join(', ')} in ${p}-LAST-LOOK.md. ${HAND_WORDS}`);
-          }
-        }
+      if (kind === 'execute' && levelNow() === 'careful' && builtPlans(pd, p).done === 0) {
+        const { look, unsure } = lastLookSaid(pd, p), duties = lastLeft(pd, p).left.filter((x) => x.screen === undefined), more = duties.length > 1;
+        const none = look === 'skipped' ? `nobody could look: ${NOT_KEPT}` : unsure === 'not looked at' ? unsureWords(unsure) : '';
+        const go = (none === '' ? null : await beforeBuild('last-look-none', `The last look before the build did not hold all plans of phase ${n} beside each other: ${none}. So it is not known whether two plans contradict each other. Do we build now?`, { label: 'Build it without that look', effect: 'that nobody looked stands in the list before the merge' }, 'nobody looked at all plans together'))
+          ?? (duties.length === 0 ? null : await beforeBuild('last-look-left', `The last look at all plans found ${more ? `${duties.length} clashes` : 'a clash'} that its mends did not surely close. ${duties.map((x) => `${x.id}, plan ${x.plan}: ${x.what} ${x.test === '' ? `No test can show it, a person looks: ${x.hand}` : `The test for it: ${x.test}`}.`).join(' ')} Do we build now?`, { label: 'Build it with the test', effect: 'the plan has it as a must: the test is written first and has to go green; what no test shows stands in the list before the merge' }, `of ${duties.map((x) => x.id).join(', ')} in ${p}-LAST-LOOK.md`));
+        if (go === 'ends') return 3;
+        if (go === 'again') continue;
       }
       if (kind === 'execute') tellHoles();
       const no = recs.at(-1)?.refused ?? '';
@@ -633,6 +627,17 @@ async function runPhase(o: RunAsk): Promise<number> {
       const points = kind !== 'replan' ? [] : (now?.decided ?? []).map((d) => `- ${d.id}: ${didWords(d)} (the finding: ${notOwner(d.name)})`);
       await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids + (kind === 'execute' && wave !== '' ? `\n\nOnly wave ${wave} is built now: /gsd-execute-phase ${n} --wave ${wave}. The plans after it wait for a mend: end when the plans of this wave have their SUMMARY.` : ''), ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity, parts } : undefined);
     }
+  }
+
+  /** "Build it, or stop here?", asked once; null = the owner said build it */
+  async function beforeBuild(step: string, text: string, build: { label: string; effect: string }, why: string): Promise<'ends' | 'again' | null> {
+    const put = sets(dir).filter((s) => s.step === step && closedWhy(dir, s.id) === null).at(-1), told = (put?.questions ?? []).flatMap((q) => answerOf(dir, q.id) ?? []).at(-1);
+    if (told?.choice === 1) return null;
+    if (put !== undefined && told?.choice === 2) {
+      closeSet(dir, put.id, 'used'); // the next start asks again
+      halt(`you said stop before the build, because ${why}. ${HAND_WORDS}`);
+    }
+    return (await owner(put !== undefined && told === undefined ? put : save(step, [{ text: `${text}${told === undefined ? '' : ` You said: "${told.words}". Please answer 1 or 2: words alone cannot settle this one.`}`, findings: [], options: [{ ...build, leaves_out: [] }, { label: 'Stop here', effect: `nothing is built. You may change the plan by hand; ${NEW_REVIEW}`, leaves_out: [] }], recommended: 1 }]))) ? 'again' : 'ends';
   }
 
   /** What the plan left as the agreed screens say (leftAsAgreed). It is told where the owner is spoken to anyway, and nothing waits for it. */

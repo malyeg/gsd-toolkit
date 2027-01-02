@@ -156,7 +156,7 @@ export function decide(f: Facts): Next {
   if (needsYes && !said && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
   if (f.blocked === true && f.faults === undefined) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if ((f.unsaid ?? 0) >= LIMITS.unsaid) return { do: 'stuck', why: 'the reviewer was asked twice, and does not say of each plan that it read it and what it found there' };
-  if (needsYes && !said && (f.nothing ?? 0) >= LIMITS.nothing) return { do: 'stuck', why: 'the findings were checked twice, and both times there was nothing to ask you. But no answer to this review is known here, and without one nothing is built' };
+  if (needsYes && !said && (f.nothing ?? 0) >= LIMITS.nothing) return { do: 'stuck', why: 'the findings were checked twice, and both times there was nothing to ask you. But no answer to this review is known here, and without one nothing is built. You can say in your words what you want: for example "ask me about every finding", or what you decided before; the next check gets them and asks you' };
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
   if (f.step === 'approve' && f.sheetReady === true && f.saidNo !== true) return { do: 'approve', why: 'the owner reads the requirements' };

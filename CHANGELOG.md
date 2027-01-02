@@ -29,9 +29,12 @@ becomes its release notes.
   after `--seen` it stands open in the plan again. When somebody changed or removed that plan in between,
   nothing is put back: you are asked once about each fault, "mend it" or "it is closed". Your answer is kept, and with "mend it" you are not asked a second time before the planner runs.
 - A review that you had worked in by hand stays worked in when the last look before the build mends a plan. Before, the foreman forgot it, paid up to three checks of old findings and asked about them.
+  The same when the foreman is started for the first time in the middle of the build.
 - When the check of the findings says twice that there is nothing to ask, the foreman stops with that reason. Before, it paid a third one.
 - With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
   Its plans are also still looked at as a whole before the build. Before, that look was skipped, for the plan counted as changed by hand.
+- When nobody could look at all plans of a phase together right before the build, a careful phase asks you first and says why. A brave phase goes on, and it stands in the list
+  before the merge, as before.
 - What you left as it is in a plan always stands in that plan, so its builder reads it: also when a planner mended another fault in the same run, and after each later
   change by `gsdt-plan`. Before, it stood only in the list of answers, or was lost when the plan was written anew.
 - A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.

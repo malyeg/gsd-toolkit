@@ -930,6 +930,17 @@ it('a check of the findings that has nothing to ask is made once more, not a thi
   assert.equal(r.rc, 3, r.out + r.err);
   assert.match(r.out, /checked twice, and both times there was nothing to ask you\. But no answer to this review is known here[\s\S]*Last words: all good/);
   assert.deepEqual(kinds(w).filter((k) => ['prepare', 'replan', 'execute'].includes(k)), ['prepare', 'prepare']);
+  // the text says what they can do, and their words lead on: the next check gets them, and its question is asked
+  assert.match(r.out, /You can say in your words what you want: for example "ask me about every finding"[^\n]*the next check gets them/);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', 'ask me about every finding');
+  w.ways({});
+  const next = await w.run('1', '--no-wait');
+  assert.equal(next.rc, 3, next.out + next.err);
+  assert.match(w.calls().filter((c) => c.kind === 'prepare').at(-1)?.ask ?? '', /The owner's answer: ask me about every finding/);
+  assert.match(next.out, /answer 1-replan-/);
+  await w.run('answer', ID.exec(next.out)?.[1] ?? '', '1');
+  await w.run('1', '--no-wait');
+  assert.ok(kinds(w).includes('replan'), kinds(w).join(' '));
 });
 
 it('stuck, and the owner answers in words: it goes on and the next job gets them; the word "stop" is the option Stop', async (w) => {
@@ -1374,6 +1385,47 @@ for (const brave of [true, false]) it(`what the last look left as a must-have: $
   const two = await w.run('1', '--no-wait');
   assert.equal(kinds(w)[0], 'execute', two.out + two.err);
   assert.doesNotMatch(two.out, /waits for a refusal[^\n]*\n[\s\S]*Build it with the test/, 'asked once');
+});
+
+for (const [look, unsure, why] of [['skipped', '', /the plans are not kept as data on this computer/], ['done', 'not looked at', /a reader gave no answer that can be used/], ['done', 'not known', null]] as const) for (const brave of [true, false]) it(`nobody looked at all plans together (${look}${unsure === '' ? '' : `, ${unsure}`}), ${brave ? 'brave: it is built' : why === null ? 'careful: a log that cannot be read is no question' : 'careful: the owner is asked once before the build, with the reason'}`, async (w) => {
+  const pd = heldFinding(w);
+  if (brave) writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'level: brave — all five lines of the sheet say no\nknown: -\n');
+  writeFileSync(`${pd}/01-LAST-LOOK.md`, lastLookText('01', look, plansHash(pd, '01'), [], unsure));
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'no look');
+  w.ways({ execute: byWave(w) });
+  const one = await w.run('1', '--no-wait'), ids = allIds(one.out);
+  if (brave || why === null) {
+    assert.equal(kinds(w)[0], 'execute', one.out + one.err);
+    return assert.ok(!readdirSync(`${w.state()}/questions`).some((f) => f.includes('last-look')));
+  }
+  assert.deepEqual([one.rc, ids.length, kinds(w)], [3, 1, []], one.out + one.err);
+  assert.match(one.out, why);
+  assert.match(one.out, /1\. Build it without that look \(recommended\)[\s\S]*2\. Stop here/);
+  await w.run('answer', ids[0] as string, 'hm');
+  const two = await w.run('1', '--no-wait'), again = allIds(two.out).filter((x) => !ids.includes(x));
+  assert.match(two.out, /You said: "hm"\. Please answer 1 or 2/);
+  await w.run('answer', again[0] as string, '2');
+  const stop = await w.run('1', '--no-wait');
+  assert.match(stop.err, /you said stop before the build, because nobody looked at all plans together/, stop.out + stop.err);
+  assert.deepEqual(kinds(w), []);
+  const last = allIds((await w.run('1', '--no-wait')).out).filter((x) => ![...ids, ...again].includes(x));
+  await w.run('answer', last[0] as string, '1');
+  const go = await w.run('1', '--no-wait');
+  assert.equal(kinds(w)[0], 'execute', go.out + go.err);
+  assert.equal(readdirSync(`${w.state()}/questions`).filter((f) => f.includes('last-look')).length, 3, 'and never again');
+});
+
+it('nobody looked at all plans together, and a plan is built already: it is too late to ask', async (w) => {
+  const pd = heldFinding(w);
+  writeFileSync(`${pd}/01-LAST-LOOK.md`, lastLookText('01', 'skipped', plansHash(pd, '01'), []));
+  writeFileSync(`${pd}/01-01-SUMMARY.md`, '---\nphase: 01\nplan: 01\n---\ndone\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'one is built');
+  w.ways({ execute: byWave(w), design: `${w.does('looks', `${LOOKS}else if(/The draft stays/.test(fs.readFileSync(f('02-PLAN.md'),'utf8'))){fs.writeFileSync(R,t.replace(/before group 2 \\| owner.*$/m,'fixed | tried again: the draft stays'));done()}`)}!`, gaps: w.does('mend', "fs.appendFileSync(f('02-PLAN.md'),'\\nThe draft stays.\\n');done()") });
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!/all plans of phase 1 beside each other/.test(r.out), r.out + r.err);
+  assert.ok(kinds(w).includes('execute'), `the work goes on: ${kinds(w).join(' ')}`);
 });
 
 it('the turn of the group, and nobody mends it: the run stops there and says why, the group is not built', async (w) => {
