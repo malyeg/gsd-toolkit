@@ -54,7 +54,7 @@ pictures; `gsdt-ui look <N>` lists what to answer for every picture and job —
 open each one and write what you saw. A color or font that is not on the
 style page is a finding (C11). Then `gsdt-accept run <N>`: the reviewer, who
 never saw the code, tests the screens against what was agreed (the owner
-test); verify work asks the user only its unclear lines. After the code review, show the user the sheet
+test); verify work asks the user only its unclear lines. Last, after validate and secure, show the user the sheet
 (`gsdt-ui sheet <N>`) and run `gsdt-ui approve <N>` only after their yes. Never waive a finding or
 skip a step without asking. `gsdt-flow-next` asks for each step (`ui_gates` in
 `.gsd.conf`).
@@ -199,7 +199,7 @@ pictures; `gsdt-ui look <N>` lists what to answer for every picture and job —
 open each one and write what you saw. A color or font that is not on the
 style page is a finding (C11). Then `gsdt-accept run <N>`: the reviewer, who
 never saw the code, tests the screens against what was agreed (the owner
-test); verify work asks the user only its unclear lines. After the code review, show the user the sheet
+test); verify work asks the user only its unclear lines. Last, after validate and secure, show the user the sheet
 (`gsdt-ui sheet <N>`) and run `gsdt-ui approve <N>` only after their yes. Never waive a finding or
 skip a step without asking. `gsdt-flow-next` asks for each step (`ui_gates` in
 `.gsd.conf`).
@@ -281,7 +281,7 @@ pictures; `gsdt-ui look <N>` lists what to answer for every picture and job —
 open each one and write what you saw. A color or font that is not on the
 style page is a finding (C11). Then `gsdt-accept run <N>`: the reviewer, who
 never saw the code, tests the screens against what was agreed (the owner
-test); verify work asks the user only its unclear lines. After the code review, show the user the sheet
+test); verify work asks the user only its unclear lines. Last, after validate and secure, show the user the sheet
 (`gsdt-ui sheet <N>`) and run `gsdt-ui approve <N>` only after their yes. Never waive a finding or
 skip a step without asking. `gsdt-flow-next` asks for each step (`ui_gates` in
 `.gsd.conf`).
