@@ -1052,6 +1052,12 @@ it('verify-work adds a gap plan, the build makes it, and so on: after six rounds
   const at = `${w.state()}/questions`, old = readdirSync(at).find((x) => /stuck-/.test(x)) as string;
   writeFileSync(`${at}/${old}`, readFileSync(`${at}/${old}`, 'utf8').replace(/"step": *"stuck-[a-z-]+"/, '"step": "stuck-gaps"'));
   rounds('ui-look', 'mend');
+  // a stop that was answered with "Stop" says nothing of another try
+  const said = `${w.state()}/answers/${ID.exec(r.out)?.[1] ?? ''}.json`, yes = readFileSync(said, 'utf8');
+  writeFileSync(said, yes.replace(/"choice": *1/, '"choice": 2'));
+  assert.doesNotMatch((await w.run('1', '--no-wait')).out, /This is stop/);
+  for (const x of readdirSync(at).filter((y) => /stuck-/.test(y) && y !== old)) rmSync(`${at}/${x}`);
+  writeFileSync(said, yes);
   const two = await w.run('1', '--no-wait');
   assert.match(two.out, /6 rounds of the same jobs[^\n]*ui-look \(6 times\), mend \(6 times\)[^\n]*This is stop 2 of this kind/, two.out + two.err);
   assert.match(two.out, /2\. Stop \(recommended\)/);

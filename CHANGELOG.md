@@ -40,7 +40,8 @@ becomes its release notes.
 - When a plan changes the agreed screens, one step writes the change into the screen words and has a fresh helper review it. Before, one job wrote it and ended, and a second one
   reviewed it. You are asked for your yes after that, as before.
 - When your own words about the screens plainly leave a finding again that you left before ("leave UX-6 as it is"), the foreman no longer asks what holds now: your word stands. "Mend UX-6" is
-  done without a question too. In doubt it still asks, shows both of your sentences, and recommends "Leave it, as you said". Before, it recommended to mend it, against your word.
+  done without a question too. Only an answer made of such short sentences counts; with anything else beside them it asks, shows both of your answers, and recommends what your newest
+  sentence about that finding says. Before, it always recommended to mend it.
 - The question about the screens names a serious fault that was left for later on a line of its own, above the small ones, with what goes wrong for the user.
 - A job of the foreman that was cut off no longer stands there with the price "unknown": it is guessed from what the job read and what finished jobs of the same model cost, and says so
   ("about $29.00 (cut)"). Codex tells no price, so that one stays unknown.

@@ -15,7 +15,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mayWait } from '../../src/design-review.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
 import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, spentOf, triesOf, yesesOf } from '../../src/foreman.ts';
-import { beforeGroup, withGroup, leftNamed, plainWord, onlyLeaves, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
+import { beforeGroup, withGroup, leftNamed, plainWord, leansLeave, onlyLeaves, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, LEFT_SAYS, beforeLeft, keepLeft, leftLine, leftLines, leftText, withLeft, openAsks, reviewIn, sinceAsked, twice, reopened } from '../../src/foreman-open.ts';
 import { PLAN_OPEN, PLAN_OPEN_SAYS, planOpen } from '../../src/common.ts';
@@ -832,6 +832,7 @@ test('the price of a job that was cut: guessed from what its stream shows and wh
   const t = numbers('/nowhere', [...done, cut]);
   assert.match(t, /004-execute \|.*\| about \$20\.00 \(cut\) \|/, 'the price in the middle');
   assert.match(t, /cost about \$23\.00 \(estimate\)/);
+  assert.match(numbers('/nowhere', [...done, { ...cut, used: { big: 10e6, '<synthetic>': 0 } }]), /about \$20\.00 \(cut\)/, 'a message of no model costs nothing');
   assert.match(numbers('/nowhere', [cut]), /\| unknown \| unknown \|[\s\S]*cost at least \$0\.00/, 'no finished job tells a price');
   assert.match(numbers('/nowhere', [...done, { ...cut, used: { big: 10e6, other: 1 } }]), /004-execute \|.*\| unknown \| unknown/, 'nor for a part of it');
   assert.match(numbers('/nowhere', [...done, cut, rec({ id: '005-review', cost: null })]), /005-review.*unknown[\s\S]*cost at least about \$23\.00/);
@@ -1544,24 +1545,29 @@ test('a review commit is named with 7 signs or more, whatever git is set to', ()
   }
 });
 
-test('plainWord: only a known short form about one finding is an answer; in doubt the owner is asked', () => {
+test('plainWord: every sentence of the answer is a known short form, or the owner is asked', () => {
   const f: Finding = { file: '01-UX-AUDIT.md', key: 'UX-6', text: 'x' }, look: Finding = { file: '01-UI-LOOK.md', key: 'R4 /visits 375', text: 'x' };
-  for (const t of ['leave UX-6 as it is', 'Leave ux-6.', 'Please leave UX-6 alone!', 'UX-6 stays as it is', 'UX-6 can stay', 'keep UX-6 as it is', 'The pages are right. Leave UX-6 as it is; the title is too small', 'Leave UX-6 as I said\nMake the title bigger']) assert.equal(plainWord(t, f, true), 'leave', t);
-  for (const t of ['mend UX-6', 'Mend UX-6 after all.', 'please fix UX-6 now', 'The title is too small. Mend UX-6 too']) assert.equal(plainWord(t, f, true), 'mend', t);
-  for (const t of [
-    'leave UX-6 as it is, mend UX-1 now', 'mend UX-1 and UX-6', 'leave UX-6 as it is, but make the title bigger', 'leave UX-6 as it is unless it is quick', 'leave UX-6 until the next phase', 'Leave UX-6 as it is?', 'Shall I leave it? Leave UX-6 as it is',
-    'Leave UX-6 as it is. No, mend it', 'Leave UX-6 as it is. But the total is wrong', 'Leave UX-6 as it is. Mend UX-6', 'Leave UX-6 as it is. UX-6 hurts', 'Mend UX-6. Wait', 'Mend UX-6. Leave them all', 'UX-6 is fine', 'do not mend UX-6', "don't leave UX-6 as it is", 'UX-6', 'mend UX-66', 'the rest waits',
-    'اترك UX-6 كما هو', 'Leave UX-6 as it is. لا', 'leave UX-6 as it is for now', 'If you can, mend UX-6', 'Mend UX-6. Except on the phone',
-  ]) assert.equal(plainWord(t, f, true), '', t);
-  // a rule that is bad on more than one page: only with its place
+  for (const t of ['leave UX-6 as it is', 'Leave ux-6.', 'Please leave UX-6 alone!', 'UX-6 stays as it is', 'UX-6 can stay', 'keep UX-6 as it is', 'The pages are right. Leave UX-6 as it is. Mend UX-1 now', 'Ok. Leave UX-6 as I said.\nThanks', 'The screens are fine; leave UX-6\nas it is']) assert.equal(plainWord(t, f, true), 'leave', t);
+  for (const t of ['mend UX-6', 'Mend UX-6 after all.', 'please fix UX-6 now', 'Leave UX-1 as it is. Mend UX-6 too']) assert.equal(plainWord(t, f, true), 'mend', t);
+  const unsure = [
+    'the pages are right, leave UX-6 as it is, mend UX-1 now, the rest waits', 'Leave UX-6 as it is. Nope, mend', 'Leave UX-6 as it is. On second thought, mend', 'Leave UX-6 as it is. Just kidding, please fix', 'Leave UX-6 as it is. Correction: mend', 'Dont\nleave UX-6 as it is', 'I refuse to\nleave UX-6 as it is',
+    'You asked:\nUX-6 stays as it is\nI disagree, the date is hidden', 'UX-6 stays. Nobody mended the date', 'Leave UX-6 as it is. la2, salla7', 'Mend UX-6. Nope, leave', 'Leave UX-6 as it is. Leave UX-6 as it is', 'Leave UX-6 as it is. Make the title bigger',
+    'mend UX-1 and UX-6', 'leave UX-6 as it is, but make the title bigger', 'leave UX-6 until the next phase', 'Leave UX-6 as it is?', 'Leave UX-6 as it is. Mend UX-6', 'Mend UX-6. Wait', 'UX-6 is fine', 'do not mend UX-6', "don't leave UX-6 as it is", 'UX-6', 'mend UX-66', 'Ok', '', ' . ', 'اترك UX-6 كما هو', 'Leave UX-6 as it is. لا', 'mend UX-6 in 2', 'If you can, mend UX-6',
+  ];
+  for (const t of unsure) assert.equal(plainWord(t, f, true), '', t);
+  // a number that more than one line has: only with its place
+  assert.equal(plainWord('mend UX-6', f, false), '');
   assert.equal(plainWord('mend R4', look, false), '');
   assert.equal(plainWord('mend R4', look, true), 'mend');
   assert.equal(plainWord('mend R4 /visits 375px', look, false), 'mend');
   assert.equal(plainWord('Leave R4 /visits 375 as it is', look, false), 'leave');
-  assert.equal(onlyLeaves('Leave UX-6 as it is. R4 stays', [{ f, alone: true }, { f: look, alone: true }]), true);
-  assert.equal(onlyLeaves('Leave UX-6 as it is. The title is too small', [{ f, alone: true }]), false);
-  assert.equal(onlyLeaves('Mend UX-6', [{ f, alone: true }]), false);
-  assert.equal(onlyLeaves(' . ', [{ f, alone: true }]), false);
+  assert.equal(plainWord('Leave R4 /visits 1440 as it is', look, true), '');
+  const both = [{ f, alone: true }, { f: look, alone: true }];
+  assert.equal(onlyLeaves('Leave UX-6 as it is. R4 stays. Thanks', both), true);
+  for (const t of ['Leave UX-6 as it is. Make the title bigger', 'Mend UX-6', 'Leave UX-6. Mend R4', 'Leave UX-6. Leave UX-7', 'Ok', '']) assert.equal(onlyLeaves(t, both), false, t);
+  // what is recommended when it asks: only the part that names it counts
+  for (const t of [unsure[0] as string, 'leave UX-6 as it is, but make the title bigger', 'UX-6 stays. Nobody mended the date', 'Mend UX-1 and leave UX-6']) assert.equal(leansLeave(t, f), true, t);
+  for (const t of ['mend UX-1 and UX-6', 'Not yet. ux-6: mend it after all', "don't leave UX-6 as it is", 'Dont\nleave UX-6 as it is', 'UX-6 is fine', 'do not keep UX-6', 'Leave UX-6. Mend UX-6', 'leave UX-66, UX-6 hurts']) assert.equal(leansLeave(t, f), false, t);
 });
 
 test('mendChoices: a choice for each finding that stands as left, by report, number and text; only that one is taken back, Windows line ends stay', () => {

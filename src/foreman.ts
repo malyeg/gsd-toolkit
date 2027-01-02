@@ -305,6 +305,6 @@ export function spentOf(ev: object[], last: object | undefined): Spent {
 }
 /** The price of a cut job, from the rate in the middle of each model; null = a model in it has none. */
 export function guessedCost(used: Record<string, number>, jobs: Spent[]): number | null {
-  const parts = Object.entries(used).map(([model, n]) => { const all = jobs.flatMap((j) => j.rates?.[model] ?? []).sort((a, b) => a - b); return all.length === 0 ? null : n * (all[Math.floor((all.length - 1) / 2)] as number); });
+  const parts = Object.entries(used).filter(([, n]) => n > 0).map(([model, n]) => { const all = jobs.flatMap((j) => j.rates?.[model] ?? []).sort((a, b) => a - b); return all.length === 0 ? null : n * (all[Math.floor((all.length - 1) / 2)] as number); });
   return parts.includes(null) ? null : (parts as number[]).reduce((t, x) => t + x, 0);
 }

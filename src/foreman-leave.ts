@@ -202,31 +202,37 @@ export function leftNamed(pd: string, p: string, words?: string): Finding[] {
   return [...lines.map((x) => findingOf(path.basename(look), t, keyOf(x))),
     ...exceptionRows(rows).map((l) => cellsOf(l)[0] as string).filter((k) => !CODE.test(k) && says(k)).map((k) => findingOf(path.basename(audit), rows, k))].filter((f) => typeof f !== 'string');
 }
-const sentences = (words: string): string[] => words.split(/[.!;]+(?=\s|$)|\n/).map((x) => x.trim()).filter((x) => x !== '');
-/** Another sentence that takes a plain one back, or may do so: then it is no plain word any more */
-const TURNS = /[?]|n['’]t\b|\b(?:but|unless|except|until|till|if|it|that|this|them|these|those|both|all|everything|no|not|never|wait|sorry|actually|instead|rather|only|maybe)\b/i;
-const esc = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** this sentence names the finding, or may turn what another one says of it */
-const turns = (x: string, f: Finding): boolean => TURNS.test(x) || /[^\x20-\x7e‘’“”–—…]/.test(x) || new RegExp(`(?<![\\w-])${esc(f.key.split(' ')[0] as string)}(?![\\w-])`, 'i').test(x);
-/** What of these words is about the finding, for the question: the rest goes to one job only, and a question is told to all after it. */
-export const aboutIt = (words: string, f: Finding): string => sentences(words).filter((x) => turns(x, f)).join('. ');
+// a line without a stop at its end goes on in the next one: "Dont", and "leave UX-6" below it, are one sentence
+const sentences = (words: string): string[] => words.replace(/([^.!;\s])[^\S\n]*\n\s*/g, '$1 ').split(/[.!;]+(?=\s|$)/).map((x) => x.trim()).filter((x) => x !== '');
+// the only sentences code understands. Nothing is added here for a word more: what is not known is asked about
+const NAME = '([A-Z]+-?\\d+)(?: (\\S+ \\d+)(?:px)?)?';
+const LEAVE = new RegExp(`^(?:(?:please )?leave ${NAME}(?: (?:as it is|as is|alone|as I said))?|(?:please )?keep ${NAME} (?:as it is|as is)|${NAME} (?:stays|can stay|may stay)(?: (?:as it is|as is))?)$`, 'i');
+const MEND = new RegExp(`^(?:please )?(?:mend|fix) ${NAME}(?: (?:now|too|after all))?$`, 'i');
+const NOTHING = /^(?:yes|ok|thanks|the (?:pages|screens) are (?:right|fine))$/i; // says nothing about a finding
+type Plain = { word: 'leave' | 'mend'; id: string; place: string };
+/** What an answer in the owner's words says, when each of its sentences is a known one and no finding stands in two of them; else null. */
+function plainly(words: string): Plain[] | null {
+  const all = sentences(words).filter((x) => !NOTHING.test(x)).map((x): Plain | null => {
+    const word = LEAVE.test(x) ? 'leave' : 'mend', m = (LEAVE.exec(x) ?? MEND.exec(x))?.slice(1).filter((y) => y !== undefined);
+    return m === undefined ? null : { word, id: (m[0] as string).toUpperCase(), place: m[1] ?? '' };
+  });
+  return all.includes(null) || new Set(all.map((x) => x?.id)).size < all.length ? null : (all as Plain[]);
+}
 /**
- * What the owner's own words say of a finding they left before, when they say it plainly: a whole sentence in one of a few known short
- * forms, about this one only, and no other sentence names it or may take it back. '' = not sure, so they are asked: a question too
- * many is better than a "mend it" that nobody hears. The forms are all there is to know: words of any other kind or language are asked about.
- * `alone`: its number without the place means this finding and no other one (the caller looks).
+ * What the owner's own words say of a finding they left before, when they say it plainly; '' = not sure, so they are asked: a question too
+ * many is better than a "mend it" that nobody hears. `alone`: its number without the place means this finding and no other one (the caller looks).
  */
 export function plainWord(words: string, f: Finding, alone: boolean): 'leave' | 'mend' | '' {
-  const id = f.key.split(' ')[0] as string, name = `(?:${alone ? `${esc(id)}|` : ''}${esc(f.key)}(?:px)?)`;
-  const leave = new RegExp(`^(?:(?:please )?leave ${name}(?: (?:as it is|as is|alone|as I said))?|(?:please )?keep ${name} (?:as it is|as is)|${name} (?:stays|can stay|may stay)(?: (?:as it is|as is))?)$`, 'i');
-  const mend = new RegExp(`^(?:please )?(?:mend|fix) ${name}(?: (?:now|too|after all))?$`, 'i');
-  const all = sentences(words), said = all.map((x) => (leave.test(x) ? 'leave' : mend.test(x) ? 'mend' : ''));
-  const first = said.find((x) => x !== ''), others = all.filter((_, i) => said[i] === '');
-  const unsure = said.some((x) => x !== '' && x !== first) || others.some((x) => turns(x, f));
-  return first === undefined || unsure ? '' : first;
+  const [id, ...place] = f.key.split(' '), x = plainly(words)?.find((y) => y.id === id);
+  return x === undefined || (x.place === '' ? !alone : x.place.toLowerCase() !== place.join(' ').toLowerCase()) ? '' : x.word;
 }
 /** These words say nothing but that findings stay as they are. */
-export const onlyLeaves = (words: string, left: { f: Finding; alone: boolean }[]): boolean => sentences(words).length > 0 && sentences(words).every((x) => left.some((y) => plainWord(x, y.f, y.alone) === 'leave'));
+export const onlyLeaves = (words: string, left: { f: Finding; alone: boolean }[]): boolean => { const all = plainly(words) ?? []; return all.length > 0 && all.every((x) => left.some((y) => y.f.key.split(' ')[0] === x.id && plainWord(words, y.f, y.alone) === 'leave')); };
+/** What to recommend when they are asked: does each part of a sentence that names the finding speak of leaving it? Else their newest words win: mend it. */
+export function leansLeave(words: string, f: Finding): boolean {
+  const id = new RegExp(`(?<![\\w-])${(f.key.split(' ')[0] as string)}(?![\\w-])`, 'i'), parts = sentences(words).flatMap((x) => x.split(/,|\b(?:and|but)\b/i)).filter((x) => id.test(x));
+  return parts.length > 0 && parts.every((x) => /\b(?:leave|keep|stays?)\b/i.test(x) && !/\b(?:mend|fix|repair|not\b)|n['’]t\b|\bdont\b/i.test(x));
+}
 /** The owner's word that stands on this finding now; '' = none. */
 export function wordOn(pd: string, f: Finding): string {
   const line = leftIn(`${pd}/${f.file}`).find((l) => (/-UI-LOOK\.md$/i.test(f.file) ? badOf(lf(raw(`${pd}/${f.file}`))).some((x) => keyOf(x) === f.key && l.includes(x.text)) : cellsOf(l)[0] === f.key)) ?? '';
