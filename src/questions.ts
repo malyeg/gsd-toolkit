@@ -16,8 +16,8 @@ import { base, findMain, git } from './common.ts';
 import { normalizePath } from './spawn.ts';
 import { uiPlanChangesDigest } from './ui.ts';
 
-export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string; /** the same choice says these too, written after `records` in this order; only the foreman's own questions have it */ also?: string[]; /** choosing it is "mend this one after all": the owner's "leave it" goes off this very finding, and it is no yes to anything; only the foreman's own questions have it */ mends?: Finding };
-export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string>; /** the finding a choice would leave as it is, word for word from its file: by code, never by a job */ shows?: string };
+export type Option = { label: string; effect: string; /** the findings (F1, …) this choice leaves out of the plan */ leaves_out?: string[]; /** choosing it is the owner's yes to this, and code writes it down (recordOf in src/foreman.ts) */ records?: string; /** the same choice says these too, written after `records` in this order; only the foreman's own questions have it */ also?: string[]; /** choosing it is "mend this one after all": the owner's "leave it" goes off this very finding, and it is no yes to anything; only the foreman's own questions have it */ mends?: Finding; /** what is done when it is chosen, '' = nothing is added or changed; and the guess of the job for it, 0 = it cannot say */ work?: string; minutes?: number; /** the minutes are those of the last time: by code */ took?: boolean; /** these two as the owner reads them: by code (src/offers.ts) */ size?: string[] };
+export type Ask = { text: string; options: Option[]; /** 1 = the first */ recommended: number; /** the findings (F1, …) it is about; only gsdt-plan needs them */ findings?: string[]; /** what each of them says */ names?: Record<string, string>; /** the finding a choice would leave as it is, word for word from its file: by code, never by a job */ shows?: string; /** what may run again after each choice that adds work: by code (src/offers.ts) */ again?: string[] };
 export type Question = Ask & { id: string };
 /** the questions of one step, saved together: never half of them */
 export type QuestionSet = { id: string; project: string; top: string; pd: string; phase: string; step: string; commit: string; /** what it is about when it is not the plans: these files of the phase folder */ over?: string[]; /** the sheet of the screens that was shown with it (its hash) */ shown?: string; /** aboutSet when asked */ about: string; /** the set of a job that was asked together with the screens: src/foreman-run.ts */ of?: string; asked: string; questions: Question[] };
@@ -36,8 +36,9 @@ export function questionText(q: Question): string {
     return [`  ${i + 1}. ${o.label}${i + 1 === q.recommended ? ' (recommended)' : ''}: ${o.effect}`,
       // said by code: the label is a job's, and may call it something else
       ...(says.length === 0 ? [] : [`     this choice writes down: ${says.join(', and ')}`]),
+      ...(o.size ?? []).map((x) => `     ${x}`),
       ...(f.length === 0 ? [] : [`     ${[yes.length === 0 ? '' : `goes into the plan: ${yes.join(', ')}`, no.length === 0 ? '' : `left out: ${no.join(', ')}`].filter((x) => x !== '').join('; ')}`])];
-  }), `  gsdt-foreman answer ${q.id} <number or your words>`].join('\n');
+  }), ...(q.again ?? []).map((x) => `  ${x}`), `  gsdt-foreman answer ${q.id} <number or your words>`].join('\n');
 }
 
 /** the environment name every job of the foreman carries */

@@ -1542,7 +1542,7 @@ it('a gaps job mends twice by itself and the check still finds a gap: the owner 
   assert.equal(r.rc, 3, r.out + r.err);
   assert.match(gaps()[0] ?? '', /After round 2[\s\S]*mend nothing more/, 'the rule is told at the start');
   assert.match(r.out, /after 2 rounds of mending[\s\S]*Mended:[\s\S]*fix\(01\): mend 1[\s\S]*fix\(01\): mend 2[\s\S]*Still open:[\s\S]*Save waits: 2[\s\S]*Not committed: half\.js/);
-  assert.match(r.out, /1\. One more round \(recommended\)[\s\S]*2\. Leave it out of this phase/);
+  assert.match(r.out, /1\. One more round \(recommended\)[^\n]*\n {5}The work: the open gap is mended and the phase checked again\. About \d+ min \(as last time\)\.\n {5}May run again after it: the check of the whole phase[\s\S]*2\. Leave it out of this phase/);
   assert.equal(allIds(r.out).length, 1);
   assert.equal(gaps().length, 1);
   await w.run('1', '--no-wait');
@@ -1569,6 +1569,18 @@ it('a gap that closes in round 2 is asked about by nobody; a third mend after th
   const r = await w.run('1', '--no-wait');
   assert.equal(gaps().length, 1, r.out + r.err);
   assert.doesNotMatch(r.out, /rounds? of mending/);
+});
+
+it('a question that offers a mend says its size: the work and a guess by the job, what may run again and the yes by code', async (w) => {
+  const pd = shown(w);
+  writeFileSync(`${w.wt}/.planning/phases/01-x/01-UI-APPROVAL.md`, '---\nstatus: approved\n---\n');
+  rmSync(`${pd}/01-SECURITY.md`, { force: true });
+  byHand(w, '.planning/phases/01-x/01-VERIFICATION.md', '---\nstatus: gaps_found\n---\n0\n');
+  w.ways({ gaps: `${w.does('offers', "q({text:'A save that fails is told nowhere. Mend it?',options:[{label:'Mend it',effect:'the page says it',work:'one line and its test',minutes:10},{label:'Not now',effect:'a to-do',work:'',minutes:0}],recommended:1})")}!` });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /1\. Mend it \(recommended\): the page says it\n {5}The work: one line and its test\. About 10 min \(a guess\)\.\n {5}May run again after it: the browser check[^\n]*the check of the whole phase \([^\n]*\)\.\n {5}You may be asked for your yes to the screens again\.\n {2}2\. Not now: a to-do\n/, `${pd}${r.out}${r.err}`);
+  assert.doesNotMatch(r.out, /the security check/, 'that one has not run yet');
+  assert.match(w.calls().find((c) => c.kind === 'gaps')?.ask ?? '', /"work": what is done when it is chosen/);
 });
 
 it('a job that asks for one more round itself: its question goes into the one of the foreman, a yes of the owner stays a question of its own', async (w) => {

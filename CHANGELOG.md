@@ -12,6 +12,8 @@ becomes its release notes.
 - `gsdt-foreman`: mending a gap has two rounds, also inside one job. Before, only new gap plans counted, and one job could mend and check again until its time was over.
   After the second round you get one question: what was mended, what is still open, what is not committed, and whether there is one more round or the gap is left out.
   A job that goes on all the same is ended after five minutes; nothing it left is thrown away or committed.
+- `gsdt-foreman`: a choice that adds work says its size. Under it you read what is done and about how long (a guess, or "not known"), which checks that ran already may run again and
+  how long they took last time, and whether you may be asked for your yes again. Several such choices in one question share the last two lines. A question that adds no work is as short as before.
 
 ## 0.50.0
 

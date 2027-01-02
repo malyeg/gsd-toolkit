@@ -75,6 +75,20 @@ variables (`NAME=value` first).
 - What only a person can check (Excel, a screen reader) is one question: checked now, or
   written down as "by hand, later".
 
+### The size of an offer
+
+In a practice run late wishes were more than half of the price, and no question had said so.
+Now each choice that adds work has up to three short lines (`src/offers.ts`):
+
+- the work and its minutes: from the job that asks, called a guess. Without them: "not known".
+  A missing size never stops or repeats a job;
+- what may run again: by code, only checks that ran already, with the time of their last job;
+- that the yes may be asked again, when there is one.
+
+Code sees an offer where the job names work, beside a "leave it", and at one more round of
+repairs. It cannot see that a job left the work of any other choice empty. Prices stay in the
+report at the end.
+
 ### An approval nobody gave
 
 Unchanged: an owner's file that a job wrote or changed stops the phase
