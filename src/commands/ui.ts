@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 import { carryHolds, cellsOf, inspectReview, openRow, ownersWord, plansWait, prepareReview, reviewRequired, smallOpen } from '../design-review.ts';
 import { rootInstructionProblem } from '../instruction-files.ts';
 import { fileNow, lateFiles, leftByOwner } from '../late.ts';
+import type { SpawnSyncOptionsWithStringEncoding } from 'node:child_process';
 import { SH, WIN, relUnder, spawnSyncX as spawnSync } from '../spawn.ts';
 import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { constants as osConstants, tmpdir } from 'node:os';
@@ -213,12 +214,16 @@ export function resolveUrl(repoDir: string, layout: string, int: number, probe =
  * `ui_reset` of the main checkout's .gsd.conf: a command that sets the test data back before the pictures, so that what an earlier walk
  * bought or booked is not in them. '' = done or not set, else why it failed. Never read from the phase's worktree: a job could write one there.
  */
-export function resetData(checkout: string): string {
+export function resetData(checkout: string, limit = 300_000): string {
   const main = findMain(checkout) || checkout, command = confGet(main, 'ui_reset');
   if (command === '') return '';
-  const r = spawnSync(SH, ['-c', command], { cwd: checkout, timeout: 300_000, encoding: 'utf8' });
-  const last = `${r.stdout}\n${r.stderr}`.trim().split('\n').at(-1)?.slice(0, 300) ?? '';
-  return r.status === 0 ? '' : `the test data could not be set back: ui_reset in .gsd.conf (${command}) ${r.status === null ? 'did not end within 5 minutes' : `ended with exit ${r.status}`}: ${last || 'no output'}`;
+  // in a group of its own, so that what it started ends with it: an old reset must not write on while the next check runs
+  const r = spawnSync(SH, ['-c', command], { cwd: checkout, timeout: limit, killSignal: 'SIGKILL', maxBuffer: Infinity, encoding: 'utf8', detached: !WIN } as SpawnSyncOptionsWithStringEncoding);
+  const late = (r.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
+  if (late && !WIN && r.pid > 0) try { process.kill(-r.pid, 'SIGKILL'); } catch { /* all gone */ }
+  const last = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.trim().split('\n').at(-1)?.slice(0, 300) ?? '';
+  const how = late ? `did not end within ${limit >= 60_000 ? `${limit / 60_000} minutes` : `${limit} ms`}` : r.status === null ? `was ended (${r.signal ?? r.error?.message ?? 'unknown'})` : `ended with exit ${r.status}`;
+  return r.status === 0 && !late ? '' : `the test data could not be set back: ui_reset in .gsd.conf (${command}) ${how}: ${last || 'no output'}`;
 }
 
 /** the LAYOUT pages, each with a leading / */

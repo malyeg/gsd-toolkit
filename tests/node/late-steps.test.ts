@@ -290,6 +290,18 @@ test('a later line in the fix list does not cover code that came after the fixes
   assert.equal(step(p.wt), 'code-review', 'pay.js was not reviewed');
 });
 
+test('a clean review has no fixes: the fix list of an older one covers nothing after it', () => {
+  const p = phase('oldlist');
+  const list = (more: string): void => write(p.f('REVIEW-FIX'), `CR-01 fixed.${more}\n`);
+  write(p.f('REVIEW'), '---\nstatus: issues_found\nreviewed: 2027-01-01T10:00:00Z\n---\n### CR-01: wrong sum\n\n**File:** `app.js:1`\n'); p.save('review');
+  mend(p, 'the fix'); list(''); p.save('the fix list'); late(p);
+  mend(p, 'm1'); write(p.f('REVIEW'), '---\nstatus: clean\nreviewed: 2027-01-02T12:00:00Z\n---\nfine\n'); p.save('a clean review'); secure(p, '1');
+  mend(p, 'new', 'pay.js'); list(' Also mended pay.js'); p.save('a line in the old list');
+  assert.match(next(p.wt), /^run=\/gsd-code-review 5 --files=pay\.js$/m);
+  secure(p, '2');
+  assert.match(next(p.wt), /^run=\/gsd-code-review 5 --files=pay\.js$/m);
+});
+
 test('every file that a yes lets go is named, also more than six', () => {
   const p = phase('many'), files = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `m${i}.js`);
   const all = (x: string): void => { for (const f of files) write(`${p.wt}/${f}`, `${x}\n`); p.save(x); };

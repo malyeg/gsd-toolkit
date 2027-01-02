@@ -8,6 +8,7 @@ import { after, test } from 'node:test';
 import { acceptStep } from '../../src/accept.ts';
 import { carried, carriedFiles, productState } from '../../src/carry.ts';
 import { inspectReview } from '../../src/design-review.ts';
+import { resetData } from '../../src/commands/ui.ts';
 import { uiChanged } from '../../src/ui-changes.ts';
 import { uiCheckState, uiFm } from '../../src/ui.ts';
 import { git, gsdt, tmp, touch, WIN, write } from './g1-helpers.ts';
@@ -33,7 +34,7 @@ function project(more: Record<string, string> = {}, layout = ''): { repo: string
 }
 
 test('a test and a plain text change no product', () => {
-  const p = project(), was = p.now(), files = ['README.md', 'LICENSE', 'CHANGELOG.md', 'docs/how.md', 'tests/buy.test.js', 'tests/people.test.js', 'tests/deeper/door.test.js'];
+  const p = project(), was = p.now(), files = ['README.md', 'LICENSE', 'CHANGELOG.md', 'tests/buy.test.js', 'tests/people.test.js', 'tests/deeper/door.test.js'];
   assert.match(was, /^[0-9a-f]{64}$/);
   for (const f of files) { p.put(f, 'other\n'); assert.equal(p.now(), was, f); }
   p.put('tests/new.test.js', '1\n'); rmSync(path.join(p.repo, 'README.md'));
@@ -43,20 +44,65 @@ test('a test and a plain text change no product', () => {
 });
 
 test('what always counts as product', () => {
-  const odd = ['tests/helper.js', 'app/tests/page.js', 'app/README.md', 'tests/fixtures/shop.js', 'tests/seedData.js', 'tests/mock-server.js', 'tests/global-setup.js', 'tests/shop.json', 'tests/look.css',
+  const odd = ['docs/how.md', 'docs/README.md', 'tests/helper.js', 'app/tests/page.js', 'app/README.md', 'tests/fixtures/shop.js', 'tests/seedData.js', 'tests/mock-server.js', 'tests/global-setup.js', 'tests/shop.json', 'tests/look.css',
     'tests/Page.tsx', 'about.md', 'src/content/post.md', 'src/docs/post.md', 'contest/a.js', 'latest.js', 'docs/page.html'];
   const p = project(Object.fromEntries(odd.map((f) => [f, '1\n'])));
   assert.deepEqual(p.apart(...odd), []);
   for (const f of odd) { const was = p.now(); p.put(f, '2\n'); assert.notEqual(p.now(), was, f); }
 });
 
-test('a part of a project with a manifest of its own has its own tests and texts', () => {
-  const p = project({ 'apps/web/package.json': '{}\n', 'apps/web/tests/door.test.js': '1\n', 'apps/web/README.md': 'x\n', 'apps/web/docs/a.md': 'x\n' });
-  assert.deepEqual(p.apart('apps/web/tests/door.test.js', 'apps/web/README.md', 'apps/web/docs/a.md'), ['apps/web/README.md', 'apps/web/docs/a.md', 'apps/web/tests/door.test.js']);
+test('a text counts only beside the manifest at the top', () => {
+  const p = project({ 'apps/web/package.json': '{}\n', 'apps/web/src/door.test.js': '1\n', 'apps/web/README.md': 'x\n', 'apps/web/docs/a.md': 'x\n' });
+  assert.deepEqual(p.apart('apps/web/src/door.test.js', 'apps/web/README.md', 'apps/web/docs/a.md', 'README.md'), ['README.md', 'apps/web/src/door.test.js']);
+  rmSync(path.join(p.repo, 'package.json'));
+  assert.deepEqual(p.apart('README.md', 'tests/buy.test.js'), ['tests/buy.test.js'], 'no manifest at the top');
+});
+
+test('a text that the app may show is product: each way to load texts without naming one', () => {
+  const held = (more: Record<string, string>): string[] => project(more).apart('README.md', 'CHANGELOG.md');
+  assert.deepEqual(held({ 'src/app.js': '// see the command of the admin\n' }), ['CHANGELOG.md', 'README.md']);
+  const forms: Record<string, Record<string, string>> = {
+    'glob {md,mdx}': { 'src/app.js': "import.meta.glob('../*.{md,mdx}', { eager: true })\n" },
+    'glob {txt,md}': { 'src/app.js': "import.meta.glob('/**/*.{txt, md}')\n" },
+    'regex (md|mdx)': { 'src/app.js': "require.context('../', true, /\\.(md|mdx)$/)\n" },
+    'regex mdx?': { 'src/app.js': "require.context('../', true, /\\.mdx?$/)\n" },
+    pageExtensions: { 'next.config.js': "module.exports = { pageExtensions: ['js', 'md'] }\n" },
+    'glob of everything': { 'src/app.js': "import.meta.glob('../**/*', { query: '?raw' })\n" },
+    'glob of all folders': { 'src/app.js': "glob('../**')\n" },
+    'a name put together': { 'src/app.js': 'await import(`../${name}.md?raw`)\n' },
+    'by slug': { 'src/app.js': "readFileSync(path.join(root, slug + '.md'))\n" },
+    'its name alone': { 'src/app.js': "readFileSync(find('README')); readFileSync('../changelog')\n" },
+    jekyll: { '_config.yml': 'title: x\n' },
+    mkdocs: { 'mkdocs.yml': 'site_name: Help\n' },
+    mdbook: { 'book.toml': '[book]\n' },
+    docusaurus: { 'docusaurus.config.js': 'module.exports = {}\n' },
+    vitepress: { 'package.json': '{"scripts":{"dev":"vitepress dev ."}}\n' },
+    'vitepress by its folder': { '.vitepress/config.mts': 'export default {}\n' },
+    docsify: { 'index.html': "<script>window.$docsify = { name: 'Shop' }</script>\n" },
+  };
+  for (const [name, more] of Object.entries(forms)) assert.deepEqual(held(more), [], name);
+});
+
+test('a big project: the words of its files are read once, and what takes too long is product', () => {
+  const p = project();
+  for (let i = 0; i < 3000; i++) {
+    write(path.join(p.repo, `src/m${i % 100}/f${i}.ts`), `import { a${i} } from './x${i}';\nexport const value${i} = compute(a${i}, 'some text here');\n`.repeat(60));
+    if (i % 5 === 0) write(path.join(p.repo, `src/m${i % 100}/f${i}.test.ts`), `import './f${i}';\n`.repeat(40));
+  }
+  write(path.join(p.repo, 'src/data.js'), `${'a'.repeat(400_000)} test ${'testa'.repeat(80_000)}\n`); // one endless word
+  let t = Date.now();
+  assert.deepEqual(p.apart('README.md', 'src/m0/f0.test.ts'), ['README.md', 'src/m0/f0.test.ts']);
+  const full = Date.now() - t;
+  assert.ok(full < 5000, `${full} ms`); // about half a second here
+  t = Date.now();
+  assert.deepEqual(p.apart('src/app.js', 'docs/how.md'), []);
+  assert.ok(Date.now() - t < 200, 'nothing that could carry over: no file is read');
+  assert.deepEqual([...carriedFiles(p.repo, p.pd, '05', ['README.md'], 0)], [], 'no time left');
+  assert.equal(productState(p.repo, p.pd, '05', 0), '');
 });
 
 test('a file that the product names is product, also through another one', () => {
-  const all = ['tests/people.test.js', 'tests/deeper/door.test.js', 'tests/buy.test.js', 'README.md', 'docs/how.md', 'CHANGELOG.md'];
+  const all = ['tests/people.test.js', 'tests/deeper/door.test.js', 'tests/buy.test.js', 'README.md', 'CHANGELOG.md'];
   const gone = (more: Record<string, string>, layout = ''): string[] => { const p = project(more, layout), left = p.apart(...all); return all.filter((f) => !left.includes(f)); };
   assert.deepEqual(gone({}), []);
   assert.deepEqual(gone({ 'package.json': '{"scripts":{"seed":"node tests/people.test.js"}}\n' }), ['tests/people.test.js', 'tests/deeper/door.test.js'], 'a script, and what that one loads');
@@ -66,11 +112,10 @@ test('a file that the product names is product, also through another one', () =>
   assert.deepEqual(gone({ 'src/app.js': '// the people who buy\n' }), [], 'a word in a sentence is no name of a file');
   assert.deepEqual(gone({ 'src/app.js': "import x from '../tests/buy.test.js';\n" }), ['tests/people.test.js', 'tests/deeper/door.test.js', 'tests/buy.test.js']);
   assert.deepEqual(gone({ 'src/app.js': "import text from '../README.md?raw';\n" }), ['README.md'], 'a page of a text');
-  assert.deepEqual(gone({ 'src/app.js': "import.meta.glob('../*.md');\n" }), ['README.md', 'docs/how.md', 'CHANGELOG.md']);
-  assert.deepEqual(gone({ 'src/app.js': 'readdirSync("docs")\n' }), ['docs/how.md'], 'its folder as a whole');
-  assert.deepEqual(gone({ '_config.yml': 'title: x\n' }), ['README.md', 'docs/how.md', 'CHANGELOG.md'], 'a site made of its texts');
+  assert.deepEqual(gone({ 'src/app.js': "import.meta.glob('../*.md');\n" }), ['README.md', 'CHANGELOG.md']);
+  assert.deepEqual(gone({ '_config.yml': 'title: x\n' }), ['README.md', 'CHANGELOG.md'], 'a site made of its texts');
   assert.deepEqual(gone({}, 'app: tests/people.test.js\n'), ['tests/people.test.js', 'tests/deeper/door.test.js'], 'the layout');
-  assert.deepEqual(gone({ '.planning/design/DESIGN.md': 'style_page: docs/how.md\n' }).includes('docs/how.md'), true, 'the design');
+  assert.deepEqual(gone({ '.planning/design/DESIGN.md': 'style_page: README.md\n' }).includes('README.md'), true, 'the design');
   assert.deepEqual(gone({ '.prettierignore': '*.md\n' }), [], 'a list for a tool loads nothing');
   assert.deepEqual(gone({ 'tests/index.js': '1\n', 'src/app.js': "import '../tests';\n" }), []);
   assert.deepEqual(project({ 'tests/index.js': '1\n', 'src/app.js': "import '../tests';\n" }).apart('tests/index.js'), [], 'a folder by its index');
@@ -156,6 +201,16 @@ test('ui_reset sets the test data back before the pictures; one that fails is "c
   assert.equal(r.status, 2, r.out);
   assert.match(r.out, /ui_reset .*exit 3.*no such table/);
   assert.equal(uiFm(p.f('UI-CHECK'), 'status'), 'error', 'the older pass is gone');
+});
+
+test('ui_reset may say much; one that takes too long ends with all that it started', { skip: WIN }, async () => {
+  const p = phase(), late = path.join(served, 'late'), conf = (c: string): void => p.put('.gsd.conf', `base = develop\nui_reset = ${c}\n`);
+  conf(`"${process.execPath}" -e "process.stdout.write('x'.repeat(3e6) + String.fromCharCode(10) + 'fine')"`);
+  assert.equal(resetData(p.repo), '');
+  conf(`(sleep 2; echo late > '${late}') & echo started; wait`);
+  assert.match(resetData(p.repo, 400), /did not end within .*started/);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(existsSync(late), false, 'its helper wrote on');
 });
 
 test('ui_reset counts only as the main checkout says it: a job in a worktree cannot name a command', () => {

@@ -755,7 +755,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     const log = git(top, ['log', '-z', '--format=', '--name-only', `${saved}..HEAD`, '--', '.', ':(exclude).planning']).stdout;
     const none = noReviewFor(main, top, pd, p), unseen = [...new Set(log.split('\0').map((x) => x.replace(/^\n+/, '')).filter((x) => x !== '' && !none(x)))].sort();
     const gone = leftByOwner(top, pd, p), yours = gone.length === 0 ? '' : `\nNobody reviewed these files, and you let them go: ${allOf(gone)}`;
-    return unseen.length === 0 ? yours : `${yours}\nThe security check (${file}) did not see what changed in: ${unseen.slice(0, 10).join(', ')}${unseen.length > 10 ? ` and ${unseen.length - 10} more` : ''}`;
+    return unseen.length === 0 ? yours : `${yours}\nThe security check (${file}) did not see what changed in: ${allOf(unseen)}`;
   }
   function listLine(x: Item): string {
     const said = (existsSync(`${dir}/unchanged`) ? readdirSync(`${dir}/unchanged`) : []).filter((f) => f.startsWith(`${keyOf(x)}@`)).flatMap((f) => readJson<{ words: string; at?: string }>(`${dir}/unchanged/${f}`) ?? []).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).at(-1);

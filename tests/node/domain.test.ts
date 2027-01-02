@@ -1594,6 +1594,19 @@ describe('gsdt-accept', () => {
     ok('cwd = the room', path.basename(c.cwd).startsWith('gsdt-room-'));
   });
 
+  it('ui_reset before the walk: it runs once in the checkout, and one that fails stops the run before any picture', () => {
+    const ph = accPhase(), log = path.join(ph.dir, 'resets'), conf = readLf(path.join(ph.main, '.gsd.conf'));
+    write(path.join(ph.main, '.gsd.conf'), `${conf}ui_reset = pwd >> '${log}'\n`);
+    is('exit 0', accept(ph, ['run', '7']).status, 0);
+    is('once, in the worktree', readLf(log).trim().split('\n').map((x) => path.basename(x)).join(), path.basename(ph.wt));
+    const bad = accPhase();
+    write(path.join(bad.main, '.gsd.conf'), `${readLf(path.join(bad.main, '.gsd.conf'))}ui_reset = echo no such table; exit 3\n`);
+    const r = accept(bad, ['run', '7']);
+    ok('not 0', r.status !== 0, r.out);
+    has('says why', r.out, 'no such table');
+    is('no walk', walkedIds(bad).length, 0);
+  });
+
   it('the reviewer per session: not set → the other agent; the same AI → the warning and same-ai: yes; the file counts', () => {
     const un = accPhase();
     const r0 = accept(un, ['run', '7'], { GSD_SESSION_PROVIDER: 'codex' });

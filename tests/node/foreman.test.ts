@@ -1844,9 +1844,12 @@ it('late files with odd names are named to the review whole, none is dropped', a
 
 it('the merge question says it when the security check is older than the code', async (w) => {
   ready(w);
-  byHand(w, 'late.js', 'x\n');
+  const many = [...'abcdefghijkl'].map((x) => `late-${x}.js`);
+  for (const f of ['late.js', ...many]) byHand(w, f, 'x\n');
   const r = await w.run('1', '--no-wait');
-  assert.match(r.out, /The security check \(01-SECURITY\.md\) did not see what changed in: late\.js\n/);
+  assert.match(r.out, /The security check \(01-SECURITY\.md\) did not see what changed in: [^\n]*late\.js\n/);
+  const said = /did not see what changed in: ([^\n]*)/.exec(r.out)?.[1] ?? '';
+  for (const f of many) assert.ok(said.includes(f), `${f}: ${said}`);
   assert.doesNotMatch(r.out, /The code review \([^)]*\) did not see/);
 });
 
