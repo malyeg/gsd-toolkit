@@ -193,6 +193,7 @@ it('the screens: killed before the old question was closed: after the yes to the
   await w.run('answer', id, '1');
   const jobs = w.calls().length, r = await w.run('1', '--no-wait');
   assert.ok(existsSync(`${w.wt}/${APPROVED}`), r.out + r.err);
+  await jobAfterYes(w);
   const after = w.calls().slice(jobs).filter((c) => c.kind !== 'probe');
   assert.ok(after.length > 0, 'a job came after the yes');
   for (const c of after) assert.doesNotMatch(c.ask, /make the title bigger/);
@@ -547,6 +548,8 @@ it('a job that names a left finding and no choice for it: one line says where to
 });
 
 /** a report of the screens changes: the question that showed it holds no more */
+/** nothing stands between the yes and the finish now: a step that opens again gives a job after the yes */
+const jobAfterYes = async (w: World): Promise<unknown> => { byHand(w, '.planning/phases/01-x/01-VALIDATION.md', '---\nstatus: draft\n---\n'); return w.run('1', '--no-wait'); };
 const reportMoves = (w: World): void => { const f = '.planning/phases/01-x/01-UI-REVIEW.md'; byHand(w, f, `${has(w, f)}\none line more\n`); };
 const mends = (w: World): string[] => w.calls().filter((c) => c.kind === 'mend').map((c) => c.ask);
 
@@ -687,10 +690,6 @@ it('one stop at the end: own words, then a report changed: the mending job gets 
 
 it('own words about what is new on the sheet, then a report changed: the mending job gets them', async (w) => {
   const pd = shown(w);
-  writeFileSync(`${pd}/01-SECURITY.md`, '---\nstatus: verified\nthreats_open: 0\n---\n');
-  writeFileSync(`${pd}/01-VALIDATION.md`, '---\nstatus: complete\nnyquist_compliant: true\n---\n');
-  w.git(w.wt, 'add', '.');
-  w.git(w.wt, 'commit', '-qm', 'checked');
   await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', '1');
   await w.run('1', '--no-wait');
   byHand(w, AUDIT, audit('no date is shown', 'later', 'outside: from before; to-do: .planning/todos/date.md'));
@@ -751,6 +750,7 @@ it('own words about the screens, then a report changed: after the yes to the nex
   assert.ok(existsSync(`${w.wt}/${APPROVED}`), r.out + r.err);
   reportMoves(w);
   await w.run('1', '--no-wait');
+  await jobAfterYes(w);
   const after = w.calls().slice(jobs).filter((c) => c.kind !== 'probe');
   assert.ok(after.length > 0, 'a job came after the yes');
   for (const c of after) assert.doesNotMatch(c.ask, /make the title bigger/);
@@ -836,6 +836,7 @@ for (const last of ['yes', 'waiver', 'words']) it(`own words about the screens a
   pictures(w, 'cap2');
   w.ways({ mend: 'nothing!' });
   const r = await w.run('1', '--no-wait');
+  if (last === 'waiver') await jobAfterYes(w);
   // a waiver covers new pictures too: the phase goes on, and the next job is not told the words either
   if (last === 'waiver') assert.ok(kinds(w).includes('validate'), r.out + r.err);
   else assert.match(r.out, /Are they right\?/, r.out + r.err);
