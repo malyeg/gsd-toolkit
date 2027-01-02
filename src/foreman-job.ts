@@ -9,6 +9,7 @@ import { Awake, Tracker, endProcs, mayLive, orphansIn, procAlive, procOf, psTabl
 import type { Proc } from './ai-run.ts';
 import { ANSWERS_ENV, ASKS_ENV, Checks, HOLD } from './foreman-check.ts';
 import type { CheckAsk } from './foreman-check.ts';
+import { GapWatch, type GapAsk } from './gap-rounds.ts';
 import { aboutHash, publish, readJson } from './questions.ts';
 import { selfArgv } from './spawn.ts';
 import { readWriter, setHelpers } from './writer-lock.ts';
@@ -19,10 +20,11 @@ export type JobAsk = {
   limitMs: number; /** nothing said for this long */ idleMs: number; /** for what still lives after it */ graceMs: number;
   /** it runs here, not in `top` */ cwd?: string; /** the finish: with the owner's own environment, but for what opens a gate or marks a job; never written down */ own?: true;
   /** the browser checks it may ask for */ check?: CheckAsk;
+  /** it mends a gap: its rounds are counted */ gaps?: GapAsk;
   /** tests only: how long the program is held back after it is written down */ holdMs?: number; /** and a gap this long is a sleep */ sleepGapMs?: number;
 };
-/** lost = the watcher died too: nobody saw how it ended; moved = the plans changed before it started */
-export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'lost' | 'no-lock' | 'no-start' | 'moved'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
+/** lost = the watcher died too: nobody saw how it ended; rounds = it went on after its last round of mending a gap (src/gap-rounds.ts); moved = the plans changed before it started */
+export type JobEnd = { how: 'ended' | 'limit' | 'silent' | 'rounds' | 'lost' | 'no-lock' | 'no-start' | 'moved'; code: number | null; /** null = nobody saw it */ ms: number | null; /** helpers that had to be ended */ helpers: number;
   /** perhaps from this job and still there: named, never ended on a guess */ left: Proc[]; /** the plans and the review as the job left them; empty = nobody saw it */ about: string; /** the whole phase folder and the sketches as the job left them (leftAs) */ state?: string; why: string; at: string };
 export const stillHolds = (ask: Pick<JobAsk, 'holds'>): boolean => (ask.holds ?? []).every((x) => aboutHash(x.pd, x.over) === x.about);
 /** `texts`: a file of the folder that the foreman changed since, by name, as the job left it */
@@ -74,6 +76,9 @@ export async function watchJob(dir: string): Promise<number> {
     await run.done;
     return over({ how: 'moved', code: null, ms: 0, helpers: 0, why: 'the plans, or what an answer is about, changed before it started' });
   }
+  const gaps = ask.gaps === undefined || ask.pd === undefined ? null : new GapWatch({ dir, top: ask.top, pd: ask.pd, ask: ask.gaps });
+  let round = false;
+  gaps?.look(true); // before it does anything
   writeFileSync(`${dir}/go`, '');
   const timer = setInterval(() => {
     awake.look();
@@ -85,9 +90,14 @@ export async function watchJob(dir: string): Promise<number> {
       silent = true;
       run.stop();
     }
+    if (!round && gaps?.look() === true) {
+      round = true;
+      run.stop();
+    }
   }, LOOK_MS);
   const end = await run.done;
   clearInterval(timer);
+  gaps?.look(true);
   await checks?.end();
   track.look(); // what came since the last look and still has its group
   const helpers = track.living();
@@ -100,7 +110,7 @@ export async function watchJob(dir: string): Promise<number> {
   const left = [...track.seen.values(), ...(once ?? [])].filter((p) => mayLive(p, rows)).filter((p, i, a) => a.findIndex((x) => x.pid === p.pid) === i);
   setHelpers(ask.top, ask.token, [me, ...left]);
   const missing = end.code === 126 || end.code === 127;
-  const how = end.startError !== '' || missing ? 'no-start' : end.timedOut ? 'limit' : silent ? 'silent' : 'ended';
+  const how = end.startError !== '' || missing ? 'no-start' : end.timedOut ? 'limit' : silent ? 'silent' : round ? 'rounds' : 'ended';
   return over({ how, code: end.code, ms: end.ms, helpers: helpers.length, left, why: missing ? `${ask.cmd} could not be started (exit ${end.code})` : end.startError + unknown });
 }
 
