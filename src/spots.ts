@@ -293,7 +293,7 @@ export function readSpots(sel: string): SpotText[] | null {
     const at = all.indexOf(v), cell = el.closest('dd,td,th'), from = all.filter((n) => !mine.includes(n) && (!cell || cell.contains(n)));
     const rtl = getComputedStyle(block(v)).direction === 'rtl', earlier = (n: any): boolean => all.indexOf(n) < at;
     const ahead = (n: any): boolean => { const a = lines(n)[0], b = lines(v)[0]; return !!a && !!b && (rtl ? a.left >= b.right - 2 : a.right <= b.left + 2); };
-    let first = from.filter((n) => (earlier(n) && (block(n) === block(v) || gap(n, v) <= 24)) || (gap(n, v) <= 24 && ahead(n)));
+    let first = from.filter((n) => earlier(n) && (block(n) === block(v) || gap(n, v) <= 24));
     if (first.length === 0 && !cell) { // a label with a colon at the other edge of a row that holds nothing else
       const l = all[at - 1];
       if (l && gap(l, v) < Infinity && ahead(l) && /[:：]\s*$/.test(l.nodeValue)) {
