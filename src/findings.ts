@@ -156,9 +156,11 @@ const LABEL = '\\[(?:asked: |the choice says: |first left out)';
 /** The owner's own words may look like a label of the foreman's: they are marked, so that ownerWords leaves them alone. */
 export const ownLabels = (words: string): string => words.replace(new RegExp(LABEL, 'g'), (x) => `\\${x}`);
 /** The words gsdt-foreman hands over hold more than the owner said, in [ ]: the question, the text of a choice. Each gets its own label. */
+const labels = (): RegExp => new RegExp(`(?<!\\\\)${LABEL}[^\\]]*\\]`, 'g');
+/** only what the owner said, without those labels */
+export const ownSaid = (words: string): string[] => words.split('. Also: ').map((x) => flat(x.replace(labels(), ' ')).replace(new RegExp(`\\\\(?=${LABEL})`, 'g'), '')).filter((x) => x !== '');
 function ownerWords(words: string): string {
-  const label = new RegExp(`(?<!\\\\)${LABEL}[^\\]]*\\]`, 'g');
-  const said = words.split('. Also: ').map((x) => flat(x.replace(label, ' ')).replace(new RegExp(`\\\\(?=${LABEL})`, 'g'), '')).filter((x) => x !== '');
+  const label = labels(), said = ownSaid(words);
   const choice = [...words.matchAll(label)].flatMap((m) => /^\[the choice says: (.*)\]$/s.exec(m[0])?.[1] ?? []).map((x) => `"${x}"`);
   return ` (owner: ${said.map((x) => `"${x}"`).join(', ')}${choice.length === 0 ? '' : `; the choice says: ${choice.join(', ')}`})`;
 }

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { groupReview, roundMark } from '../../src/group-review.ts';
 import { renderGroups } from '../../src/plan-groups.ts';
 import type { Group } from '../../src/plan-groups.ts';
-import { EXAMPLES, FIRST, grp, partOf, split4, wide } from '../ts/p21-helpers.ts';
+import { EXAMPLES, FIRST, grp, lastLooks, looked, mended, partOf, rev, seam, split4, wide } from '../ts/p21-helpers.ts';
 import type { World as PlanWorld } from '../ts/p21-helpers.ts';
 import { CODEX, ID, PKG, commitsOf, it, kinds, skip, until } from './foreman-helpers.ts';
 import type { World } from './foreman-helpers.ts';
@@ -374,6 +374,28 @@ for (const clean of [false, true]) test(`with the real gsdt-plan: a ${clean ? 'c
   } finally { p.end(); }
 });
 
+test('with the real gsdt-plan: a review that was worked in by hand stays that when the last look mends a plan: nobody is asked, and it is built', { skip }, () => {
+  const p = plannedWorld([]), { w } = p, plan = (): string => readFileSync(`${w.pd}/02-04-PLAN.md`, 'utf8');
+  const state = (): string => { const f = `${path.dirname(w.wt)}/config/gsd/foreman`; return `${f}/${readdirSync(f)[0]}/phase-2`; };
+  try {
+    const round = (part: string, body: string): string => `## Codex Review (${part})\n\n${roundMark(w.pd, '02', part)}\n\n${body}\n`;
+    writeFileSync(`${w.pd}/02-REVIEWS.md`, `# Review\n\n${[1, 2, 3, 4].map((k) => round(`group ${k}`, `- **HIGH**: no test for case ${k}`)).join('\n')}\n${round('seams', 'No findings.')}`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1100);
+    for (const c of [['add', '-A'], ['commit', '-qm', 'review']]) assert.equal(spawnSync('git', c, { cwd: w.wt }).status, 0);
+    const r = w.run(['2', '--replan'], [1, 2, 3, 4].map((k) => notMine(`F${k}`)));
+    assert.equal(r.rc, 0, r.err + r.out);
+    for (const f of readdirSync(w.stub)) if (f.startsWith('call-')) rmSync(`${w.stub}/${f}`);
+    const looks = lastLooks([looked('look-3', 0)]) as { readers: { together: unknown[] } };
+    writeFileSync(`${w.stub}/answers.json`, JSON.stringify({ planner: [mended('F460', 4, 'g2 gives 0')], rules: [], promises: [], tests: [], last: [], together: looks.readers.together, forgot: [] }));
+    const before = plan(), two = p.run('2', '--no-wait');
+    assert.match(two.out, /▶ last-look…/);
+    assert.notEqual(plan(), before, 'the last look changed a plan');
+    assert.equal(two.rc, 0, two.out);
+    assert.deepEqual([p.jobs(), p.codex()], [['execute'], 0], 'no check of old findings is paid');
+    assert.equal((JSON.parse(readFileSync(`${state()}/first.json`, 'utf8')) as { hand: boolean }).hand, true);
+  } finally { p.end(); }
+});
+
 test('with the real gsdt-plan, brave: nobody is asked about the words around the findings, the planner still gets them, and they are on the list before the merge', { skip }, () => {
   const p = plannedWorld([1, 2, 3, 4].map((k) => notMine(`F${k}`, `F${k + 4}`)), true);
   try {
@@ -460,5 +482,43 @@ test('with the real gsdt-plan, brave: what the planner says only the owner decid
     const two = p.run('2', '--no-wait');
     assert.equal(two.rc, 0, two.out);
     assert.deepEqual([p.jobs(), planned(), p.codex()], [['prepare', 'execute'], 4, 5], 'nothing is paid twice');
+  } finally { p.end(); }
+});
+
+test('with the real gsdt-plan: the plan that held what the owner left is gone, and its words stand in another one: the job is not caught for them', { skip }, () => {
+  const p = plannedWorld([]), { w } = p, root = path.dirname(w.wt), plan = (k: number): string => readFileSync(`${w.pd}/02-0${k}-PLAN.md`, 'utf8'), asked = (out: string): string[] => [...new Set([...out.matchAll(/gsdt-foreman answer (\S+)/g)].map((m) => m[1] as string))];
+  const answers = (planner: unknown[], together: unknown[]): void => { for (const f of readdirSync(w.stub)) if (f.startsWith('call-')) rmSync(`${w.stub}/${f}`); writeFileSync(`${w.stub}/answers.json`, JSON.stringify({ planner, rules: [], promises: [], tests: [], last: [], together, forgot: [] })); };
+  try {
+    const round = (part: string, body: string): string => `## Codex Review (${part})\n\n${roundMark(w.pd, '02', part)}\n\n${body}\n`;
+    writeFileSync(`${w.pd}/02-REVIEWS.md`, `# Review\n\n${[1, 2, 3, 4].map((k) => round(`group ${k}`, `- **HIGH**: no test for case ${k}`)).join('\n')}\n${round('seams', 'No findings.')}`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1100);
+    for (const c of [['add', '-A'], ['commit', '-qm', 'review']]) assert.equal(spawnSync('git', c, { cwd: w.wt }).status, 0);
+    const its = [seam({ what: 'plan 4 still waits' }), seam({ what: 'plan 4 rounds the other way', one: '3: rounds up', other: '4: rounds down' })], third = [seam({ what: 'plan 4 shows the wrong total' })];
+    const change = (given: { finding: string; real: boolean; how: string; task: string }[], done: string): unknown => ({ out: rev({ answers: given, changes: [{ task: '4.1', edits: [], done: [done] }] }) });
+    const yes = (finding: string): { finding: string; real: boolean; how: string; task: string } => ({ finding, real: true, how: 'said', task: '4.1' });
+    const r = w.run(['2', '--replan'], [...[1, 2, 3].map((k) => notMine(`F${k}`)), change([yes('F4')], 'case 4 is tested'), { readers: { together: [looked('a', 0, its), looked('b', 0, its)] } }, change([yes('F460'), yes('F461')], 'something else')]);
+    assert.equal(r.rc, 3, r.err + r.out);
+    const one = p.run('2', '--no-wait'), [a, b] = asked(one.out) as [string, string], [o1, o2] = [...one.out.matchAll(/^\s*(F\d+): \(all plans/gm)].map((m) => m[1] as string) as [string, string];
+    p.run('answer', a, '2');
+    p.run('answer', b, '1');
+    answers([change([{ finding: o1, real: false, how: 'the owner lives with it', task: '' }, yes(o2)], 'it rounds up'), mended('F460', 4, 'yet another')], [looked('a', 0, third), looked('b', 0, third)]);
+    const two = p.run('2', '--no-wait'), [c] = asked(two.out) as [string];
+    assert.match(plan(4), /## Left as it is[\s\S]*still waits[\s\S]*## Open: not ready/, two.out);
+    p.run('answer', c, '1');
+    const o3 = /^\s*(F\d+): \(all plans/m.exec(two.out)?.[1] as string;
+    answers([change([yes(o3)], 'the total is right')], [looked('a', 0), looked('b', 0), ...(lastLooks([], []) as { readers: { together: unknown[] } }).readers.together]);
+    // as when a plan is gone: the part that the owner's words stand in moves into the first one
+    renameSync(`${root}/bin/gsd_run`, `${root}/bin/gsd_run-real`);
+    writeFileSync(`${root}/bin/gsd_run`, `#!/usr/bin/env node
+const fs=require('fs'),f=k=>${JSON.stringify(w.pd)}+'/02-0'+k+'-PLAN.md',re=/## Left as it is[\\s\\S]*?(?=^## )/m;
+if(process.argv.join(' ').includes('annotate-dependencies')){const t=fs.readFileSync(f(4),'utf8'),l=re.exec(t);if(l){fs.writeFileSync(f(4),t.replace(re,''));fs.writeFileSync(f(1),fs.readFileSync(f(1),'utf8').replace('\\n</tasks>\\n\\n',m=>m+l[0]))}}
+require('child_process').spawnSync(${JSON.stringify(`${root}/bin/gsd_run-real`)},process.argv.slice(2),{stdio:'inherit'});
+`);
+    chmodSync(`${root}/bin/gsd_run`, 0o755);
+    const three = p.run('2', '--no-wait');
+    assert.match(plan(1), /## Left as it is[\s\S]*still waits[^\n]* — owner: "/, three.out);
+    assert.doesNotMatch(plan(4), /Left as it is/);
+    assert.doesNotMatch(three.out, /--seen|only the owner/, three.out);
+    assert.match(three.out, /replan: moved_on[\s\S]*▶ last-look…/, 'and it goes on');
   } finally { p.end(); }
 });

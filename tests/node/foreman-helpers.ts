@@ -17,7 +17,7 @@ export const skip = process.platform === 'win32' ? 'the foreman refuses on Windo
 const CLAUDE = `#!/usr/bin/env node
 const fs=require('fs'),path=require('path'),{execSync}=require('child_process');const here=path.dirname(fs.realpathSync(process.argv[1]));
 const wf=here+'/ways.json',ways=fs.existsSync(wf)?JSON.parse(fs.readFileSync(wf,'utf8')):{};
-const way=k=>{const w=ways[k]??'';if(w!==''&&!w.endsWith('!')){delete ways[k];fs.writeFileSync(wf,JSON.stringify(ways))}return w.replace('!','')};
+const way=k=>{const w=ways[k]??'',two=/^(limit),(\\w+!?)$/.exec(w);if(two){ways[k]=two[2];fs.writeFileSync(wf,JSON.stringify(ways));return two[1]}if(w!==''&&!w.endsWith('!')){delete ways[k];fs.writeFileSync(wf,JSON.stringify(ways))}return w.replace('!','')};
 if(process.argv[2]==='auth'){console.log(JSON.stringify({loggedIn:true,authMethod:ways.auth??'claude.ai'}));process.exit(0)}
 const ask=fs.readFileSync(0,'utf8'),pd='.planning/phases/01-x/',say=o=>console.log(JSON.stringify(o));
 const kind=/gsdt-foreman probe: (\\S+)/.exec(ask)?'probe':/gsdt-foreman job: (\\w+)/.exec(ask)?.[1]??'?';
@@ -27,6 +27,9 @@ let out={result:'moved_on',said:'done',questions:[]};const w=way(kind);
 const ANY={text:'Which colour?',options:[{label:'Red',effect:'red'},{label:'Blue',effect:'blue'}],recommended:1};
 if(w==='limit'){say({type:'rate_limit_event',rate_limit_info:{status:'rejected',resetsAt:Math.floor(Date.now()/1000)+3}});say({type:'result',is_error:true,result:"You've hit your weekly limit",total_cost_usd:0});process.exit(1)}
 if(w==='hang'){fs.writeFileSync('half.txt','half');setInterval(()=>{},1000);return}
+if(w==='refused'||w==='refusedwrote'){if(w==='refusedwrote'){fs.writeFileSync('half.txt','x');for(const c of [['add','half.txt'],['commit','-qm','half']])require('child_process').spawnSync('git',c)}const no=(tool_name,tool_input)=>({tool_name,tool_use_id:tool_name,tool_input}),why=(tool_use_id,content)=>say({type:'user',message:{content:[{type:'tool_result',tool_use_id,is_error:true,content}]}});
+ why('Bash','Permission for this tool use was denied. It requires approval, and so on. What required approval: This Bash command contains multiple operations. The following part requires approval: cat a.md');why('Write',[{type:'text',text:'/far/b.md is outside the worktree; the setting blocks it. Ask the user to add the directory.'}]);
+ say({type:'result',is_error:false,structured_output:{result:'blocked',said:'I could not go on',questions:[]},permission_denials:[no('Read',{file_path:'/far/a.md'}),no('Bash',{command:'cd x;\\n cat a.md'}),no('Write',{file_path:'/far/b.md',content:'long'}),no('WebFetch',{url:'https://example.invalid/'})]});process.exit(0)}
 if(w==='blocked'){say({type:'result',is_error:false,structured_output:{result:'blocked',said:'no browser in here',questions:[]}});process.exit(0)}
 if(w==='check'){fs.writeFileSync('checked.txt',require('child_process').spawnSync(process.execPath,[${JSON.stringify(PKG)}+'/src/launch.mjs','foreman','check','one two'],{encoding:'utf8'}).stdout)}
 if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'all good',questions:[]}});process.exit(0)}

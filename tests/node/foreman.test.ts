@@ -926,6 +926,25 @@ it('three jobs that say "done" and change nothing: the owner is asked; "Stop" en
   assert.equal((await w.run('1', '--no-wait')).rc, 0);
 });
 
+it('a check of the findings that has nothing to ask is made once more, not a third time: the owner hears why nothing is built', async (w) => {
+  w.ways({ prepare: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /checked twice, and both times there was nothing to ask you\. But no answer to this review is known here[\s\S]*Last words: all good/);
+  assert.deepEqual(kinds(w).filter((k) => ['prepare', 'replan', 'execute'].includes(k)), ['prepare', 'prepare']);
+  // the text says what they can do, and their words lead on: the next check gets them, and its question is asked
+  assert.match(r.out, /You can say in your words what you want: for example "ask me about every finding"[^\n]*the next check gets them/);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', 'ask me about every finding');
+  w.ways({});
+  const next = await w.run('1', '--no-wait');
+  assert.equal(next.rc, 3, next.out + next.err);
+  assert.match(w.calls().filter((c) => c.kind === 'prepare').at(-1)?.ask ?? '', /The owner's answer: ask me about every finding/);
+  assert.match(next.out, /answer 1-replan-/);
+  await w.run('answer', ID.exec(next.out)?.[1] ?? '', '1');
+  await w.run('1', '--no-wait');
+  assert.ok(kinds(w).includes('replan'), kinds(w).join(' '));
+});
+
 it('stuck, and the owner answers in words: it goes on and the next job gets them; the word "stop" is the option Stop', async (w) => {
   await answered(w);
   w.ways({ replan: 'nothing!' });
@@ -945,11 +964,107 @@ it('a job that was refused something and changed nothing: the owner is asked aft
   w.ways({ execute: 'blocked!' });
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 3, r.out + r.err);
-  assert.match(r.out, /stuck at execute: the job was refused something it needs[\s\S]*no browser in here/);
+  assert.match(r.out, /stuck at execute: the job was refused something it needs[\s\S]*no browser in here[\s\S]*2\. Stop \(recommended\)/);
+  assert.doesNotMatch(r.out, /Claude Code refused/, 'it refused nothing');
   assert.equal(kinds(w).filter((k) => k === 'execute').length, 1);
   await w.run('answer', ID.exec(r.out)?.[1] ?? '', 'build it without');
   w.ways({});
   assert.equal((await w.run('1', '--no-wait')).rc, 0, 'the answer starts a new try');
+});
+
+it('the words of a build job: when to end between two plans, its orders to a builder in a file, and no stop over a clean-up that is refused', async (w) => {
+  await answered(w);
+  w.conf('foreman_job_minutes = 90');
+  const before = Date.now();
+  await w.run('1', '--no-wait');
+  const ask = w.calls().find((c) => c.kind === 'execute')?.ask as string, at = /this job is ended at (\d\d):(\d\d)/i.exec(ask);
+  assert.ok(at !== null, ask);
+  const end = new Date(before + 90 * 60_000), off = (Number(at[1]) * 60 + Number(at[2]) - end.getHours() * 60 - end.getMinutes() + 1440) % 1440;
+  assert.ok(off <= 2, `${at[0]}, and the limit is at ${end.toTimeString()}`);
+  assert.match(ask, /start no new plan[\s\S]*result "moved_on"[\s\S]*01-BUILD-NOTES\.md[\s\S]*before that builder starts/);
+  assert.match(ask, /only tidying up[^.]*go on/);
+  // a limit under 40 minutes must not mean that nothing is ever built; and a line about a plan that is built is no order any more
+  assert.match(ask, /The first plan of this job you always start/);
+  assert.match(ask, /A line of a plan that has its SUMMARY is over: check it, mark it, and do not build it again/);
+  const coded = (kind: string): unknown[] => readdirSync(`${w.state()}/jobs`).filter((d) => d.endsWith(kind)).map((d) => (JSON.parse(readFileSync(`${w.state()}/jobs/${d}/record.json`, 'utf8')) as { code?: true }).code);
+  assert.deepEqual([coded('-execute'), coded('-replan')], [[true], [undefined]], 'only the build changed the code');
+  assert.doesNotMatch(w.calls().find((c) => c.kind === 'replan')?.ask as string, /BUILD-NOTES|is ended at/);
+});
+it('a build job that only writes its notes has built nothing: three of them, and the owner is asked', async (w) => {
+  await answered(w);
+  w.ways({ execute: `${w.does('notes', "fs.appendFileSync(pd+'01-BUILD-NOTES.md','plan 01: more\\n');git('add .');git('commit -qm notes');say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'notes',questions:[]}});process.exit(0);")}!` });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /stuck at execute: 3 tries changed nothing/, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 3);
+});
+it('the count of tries: eight good jobs of a step with other work between them are none; two kinds of jobs that send each other back are stopped', async (w) => {
+  await answered(w);
+  w.ways({ execute: 'nothing!' });
+  const id = readdirSync(`${w.state()}/jobs`).sort().at(-1) as string, was = JSON.parse(readFileSync(`${w.state()}/jobs/${id}/record.json`, 'utf8')) as Record<string, unknown>;
+  const put = (...steps: string[]): void => steps.forEach((step, i) => { const n = `${String(Number(id.slice(0, 3)) + i + 1).padStart(3, '0')}-${step}`; mkdirSync(`${w.state()}/jobs/${n}`); writeFileSync(`${w.state()}/jobs/${n}/record.json`, JSON.stringify({ ...was, id: n, kind: step, step, moved: true, result: 'moved_on', started: new Date(Date.now() + i).toISOString(), said: `said ${i}` })); });
+  put(...Array.from({ length: 5 }, () => ['execute', 'gaps']).flat(), 'execute');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /stuck at execute: 3 tries changed nothing/, r.out + r.err);
+  for (const d of readdirSync(`${w.state()}/jobs`).filter((x) => x > id)) rmSync(`${w.state()}/jobs/${d}`, { recursive: true });
+  for (const d of ['questions', 'closed'].filter((x) => existsSync(`${w.state()}/${x}`))) for (const f of readdirSync(`${w.state()}/${d}`).filter((x) => /stuck/.test(x))) rmSync(`${w.state()}/${d}/${f}`);
+  put(...Array.from({ length: 6 }, () => ['gaps', 'verifier']).flat());
+  const s = await w.run('1', '--no-wait');
+  assert.match(s.out, /stuck at execute: the work goes back and forth with nothing new for you: gaps \(6 times\), verifier \(6 times\)\. Last words: said 11\./, s.out + s.err);
+  // "stop" is no word about the work
+  await w.run('answer', ID.exec(s.out)?.[1] ?? '', '2');
+  assert.match((await w.run('1', '--no-wait')).err, /stopped by the owner/);
+  const t = await w.run('1', '--no-wait');
+  assert.match(t.out, /back and forth with nothing new for you/, t.out + t.err);
+  await w.run('answer', ID.exec(t.out)?.[1] ?? '', '1');
+  assert.match((await w.run('1', '--no-wait')).out, /▶ execute…/);
+});
+
+it('verify-work adds a gap plan, the build makes it, and so on: after six rounds the owner is asked, reads that each one changed the code, and nothing more is paid', async (w) => {
+  await answered(w);
+  writeFileSync(`${w.root}/main/.gsd.conf`, readFileSync(`${w.root}/main/.gsd.conf`, 'utf8').replace('foreman_until = execute\n', 'film = off\n'));
+  const gaps = `const k=fs.readdirSync(pd).filter(x=>/PLAN\\.md$/.test(x)).length+1;put('UAT.md','---\\nstatus: partial\\n---\\n'+k);fs.writeFileSync(pd+'01-'+String(k).padStart(2,'0')+'-PLAN.md','---\\nphase: 01\\nplan: '+k+'\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm uat');say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'gap '+k,questions:[]}});process.exit(0);`;
+  w.ways({ verify: `${w.does('vw', gaps)}!`, execute: 'nothing!' });
+  await w.run('1', '--no-wait');
+  // the rounds before the last one, as records: a round of stub jobs takes too long here
+  const jobs = `${w.state()}/jobs`, id = readdirSync(jobs).sort().at(-1) as string, was = JSON.parse(readFileSync(`${jobs}/${id}/record.json`, 'utf8')) as Record<string, unknown>;
+  for (let i = 0; i < 12; i++) {
+    const kind = i % 2 === 0 ? 'verify-work' : 'execute', n = `${String(Number(id.slice(0, 3)) + i + 1).padStart(3, '0')}-${kind}`;
+    mkdirSync(`${jobs}/${n}`);
+    writeFileSync(`${jobs}/${n}/record.json`, JSON.stringify({ ...was, id: n, kind, step: kind, moved: true, result: 'moved_on', started: new Date(Date.now() + i).toISOString(), said: `said ${i}`, ...(kind === 'execute' ? { plans: 1, code: true } : {}) }));
+  }
+  for (const d of ['questions', 'closed'].filter((x) => existsSync(`${w.state()}/${x}`))) for (const f of readdirSync(`${w.state()}/${d}`).filter((x) => /stuck/.test(x))) rmSync(`${w.state()}/${d}/${f}`);
+  const paid = kinds(w).length, r = await w.run('1', '--no-wait');
+  assert.match(r.out, /6 rounds of the same jobs since you last said something, and each of them changed the code: verify-work \(6 times\), execute \(6 times\)/, r.out + r.err);
+  assert.match(r.out, /1\. Try again \(recommended\)/);
+  assert.deepEqual(kinds(w).slice(paid), []);
+});
+
+for (const wrote of [false, true]) it(`a job that gave up, and Claude Code had refused something in it: the owner reads what${wrote ? '; it wrote something, so "Try again" is not recommended' : ', and "Try again" is recommended once, for nothing was written'}`, async (w) => {
+  await answered(w);
+  w.ways({ execute: wrote ? 'refusedwrote!' : 'refused!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 1, 'never again without the owner');
+  assert.match(r.out, /stuck at execute: the job gave up[^\n]*I could not go on[\s\S]*Claude Code refused in it \(the last 3 of 4\):\s*\n\s*- Bash: "cd x; cat a\.md"\n\s*why: This Bash command contains multiple operations\. The following part requires approval: cat a\.md\n\s*- Write: "\/far\/b\.md"\n\s*why: \/far\/b\.md is outside the worktree; the setting blocks it\.\n\s*- WebFetch: "https:\/\/example\.invalid\/"\n[^\n]*(Git sees nothing new|It left something in the worktree)/);
+  assert.match(r.out, wrote ? /left something in the worktree[\s\S]*2\. Stop \(recommended\)/ : /Git sees nothing new[\s\S]*1\. Try again \(recommended\)[^\n]*\n/);
+  assert.match(r.out, /nothing more is allowed/);
+  assert.doesNotMatch(r.out, /not committed/, 'it did commit');
+  if (wrote) return;
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  // a job that a usage limit ended says nothing about the refusal: the next question still knows of the first one
+  w.ways({ execute: 'limit,refused!' });
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /stuck at execute[\s\S]*2\. Stop \(recommended\)/, two.out + two.err);
+  const asks = w.calls().filter((c) => c.kind === 'execute').map((c) => c.ask);
+  assert.equal(asks.length, 3);
+  assert.doesNotMatch(asks[0] as string, /gave up/);
+  for (const a of asks.slice(1)) assert.match(a, /The job before you gave up[\s\S]*- Bash: "cd x; cat a\.md"\n\s*why: This Bash command[\s\S]*The owner read it and said: try again[\s\S]*Do not send the same command again/);
+  // once a job got on, that is an old story
+  await w.run('answer', ID.exec(two.out)?.[1] ?? '', '1');
+  w.ways({ execute: `${w.does('note', "if(!fs.existsSync(f('NOTES.md')))fs.appendFileSync(f('NOTES.md'),'x');done();say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'a note',questions:[]}});process.exit(0)")}!` });
+  const three = await w.run('1', '--no-wait');
+  const told = w.calls().filter((c) => c.kind === 'execute').slice(3).map((c) => /gave up/.test(c.ask));
+  assert.deepEqual(told.slice(0, 2), [true, false], three.out + three.err);
 });
 
 it('a plan that changes an agreed screen: the owner is asked, and only their yes starts the build', async (w) => {
@@ -1368,6 +1483,48 @@ for (const brave of [true, false]) it(`what the last look left as a must-have: $
   const two = await w.run('1', '--no-wait');
   assert.equal(kinds(w)[0], 'execute', two.out + two.err);
   assert.doesNotMatch(two.out, /waits for a refusal[^\n]*\n[\s\S]*Build it with the test/, 'asked once');
+});
+
+for (const [look, unsure, why] of [['skipped', '', /the plans are not kept as data on this computer/], ['done', 'not looked at', /a reader gave no answer that can be used/], ['done', 'not known', null]] as const) for (const brave of [true, false]) it(`nobody looked at all plans together (${look}${unsure === '' ? '' : `, ${unsure}`}), ${brave ? 'brave: it is built' : why === null ? 'careful: a log that cannot be read is no question' : 'careful: the owner is asked once before the build, with the reason'}`, async (w) => {
+  const pd = heldFinding(w);
+  if (brave) writeFileSync(`${pd}/01-SPEC-APPROVAL.md`, 'level: brave — all five lines of the sheet say no\nknown: -\n');
+  writeFileSync(`${pd}/01-LAST-LOOK.md`, lastLookText('01', look, plansHash(pd, '01'), [], unsure));
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'no look');
+  w.ways({ execute: byWave(w) });
+  const one = await w.run('1', '--no-wait'), ids = allIds(one.out);
+  if (brave || why === null) {
+    assert.equal(kinds(w)[0], 'execute', one.out + one.err);
+    assert.equal(one.out.split(/^• [^\n]*the log of a session could not be read[^\n]*$/m).length, brave ? 1 : 2, one.out);
+    return assert.ok(!readdirSync(`${w.state()}/questions`).some((f) => f.includes('last-look')));
+  }
+  assert.deepEqual([one.rc, ids.length, kinds(w)], [3, 1, []], one.out + one.err);
+  assert.match(one.out, why);
+  assert.match(one.out, /1\. Build it without that look \(recommended\)[\s\S]*2\. Stop here/);
+  await w.run('answer', ids[0] as string, 'hm');
+  const two = await w.run('1', '--no-wait'), again = allIds(two.out).filter((x) => !ids.includes(x));
+  assert.match(two.out, /You said: "hm"\. Please answer 1 or 2/);
+  await w.run('answer', again[0] as string, '2');
+  const stop = await w.run('1', '--no-wait');
+  assert.match(stop.err, /you said stop before the build, because nobody looked at all plans together/, stop.out + stop.err);
+  assert.deepEqual(kinds(w), []);
+  const last = allIds((await w.run('1', '--no-wait')).out).filter((x) => ![...ids, ...again].includes(x));
+  await w.run('answer', last[0] as string, '1');
+  const go = await w.run('1', '--no-wait');
+  assert.equal(kinds(w)[0], 'execute', go.out + go.err);
+  assert.equal(readdirSync(`${w.state()}/questions`).filter((f) => f.includes('last-look')).length, 3, 'and never again');
+});
+
+it('nobody looked at all plans together, and a plan is built already: it is too late to ask', async (w) => {
+  const pd = heldFinding(w);
+  writeFileSync(`${pd}/01-LAST-LOOK.md`, lastLookText('01', 'skipped', plansHash(pd, '01'), []));
+  writeFileSync(`${pd}/01-01-SUMMARY.md`, '---\nphase: 01\nplan: 01\n---\ndone\n');
+  w.git(w.wt, 'add', '.planning');
+  w.git(w.wt, 'commit', '-qm', 'one is built');
+  w.ways({ execute: byWave(w), design: `${w.does('looks', `${LOOKS}else if(/The draft stays/.test(fs.readFileSync(f('02-PLAN.md'),'utf8'))){fs.writeFileSync(R,t.replace(/before group 2 \\| owner.*$/m,'fixed | tried again: the draft stays'));done()}`)}!`, gaps: w.does('mend', "fs.appendFileSync(f('02-PLAN.md'),'\\nThe draft stays.\\n');done()") });
+  const r = await w.run('1', '--no-wait');
+  assert.ok(!/all plans of phase 1 beside each other/.test(r.out), r.out + r.err);
+  assert.ok(kinds(w).includes('execute'), `the work goes on: ${kinds(w).join(' ')}`);
 });
 
 it('the turn of the group, and nobody mends it: the run stops there and says why, the group is not built', async (w) => {

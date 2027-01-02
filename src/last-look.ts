@@ -34,6 +34,8 @@ export function lastLookSaid(pd: string, P: string): { look: '' | Looked; unsure
   const { look, plans, unsure } = headOf(file);
   return { look, unsure, old: plans !== plansHash(pd, P) };
 }
+/** why a look was skipped */
+export const NOT_KEPT = 'the plans are not kept as data on this computer (planned or changed by hand, or elsewhere)';
 /** what is said of a look that did not hold all of it */
 export const unsureWords = (u: Unsure): string => (u === '' ? '' : u === 'not known' ? 'whether the readers held all plans to the end is not known: the log of a session could not be read' : 'the plans were not looked at as a whole: a reader gave no answer that can be used, its memory was cut down on the way, or a rule stayed without an answer');
 
@@ -70,7 +72,7 @@ const one = (s: string): string => s.replace(/\s+/g, ' ').trim();
 export function lastLookText(P: string, look: Looked, plans: string, left: Left[], unsure: Unsure = ''): string {
   const entry = (x: Left): string => `## ${x.id} — plan ${x.plan}${x.task === '' ? '' : `, task ${x.task}`}\n\nwhat: ${one(x.what)}\n${x.screen !== undefined ? `screen: ${one(x.screen.change)}\nlost: ${one(x.screen.lost)}\nowner: ${one(x.screen.owner) || 'not asked yet'}` : x.test === '' ? `by hand: ${one(x.hand)}` : `test: ${one(x.test)}`}\n`;
   const all = look === 'skipped' ? 'not looked at' : unsure === '' ? 'yes' : unsure, doubt = `Not proven: ${unsureWords(unsure)}. What was found counts; that nothing else is wrong is not known.\n`;
-  return `---\nlook: ${look}\nplans: ${plans}\nwhole: ${all}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${look === 'skipped' ? 'Nobody looked: the plans are not kept as data on this computer (planned or changed by hand, or elsewhere).\n' : left.length === 0 ? (unsure === '' ? 'Nothing serious is left.\n' : doubt) : `${unsure === '' ? '' : `${doubt}\n`}Found and not mended. Each is a must-have of the plan it names: the build writes the test first, or a person checks it by hand. One with "screen:" is no duty of the build: only the owner changes an agreed screen.\n\n${left.map(entry).join('\n')}`}`;
+  return `---\nlook: ${look}\nplans: ${plans}\nwhole: ${all}\n---\n\n# Phase ${P}: the last look at all plans before the build\n\n${look === 'skipped' ? `Nobody looked: ${NOT_KEPT}.\n` : left.length === 0 ? (unsure === '' ? 'Nothing serious is left.\n' : doubt) : `${unsure === '' ? '' : `${doubt}\n`}Found and not mended. Each is a must-have of the plan it names: the build writes the test first, or a person checks it by hand. One with "screen:" is no duty of the build: only the owner changes an agreed screen.\n\n${left.map(entry).join('\n')}`}`;
 }
 
 /** What is left, read back. An entry that cannot be read is named: nobody may take it for closed. */

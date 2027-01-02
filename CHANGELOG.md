@@ -15,6 +15,9 @@ becomes its release notes.
 - In a brave phase the foreman asks less about a review: the words around the numbered findings (often only a summary) are asked about only when they may hold another concern.
   The planner still reads those words and answers them. When it says that something in them is yours to decide (money, privacy, law, data, rights), you are asked
   before the build. Both stand in the list before the merge.
+  Four forms that reviewers write again and again no longer bring a question by themselves, for example a last line that only hands over to you, or a sentence
+  that only counts the numbered findings, with the right numbers.
+  A sentence that the tests do not verify something is one of them only when it speaks of the contract as a whole: any other thing that no test verifies may be a gap, and is asked about.
 - The reviewer now has to write for each plan that it read it in full, and a finding or "No findings." under each. A round with no such line, or with only a summary
   for a plan, is made once more, then you are asked. It is the reviewer's own word, not a proof. A review that you make by hand is not held to this.
 - What you write below a round of the review stays word for word, also when that round is made anew. A line in the file shows where each round ends.
@@ -23,7 +26,37 @@ becomes its release notes.
   the list before the merge, and so does a line that the review found nothing. Nobody else reads it, so look at it there.
 - A review that is good is never written again, and what you wrote in the file yourself stays when a round is made anew. A round of an earlier run is used again only
   when the code is as it was, and the foreman says so.
+- A fault that stands open in a plan ("not ready to build") goes only when a planner mended it or you left it. When another job takes it out, the stop names it, and
+  after `--seen` it stands open in the plan again. When somebody changed or removed that plan in between,
+  nothing is put back: you are asked once about each fault, "mend it" or "it is closed". Your answer is kept, and with "mend it" you are not asked a second time before the planner runs,
+  unless the changed plan needs a new review first: then the fault is asked about once more, with what that review found.
+- A review that you had worked in by hand stays worked in when the last look before the build mends a plan. Before, the foreman forgot it, paid up to three checks of old findings and asked about them.
+  The same when the foreman is started for the first time in the middle of the build.
+- The foreman no longer says "stuck after 8 tries" about a step that did its work each time. Only tries one after the other count; when another step moved the phase on, or you answered
+  something, the count begins anew. Two kinds of jobs that only send each other back are still stopped: when each ran six times or more, twelve in all, since you last said something.
+  The question then names them, with the last words of the last job. When each round changed the code, it says so, and "Try again" is the recommended choice. A check that adds a new plan
+  each time, which the build then makes, is such a circle too.
+- "Try again" after a refused command now tells the next job which command that was and why it was refused. The question to you shows the reason too.
+- When a plan changes the agreed screens, one step writes the change into the screen words and has a fresh helper review it. Before, one job wrote it and ended, and a second one
+  reviewed it. You are asked for your yes after that, as before.
+- `gsdt-foreman check --help` prints the help. Before, it ran all the browser tests, and that counted as a full run.
+- A build job of the foreman knows when its time is over and ends between two plans, not in the middle of one. What it ordered a builder beyond the plan stands in `<P>-BUILD-NOTES.md`,
+  so the next job sees to it. Its first plan it always starts, also with a small `foreman_job_minutes`. And a refused clean-up (its own pictures, a throwaway file) no longer stops a builder half way.
+- When a job of the foreman gives up and Claude Code had refused something in it, the question to you shows what was refused (at most three) and whether git sees anything new in the
+  worktree. When nothing is there, "Try again" is recommended, once. Nothing more is allowed in a new try, and none starts without your answer.
+- Under `gsdt-foreman` the two readers of the last look could never hold all plans of a big phase: they got the compact point of the other jobs (300,000), not their own (600,000).
+  Now they get theirs, and so does the reader of all plans after a replan. Every other job keeps `compact_at`. When you run `gsdt-plan` by hand and exported a smaller point yourself, yours
+  counts: then no second reader is paid that would run into the same limit, and it says at once that the plans were not looked at as a whole. The foreman does not use an exported point.
+- When the check of the findings says twice that there is nothing to ask, the foreman stops with that reason. Before, it paid a third one.
 - With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
+  Its plans are also still looked at as a whole before the build. Before, that look was skipped, for the plan counted as changed by hand.
+- When nobody could look at all plans of a phase together right before the build, a careful phase asks you first and says why. A brave phase goes on, and it stands in the list
+  before the merge, as before. When only the log of a reader could not be read, a careful phase says so in one line and builds.
+- What you left as it is in a plan always stands in that plan, so its builder reads it: also when a planner mended another fault in the same run, and after each later
+  change by `gsdt-plan`. Before, it stood only in the list of answers, or was lost when the plan was written anew.
+  You can take it back as long as nothing is built: `gsdt-plan <N> --replan --owner "F105: mend it"`, with the number that `--findings` shows: the one in the plan, or the next free one when a
+  finding or another line has that number too. A fault that stays open in the same run gets another number. Its line then leaves the plan. Code cannot tell that a mended finding is the
+  same fault in other words: then `gsdt-plan` names what is still left as it is, and how to take it back. Nothing is taken back while a job still runs in the worktree. When a later look finds the very same fault in the same words, nobody asks you again and no mend is paid.
 - A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.
 - `gsdt-plan --help` now says it as it is: a plan that is too long is cut in two, and only one that cannot be cut is saved whole, with a warning.
 - Still only for a made-up project, and no whole phase in groups has run this way yet.

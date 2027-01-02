@@ -9,7 +9,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { startProgram } from './ai-run.ts';
-import { chomp, eolOf, git, LEFT_SAID, LEFT_SCREENS, lf, PLAN_OPEN, SCREEN_CHANGES, toEol, wordCount } from './common.ts';
+import { chomp, eolOf, git, LEFT_SAID, LEFT_SCREENS, lf, PLAN_OPEN, PLAN_OPEN_SAYS, SCREEN_CHANGES, toEol, wordCount } from './common.ts';
 import { planWordsMost } from './context.ts';
 import { specExamples } from './domain.ts';
 import { throughLink } from './local-files.ts';
@@ -1377,6 +1377,8 @@ export type RenderMeta = {
 /** prose inside a tag: nothing in it may read as a tag */
 const prose = (s: string): string => s.replace(/<(?=[/!A-Za-z])/g, '&lt;');
 const line = (s: string): string => prose(flat(s));
+/** a fault's words in a plan: an example's id there is read as its outcome (exampleCoverage) */
+export const inPlan = (s: string): string => line(s).replace(/\bEX-(?=\d)/g, 'EX ');
 const cell = (s: string): string => line(s).replace(/(?<!\\)\|/g, '\\|');
 const yq = (s: string): string => `"${flat(s).replace(/\\/g, '\\\\').replace(/"/g, "'")}"`;
 const yword = (s: string): string => (/^[\w./@+-]+$/.test(s) ? s : yq(s));
@@ -1544,7 +1546,7 @@ export function renderPlans(d: PlanData, items: Item[], meta: RenderMeta): Map<s
     });
     L.push('</tasks>', '');
     // "EX 1", not its id: what follows an example's id in a plan is read as its outcome (exampleCoverage)
-    if (pi === 0 && (meta.open ?? []).length > 0) L.push(PLAN_OPEN, '', 'The last look at this plan found what is not closed yet. Do not build it: fold these in first, and take this part out with them.', '', ...(meta.open ?? []).map((x) => `- ${x.id}: ${line(x.text).replace(/\bEX-(?=\d)/g, 'EX ')}`), '');
+    if (pi === 0 && (meta.open ?? []).length > 0) L.push(PLAN_OPEN, '', PLAN_OPEN_SAYS, '', ...(meta.open ?? []).map((x) => `- ${x.id}: ${inPlan(x.text)}`), '');
     if (changes.length > 0) L.push(SCREEN_CHANGES, '', 'Nothing is built before the owner agrees to these and UI-SPEC.md says them.', '', changes.some((x) => x.unasked) ? table(['Task', 'Agreed', 'This plan', 'Asked for'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now, x.unasked ? UNASKED : ''])) : table(['Task', 'Agreed', 'This plan'], changes.map((x) => [x.task.split('.')[1] ?? '', x.was, x.now])), '');
     const no = (id: string): string => id.split('.')[1] ?? '';
     // each proof gets an id: the hard cases point at it, and nothing about it is said twice

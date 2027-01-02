@@ -53,8 +53,8 @@ This file is public: no names of other projects.
   the owner's yes. [Plan](plan-foreman.md). Open, for the owner: the
   [plan of number 4](plan-proof-before-merge.md) says that the foreman may merge only
   once number 4 is in. Does this step wait for it?
-- **1e. The foreman reviews the plan of a phase in groups** (feature): building. [Plan](plan-foreman-groups.md). First piece built,
-  not released and not tried on a whole phase: it makes each round itself, and goes on after a kill or a usage limit without paying twice. Next: a brave
+- **1e. The foreman reviews the plan of a phase in groups** (feature): the first piece is on main, comes with the next release.
+  [Plan](plan-foreman-groups.md). Not tried on a whole phase yet: it makes each round itself, and goes on after a kill or a usage limit without paying twice. Next: a brave
   phase sends a fault that stayed open back to the planner by itself. A big phase of a real project needs this.
 
 ### 2. Big phases, fewer tokens, guards against big files
@@ -277,6 +277,16 @@ Not agreed. Each needs a talk first.
 
 - One question with two parts, when two findings need one decision (questions 30 and 31 of the
   [second whole run](#9-what-the-second-whole-run-showed)).
+- "Mend it" for an open fault that a job took out of a plan: when the changed plan needs a new review first, the question after that review holds the fault once more. Carry the
+  answer over to the planner instead.
+- After a job that the foreman stopped and that the owner let pass with `--seen`, a review worked in by hand no longer counts as that: one check too many, on the safe side.
+- "Left as it is" in a plan, small ones: the same words left in two plans, and taking one back removes both lines; a line written by hand without a number is lost when the plan is made
+  anew; taking one back after the last look makes no new look, and says "plans were changed by hand".
+- A left fault that was mended in other words: the foreman asks at its next question whether the "leave it" still counts.
+- "Try again" is recommended once after a refused command. A job that was killed in between (not one that met a usage limit) makes it recommended once more.
+- `gsdt-plan --findings` can show one number twice after the review is folded in: a finding of that review, and a line left by hand.
+- A review that only counts in words beside its numbered findings ("two HIGH and one MEDIUM concerns. The export is worse.") still passes as read, though its second sentence says something.
+- The foreman counts "nothing to ask" twice for one step, also when a new review came between the two.
 - A question of the foreman shows the words that the owner agreed to before. A first try settled
   such a finding without a word, and was taken out on purpose.
 - Short texts of about 2,000 characters for two more long rules that each builder reads (safe paths

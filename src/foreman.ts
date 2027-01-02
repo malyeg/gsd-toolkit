@@ -8,7 +8,7 @@ import { ownLabels } from './findings.ts';
 import { beforeOf, leaveKey } from './foreman-leave.ts';
 import type { Answer, Ask, Question } from './questions.ts';
 
-export const LIMITS = { same: 3, tries: 8, unsaid: 2 };
+export const LIMITS = { same: 3, tries: 8, unsaid: 2, nothing: 2, /** this often the same kind of job, and this many of such jobs together, since the owner said something */ again: 6, loop: 12 };
 /** what comes after the build (docs/plan-foreman-part2.md); the order is gsdt-flow-next's, not this list's */
 export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure'];
 
@@ -116,8 +116,14 @@ export type Facts = {
   handBefore: boolean;
   /** tries in a row that changed nothing; tries of this step, without those that finished a plan */
   same: number; tries: number;
+  /** jobs that send each other back and forth (triesOf); '' = none */
+  loop?: string;
+  /** … and each of this many rounds changed the code */
+  rounds?: number;
   /** of these, at the end: review rounds that did not say that the reviewer saw all plans (unsaid in src/foreman-rounds.ts) */
   unsaid?: number;
+  /** of these, at the end: checks of the findings that say there is nothing to ask the owner */
+  nothing?: number;
   /** the last try says a tool was refused, and it changed nothing */
   blocked?: boolean;
   /** foreman_until in .gsd.conf: 'execute' = stop after the build */
@@ -128,12 +134,36 @@ export type Facts = {
   faults?: 'new' | 'asked' | 'answered';
   /** step replan because of a no to what the plan changes in the agreed screens: the words are there, nobody is asked */
   refused?: boolean;
+  /** … and Claude Code itself had refused something in it. That need not be why it gave up: its own words say that */
+  denied?: boolean;
   /** the build is over: every plan has its SUMMARY, but for one that closes a gap. false between two groups of a phase */
   built?: boolean;
   /** the sheet of the requirements holds the owner's answers, committed: only the yes is open */
   sheetReady?: boolean;
 };
 export type Next = { do: 'ask' | 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string };
+
+/** how many checks of the findings at the end of these jobs had nothing to ask the owner */
+type Ran = { kind: string; step: string; moved: boolean; started: string; plans?: number; round?: string; further?: boolean; /** it changed files outside .planning */ code?: boolean };
+/**
+ * How often a step was tried for nothing. `all` = the jobs of the phase that ran, in their order; `from` = when the owner said "try again" about this step; `word` = their last word about anything.
+ * `recs`: its jobs since another step moved the phase on, for then it did its work and is asked for anew. `tries`: of these the ones since `word` that finished nothing (a plan, a review round,
+ * a group of plans).
+ * `loop`: kinds of jobs that run again and again since `word`. Each of them moves something, so only their number shows that they send each other back. Up to the first check after the build a job
+ * that finished a plan is left out: those plans stood there and come to an end. From that check on only what comes after it counts, and every job does: a check can add plans for ever. Rounds of
+ * one review, or groups of plans, one after the other are one job here. `rounds`: how many rounds of it there were, when each of them changed the code; else 0.
+ */
+export function triesOf<T extends Ran>(all: T[], step: string, from: string, word: string): { recs: T[]; tries: number; loop: string; rounds: number } {
+  const built = (r: T): boolean => (r.plans ?? 0) > 0, part = (r: T | undefined): boolean => r !== undefined && (r.round !== undefined || r.further === true);
+  const recs = all.slice(all.findLastIndex((r) => r.step !== step && r.moved) + 1).filter((r) => r.step === step && r.started > from);
+  const check = all.find((r) => isLate(r.step, false))?.started ?? '', since = all.filter((r) => r.started > word && r.started >= check);
+  const count = since.filter((r, i) => !(check === '' && built(r)) && !(part(r) && part(since[i - 1]) && since[i - 1]?.kind === r.kind));
+  const often = [...new Set(count.map((r) => r.kind))].map((kind) => ({ kind, n: count.filter((r) => r.kind === kind).length })).filter((x) => x.n >= LIMITS.again);
+  const loop = often.length < 2 || often.reduce((t, x) => t + x.n, 0) < LIMITS.loop ? '' : often.map((x) => `${x.kind} (${x.n} times)`).join(', ');
+  const starts = count.flatMap((r, i) => (r.kind === often[0]?.kind ? [i] : [])), coded = starts.map((at, i) => count.slice(at, starts[i + 1]).some((r) => r.code === true));
+  return { recs, tries: recs.filter((r) => r.started > word && !built(r) && !part(r)).length, loop, rounds: loop !== '' && coded.slice(0, -1).every(Boolean) ? coded.filter(Boolean).length : 0 };
+}
+export const nothingAsked = (jobs: { kind: string; result: string; moved: boolean }[]): number => jobs.length - 1 - jobs.findLastIndex((r) => r.moved || r.kind !== 'prepare' || r.result !== 'moved_on');
 
 export function decide(f: Facts): Next {
   if (f.step === 'done') return f.until === 'execute' ? { do: 'stop', why: 'ready to finish: gsdt-finish is yours' } : { do: 'finish', why: 'ready to finish' };
@@ -151,14 +181,17 @@ export function decide(f: Facts): Next {
   if (f.faults === 'asked') return { do: 'wait', why: 'the owner has not answered yet' };
   const said = f.answered || f.faults === 'answered' || (f.faults === undefined && f.refused === true);
   if (needsYes && !said && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
+  if (f.blocked === true && f.faults === undefined && f.denied === true) return { do: 'stuck', why: 'the job gave up' };
   if (f.blocked === true && f.faults === undefined) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if ((f.unsaid ?? 0) >= LIMITS.unsaid) return { do: 'stuck', why: 'the reviewer was asked twice, and does not say of each plan that it read it and what it found there' };
+  if (needsYes && !said && (f.nothing ?? 0) >= LIMITS.nothing) return { do: 'stuck', why: 'the findings were checked twice, and both times there was nothing to ask you. But no answer to this review is known here, and without one nothing is built. You can say in your words what you want: for example "ask me about every finding", or what you decided before; the next check gets them and asks you' };
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
   if (f.step === 'approve' && f.sheetReady === true && f.saidNo !== true) return { do: 'approve', why: 'the owner reads the requirements' };
   // ui-agree: only after a no to the joined question, which is about the built screens too
   if (f.step === 'ui-agree' && f.saidNo === true) return { do: 'mend', why: 'the owner said what is wrong with the screens or their words' };
   if (f.step === 'ui-approve') return f.saidNo === true ? { do: 'mend', why: 'the owner said what is wrong with the screens' } : { do: 'approve', why: 'the owner looks at the screens' };
+  if ((f.loop ?? '') !== '') return { do: 'stuck', why: (f.rounds ?? 0) > 0 ? `${f.rounds} rounds of the same jobs since you last said something, and each of them changed the code: ${f.loop}. Either they find something new each time, or they undo each other's work` : `the work goes back and forth with nothing new for you: ${f.loop}` };
   if (needsYes && !said) return { do: 'prepare', why: 'the findings are checked and the questions written' };
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };
 }

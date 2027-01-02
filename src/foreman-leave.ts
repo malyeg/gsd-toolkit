@@ -108,7 +108,7 @@ export const leaveProblem = (ask: Ask[], pd: string, p: string, step: string): s
 }).join('; ');
 
 /** a file that only this one writes: what is left of it after a kill may go */
-const halfOf = (name: string): string => `.gsdt-foreman-leave-${name}.tmp`;
+export const halfOf = (name: string): string => `.gsdt-foreman-leave-${name}.tmp`;
 export const halves = (p: string): string[] => ['UI-LOOK', 'UX-AUDIT', 'DESIGN-REVIEW', 'FINDINGS', 'UI-SPEC', 'UI-NO'].map((x) => halfOf(`${p}-${x}.md`));
 /** The new text of a file of the phase, whole or not at all: a kill leaves the old one. */
 export function putWhole(file: string, text: string): void {
