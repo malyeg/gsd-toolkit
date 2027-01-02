@@ -15,6 +15,7 @@ import { DESIGN_NO_LIMIT, designNoRounds, uiCheckState, uiFm, uiGate, uiNewSince
 import { briefingLevel, domainHashFile, fileKey, plainSpecs } from './domain.ts';
 import { gapReviewProblem } from './common.ts';
 import { FINDINGS_SUFFIX, codeFindingTexts, codeReviewRead, findingsAnswers, findingsCheck, findingsHead, savedBy, shortSha } from './findings.ts';
+import { lateReviews as changedSinceReview } from './late.ts';
 import { builtPlans, carryHolds, inspectReview, plansWait } from './design-review.ts';
 import { isGapPlan } from './planning.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
@@ -438,7 +439,8 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       // The code changed after its review: it is reviewed again before the owner is asked for a yes to it. A question that is open goes on
-      if ((d.do === 'finish' && !sets(dir).some((s) => s.step === 'finish' && closedWhy(dir, s.id) === null && s.commit === at)) || (d.do === 'approve' && step === 'ui-approve' && look === null) || (d.do === 'job' && step === 'ui-agree' && built() && shownTo === null)) {
+      if ((d.do === 'finish' && !sets(dir).some((s) => s.step === 'finish' && closedWhy(dir, s.id) === null && s.commit === at)) || (d.do === 'approve' && step === 'ui-approve' && look === null) || (d.do === 'job' && step === 'ui-agree' && built() && shownTo === null)
+        || (d.do === 'job' && step === 'code-review' && changedSinceReview(main, top, pd, p).review.length > 0)) { // flow-next asks for it: the same commit, so it is one review and never two
         if (reviewAgain(d.do !== 'finish')) continue;
       }
       if (d.do === 'finish') {

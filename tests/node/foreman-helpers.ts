@@ -207,6 +207,8 @@ export function shown(w: World, cap = 'cap1'): string {
   put('01-VERIFICATION.md', '---\nstatus: passed\n---\n');
   put('01-UAT.md', '---\nstatus: complete\n---\n');
   put('01-REVIEW.md', '---\nstatus: clean\n---\n');
+  put('01-VALIDATION.md', '---\nstatus: complete\nnyquist_compliant: true\n---\n');
+  put('01-SECURITY.md', '---\nstatus: verified\nthreats_open: 0\n---\n');
   put('01-UI-SPEC.md', '# screens\n');
   put('01-LAYOUT.md', '# layout\n');
   writeFileSync(`${w.wt}/app.js`, 'code\n');

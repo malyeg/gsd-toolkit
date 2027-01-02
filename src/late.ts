@@ -43,7 +43,8 @@ export function lateReviews(main: string, checkout: string, pd: string, p: strin
   const out = { review: code(codeAfterReview(main, checkout, pd, p, true).product), secure: code(changedAfter(checkout, seen, baseRefs(main, checkout), []) ?? []) };
   if (out.review.length === 0 && out.secure.length === 0) return none;
   const spoke = ['UI-APPROVAL', 'UI-ROUNDS'].flatMap((x) => { const c = savedBy(checkout, `${pd}/${p}-${x}.md`); return c === '' ? [] : [`^${c}`]; });
-  const used = Number(chomp(git(checkout, ['rev-list', '--count', 'HEAD', `^${first}`, ...spoke, '--', review]).stdout)) || 0;
+  // a commit that only took the old review away (the foreman does that) is no review
+  const used = chomp(git(checkout, ['log', '--diff-filter=AM', '--format=%H', 'HEAD', `^${first}`, ...spoke, '--', review]).stdout).split('\n').filter(Boolean).length;
   return used >= ROUND_LIMIT && out.review.length > 0 ? { ...none, left: [...new Set([...out.review, ...out.secure])] } : { ...out, left: [] };
 }
 
