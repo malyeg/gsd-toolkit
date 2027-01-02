@@ -97,6 +97,9 @@ test('sheetOf: all parts, what is left out with its headings, and what code coul
   assert.match(s.text, /11-UI-SPEC\.md \(\d+ letters\): Page: \/things, UI Considerations/);
   assert.deepEqual(s.missing, ['AC#9', 'EX-77', 'src/gone.ts, which the plan says to read first', 'server/costs.ts:900 (the file had 8 lines)']);
   assert.match(s.text, /Sheet: not found: AC#9; EX-77; src\/gone\.ts/);
+  // a heading like that in another paper is named, it was not taken over
+  assert.match(sheetOf(input({ papers: [{ path: 'x/11-CONTEXT.md', text: '## Next phase\n\nz\n' }] })).text, /^- x\/11-CONTEXT\.md \(\d+ letters\): Next phase$/m);
+  assert.match(sheetOf(input({ then: () => `new\n${COSTS}`, text: 'see server/costs.ts:4' })).text, /^### server\/costs\.ts:4, now line 3$/m);
   const clean = sheetOf(input({ text: PLAN.replace('EX-77, AC#9', 'x').replace('src/gone.ts, ', '').replace('server/costs.ts:900', '') }));
   assert.deepEqual(clean.missing, []);
   // it says what was looked for: a place in a paper, or a file named without its folder, is not
@@ -170,6 +173,11 @@ test('codePart: a place is the line that stood there when the plan was written, 
   // a line that stands there twice is known by its neighbours
   assert.match(on(`n\n${was}`, '5').places, /^### s\/x\.ts:5, now line 6\n/);
   assert.deepEqual(on('x\n}\ny\n}\n', '5'), { text: '', places: '', missing: ['s/x.ts:5 (stands there 2 times now, and it is not clear which was meant: "}")'] });
+  // the line above settles it, or the one below
+  assert.match(on('n\np\n}\na\nb\nc\nq\n}\na\nb\nc\n', '7', 'p\n}\na\nb\nc\nq\n}\na\nb\nc\n').places, /now line 8\n/);
+  assert.match(on('n\na\nb\nc\n}\np\na\nb\nc\n}\nq\n', '9', 'a\nb\nc\n}\np\na\nb\nc\n}\nq\n').places, /now line 10\n/);
+  // of more lines each must still be there
+  assert.match(on(was.replace('\nb\n', '\nB\n'), '2-4').missing[0] as string, /^s\/x\.ts:2-4 \(not there any more/);
   // changed, and never the line that has its number now
   assert.deepEqual(on(was.replace('5;', '6;'), '2'), { text: '', places: '', missing: ['s/x.ts:2 (not there any more; when the plan was written it said: "const limit = 5;")'] });
   assert.deepEqual(on(was, '2', null).missing, ['s/x.ts:2 (the file was not there when the plan was written)']);

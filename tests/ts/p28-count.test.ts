@@ -55,6 +55,9 @@ test('papers are counted over the whole session, against the very list that the 
   // the own plan and SUMMARY are none of them; a paper that the plan does not list is told apart
   const o = of([], [...use('Read', { file_path: `${P}11-10-PLAN.md` }, 'x'.repeat(99)), ...use('Read', { file_path: `${P}11-10-SUMMARY.md` }, 'x'.repeat(98)), ...use('Read', { file_path: '/w/.planning/ROADMAP.md' }, 'x'.repeat(97))]);
   assert.deepEqual([o.papersRead, o.others, o.opened], [0, 97, [{ path: 'ROADMAP.md', letters: 97 }]]);
+  const others = (c: string): number => of([], sh(c, 50)).others;
+  for (const c of ['cd .planning && cat ROADMAP.md', 'cat .planning/research/notes.md', 'cat .planning/phases/10-y/10-SPEC.md']) assert.equal(others(c), 50, c);
+  for (const c of ['cat CLAUDE.md', 'cat .planning/phases/11-x/11-BUILD-NOTES.md', 'cat .planning/phases/11-x/deferred-items.md', 'cat docs/how-to.md']) assert.equal(others(c), 0, c);
 });
 
 test('a paper is found wherever its name stands in a command: after cd, as the second file, in a loop, in braces, by a star, in a search', () => {
@@ -70,7 +73,7 @@ test('a paper is found wherever its name stands in a command: after cd, as the s
   assert.equal(of([], use('Grep', { pattern: 'price', path: '/w/.planning' }, 'x'.repeat(70))).papersRead, 70);
   assert.equal(of([], use('Grep', { pattern: 'x', path: '/w/.planning/phases/11-x', glob: '11-SPEC.md' }, 'x'.repeat(60))).opened[0]?.path, '11-SPEC.md');
   // these read none
-  for (const c of ['npm test', 'git log --oneline -- .planning', 'ls .planning/phases/11-x', 'cat server/a.ts', 'cat 11-SPEC.mdx']) assert.equal(read(c, 300), 0, c);
+  for (const c of ['npm test', 'git log --oneline -- .planning', 'ls .planning/phases/11-x', 'cat server/a.ts', 'grep -rn "price" server', 'cat 11-SPEC.mdx']) assert.equal(read(c, 300), 0, c);
 });
 
 test('a sheet that is printed by the same command that makes it is read too', () => {
@@ -87,6 +90,7 @@ test('rules of gsd-core: counted over the whole session; a few are fine, the lon
   // a rule and a paper in one answer
   const both = of([], sh('cat ~/.claude/gsd-core/templates/summary.md .planning/phases/11-x/11-SPEC.md', 1400));
   assert.deepEqual([both.papersRead, both.rulesRead], [400, 1000]);
+  assert.equal(of([], sh('cat ~/.claude/gsd-core/references/git-integration.md', 40)).rulesRead, 40);
   assert.equal(of([], sh('node ~/.claude/gsd-core/bin/gsd-tools.cjs query x', 500)).rulesRead, 0);
 });
 
@@ -97,6 +101,9 @@ test('a file that the order points to is part of the order; a long one is a past
   assert.match(r.why, /its order has \d+ letters, 40000 of them in a file that it points to/);
   assert.deepEqual([run(500).thin, run(500).pasted], [true, false]);
   assert.equal(run(40_000, 'gsd-executor').pasted, true);
+  const own = real(use('Read', { file_path: '/w/CLAUDE.md' }, 'x'.repeat(40_000), 1), []);
+  (own[0] as { message: Any }).message.content = 'Plan 10. Read CLAUDE.md and .planning/phases/11-x/11-10-PLAN.md';
+  assert.equal(countBuild(own, 'gsdt-builder').brief, 0);
   assert.equal(of(use('Read', { file_path: '/w/CLAUDE.md' }, 'x'.repeat(40_000), 1)).brief, 0);
 });
 

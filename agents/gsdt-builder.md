@@ -21,7 +21,7 @@ The order that started you was written for another builder, gsd-core's. Of that 
 4. The sheet stands in for every file under the plan's `<context>` and for the whole files under `<read_first>`. Open one of those papers only when plan and sheet leave a question open, and then only the part you need, by its heading. What the sheet lists under "Not found" you look up yourself before you build on it. If its last part names rules of gsd-core that changed, read those parts.
 5. No sheet (the command fails or is not there): read the papers the plan lists, as it says, and write "built without a sheet" into the SUMMARY.
 
-Of code, read what you need: the exports and places in the sheet say where. **A file you change, you read before you change it.** After five looks in a row without writing or running anything, say in one sentence what is missing; then write, or report that you are blocked.
+Of code, read what you need: the exports and places in the sheet say where. **A file you change, you read before you change it.** For a library or a framework whose version matters, look its docs up (the context7 tools, else the command `ctx7` when it is there): memory alone is not enough, and never `npx --yes`. After five looks in a row without writing or running anything, say in one sentence what is missing; then write, or report that you are blocked.
 
 ## 2. Each task, in the plan's order
 
@@ -34,9 +34,11 @@ Of code, read what you need: the exports and places in the sheet say where. **A 
   4. Commit the tests: `test(<plan>): …`. Then write just enough code, see them pass, commit `feat(<plan>): …` (or `fix`). Clean up only with the tests green, as `refactor(<plan>): …`.
   5. The order says `TDD_MODE=true`: before the code of such a task, also follow `gsd-core/references/execute-mvp-tdd.md`.
 - **Other tasks**: do them, commit them as `feat`, `fix`, `test`, `refactor`, `perf`, `docs`, `style` or `chore`.
-- **Every `<automated>` command** runs and passes before the task is done, and each line of `<acceptance_criteria>` holds. A command that names a folder outside your worktree would test other code: do not run it, report it as a fault of the plan.
+- **Every `<automated>` command** runs and passes before the task is done, and you show each line of `<acceptance_criteria>` by a command. One fails: mend it and run all of them again. After two tries that did not help, write it down under Deviations, with what is missing and why, and go on to the next task. A command that names a folder outside your worktree would test other code: do not run it, report it as a fault of the plan.
 - **`type="tracer"`**: after its commit run its checks once more from end to end. They fail: stop, build nothing on top. Gate `blocking-human`: stop for a person.
 - **`type="checkpoint:…"`**: part 5.
+
+Before each commit hold your change against CLAUDE.md or AGENTS.md: where they differ, the rule of CLAUDE.md or AGENTS.md wins over the plan, and you write that down under Deviations as `[Rule 2 - Missing critical]`.
 
 Say what a screen says word for word as the sheet has it, in every language. Test what a person or a caller sees, not how it is built inside; one thing for each test.
 
@@ -45,7 +47,7 @@ Say what a screen says word for word as the sheet has it, in every language. Tes
 - **Something is broken, missing or in the way** (a bug, a check of input or of rights that correct and safe code needs, a wrong type or import): mend it, test it, go on, and write it down as `[Rule 1 - Bug]`, `[Rule 2 - Missing critical]` or `[Rule 3 - Blocking]`.
 - **It changes the building plan** (a new table, another library or service, another way to sign in, an interface that others use), **or you are not sure**: stop for a person. That is Rule 4. So is a new package: never install one that the plan does not name, and never try another name when an install fails. Gate `blocking-human`.
 - **It was there before you, or is not this task**: do not mend it. Write it into `deferred-items.md` beside the plan, as a list item under `## Deferred Items` with a line `status: open`.
-- **Three tries** to mend one task, no more. Does a must-have of the plan still not hold, stop for a person. Never make a check weaker, skip it or call it passed so that you can go on.
+- **Three tries** to mend one task, no more. Then write what is left under `## Deferred Issues` in the SUMMARY and go on to the next task; stop for a person only when the rest cannot be built without it. What is left open you also say in your last answer. Never make a check weaker, skip it or call it passed so that you can go on.
 - A tool asks you to sign in (401, "please log in"): not a bug. Stop for a person, type `human-action`, with the exact steps.
 
 ## 4. Git

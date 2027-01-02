@@ -42,7 +42,10 @@ it('a place of the plan is looked up as it was when the plan was last changed; t
   const sheet = (): string => { const r = gsdt('sheet', ['02-02'], { cwd: d }); assert.equal(r.status, 0, r.out); return lf(readFileSync(path.join(d, '.git/gsdt-sheets/02-02.md'), 'utf8')); };
   write(f, lf(readFileSync(f, 'utf8')).replace('EX-1,', 'EX-1, src/list.ts:1,'));
   // not committed yet: it speaks of the code as it is
+  write(path.join(d, 'src/new.ts'), 'const fresh = 1;\n');
+  write(f, lf(readFileSync(f, 'utf8')).replace('EX-1,', 'EX-1, src/new.ts:1,'));
   assert.match(sheet(), /^### src\/list\.ts:1\n1: export const list = 1;$/m);
+  assert.match(sheet(), /^### src\/new\.ts:1\n1: const fresh = 1;$/m);
   commit('plan');
   write(code, `// new\n${lf(readFileSync(code, 'utf8'))}`);
   commit('another plan');

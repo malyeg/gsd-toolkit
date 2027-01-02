@@ -128,7 +128,7 @@ export function sheetOf(o: SheetInput): Sheet {
     '# 3. The code',
     [code.text || 'The plan names no file to read first.', places ? code.places : 'Left out, it was too long: the lines around the places that the plan names. Open those places yourself.'].filter((x) => x !== '').join('\n\n'),
     '# 4. What earlier plans left you',
-    [...(cut > 0 ? [`Left out, it was too long: what these earlier plans left you. Read in ${names(o.summaries.slice(0, cut))}: provides, patterns, key-decisions, patterns-established, "Deviations from Plan", "For later plans" and "Next Phase Readiness".`] : []), ...(short > cut ? [`Left out, it was too long: "Deviations from Plan" of ${names(o.summaries.slice(cut, short))}.`] : []), ...o.summaries.slice(cut).map((s, i) => (i + cut < short ? leftBy(s, false) : before[i + cut] as string))].join('\n\n') || 'This plan waits for no other.',
+    [...(cut > 0 ? [`Left out, it was too long: what these earlier plans left you. Read in ${names(o.summaries.slice(0, cut))}: provides, patterns, key-decisions, patterns-established, "Deviations from Plan", "For later plans" and "Next Phase Readiness".`] : []), ...(short > cut ? [`Left out, it was too long: "Deviations from Plan" of ${names(o.summaries.slice(cut, short))}.`] : []), ...o.summaries.slice(cut).map((s, i) => (i < short ? leftBy(s, false) : before[i] as string))].join('\n\n') || 'This plan waits for no other.',
     '# 5. What is not in this sheet',
     rest.length === 0 ? 'Nothing: the plan lists no other paper.' : `${LOOK}\n${rest.join('\n')}`,
     '# 6. Not found',

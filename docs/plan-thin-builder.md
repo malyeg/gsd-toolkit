@@ -32,17 +32,17 @@ What a plan already holds: the decisions of CONTEXT (`D-…`) word for word, and
 
 **1. One sheet for each plan, made by code, no AI.** `gsdt-sheet <plan>` writes it beside the repo's git data (never committed) and prints its path. The builder runs it as its first step, so the code places are those of now, also for files that an earlier plan made.
 
-In it, in this order, 60,000 letters at most (first 45,000: then no big plan had room for what earlier plans left). When it is too long it drops the earlier plans, the first ones first, and then the lines around the places, and says so:
+In it, in this order, 60,000 letters at most (first 45,000: then no big plan had room for what earlier plans left). When it is too long it drops what the earlier plans did other than planned, the first plans first, then those plans whole, and then the lines around the places, and says so:
 1. The sentences behind each number the plan names (`AC#`, `EDGE#`, `NOT#`, `EX-`, `UI#`, threats), word for word.
 2. Of UI-SPEC: "Shared", and the pages of this plan, whole, with the words in each language.
-3. The code: of each file in `read_first` its path, size, exports with their line, and the lines around each place that the plan names. The builder opens the parts it needs. A file it will change it reads before it changes it, as now.
-4. Of the SUMMARYs before it: only what they made and what they did other than planned.
+3. The code: of each file in `read_first` its path, size, exports with their line, and the lines around each place that the plan names. Such a place (`file:line`) is the text that stood there when the plan was last changed, looked up in Git and shown where it stands now: in the practice build 91 of 165 places had another line in them by the time their plan was built. Changed since, or there more than once: "Not found". The builder opens the parts it needs. A file it will change it reads before it changes it, as now.
+4. Of the SUMMARYs before it: what they made, their patterns and decisions, what they did other than planned, and what they say to the plans after them ("For later plans", "Next Phase Readiness"). Their other headings stand in part 5.
 5. What is left out: each paper with its headings, sizes, and one line on when to look there.
-6. **What code could not find:** each number without a sentence, each place that is not there. The builder must look those up itself. An empty list is printed too, so nobody takes silence for "all found". The builder copies the list into one line of its SUMMARY, so that the planner's side hears of the hole and it does not come back in each phase.
+6. **What code could not find:** each number without a sentence, each place that is not there. The builder must look those up itself. An empty list is printed too, so nobody takes silence for "all found", and it says what code does not look for (places in papers, files named without their folder). The builder copies the list into one line of its SUMMARY, so that the planner's side hears of the hole and it does not come back in each phase.
 
 Never part 1, 2 or 6.
 
-**2. Our own small builder, `gsdt-builder`.** The sheet alone leaves the 220,000 letters of rules. gsd-core lets a plan name another builder (`agent_hint:` in its first lines, `per-plan-executor-routing.md`). Ours has about 12,000 letters: test first and see it fail; one commit for each task, only its own files; never push, never leave the worktree; what to do when the plan does not fit (mend a small thing and write it down, stop for a big one); stop at a question for a person; BUILD-NOTES; the SUMMARY form; check your own work at the end. Rare things (a stop for a person, going on after it, the state files) it reads from gsd-core itself, only that part. Each rule is tied to the place in gsd-core it was written from (`src/builder.ts`, 19 places of version 1.26.0). When such a place changes, the sheet says so and names the part to read: a new rule is seen at the build.
+**2. Our own small builder, `gsdt-builder`.** The sheet alone leaves the 220,000 letters of rules. gsd-core lets a plan name another builder (`agent_hint:` in its first lines, `per-plan-executor-routing.md`). Ours has about 13,000 letters: test first and see it fail; one commit for each task, only its own files; never push, never leave the worktree; what to do when the plan does not fit (mend a small thing and write it down, stop for a big one); stop at a question for a person; BUILD-NOTES; the SUMMARY form; check your own work at the end. Rare things (a stop for a person, going on after it, the state files) it reads from gsd-core itself, only that part. Each rule is tied to the place in gsd-core it was written from (`src/builder.ts`, 19 places of version 1.26.0). When such a place changes, the sheet says so and names the part to read: a new rule is seen at the build.
 
 **gsd-core's order.** Up to 1.25 it only named its long files. The text of 1.26.0 tells the session that starts a builder to paste them into the order, about 150,000 letters for each builder. In three tries with two tiny plans each (Opus leading) it never did: the orders had 3,200 to 6,100 letters and named the files, and the builders opened three to six of them. So for a plan that names our builder, `gsdt-flow-next` tells that session to leave them out, in case one does paste. Whether it did is counted: an order of more than 30,000 letters is no THIN build.
 
@@ -60,12 +60,12 @@ A builder that reads less may miss a rule. So: the plan is always read whole; no
 
 How to run it, step by step: [the how-to](thin-builder-test.md).
 
-**Three plans of the practice build**, chosen before any result is known: one mostly server, one mostly a page, and one late plan that leans on many earlier ones. Each is built twice from the very commit its real build began with: FULL (as today) and THIN (sheet and small builder). Same model, same room, same words of the job, nobody helps. Six builds.
+**Three plans of the practice build**, chosen before any result is known: one mostly server, one mostly a page, and one late plan that leans on many earlier ones. Each is built twice from the very commit its real build began with: FULL (as today) and THIN (sheet and small builder). Same model, same room, same words of the job, nobody helps. One plan is built a second time as FULL, before all others, to see how much two equal builds differ. Seven builds.
 
 **Who does what:** the one who wrote the code runs no build, makes no list and judges nothing. The one who runs the builds does neither of the other two. The helper and the judges are fresh.
 
 **Made before the first build, by a helper that never sees one:**
-- the list of checks: each must-have, each row of the plan's proofs, and each project rule that touches this plan, with what would show it;
+- the list of checks: each must-have, each row of the plan's proofs, and each project rule that touches this plan, with what would show it; at least ten lines for each plan come from papers outside the plan, because only there THIN can miss something;
 - for each plan five small faults to be put into finished code, one behind each of five must-haves.
 
 **"No check lost" is measured blind.**
@@ -84,7 +84,7 @@ How to run it, step by step: [the how-to](thin-builder-test.md).
 
 **A THIN build counts only when our builder built it.** gsd-core falls back to its own builder without stopping (the name is not found, or the way "orchestrator-worktree"). So code reads from the saved session which builder ran and whether it fetched the sheet; if not, the build is thrown out and not counted as THIN.
 
-Each builder's first minutes are counted too: letters read before the first written file, how often the sheet's "left out" papers were opened, and which. A paper that two of three builders open belongs in the sheet. And what is read **after** the sheet is counted by letters for each builder: when THIN opens most of the whole papers anyway, the saving was luck and the sheet is wrong, whatever the price says.
+Each builder's first minutes are counted too: letters read before the first written file, how often the sheet's "left out" papers were opened, and which. A paper that two of three builders open belongs in the sheet. And the papers read in the whole session, before the sheet and after it, are counted by letters for each builder: when THIN opens most of the whole papers anyway, the saving was luck and the sheet is wrong, whatever the price says.
 
 One build each way can be luck. If the price falls between 10% and 30% less, or one line of the list decides, that plan is built once more each way.
 

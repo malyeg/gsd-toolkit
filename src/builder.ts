@@ -8,6 +8,8 @@ export const SEEN = '1.26.0';
 export type Rule = { /** under ~/.claude */ file: string; /** its first and last line; '' = the whole file */ from: string; to: string; /** the sentence of ours that stands for it */ ours: string; hash: string };
 const E = 'agents/gsd-executor.md', R = 'gsd-core/references', part = (name: string, ours: string, hash: string): Rule => ({ file: E, from: `<${name}>`, to: `</${name}>`, ours, hash });
 export const RULES: Rule[] = [
+  part('documentation_lookup', 'never `npx --yes`', 'b01df06b959d'),
+  part('project_context', 'the rule of CLAUDE.md or AGENTS.md wins over the plan', '8980f9081f8c'),
   part('worktree_metadata_capture', '"expected_base":"<HEAD of the start>"', '46e938a81388'),
   { file: E, from: 'For each task:', to: '</step>', ours: 'after its commit run its checks once more from end to end', hash: 'b22628d9cc27' },
   part('deviation_rules', 'mend it, test it, go on, and write it down as `[Rule 1 - Bug]`', 'ff792c4a37ad'),
@@ -22,6 +24,7 @@ export const RULES: Rule[] = [
   part('completion_format', '## PLAN COMPLETE', 'fda1c4c4a86f'),
   { file: 'gsd-core/workflows/execute-phase.md', from: 'subagent_type="{EXECUTOR_TYPE}",', to: '</success_criteria>', ours: 'The order that started you was written for another builder', hash: '72e1822fad46' },
   { file: 'gsd-core/workflows/execute-plan.md', from: '<step name="git_commit_metadata">', to: '</step>', ours: 'Commit it at once, no words in between', hash: '906b7e98ec1a' },
+  { file: 'gsd-core/workflows/execute-plan.md', from: '- **HARD GATE — acceptance_criteria', to: 'A task with failing acceptance', ours: 'After two tries that did not help', hash: '2e11a9d110b1' },
   { file: `${R}/tdd.md`, from: '## Red-Green-Refactor Cycle', to: '</execution_flow>', ours: 'must say `RED_EVIDENCE_OK`', hash: 'b743034e10fa' },
   { file: `${R}/tdd.md`, from: '### Fail-Fast Rules', to: '### Executor Gate Validation', ours: 'A test that passes before there is code', hash: '32ad61451b0e' },
   { file: `${R}/worktree-path-safety.md`, from: '', to: '', ours: 'A command that names a folder outside your worktree would test other code', hash: 'b789be296794' },
