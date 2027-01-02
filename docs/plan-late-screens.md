@@ -1,6 +1,6 @@
 # Plan: late fixes do not reopen the screens for nothing
 
-**Status: built.** Approved 2027-01-01; A, B and C are on `main` since 2027-01-02, not released. Checked against 0.49.0 (`5d0d20e2`).
+**Status: built.** Approved 2027-01-01; A, B and C are on `main` since 2027-01-02, released in 0.50.0. Checked against 0.49.0 (`5d0d20e2`).
 
 Late in a real phase each small fix made the screen checks old: check, look, live retest, owner test and visual review ran again, and the owner was
 asked again. 14 rounds after the first yes, 4 more yeses, about 50 to 75 minutes for a round. 7 rounds came from tests only, 4 from product code with

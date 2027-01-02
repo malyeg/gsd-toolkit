@@ -7,7 +7,21 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
-## Next
+## 0.50.0
+
+**Not proven yet.** The new late steps have not run in a real phase, and no whole phase in groups has run through the foreman. `gsdt-foreman` is still for a
+made-up project only.
+
+**In short**
+
+- A spot that changes by itself, like a clock or a record number, no longer cancels your yes to the screens.
+- You are asked for that yes once, at the end, and a change that no picture shows is said in words.
+- Code that changed after its review is looked at again before the yes, and no file goes in unreviewed without a word.
+- A change in only tests no longer runs the live audit and the owner test again.
+- `gsdt-foreman` now takes a phase that is planned in groups through its review.
+- `gsdt-foreman` stops less for nothing and asks less, and says more when it does stop.
+
+After the update, in a project with screens (`ui_gates` not `off`), `gsdt-doctor` says that the instructions are older: run `gsdt-init --no-launch` there and commit.
 
 - `gsdt-foreman` no longer stops at a phase that is planned in groups. It makes the review itself, one round after the other: each group, a big group twice, and then
   where the groups meet. A good round is kept when the foreman is stopped or Codex reaches its usage limit, and it is not paid again. `<P>-REVIEWS.md` is written once, when all rounds are good.
