@@ -170,6 +170,7 @@ test('walks the order as artifacts appear', () => {
   write(path.join(PD, '07-01-PLAN.md'), `${hint}${ready}`);
   assert.doesNotMatch(out('7', REPO), /our own builder/, 'a plan that is built is not named');
   write(path.join(PD, '07-01-PLAN.md'), ready);
+  assert.equal(count(out('7', REPO), /^note=.*do not paste these files into the order, name them with their full path/m), 1, 'the long files of gsd-core are named in the order of a builder, not pasted');
   const kept = readFileSync(path.join(PD, '07-REVIEWS.md'), 'utf8');
   write(path.join(PD, '07-REVIEWS.md'), 'x\n');
   assert.equal(step(), 'execute', 'a plan ran: a REVIEWS with no reviewer section never pulls the phase back');

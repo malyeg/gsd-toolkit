@@ -344,6 +344,9 @@ export function flowBuilder(checkout: string, main: string = findMain(checkout) 
   return (confGet(main, 'builder') || confGet(checkout, 'builder')) === 'gsdt' ? 'gsdt' : 'gsd';
 }
 
+/** For who leads a build: gsd-core 1.26.0 says to paste about 150,000 letters of its files into each builder's order. Three tries never showed it; this is a safeguard. */
+export const NO_PASTE = 'Under <execution_context> in a builder\'s order gsd-core asks for the text of its own long files: do not paste these files into the order, name them with their full path, as you do with other files to read';
+
 /** gsd_conf_get — value of `key = value` in <repo>/.gsd.conf ('' when unset). */
 export function confGet(repo: string, key: string): string {
   const f = `${repo}/.gsd.conf`;

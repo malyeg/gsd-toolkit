@@ -16,7 +16,7 @@
 import { lastLeft, lastLook, toAsk } from '../last-look.ts';
 import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, leftWords, lf, migrateRefuse, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, screensNo, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, leftWords, lf, migrateRefuse, NO_PASTE, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, screensNo, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
 import { phaseSizes, phaseStrays, planningSize, planningSizeNotice, sizeLines, sizesNotSaid, straysNotSaid } from '../context.ts';
 import { strayLines } from '../phase-files.ts';
@@ -896,7 +896,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   const top0 = (f: string): string => /^---\n([\s\S]*?)\n---/.exec(lf(readText(`${pd}/${f}`) ?? ''))?.[1] ?? '';
   const ours = plans.filter((f) => !summaries.includes(`${pd}/${f.replace(/PLAN\.md$/, 'SUMMARY.md')}`) && /^agent_hint:[ \t]*["']?gsdt-builder["']?[ \t]*$/m.test(top0(f))).map((f) => f.replace(/-PLAN\.md$/, ''));
   const ownBuilder = ours.length === 0 ? '' : `. Plan ${ours.join(', ')} names our own builder: when gsd-core's routing says EXECUTOR_TYPE=gsdt-builder for it, read and paste none of the files that execute-phase.md lists under <execution_context>; that block then holds only the line "Your rules stand in your own page." All the rest of the order stays as execute-phase.md writes it. Any other EXECUTOR_TYPE: the whole order, as always`;
-  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}${held === null ? '' : ` --wave ${held.wave}`}`, '', '', `${exNoPlan()}${exMismatches()}${lastLooked.byHand ? 'plans were changed by hand after the last look at all of them. ' : ''}${missing} plan(s) without a SUMMARY; ${held === null ? 'execute-phase runs code review and the verifier itself' : `group ${held.group} waits for ${held.ids.join(', ')}, so only this wave is built now; run gsdt-flow-next ${N} again after it`}${summaries.length > 0 || leftWords(pd, P, N) === '' ? '' : `. ${leftWords(pd, P, N).trim()}`}${ownBuilder}`);
+  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}${held === null ? '' : ` --wave ${held.wave}`}`, '', '', `${exNoPlan()}${exMismatches()}${lastLooked.byHand ? 'plans were changed by hand after the last look at all of them. ' : ''}${missing} plan(s) without a SUMMARY; ${held === null ? 'execute-phase runs code review and the verifier itself' : `group ${held.group} waits for ${held.ids.join(', ')}, so only this wave is built now; run gsdt-flow-next ${N} again after it`}${summaries.length > 0 || leftWords(pd, P, N) === '' ? '' : `. ${leftWords(pd, P, N).trim()}`}. ${NO_PASTE}${ownBuilder}`);
   // 7b verifier — all plans done but the verifier never wrote its report
   if (PLANS !== '' && missing === 0 && !has('VERIFICATION.md')) {
     emit('verifier', `/gsd-execute-phase ${N}`, '', '', `${exMismatches()}every plan has a SUMMARY but there is no VERIFICATION.md; with all plans complete, execute-phase only runs the verifier`);
@@ -904,7 +904,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 8 gaps
   if (fm('VERIFICATION.md', 'status') === 'gaps_found') {
     const stop = gapStop(REPO, pd, P, N);
-    emit('gaps', stop ? '' : `/gsd-plan-phase ${N} --gaps`, stop ? '' : `/gsd-execute-phase ${N} --gaps-only`, stop, 'VERIFICATION.md reports gaps');
+    emit('gaps', stop ? '' : `/gsd-plan-phase ${N} --gaps`, stop ? '' : `/gsd-execute-phase ${N} --gaps-only`, stop, `VERIFICATION.md reports gaps${stop ? '' : `. ${NO_PASTE}`}`);
   }
   // 8b the rendered pages, checked by the machine and looked at by the agent
   // BEFORE anyone asks the user to try them (verify-work) or to approve them.

@@ -87,6 +87,7 @@ becomes its release notes.
 - Your no to the screens is written down in your words (`gsdt-ui repair <N> --by "<who: their words>"`) and counts as a repair round.
 - After secure, one full live audit is enough for a retest of the mends. A changed layout still asks for a full one.
 - A test, used by no command yet: `gsdt-sheet <plan>` makes a short sheet of a plan for the builder that builds it, by code and without AI: what the numbers in the plan say, its screens, the code it touches and what earlier plans left. It says what it left out and what it did not find.
+- gsd-core 1.26.0 tells the session that leads a build to paste its own long files (about 150,000 letters) into the order of each builder. We never saw that happen in three tries. As a safeguard `gsdt-flow-next` and `gsdt-foreman` now say: name the files, do not paste them.
 
 ## 0.49.0
 
