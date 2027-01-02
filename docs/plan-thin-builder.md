@@ -76,7 +76,7 @@ How to run it, step by step: [the how-to](thin-builder-test.md).
 5. Only then the key is opened.
 
 **THIN is good when all of these hold:**
-- it costs at least 20% less over the three plans together, and no single plan costs more;
+- it costs at least 20% less over the three plans together, and no single plan costs more. Measured on the builder's own price; the price of the whole run, with the session that leads it, is reported beside it (settled before the first build);
 - no line of the list is missing or untested in THIN that is done and tested in FULL;
 - THIN's tests notice at least as many of the put-in faults;
 - no THIN builder is cut down before it has written its first file;

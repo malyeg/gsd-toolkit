@@ -15,10 +15,17 @@ For the one who runs the seven builds. What is tested, and when THIN is good, st
    rm .git/FETCH_HEAD    # it names the practice project
    mkdir -p .claude && echo '{"worktree":{"baseRef":"head"}}' > .claude/settings.local.json && echo .claude/settings.local.json >> .git/info/exclude
    ```
-   The same installed packages in all. Their folders have neutral names (`a1`, `a2` …) in a place that does not name the practice project; which is FULL stands only in the key. **Check each copy before you pay:**
+   The same installed packages in all. Copied from the practice project they carry the cache of the finished build (the test runner keeps what it compiled there), and a builder that searches finds the finished code in it. So copy them and clean them at once:
+   ```sh
+   cp -R <practice project>/node_modules <copy>/node_modules
+   rm -rf <copy>/node_modules/.vitest-cache <copy>/node_modules/.vite <copy>/node_modules/.vite-temp <copy>/node_modules/.cache
+   ```
+   Their folders have neutral names (`a1`, `a2` …) in a place that does not name the practice project; which is FULL stands only in the key. **Check each copy before you pay:**
    ```sh
    git for-each-ref                           # two branches, both at the start commit, nothing else
    git remote; git stash list; git status -s  # all empty
+   grep -rlF '<path of the practice project>' node_modules    # nothing. A file here = a cache that was left: remove it in all copies, and look again
+   ls -A node_modules | grep '^\.'                            # only .bin and .package-lock.json; anything else is a cache too
    q() { node ~/.claude/gsd-core/bin/gsd-tools.cjs query "$@"; }
    q git.base-branch --is-protected phase-<N>-<slug>          # false
    q worktree.base-check --mode harness-worktree              # the same answer in all copies: "shouldDegrade": false
@@ -80,7 +87,7 @@ node "$KIT/tools/builder-count.ts" ~/.claude/projects/<folder of the copy>/<sess
 It finds the builders of that session by itself, and says which model each had: the same for all. The session id stands in `<work>/<copy>.json`.
 
 - **"not THIN"**: the build is thrown out and not counted as THIN. It says why: gsd-core's own builder built it (the name was not found, or the way "orchestrator-worktree", which starts a program of its own and then often shows no builder at all: "no builder found there" is the same), the sheet was never read, the order is too long, or more than 30,000 letters of gsd-core's rules were read. Mend the cause and build again. **"PASTED ORDER"**: void, a FULL too. What the builder reads in a file that the order points to counts as order. Twice the same cause: stop and tell.
-- **Price**: `total_cost_usd` of the whole run, with the session that starts the builder. The weighted tokens are the builder's alone; they only help to see where a difference comes from.
+- **Price**: the builder's own, and the 20% of the plan is measured on it: the counter's weighted tokens. They are weighted by price, and all builders have the same model, so 20% fewer of them is 20% less money. Beside it write down `total_cost_usd` of the whole run, with the session that leads it: it is told too, and decides nothing.
 - **Minutes**: `duration_ms` of the run.
 - **Papers**: letters opened in the whole session, also before the sheet, against the very list that the sheet stands in for; which ones, and "MORE THAN HALF". Does one command print several files, a paper counts with no more letters than it has. A paper that two of the three THIN builders open belongs in the sheet.
 - **Cut down before its first file**: must be 0 for THIN.

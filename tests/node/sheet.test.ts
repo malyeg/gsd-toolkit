@@ -83,3 +83,21 @@ it('refuses what is no plan, and has a help text', () => {
   for (const a of [[], ['2'], ['../x'], ['02-02', '02-03'], ['--what']]) assert.equal(gsdt('sheet', a, { cwd: d }).status, 64, a.join(' '));
   assert.equal(gsdt('sheet', ['--help'], { cwd: d }).status, 0);
 });
+
+it('earlier plans stand in the order they were built, by the wave of their plan: the last ones are the nearest', () => {
+  const plan = `---\nphase: 02-catalog\nplan: "09"\n---\n<context>\n@.planning/phases/01-first/01-05-SUMMARY.md\n@${D}/02-01-SUMMARY.md\n@${D}/02-02-SUMMARY.md\n@${D}/02-03-SUMMARY.md\n@${D}/02-10-SUMMARY.md\n</context>\n<task>\n<action>x</action>\n</task>\n`;
+  const d = project('sheet-wave'), wave = (k: string, w: string): void => write(path.join(d, `${D}/02-${k}-PLAN.md`), `---\nphase: 02-catalog\nplan: "${k}"\n${w}---\nwave: 1\n`);
+  const order = (): string[] => { const r = gsdt('sheet', ['02-09'], { cwd: d }); assert.equal(r.status, 0, r.out); return [...lf(readFileSync(path.join(d, '.git/gsdt-sheets/02-09.md'), 'utf8')).matchAll(/^### (\d\d-\d\d)-SUMMARY\.md$/gm)].map((m) => m[1] as string); };
+  write(path.join(d, `${D}/02-09-PLAN.md`), plan);
+  for (const f of ['.planning/phases/01-first/01-05', `${D}/02-02`, `${D}/02-03`, `${D}/02-10`]) write(path.join(d, `${f}-SUMMARY.md`), '---\nprovides:\n  - x\n---\n');
+  write(path.join(d, '.planning/phases/01-first/01-05-PLAN.md'), '---\nwave: 7\n---\n');
+  wave('01', 'wave: 10\n'); wave('02', 'wave: 2\n'); wave('03', 'wave: 1\n'); wave('10', 'wave: 2\n');
+  // an earlier phase first, whatever its wave; then by wave as a number; one wave as listed
+  assert.deepEqual(order(), ['01-05', '02-03', '02-02', '02-10', '02-01']);
+  // an earlier phase without waves changes nothing in this one
+  write(path.join(d, '.planning/phases/01-first/01-05-PLAN.md'), '---\n---\n');
+  assert.deepEqual(order(), ['01-05', '02-03', '02-02', '02-10', '02-01']);
+  // one of them says no wave: nobody knows the order, so it is the listed one
+  wave('03', '');
+  assert.deepEqual(order(), ['01-05', '02-01', '02-02', '02-03', '02-10']);
+});

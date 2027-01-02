@@ -46,6 +46,16 @@ function writtenAt(top: string, file: string): string {
   return from;
 }
 
+/** Earlier plans in the order they were built: an earlier phase first, then by the `wave:` of their plan, one wave as listed. When a plan of a phase says none, that phase stays as listed: nobody knows its order. */
+function asBuilt<T extends { path: string }>(top: string, all: T[]): T[] {
+  const rows = all.map((s) => {
+    const plan = `${top}/${s.path.replace(/-SUMMARY\.md$/, '-PLAN.md')}`, wave = /^wave:[ \t]*["']?(\d+)/m.exec(isFile(plan) ? /^---\n([\s\S]*?)\n---/.exec(lf(readText(plan)))?.[1] ?? '' : '')?.[1];
+    return { s, phase: parseFloat(path.basename(s.path)), wave: wave === undefined ? NaN : parseInt(wave, 10) };
+  });
+  const known = (p: number): boolean => rows.every((r) => r.phase !== p || !Number.isNaN(r.wave));
+  return rows.sort((a, b) => (a.phase !== b.phase ? a.phase - b.phase || 0 : known(a.phase) ? a.wave - b.wave : 0)).map((r) => r.s);
+}
+
 function make(repo: string, arg: string): number {
   const id = /^(\d+(?:\.\d+)?)-(\d+[\w.-]*?)(?:-PLAN\.md)?$/.exec(path.basename(arg));
   if (id === null || (arg.includes('/') && !/-PLAN\.md$/.test(arg))) C.usage(`no plan: ${arg} (for example: gsdt-sheet 11-10)`);
@@ -62,7 +72,7 @@ function make(repo: string, arg: string): number {
   const own = `${top}/.claude`, core = isFile(`${own}/gsd-core/VERSION`) ? own : coreDir('claude');
   const s = sheetOf({
     plan: name, text, most: MOST, items: phaseItemsOn(top, pd, P, P.split('.').map((x) => String(parseInt(x, 10))).join('.')),
-    papers: there.filter((f) => !sum(f)), summaries: there.filter(sum), gone: listed.filter((f) => !isFile(`${top}/${f}`)),
+    papers: there.filter((f) => !sum(f)), summaries: asBuilt(top, there.filter(sum)), gone: listed.filter((f) => !isFile(`${top}/${f}`)),
     rules: rulesChanged((f) => (core !== null && isFile(`${core}/${f}`) ? readText(`${core}/${f}`) : null)),
     read: now, then: day === '' ? now : (f) => { const r = git(top, ['show', `${day}:${f}`]); return r.status === 0 ? r.stdout : null; },
   });

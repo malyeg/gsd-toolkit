@@ -137,6 +137,40 @@ test('a file written by the shell is a first file too; what the shell only print
   for (const c of ['npm test > /tmp/o.txt 2>&1', 'git rev-parse HEAD > "$L"', "echo '*' > .gsd/tdd-evidence/.gitignore", 'cat src/a.js 2>/dev/null', "node -e 'console.log(1 > 0)'", 'cat > .planning/x.md <<E\nE', 'echo x > /private/tmp/a']) assert.equal(first(c), false, c);
 });
 
+test('a file written by a python or node script is a first file too; a script that reads, or writes its own notes, is none', () => {
+  const first = (command: string): boolean => countBuild([order('x'), ...use('Bash', { command }, 'ok', 6)], 'gsd-executor').minutesToFirst !== null;
+  const py = (body: string, run = 'python3 -'): string => `cd /w && ${run} <<'EOF'\n${body}\nEOF\nnpm test`;
+  for (const c of [
+    py("p='src/a.ts'\ns=open(p).read()\nopen(p,'w').write(s.replace('a','b'))"), py("open('src/a.ts', 'w').write('x')"), py("open('src/a.ts', mode='a').write('x')"),
+    py("import pathlib\ndef sub(path, a, b):\n    p = pathlib.Path(path)\n    p.write_text(p.read_text().replace(a, b))\nsub('src/a.ts', 'a', 'b')"), py("from pathlib import Path\nPath('a.json').write_bytes(b'x')", 'python -'),
+    py("def edit(p, pairs):\n    open(p,'w').write('x')\nedit('server/db.ts', [])", 'bash "$TMPDIR/pin.sh" && python3 -'),
+    // it reads its text out of its own notes, and writes the project
+    py("p='scripts/a.mjs'\nnew=open('.gsd/x/walks.js').read()\nopen(p,'w').write(new)"),
+    "cat > \"$TMPDIR/e.mjs\" <<'EOF'\nimport { writeFileSync } from 'node:fs'\nconst file = 'scripts/a.mjs'\nwriteFileSync(file, code)\nEOF\nnode \"$TMPDIR/e.mjs\"",
+    "node -e \"require('fs').appendFileSync('src/a.ts', 'x')\"", "python3 -c \"open('src/a.ts','w').write('x')\"",
+  ]) assert.equal(first(c), true, c);
+  for (const c of [
+    py("print(open('src/a.ts').read())"), py("s=open('src/a.ts', 'r').read()\nprint(s.count('write('))"), py("open('.gsd/tdd-evidence/a.json','w').write('x')"), py("open('/tmp/a.json','w').write('x')"),
+    py("out='.gsd/a.json'\ns=open('src/a.ts').read()\nopen(out,'w').write(s)"), py("import pathlib\no = pathlib.Path('.planning/a.md')\no.write_text(open('src/a.ts').read())"),
+    py("s=open('src/a.ts').read()\nopen('.gsd/a.json','w').write(s)"), "cat > .gsd/notes.md <<'E'\nopen('src/a.ts','w')\nE",
+    "cat .gsd/x.json | node -e 'console.log(1)'", "grep -n \"writeFileSync('src/a.ts'\" src/b.ts; node --check src/b.ts",
+  ]) assert.equal(first(c), false, c);
+});
+
+test('whatever wrote it: the first commit with a file of the project is the latest that its first file can be', () => {
+  const r = (...cs: string[]): number | null => countBuild([order('x'), ...cs.flatMap((command, i) => use('Bash', { command }, 'ok', 60 * (i + 1)))], 'gsd-executor').minutesToFirst;
+  assert.equal(r('/tmp/edit.sh', 'git add src/a.ts && git commit -q -m "x"'), 2);
+  assert.equal(r('git add .planning/a.md', 'git add src/a.ts', 'npm test', "git commit -m 'x'"), 4, 'added before, in another command');
+  for (const c of ['git add -A && git commit -m x', 'git add . && git commit -m x', 'git commit -qam "x"', 'git commit -a -m x', 'git commit --all -m x', 'git -C /w add src/a.ts && git -C /w commit -m x', 'git commit -m x -- src/a.ts', 'git add "src/a b.ts" \\\n  src/c.ts && git commit -F - <<E\nx\nE']) assert.equal(r(c), 1, c);
+  for (const c of ['git add .planning/a.md .gsd/b.json && git commit -m "src/a.ts is done"', 'git add -A .planning && git commit -m x', 'git add .planning/a.md \\\n  .gsd/b.json && git commit -m x', 'git add src/a.ts', 'git log --grep "git commit"', 'git commit --help', 'git commit -m x']) assert.equal(r(c), null, c);
+  // what an earlier commit took is not in the next one
+  assert.equal(r('git add .planning/a.md && git commit -m x', 'git add .planning/b.md && git commit -m y'), null);
+  // the cut between the script and the commit counts as before the first file only when nothing was seen earlier
+  const cut = { type: 'system', subtype: 'compact_boundary', timestamp: at(90) };
+  const late = countBuild([order('x'), ...use('Bash', { command: "python3 - <<E\nopen('src/a.ts','w').write('x')\nE" }, 'ok', 60), cut, ...use('Bash', { command: 'git add src/a.ts && git commit -m x' }, 'ok', 120)], 'gsd-executor');
+  assert.deepEqual([late.minutesToFirst, late.cutBefore, late.cut], [1, 0, 1]);
+});
+
 test('a row that stands twice in the record counts once', () => {
   const ev = thin(), twice = ev.flatMap((e) => [e, e]);
   const a = countBuild(ev, 'gsdt-builder'), b = countBuild([ev[0] as object, ...twice.slice(2), ...ev.slice(1)], 'gsdt-builder');
