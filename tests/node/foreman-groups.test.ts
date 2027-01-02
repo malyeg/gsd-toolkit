@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { groupReview, roundMark } from '../../src/group-review.ts';
 import { renderGroups } from '../../src/plan-groups.ts';
 import type { Group } from '../../src/plan-groups.ts';
-import { EXAMPLES, FIRST, grp, partOf, split4, wide } from '../ts/p21-helpers.ts';
+import { EXAMPLES, FIRST, grp, lastLooks, looked, mended, partOf, split4, wide } from '../ts/p21-helpers.ts';
 import type { World as PlanWorld } from '../ts/p21-helpers.ts';
 import { CODEX, ID, PKG, commitsOf, it, kinds, skip, until } from './foreman-helpers.ts';
 import type { World } from './foreman-helpers.ts';
@@ -371,6 +371,28 @@ for (const clean of [false, true]) test(`with the real gsdt-plan: a ${clean ? 'c
     const two = p.run('2', '--no-wait');
     assert.equal(two.rc, 0, two.out);
     assert.deepEqual([p.jobs(), p.codex()], [['execute'], 0]);
+  } finally { p.end(); }
+});
+
+test('with the real gsdt-plan: a review that was worked in by hand stays that when the last look mends a plan: nobody is asked, and it is built', { skip }, () => {
+  const p = plannedWorld([]), { w } = p, plan = (): string => readFileSync(`${w.pd}/02-04-PLAN.md`, 'utf8');
+  const state = (): string => { const f = `${path.dirname(w.wt)}/config/gsd/foreman`; return `${f}/${readdirSync(f)[0]}/phase-2`; };
+  try {
+    const round = (part: string, body: string): string => `## Codex Review (${part})\n\n${roundMark(w.pd, '02', part)}\n\n${body}\n`;
+    writeFileSync(`${w.pd}/02-REVIEWS.md`, `# Review\n\n${[1, 2, 3, 4].map((k) => round(`group ${k}`, `- **HIGH**: no test for case ${k}`)).join('\n')}\n${round('seams', 'No findings.')}`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1100);
+    for (const c of [['add', '-A'], ['commit', '-qm', 'review']]) assert.equal(spawnSync('git', c, { cwd: w.wt }).status, 0);
+    const r = w.run(['2', '--replan'], [1, 2, 3, 4].map((k) => notMine(`F${k}`)));
+    assert.equal(r.rc, 0, r.err + r.out);
+    for (const f of readdirSync(w.stub)) if (f.startsWith('call-')) rmSync(`${w.stub}/${f}`);
+    const looks = lastLooks([looked('look-3', 0)]) as { readers: { together: unknown[] } };
+    writeFileSync(`${w.stub}/answers.json`, JSON.stringify({ planner: [mended('F460', 4, 'g2 gives 0')], rules: [], promises: [], tests: [], last: [], together: looks.readers.together, forgot: [] }));
+    const before = plan(), two = p.run('2', '--no-wait');
+    assert.match(two.out, /▶ last-look…/);
+    assert.notEqual(plan(), before, 'the last look changed a plan');
+    assert.equal(two.rc, 0, two.out);
+    assert.deepEqual([p.jobs(), p.codex()], [['execute'], 0], 'no check of old findings is paid');
+    assert.equal((JSON.parse(readFileSync(`${state()}/first.json`, 'utf8')) as { hand: boolean }).hand, true);
   } finally { p.end(); }
 });
 

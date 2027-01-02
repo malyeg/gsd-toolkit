@@ -1106,7 +1106,7 @@ it('a job that was held back at the door changes nothing about the answers to th
   writeFileSync(`${state}/given.json`, JSON.stringify(given));
   writeFileSync(`${state}/first.json`, JSON.stringify(first));
   byHand(w, '.planning/phases/01-x/01-01-PLAN.md', `${w.plan()}\nanother plan\n`);
-  for (const [id, kind] of [['098-replan', 'replan'], ['099-gaps', 'gaps']] as const) {
+  for (const [id, kind] of [['097-last-look', 'last-look'], ['098-replan', 'replan'], ['099-gaps', 'gaps']] as const) {
     const jd = `${state}/jobs/${id}`;
     mkdirSync(jd);
     writeFileSync(`${jd}/ask.json`, readFileSync(`${old}/ask.json`));

@@ -341,6 +341,9 @@ export function stampBack(now: string, was: string): string | null {
 export const stampOnly = (kept: string[], p: string): boolean => kept.length === 1 && kept[0]?.startsWith(`it renewed the stamp of ${p}-DESIGN-REVIEW.md`) === true;
 /** gsd-core's /gsd-verify-work plans the repair of what the owner test found by itself: that job may add gap plans, and touch no other */
 export const ADDS_GAPS = ['verify-work'];
+/** Jobs that may leave other plans behind, and the review stays worked in: the owner's answers to it, and "worked in by hand", go on holding for
+    the plans as the job left them. A replan has rules of its own. One list for both, so that none is forgotten for one of them. */
+export const KEEPS_WORKED_IN = ['last-look', 'gaps', 'ui-agree', ...ADDS_GAPS];
 export function keptChanged(before: Record<string, string>, after: Record<string, string>, kind = ''): string[] {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((f) => before[f] !== after[f] && !(ADDS_GAPS.includes(kind) && before[f] === undefined && after[f]?.startsWith('gap ') === true)).sort().map((f) => (f.endsWith('-PLAN.md') ? `it changed ${f}: only the planner changes a plan` : `it renewed the stamp of ${f}, which says that the design review saw this text`));
 }

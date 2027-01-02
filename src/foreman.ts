@@ -8,7 +8,7 @@ import { ownLabels } from './findings.ts';
 import { beforeOf, leaveKey } from './foreman-leave.ts';
 import type { Answer, Ask, Question } from './questions.ts';
 
-export const LIMITS = { same: 3, tries: 8, unsaid: 2 };
+export const LIMITS = { same: 3, tries: 8, unsaid: 2, nothing: 2 };
 /** what comes after the build (docs/plan-foreman-part2.md); the order is gsdt-flow-next's, not this list's */
 export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure'];
 
@@ -116,6 +116,8 @@ export type Facts = {
   same: number; tries: number;
   /** of these, at the end: review rounds that did not say that the reviewer saw all plans (unsaid in src/foreman-rounds.ts) */
   unsaid?: number;
+  /** of these, at the end: checks of the findings that say there is nothing to ask the owner */
+  nothing?: number;
   /** the last try says a tool was refused, and it changed nothing */
   blocked?: boolean;
   /** foreman_until in .gsd.conf: 'execute' = stop after the build */
@@ -151,6 +153,7 @@ export function decide(f: Facts): Next {
   if (needsYes && !said && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
   if (f.blocked === true && f.faults === undefined) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if ((f.unsaid ?? 0) >= LIMITS.unsaid) return { do: 'stuck', why: 'the reviewer was asked twice, and does not say of each plan that it read it and what it found there' };
+  if (needsYes && !said && (f.nothing ?? 0) >= LIMITS.nothing) return { do: 'stuck', why: 'the findings were checked twice, and both times there was nothing to ask you. But no answer to this review is known here, and without one nothing is built' };
   if (f.same >= LIMITS.same) return { do: 'stuck', why: `${f.same} tries changed nothing` };
   if (f.tries >= LIMITS.tries) return { do: 'stuck', why: `${f.tries} tries of ${f.step}` };
   if (f.step === 'approve' && f.sheetReady === true && f.saidNo !== true) return { do: 'approve', why: 'the owner reads the requirements' };

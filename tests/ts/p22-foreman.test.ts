@@ -1737,6 +1737,9 @@ test('decide: three tries that change nothing, or eight of one step, and the own
   assert.equal(decide(facts({ same: 0, tries: 8 })).do, 'stuck');
   assert.equal(decide(facts({ step: 'review', same: 3 })).do, 'stuck');
   assert.deepEqual([1, 2].map((unsaid) => decide(facts({ step: 'review', same: unsaid, unsaid })).do), ['review', 'stuck'], 'a round that does not say that it read all is made once more, then the owner is asked');
+  assert.deepEqual([1, 2].map((nothing) => decide(facts({ answered: false, same: nothing, nothing })).do), ['prepare', 'stuck'], 'a check with nothing to ask is made once more, not a third time');
+  assert.equal(decide(facts({ answered: false, asked: true, nothing: 2 })).do, 'wait');
+  for (const o of [{ answered: true }, { answered: false, handBefore: true }]) assert.equal(decide(facts({ ...o, nothing: 2 })).do, 'job', 'the answer is there: the old checks hold nothing up');
 });
 
 // ── the browser checks: a second sandbox beside the job (docs/plan-foreman-part1.md) ──

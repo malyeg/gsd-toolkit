@@ -924,6 +924,14 @@ it('three jobs that say "done" and change nothing: the owner is asked; "Stop" en
   assert.equal((await w.run('1', '--no-wait')).rc, 0);
 });
 
+it('a check of the findings that has nothing to ask is made once more, not a third time: the owner hears why nothing is built', async (w) => {
+  w.ways({ prepare: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /checked twice, and both times there was nothing to ask you\. But no answer to this review is known here[\s\S]*Last words: all good/);
+  assert.deepEqual(kinds(w).filter((k) => ['prepare', 'replan', 'execute'].includes(k)), ['prepare', 'prepare']);
+});
+
 it('stuck, and the owner answers in words: it goes on and the next job gets them; the word "stop" is the option Stop', async (w) => {
   await answered(w);
   w.ways({ replan: 'nothing!' });
