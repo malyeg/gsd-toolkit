@@ -274,6 +274,10 @@ Not agreed. Each needs a talk first.
 
 - One question with two parts, when two findings need one decision (questions 30 and 31 of the
   [second whole run](#9-what-the-second-whole-run-showed)).
+- "Mend it" for an open fault that a job took out of a plan: when the changed plan needs a new review first, the question after that review holds the fault once more. Carry the
+  answer over to the planner instead.
+- After a job that the foreman stopped and that the owner let pass with `--seen`, a review worked in by hand no longer counts as that: one check too many, on the safe side.
+- The foreman counts "nothing to ask" twice for one step, also when a new review came between the two.
 - A question of the foreman shows the words that the owner agreed to before. A first try settled
   such a finding without a word, and was taken out on purpose.
 - Short texts of about 2,000 characters for two more long rules that each builder reads (safe paths

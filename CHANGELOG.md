@@ -17,6 +17,7 @@ becomes its release notes.
   before the build. Both stand in the list before the merge.
   Four forms that reviewers write again and again no longer bring a question by themselves, for example a last line that only hands over to you, or a sentence
   that only counts the numbered findings, with the right numbers.
+  A sentence that the tests do not verify something is one of them only when it speaks of the contract as a whole: any other thing that no test verifies may be a gap, and is asked about.
 - The reviewer now has to write for each plan that it read it in full, and a finding or "No findings." under each. A round with no such line, or with only a summary
   for a plan, is made once more, then you are asked. It is the reviewer's own word, not a proof. A review that you make by hand is not held to this.
 - What you write below a round of the review stays word for word, also when that round is made anew. A line in the file shows where each round ends.
@@ -27,16 +28,19 @@ becomes its release notes.
   when the code is as it was, and the foreman says so.
 - A fault that stands open in a plan ("not ready to build") goes only when a planner mended it or you left it. When another job takes it out, the stop names it, and
   after `--seen` it stands open in the plan again. When somebody changed or removed that plan in between,
-  nothing is put back: you are asked once about each fault, "mend it" or "it is closed". Your answer is kept, and with "mend it" you are not asked a second time before the planner runs.
+  nothing is put back: you are asked once about each fault, "mend it" or "it is closed". Your answer is kept, and with "mend it" you are not asked a second time before the planner runs,
+  unless the changed plan needs a new review first: then the fault is asked about once more, with what that review found.
 - A review that you had worked in by hand stays worked in when the last look before the build mends a plan. Before, the foreman forgot it, paid up to three checks of old findings and asked about them.
   The same when the foreman is started for the first time in the middle of the build.
 - When the check of the findings says twice that there is nothing to ask, the foreman stops with that reason. Before, it paid a third one.
 - With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
   Its plans are also still looked at as a whole before the build. Before, that look was skipped, for the plan counted as changed by hand.
 - When nobody could look at all plans of a phase together right before the build, a careful phase asks you first and says why. A brave phase goes on, and it stands in the list
-  before the merge, as before.
+  before the merge, as before. When only the log of a reader could not be read, a careful phase says so in one line and builds.
 - What you left as it is in a plan always stands in that plan, so its builder reads it: also when a planner mended another fault in the same run, and after each later
   change by `gsdt-plan`. Before, it stood only in the list of answers, or was lost when the plan was written anew.
+  You can take it back as long as nothing is built: `gsdt-plan <N> --replan --owner "F105: mend it"`, with the number that stands in the plan (`--findings` shows it too). Its line
+  then leaves the plan, so the builder never reads two orders. When a later look finds the very same fault in the same words, nobody asks you again and no mend is paid.
 - A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.
 - `gsdt-plan --help` now says it as it is: a plan that is too long is cut in two, and only one that cannot be cut is saved whole, with a warning.
 - Still only for a made-up project, and no whole phase in groups has run this way yet.
