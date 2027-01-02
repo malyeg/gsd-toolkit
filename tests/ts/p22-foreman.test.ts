@@ -36,7 +36,7 @@ import { acceptBoxed } from '../../src/foreman-accept.ts';
 import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
-import { PART, UNREAD, approvalLevel, didWords, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
+import { PART, UNREAD, approvalLevel, didWords, dangerIn, dangerWords, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
@@ -2478,6 +2478,12 @@ test('up later: a short list of paths makes a phase careful, each with a near mi
 });
 
 const V = { finding: 'F1', verdict: 'real', reason: 'no test for zero', adds: false, changes: false, sure: true };
+test('why a phase became careful: what the path says, and no more', () => {
+  const why = (file: string): string => dangerWords(dangerIn([file], []) as { cls: 'Payments'; file: string });
+  for (const f of ['db/migrations/001.js', 'a/b.sql', 'alembic/v.py']) assert.equal(why(f), 'a step that changes the database, and your yes to the requirements named none', f);
+  for (const f of ['src/schema.ts', 'server/store.ts', 'src/database.ts', 'prisma/schema.prisma']) assert.equal(why(f), 'how data is stored, and your yes to the requirements did not name it', f);
+  assert.equal(why('src/payment.ts'), 'payments, and your yes to the requirements did not name it');
+});
 test('routine findings: each condition of the rule flipped alone', () => {
   assert.equal(findingRoute(V, false), 'mend');
   assert.equal(findingRoute(V, true), 'mend', 'a serious one that adds nothing is mended');

@@ -21,7 +21,7 @@ import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
 import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, nothingAsked, planEnd, planWords, recordOf, recordsProblem, guessedCost, spentOf, triesOf, untested, yesesOf } from './foreman.ts';
 import type { Later } from './foreman.ts';
-import { CLASSES, PART, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
+import { CLASSES, PART, approvalLevel, dangerIn, dangerWords, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
 import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
 import { darkRests, foldedIn, groupReview, readRounds, roundMark, roundsProblem, roundsRead } from './group-review.ts';
@@ -960,7 +960,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (from === '' || changed.status !== 0 || fresh.status !== 0) return 'careful'; // nobody can tell what changed
     const hit = dangerIn([...planned, ...`${changed.stdout}${fresh.stdout}`.split('\0').filter((f) => f !== '')], yes.known);
     if (hit === null) return 'brave';
-    if (publish(kept, hit)) say(`• the phase is careful from here on: ${hit.file} — ${hit.cls.toLowerCase()}, and your yes to the requirements did not name it`);
+    if (publish(kept, hit)) say(`• the phase is careful from here on: ${hit.file} — ${dangerWords(hit)}`);
     return 'careful';
   }
 

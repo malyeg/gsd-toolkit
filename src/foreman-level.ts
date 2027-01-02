@@ -63,6 +63,12 @@ export function dangerIn(files: string[], known: string[]): { cls: Class; file: 
   }
   return null;
 }
+/** What the owner reads about it. A path says that the database changes, never that stored data is deleted or moved: most steps only add something. */
+export function dangerWords(hit: { cls: Class; file: string }): string {
+  const none = 'and your yes to the requirements did not name it';
+  if (hit.cls !== 'Deleting or moving stored data') return `${hit.cls.toLowerCase()}, ${none}`;
+  return /(^|\/)(migrations?|migrate|drizzle|alembic)\/|\.sql$/i.test(hit.file) ? 'a step that changes the database, and your yes to the requirements named none' : `how data is stored, ${none}`;
+}
 /** the files a PLAN.md names in its frontmatter */
 export function plannedFiles(plan: string): string[] {
   const front = /^---\n([\s\S]*?)\n---/.exec(lf(plan))?.[1] ?? '';

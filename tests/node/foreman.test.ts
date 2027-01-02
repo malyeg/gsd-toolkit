@@ -575,7 +575,7 @@ it('up later: a plan that names a sign-in file makes the phase careful, said onc
   brave(w, 'src/auth.ts');
   const one = await w.run('1', '--no-wait');
   assert.equal(one.rc, 3, one.out + one.err);
-  assert.match(one.out, /careful from here on: src\/auth\.ts — sign-in or rights/);
+  assert.match(one.out, /careful from here on: src\/auth\.ts — sign-in or rights, and your yes to the requirements did not name it/);
   brave(w, 'app.js'); // the path is gone: still careful
   const two = await w.run('1', '--no-wait');
   assert.doesNotMatch(two.out, /careful from here on/);
@@ -590,7 +590,8 @@ it('up later: a changed file counts too, and a class known at the yes does not',
   w.git(w.wt, 'add', '.');
   w.git(w.wt, 'commit', '-qm', 'code');
   const r = await w.run('1', '--no-wait');
-  assert.match(r.out, /careful from here on: db\/migrations\/1\.js — deleting or moving stored data/, r.out + r.err);
+  assert.match(r.out, /careful from here on: db\/migrations\/1\.js — a step that changes the database, and your yes to the requirements named none/, r.out + r.err);
+  assert.doesNotMatch(r.out, /deleting or moving/i, 'a path does not say that');
 });
 
 it('the level: "Stop here" is the third choice, and nothing is written', async (w) => {

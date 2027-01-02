@@ -44,6 +44,7 @@ becomes its release notes.
 - The question about the screens names a serious fault that was left for later on a line of its own, above the small ones, with what goes wrong for the user.
 - A job of the foreman that was cut off no longer stands there with the price "unknown": it is guessed from what the job read and what finished jobs of the same model cost, and says so
   ("about $29.00 (cut)"). Codex tells no price, so that one stays unknown.
+- When a file makes a phase careful, the foreman says what the path shows: "a step that changes the database". Before, it said "deleting or moving stored data" also when a step only added a column.
 - `gsdt-foreman check --help` prints the help. Before, it ran all the browser tests, and that counted as a full run.
 - A build job of the foreman knows when its time is over and ends between two plans, not in the middle of one. What it ordered a builder beyond the plan stands in `<P>-BUILD-NOTES.md`,
   so the next job sees to it. Its first plan it always starts, also with a small `foreman_job_minutes`. And a refused clean-up (its own pictures, a throwaway file) no longer stops a builder half way.
