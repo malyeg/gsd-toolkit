@@ -981,7 +981,19 @@ it('the words of a build job: when to end between two plans, its orders to a bui
   assert.ok(off <= 2, `${at[0]}, and the limit is at ${end.toTimeString()}`);
   assert.match(ask, /start no new plan[\s\S]*result "moved_on"[\s\S]*01-BUILD-NOTES\.md[\s\S]*before that builder starts/);
   assert.match(ask, /only tidying up[^.]*go on/);
+  // a limit under 40 minutes must not mean that nothing is ever built; and a line about a plan that is built is no order any more
+  assert.match(ask, /The first plan of this job you always start/);
+  assert.match(ask, /A line of a plan that has its SUMMARY is over: check it, mark it, and do not build it again/);
+  const coded = (kind: string): unknown[] => readdirSync(`${w.state()}/jobs`).filter((d) => d.endsWith(kind)).map((d) => (JSON.parse(readFileSync(`${w.state()}/jobs/${d}/record.json`, 'utf8')) as { code?: true }).code);
+  assert.deepEqual([coded('-execute'), coded('-replan')], [[true], [undefined]], 'only the build changed the code');
   assert.doesNotMatch(w.calls().find((c) => c.kind === 'replan')?.ask as string, /BUILD-NOTES|is ended at/);
+});
+it('a build job that only writes its notes has built nothing: three of them, and the owner is asked', async (w) => {
+  await answered(w);
+  w.ways({ execute: `${w.does('notes', "fs.appendFileSync(pd+'01-BUILD-NOTES.md','plan 01: more\\n');git('add .');git('commit -qm notes');say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'notes',questions:[]}});process.exit(0);")}!` });
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /stuck at execute: 3 tries changed nothing/, r.out + r.err);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 3);
 });
 it('the count of tries: eight good jobs of a step with other work between them are none; two kinds of jobs that send each other back are stopped', async (w) => {
   await answered(w);
@@ -1003,6 +1015,26 @@ it('the count of tries: eight good jobs of a step with other work between them a
   assert.match(t.out, /back and forth with nothing new for you/, t.out + t.err);
   await w.run('answer', ID.exec(t.out)?.[1] ?? '', '1');
   assert.match((await w.run('1', '--no-wait')).out, /▶ execute…/);
+});
+
+it('verify-work adds a gap plan, the build makes it, and so on: after six rounds the owner is asked, reads that each one changed the code, and nothing more is paid', async (w) => {
+  await answered(w);
+  writeFileSync(`${w.root}/main/.gsd.conf`, readFileSync(`${w.root}/main/.gsd.conf`, 'utf8').replace('foreman_until = execute\n', 'film = off\n'));
+  const gaps = `const k=fs.readdirSync(pd).filter(x=>/PLAN\\.md$/.test(x)).length+1;put('UAT.md','---\\nstatus: partial\\n---\\n'+k);fs.writeFileSync(pd+'01-'+String(k).padStart(2,'0')+'-PLAN.md','---\\nphase: 01\\nplan: '+k+'\\ngap_closure: true\\n---\\n# gap\\n');git('add .');git('commit -qm uat');say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'gap '+k,questions:[]}});process.exit(0);`;
+  w.ways({ verify: `${w.does('vw', gaps)}!`, execute: 'nothing!' });
+  await w.run('1', '--no-wait');
+  // the rounds before the last one, as records: a round of stub jobs takes too long here
+  const jobs = `${w.state()}/jobs`, id = readdirSync(jobs).sort().at(-1) as string, was = JSON.parse(readFileSync(`${jobs}/${id}/record.json`, 'utf8')) as Record<string, unknown>;
+  for (let i = 0; i < 12; i++) {
+    const kind = i % 2 === 0 ? 'verify-work' : 'execute', n = `${String(Number(id.slice(0, 3)) + i + 1).padStart(3, '0')}-${kind}`;
+    mkdirSync(`${jobs}/${n}`);
+    writeFileSync(`${jobs}/${n}/record.json`, JSON.stringify({ ...was, id: n, kind, step: kind, moved: true, result: 'moved_on', started: new Date(Date.now() + i).toISOString(), said: `said ${i}`, ...(kind === 'execute' ? { plans: 1, code: true } : {}) }));
+  }
+  for (const d of ['questions', 'closed'].filter((x) => existsSync(`${w.state()}/${x}`))) for (const f of readdirSync(`${w.state()}/${d}`).filter((x) => /stuck/.test(x))) rmSync(`${w.state()}/${d}/${f}`);
+  const paid = kinds(w).length, r = await w.run('1', '--no-wait');
+  assert.match(r.out, /6 rounds of the same jobs since you last said something, and each of them changed the code: verify-work \(6 times\), execute \(6 times\)/, r.out + r.err);
+  assert.match(r.out, /1\. Try again \(recommended\)/);
+  assert.deepEqual(kinds(w).slice(paid), []);
 });
 
 for (const wrote of [false, true]) it(`a job that gave up, and Claude Code had refused something in it: the owner reads what${wrote ? '; it wrote something, so "Try again" is not recommended' : ', and "Try again" is recommended once, for nothing was written'}`, async (w) => {

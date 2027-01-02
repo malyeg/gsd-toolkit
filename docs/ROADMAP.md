@@ -280,6 +280,7 @@ Not agreed. Each needs a talk first.
 - "Left as it is" in a plan, small ones: the same words left in two plans, and taking one back removes both lines; a line written by hand without a number is lost when the plan is made
   anew; taking one back after the last look makes no new look, and says "plans were changed by hand".
 - A left fault that was mended in other words: the foreman asks at its next question whether the "leave it" still counts.
+- "Try again" is recommended once after a refused command. A job that was killed in between (not one that met a usage limit) makes it recommended once more.
 - `gsdt-plan --findings` can show one number twice after the review is folded in: a finding of that review, and a line left by hand.
 - A review that only counts in words beside its numbered findings ("two HIGH and one MEDIUM concerns. The export is worse.") still passes as read, though its second sentence says something.
 - The foreman counts "nothing to ask" twice for one step, also when a new review came between the two.

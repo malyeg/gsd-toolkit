@@ -590,6 +590,29 @@ test('a gap plan changes the agreed screens while a plan is built: the yes and t
   assert.match(p.ui('agree', '--no', 'owner: no').out, /every plan of this phase is built/);
 });
 
+test('a gap plan changes the agreed screens, and the design review is not asked for now: ui-agree writes the change, and no review is paid', () => {
+  const gapPlan = (p: ReturnType<typeof built>): void => {
+    write(p.file('02-PLAN'), `---\nphase: 5\ngap_closure: true\nui_deviation_from: ${read(p.file('UI-AGREED')).match(/^spec: (.*)$/m)![1]}\n---\n\n## Changes to the agreed screens\n\nA dialog before, now a page.\n`);
+    git(p.repo, 'add', '-A'); git(p.repo, 'commit', '-q', '-m', 'gap plan');
+  };
+  const isAgree = (p: ReturnType<typeof built>): void => {
+    assert.match(p.next(), /^step=ui-agree$/m, p.next());
+    assert.match(p.next(), /^note=.*A dialog before, now a page.*change only the UI-SPEC: write into it what the plan changes/m);
+    assert.doesNotMatch(p.next('--all').split(/^step=ui-agree$/m)[0]!, /^step=design-validate$/m);
+  };
+  // this phase never needed the review
+  const none = built();
+  rmSync(none.file('DESIGN-REVIEW'));
+  write(none.file('LAYOUT'), read(none.file('LAYOUT')).replace('design-review: required\n', ''));
+  gapPlan(none);
+  isAgree(none);
+  // the build changed DESIGN.md: the review comes once, after the last build
+  const late = built();
+  write(`${late.repo}/.planning/design/DESIGN.md`, `${read(`${late.repo}/.planning/design/DESIGN.md`)}\nA new token\n`);
+  gapPlan(late);
+  isAgree(late);
+});
+
 test('gsdt-ui agree --no, cut off in the middle of a file: the file is the old one, and the same words again finish it', { skip: process.platform === 'win32' }, () => {
   const p = built(), spec = p.file('UI-SPEC'), long = 'Use a dialog, and say what happens to the draft\n'.repeat(6000);
   rmSync(p.file('01-SUMMARY')); rmSync(p.file('VERIFICATION')); rmSync(p.file('DESIGN-REVIEW'));

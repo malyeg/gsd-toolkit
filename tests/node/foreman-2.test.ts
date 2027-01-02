@@ -1144,7 +1144,7 @@ it('a job that was held back at the door changes nothing about the answers to th
     writeFileSync(`${state}/first.json`, JSON.stringify(first));
     mkdirSync(jd);
     writeFileSync(`${jd}/ask.json`, readFileSync(`${old}/ask.json`));
-    writeFileSync(`${jd}/before.json`, JSON.stringify({ ...bare, kind, step: kind, about: from }));
+    writeFileSync(`${jd}/before.json`, JSON.stringify({ ...bare, kind, step: 'ui-look', about: from })); // the step is not looked at here: with the kind's own these records would be a circle
     writeFileSync(`${jd}/end.json`, JSON.stringify({ how: 'ended', code: 0, ms: 0, helpers: 0, left: [], about: now, state: leftAs(pd), why: '', at: new Date().toISOString() }));
     const r = await w.run('1', '--no-wait'), read = (f: string): string => (JSON.parse(readFileSync(`${state}/${f}.json`, 'utf8')) as { about: string }).about;
     assert.deepEqual(['given', 'first'].map(read), [from === about ? now : about, from === about ? now : about], `${id}: ${r.out}${r.err}`);

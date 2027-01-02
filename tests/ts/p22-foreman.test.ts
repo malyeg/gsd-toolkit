@@ -1755,6 +1755,29 @@ test('triesOf: a step that moved the phase on begins anew; only tries one after 
   assert.equal(triesOf(many(5, 'a', 'b', 'c', 'd'), 'a', '', '').loop, '', 'all late checks, five times over');
   assert.equal(triesOf([...Array.from({ length: 12 }, (_, i) => [j('a'), j(`x${i}`)]).flat()], 'a', '', '').loop, '', 'twelve good ones of one step with other work between them');
   assert.equal(triesOf(loop.map((x) => ({ ...x, plans: 1 })), 'a', '', '').loop, '');
+  // each circle ends, whatever its jobs finish: `*` = a plan, `+` = a review round or a group of plans. How many jobs are paid at most
+  const paid = (circle: string[], before: string[] = []): number => {
+    const all: ReturnType<typeof j>[] = [], put = (x: string): void => { const k = x.replace(/[*+]$/, ''); all.push(j(k, true, x.endsWith('*') ? { plans: 1 } : x.endsWith('+') ? { round: 'r' } : {})); };
+    before.forEach(put);
+    for (let i = 0; i < 200; i++) {
+      const step = (circle[i % circle.length] as string).replace(/[*+]$/, ''), t = triesOf(all, step, '', '');
+      if (t.loop !== '' || t.tries >= LIMITS.tries) return i;
+      put(circle[i % circle.length] as string);
+    }
+    return Infinity;
+  };
+  const table: [string, number][] = [['verify-work', 8], ['verify-work execute*', 12], ['ui-look mend', 12], ['verify-work gaps execute*', 17], ['verify-work gaps execute* execute* verifier', 26], ['ui-check ui-look ux-audit acceptance code-review', 27], ['prepare replan+ replan+ review+ review+ review+', 32]];
+  for (const [circle, most] of table) assert.equal(paid(circle.split(' ')), most, circle);
+  // a phase built in groups: the design review before each of them is no circle, however many there are. The plans stood there before the first check
+  assert.equal(paid(['design-validate', 'execute*']), Infinity);
+  assert.equal(triesOf([...Array.from({ length: 9 }, () => [j('design-validate'), j('execute', true, { plans: 2 })]).flat(), ...many(1, 'verifier', 'ui-check', 'ui-look', 'verify-work'), j('execute', true, { plans: 1 })], 'verifier', '', '').loop, '', 'and the first gap after it');
+  assert.equal(paid(['verify-work', 'execute*'], Array.from({ length: 9 }, () => ['design-validate', 'execute*']).flat()), 12);
+  // what the owner reads: whether each round changed the code
+  const rounds = (...code: boolean[]): number => triesOf(code.flatMap((c) => [j('a'), j('b', true, c ? { code: true } : {})]), 'a', '', '').rounds;
+  assert.equal(rounds(true, true, true, true, true, true), 6);
+  assert.equal(rounds(true, true, false, true, true, true), 0);
+  assert.equal(rounds(true, true, true), 0, 'no circle');
+  assert.match((decide(facts({ step: 'ui-check', loop: 'a (6 times)', rounds: 6 })) as { why: string }).why, /6 rounds of the same jobs since you last said something, and each of them changed the code: a \(6 times\)/);
   assert.match((decide(facts({ step: 'ui-check', loop: 'a (6 times)' })) as { why: string }).why, /back and forth with nothing new for you: a \(6 times\)/);
   assert.equal(decide(facts({ step: 'ui-approve', built: true, loop: 'a (6 times)' })).do, 'approve', 'the owner is asked something anyway');
 });
