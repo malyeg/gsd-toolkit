@@ -84,7 +84,7 @@ grows with the new text, not with the product. That cost is not measured.
 ## Open questions
 
 - **Who writes and who reviews?** Proposal: two different AIs. Codex writes and Gemini reviews where `agy` answers; without it, Codex
-  writes and a fresh Claude session reviews. The kit refuses `gemini` as a provider today; here it is a reader of texts only, never a builder.
+  writes and a fresh Claude session reviews. `agy` is already allowed as a `review_provider`, a reviewer only; what is missing is a one-shot run for it (docs/providers.md).
 - **Does a missing review stop the phase, or only warn?** Proposal: stop before the UI-SPEC is agreed, only in projects that set a second language.
 - **How does it fit a project whose owner leaves the screen words to the builder?** (The flow resolves routine UX choices itself, also visible ones.)
   Proposal: that stays. Writer and review replace no question and add none, besides the one about sending text outside.
