@@ -40,23 +40,25 @@ In it, in this order, 60,000 letters at most (first 45,000: then no big plan had
 5. What is left out: each paper with its headings, sizes, and one line on when to look there.
 6. **What code could not find:** each number without a sentence, each place that is not there. The builder must look those up itself. An empty list is printed too, so nobody takes silence for "all found". The builder copies the list into one line of its SUMMARY, so that the planner's side hears of the hole and it does not come back in each phase.
 
-Too long: the sheet drops part 4, then the far lines of part 3, never part 1, 2 or 6, and says so.
+Never part 1, 2 or 6.
 
-**2. Our own small builder, `gsdt-builder`.** The sheet alone leaves the 220,000 letters of rules. gsd-core lets a plan name another builder (`agent_hint:` in its first lines, `per-plan-executor-routing.md`). Ours has about 12,000 letters: test first and see it fail; one commit for each task, only its own files; never push, never leave the worktree; what to do when the plan does not fit (mend a small thing and write it down, stop for a big one); stop at a question for a person; BUILD-NOTES; the SUMMARY form; check your own work at the end. Each rule names the place in gsd-core it comes from, and a test fails when that place changes in a new version, so that a new rule there is seen.
+**2. Our own small builder, `gsdt-builder`.** The sheet alone leaves the 220,000 letters of rules. gsd-core lets a plan name another builder (`agent_hint:` in its first lines, `per-plan-executor-routing.md`). Ours has about 12,000 letters: test first and see it fail; one commit for each task, only its own files; never push, never leave the worktree; what to do when the plan does not fit (mend a small thing and write it down, stop for a big one); stop at a question for a person; BUILD-NOTES; the SUMMARY form; check your own work at the end. Rare things (a stop for a person, going on after it, the state files) it reads from gsd-core itself, only that part. Each rule is tied to the place in gsd-core it was written from (`src/builder.ts`, 19 places of version 1.26.0). When such a place changes, the sheet says so and names the part to read: a new rule is seen at the build.
 
-gsd-core's order still names its long files for our builder too. Only their names: the text is not put in its head (tried). So ours is told to leave them closed, and the count of what is read after the sheet shows whether it does.
+**gsd-core's order.** Up to 1.25 it only named its long files. From 1.26.0 on the session that starts a builder is told to paste them into the order, about 150,000 letters for each builder. So for a plan that names our builder, `gsdt-flow-next` tells that session to leave them out. Whether it did is counted: an order of more than 30,000 letters is no THIN build.
 
 Where gsd-core looks for a builder (tried on 1.25.0): in `~/.claude/agents`, and in the folder that `GSD_AGENTS_DIR` names, not in the project's own `.claude/agents`. The test uses that folder and leaves the home folder alone. If the test is good, `gsdt-setup` installs the builder.
 
 Where the hint does not work (another program, routing switched off), gsd-core's own builder builds as today, with the same plan. It must still find its papers: the planner keeps the lines of `<context>`, and the sheet's first line says that it stands in for them.
 
-**3. A switch.** `builder = gsd` (as today) or `gsdt`. Nothing changes until the test below is good.
+**3. A switch.** `builder = gsd` (as today) or `gsdt`: then `gsdt-plan` writes `agent_hint: gsdt-builder` into each plan. Nothing changes until the test below is good.
 
 ## The danger, and what stands against it
 
 A builder that reads less may miss a rule. So: the plan is always read whole; nothing is shortened by an AI, parts are whole or not there; what is left out is named; the checks after the build (tests, screens, reviews, owner test) stay as they are. If a check finds more after thin builds than after full ones, the switch stays on `gsd`.
 
 ## The test
+
+How to run it, step by step: [the how-to](thin-builder-test.md).
 
 **Three plans of the practice build**, chosen before any result is known: one mostly server, one mostly a page, and one late plan that leans on many earlier ones. Each is built twice from the very commit its real build began with: FULL (as today) and THIN (sheet and small builder). Same model, same room, same words of the job, nobody helps. Six builds.
 
