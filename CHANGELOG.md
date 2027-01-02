@@ -86,6 +86,7 @@ becomes its release notes.
 - What a late code review finds is no longer hidden by the fixes of an older review. Verify-work opens again only for an unclear line that the last walk did not have.
 - Your no to the screens is written down in your words (`gsdt-ui repair <N> --by "<who: their words>"`) and counts as a repair round.
 - After secure, one full live audit is enough for a retest of the mends. A changed layout still asks for a full one.
+- gsd-core 1.26.0 tells the session that leads a build to paste its own long files (about 150,000 letters) into the order of each builder. We never saw that happen in three tries. As a safeguard `gsdt-flow-next` and `gsdt-foreman` now say: name the files, do not paste them.
 
 ## 0.49.0
 
