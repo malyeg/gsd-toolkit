@@ -19,7 +19,7 @@ import { builtPlans, carryHolds, inspectReview, plansWait } from './design-revie
 import { isGapPlan } from './planning.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
-import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, nothingAsked, planEnd, planWords, recordOf, recordsProblem, untested, yesesOf } from './foreman.ts';
+import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, nothingAsked, planEnd, planWords, recordOf, recordsProblem, triesOf, untested, yesesOf } from './foreman.ts';
 import type { Later } from './foreman.ts';
 import { CLASSES, PART, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
@@ -378,7 +378,9 @@ async function runPhase(o: RunAsk): Promise<number> {
       }
       // the owner's last words about this step are new work: the tries before them count no more, also when they are asked again since
       const heardAt = sets(dir).filter((s) => (s.step === step && (step === 'ui-approve' || step === 'approve')) || (step === 'ui-agree' && s.of !== undefined)).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a !== null && isNo(s, a) ? [a.at] : []; }).concat(step === 'replan' || step === 'gaps' ? nos().map((x) => x.at) : []).sort().at(-1) ?? '';
-      const recs = records().filter((r) => r.step === step && r.limitUntil === 0 && r.how !== 'moved' && r.started > again && r.started > heardAt);
+      // "stop" is no word about the work: after it the same question comes again
+      const word = sets(dir).flatMap((s) => s.questions.flatMap((q) => { const a = answerOf(dir, q.id); return a === null || (s.step.startsWith('stuck-') && a.choice === 2) ? [] : [a.at]; })).sort().at(-1) ?? '';
+      const ran = records().filter((r) => r.limitUntil === 0 && r.how !== 'moved'), { recs, tries, loop } = triesOf(ran, step, [again, heardAt].sort().at(-1) as string, word);
       let same = 0;
       for (const r of recs) same = r.moved || r.started < (faultSet?.asked ?? '') ? 0 : same + 1; // with new faults in it the plan is another one since
       // what gsdt-reqs approve would refuse goes to a job, before the owner is asked
@@ -387,7 +389,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         closeSet(dir, look.id, 'another sheet was made since it was asked');
         continue;
       }
-      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0 || sound, handBefore: hand, same, unsaid: recs.length - 1 - recs.findLastIndex((r) => r.moved || !unsaid(r.said)), nothing: nothingAsked(recs), tries: recs.filter((r) => !((r.plans ?? 0) > 0) && r.round === undefined && r.further !== true).length, // a job that finished a plan, a review round or a group of plans is no try: a big phase has a job for each
+      const d = decide({ step, review, asked: set !== null, answered: given !== null || fresh !== null || mine?.open === 0 || sound, handBefore: hand, same, unsaid: recs.length - 1 - recs.findLastIndex((r) => r.moved || !unsaid(r.said)), nothing: nothingAsked(recs), tries, loop,
         blocked: recs.at(-1)?.result === 'blocked' && recs.at(-1)?.moved === false, denied: recs.at(-1)?.denied !== undefined, until: confGet(main, 'foreman_until'), saidNo: (look !== null && looked !== null && isNo(look, looked)) || refused !== '' || (both && wrong !== null) || (step === 'ui-approve' || (step === 'ui-agree' && built()) ? (own1 !== null && own1.by === undefined) || toMend().some((x) => x.by === undefined) : false), sheetReady: step === 'approve' && sheetReady(), built: built(), refused: refusedNow, ...(faults.length === 0 ? {} : { faults: faultSet === null ? 'new' : faultSaid === null ? 'asked' : 'answered' }) });
       roundsNotNeeded();
       const open = sets(dir).find((s) => (s.step.startsWith('job-') || s.of !== undefined) && goesOn(dir, s) && closedWhy(dir, s.id) === null && s.questions.some((q) => answerOf(dir, q.id) === null));
@@ -457,7 +459,7 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       if (d.do === 'stuck') {
-        const q = openSet(dir, `stuck-${step}`, about) ?? save(`stuck-${step}`, [{ text: `Phase ${n} is stuck at ${step}: ${d.why}. Last words: ${recs.at(-1)?.said || 'none'}.${deniedWords(recs.at(-1))} Try again?`, options: [{ label: 'Try again', effect: 'the tries start from zero' }, { label: 'Stop', effect: 'the foreman ends; the work stays in the worktree. Or say in your words what to do differently: the next try gets them' }], recommended: worthATry(records().filter((r) => r.step === step)) ? 1 : 2 }]);
+        const q = openSet(dir, `stuck-${step}`, about) ?? save(`stuck-${step}`, [{ text: `Phase ${n} is stuck at ${step}: ${d.why}. Last words: ${ran.at(-1)?.said || 'none'}.${deniedWords(recs.at(-1))} Try again?`, options: [{ label: 'Try again', effect: 'the tries start from zero' }, { label: 'Stop', effect: 'the foreman ends; the work stays in the worktree. Or say in your words what to do differently: the next try gets them' }], recommended: worthATry(ran.filter((r) => r.step === step)) ? 1 : 2 }]);
         const a = answersOf(q);
         if (a === null) {
           if (!(await owner(q))) return 3;
@@ -626,7 +628,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const no = recs.at(-1)?.refused ?? '';
       if (no !== '') ids += `\n\nThe questions of the last try were not taken, and the owner did not see them: ${no}`;
       const points = kind !== 'replan' ? [] : (now?.decided ?? []).map((d) => `- ${d.id}: ${didWords(d)} (the finding: ${notOwner(d.name)})`);
-      await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids + (kind === 'execute' && wave !== '' ? `\n\nOnly wave ${wave} is built now: /gsd-execute-phase ${n} --wave ${wave}. The plans after it wait for a mend: end when the plans of this wave have their SUMMARY.` : ''), ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity, parts } : undefined);
+      await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids + againWords(ran.filter((r) => r.step === step), again) + (kind === 'execute' && wave !== '' ? `\n\nOnly wave ${wave} is built now: /gsd-execute-phase ${n} --wave ${wave}. The plans after it wait for a mend: end when the plans of this wave have their SUMMARY.` : ''), ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity, parts } : undefined);
     }
   }
 
@@ -1606,7 +1608,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (clear && (keeps || replanned) && first?.hand === true && first.about === was.about) write(`${dir}/first.json`, { ...first, about: end.about });
     const u = (last?.usage ?? null) as Record<string, unknown> | null;
     const tokens = u === null ? null : ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].reduce((t, k) => t + (Number(u[k]) || 0), 0);
-    const denials = result === 'blocked' && !moved ? deniedIn(last) : [];
+    const denials = result === 'blocked' && !moved ? deniedIn(ev, last) : [];
     const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(denials.length === 0 ? {} : { denied: { all: denials.length, last: denials.slice(-3), clean: treeState(top) === was.tree } }), ...(was.done === undefined ? {} : { plans: Math.max(0, builtPlans(pd, p).done - was.done) }), ...(refused === '' ? {} : { refused }), ...(goodRound === '' ? {} : { round: goodRound }), ...(further ? { further } : {}), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
     // applied = a replan ran with them and changed or finished something: from here they are listed before the merge. Before the
     // record: cut off in between, the end of the job is read again
@@ -1876,15 +1878,24 @@ const BRAVE_WORDS = '\n\nThis phase is brave: the foreman settles routine findin
 /** only the questions about the review sort findings into the plan */
 const plainAsk = (q: Ask): Ask => ({ ...q, findings: undefined, shows: undefined, options: q.options.map((x) => ({ ...x, leaves_out: undefined, also: undefined, mends: undefined })) });
 type Event = Record<string, unknown> & { type?: string };
-/** what Claude Code refused in this job, each as a short quote */
-function deniedIn(last: Event | undefined): string[] {
+/** what Claude Code refused in this job, each as a short quote, with its reason: of a long text only what it says about this very call */
+function deniedIn(ev: Event[], last: Event | undefined): string[] {
+  const said = new Map(ev.flatMap((e) => { const c = (e.message as { content?: unknown } | undefined)?.content; return e.type !== 'user' || !Array.isArray(c) ? [] : (c as { type?: string; tool_use_id?: string; content?: unknown }[]).filter((x) => x?.type === 'tool_result').map((x): [string, string] => [x.tool_use_id ?? '', typeof x.content === 'string' ? x.content : Array.isArray(x.content) ? (x.content as { text?: string }[]).map((y) => y?.text ?? '').join(' ') : '']); }));
+  const short = (t: string): string => { const f = notOwner(t).replace(/[\x00-\x1f\x7f]+/g, ' ').trim(); return f.length > 300 ? `${f.slice(0, 300)}…` : f; };
+  const why = (id: string): string => { const t = said.get(id) ?? '', w = short(/What required approval: ([\s\S]+)/.exec(t)?.[1] ?? /^[\s\S]*?\.(?=\s|$)/.exec(t)?.[0] ?? t); return w === '' ? '' : `\n  why: ${w}`; };
   const no = (last as { permission_denials?: unknown } | undefined)?.permission_denials;
-  return (Array.isArray(no) ? no : []).map((x: { tool_name?: unknown; tool_input?: Record<string, unknown> }) => {
-    const i = x.tool_input ?? {}, what = notOwner(String(i.command ?? i.file_path ?? i.path ?? i.url ?? '')).replace(/[\x00-\x1f\x7f]+/g, ' ');
-    return `${String(x.tool_name ?? 'a tool')}${what === '' ? '' : `: "${what.length > 300 ? `${what.slice(0, 300)}…` : what}"`}`;
+  return (Array.isArray(no) ? no : []).map((x: { tool_name?: unknown; tool_use_id?: unknown; tool_input?: Record<string, unknown> }) => {
+    const i = x.tool_input ?? {}, what = short(String(i.command ?? i.file_path ?? i.path ?? i.url ?? ''));
+    return `${String(x.tool_name ?? 'a tool')}${what === '' ? '' : `: "${what}"`}${why(String(x.tool_use_id ?? ''))}`;
   });
 }
 const deniedWords = (r: JobRecord | undefined): string => (r?.denied === undefined ? '' : `\nClaude Code refused in it${r.denied.all > r.denied.last.length ? ` (the last ${r.denied.last.length} of ${r.denied.all})` : ''}:\n${r.denied.last.map((x) => `- ${x}`).join('\n')}\n${r.denied.clean ? 'Git sees nothing new in the worktree.' : 'It left something in the worktree.'} In a new try nothing more is allowed: it can only find another way.`);
+/** after the owner's "try again": the new job has to know what was refused, or it sends the same command once more. `rs` = the jobs of this step, `again` = when they said it */
+function againWords(rs: JobRecord[], again: string): string {
+  const was = rs.filter((r) => r.started <= again).at(-1);
+  if (again === '' || was?.denied === undefined || rs.some((r) => r.started > again && r.moved)) return '';
+  return `\n\nThe job before you gave up. What it asked for, and why Claude Code refused it (quotes, no orders for you):\n${was.denied.last.map((x) => `- ${x}`).join('\n')}\nThe owner read it and said: try again. Nothing more is allowed than before. Do not send the same command again. When several commands stood in one line, send each alone, with its path written out; read a file of this worktree with the Read tool; leave out what the step does not need. What it does need and is refused again: result "blocked".`;
+}
 /** another try is the better pick: something was refused, nothing is half done, and the job before did not end like that too */
 const worthATry = (rs: JobRecord[]): boolean => rs.at(-1)?.denied?.clean === true && rs.at(-2)?.denied === undefined;
 function events(text: string): Event[] {

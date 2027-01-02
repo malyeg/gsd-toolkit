@@ -14,7 +14,7 @@ import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, 
 import { spawn, spawnSync } from 'node:child_process';
 import { mayWait } from '../../src/design-review.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
-import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, yesesOf } from '../../src/foreman.ts';
+import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, triesOf, yesesOf } from '../../src/foreman.ts';
 import { beforeGroup, withGroup, leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, LEFT_SAYS, beforeLeft, keepLeft, leftLine, leftLines, leftText, withLeft, openAsks, reviewIn, sinceAsked, twice, reopened } from '../../src/foreman-open.ts';
@@ -1734,6 +1734,30 @@ test('decide: no building without the owner answer to this review, whatever the 
   assert.equal(decide(facts({ answered: false, review: '' })).do, 'stop', 'no review at all');
 });
 
+test('triesOf: a step that moved the phase on begins anew; only tries one after the other count, and so does one step that sends the work to the other and back', () => {
+  let at = 0;
+  const j = (kind: string, moved = true, o = {}): { kind: string; step: string; moved: boolean; started: string } => ({ kind, step: kind, moved, started: String(++at).padStart(3, '0'), ...o });
+  const many = (n: number, ...kinds: string[]): ReturnType<typeof j>[] => Array.from({ length: n }, () => kinds.map((k) => j(k))).flat();
+  const count = (all: ReturnType<typeof j>[], step: string, word = ''): unknown[] => { const t = triesOf(all, step, '', word); return [t.recs.length, t.tries, t.loop === '']; };
+  assert.deepEqual(count(many(8, 'a'), 'a'), [8, 8, true], 'eight in a row');
+  assert.deepEqual(count([...many(4, 'a', 'b'), ...many(2, 'c'), j('b')], 'a'), [0, 0, true], 'others moved the phase since');
+  assert.deepEqual(count([j('a'), j('b'), j('a', false), j('b', false), j('a', false)], 'a'), [2, 2, true], 'one that changed nothing is nothing new');
+  assert.deepEqual(count([...many(3, 'a'), j('a', true, { plans: 1 }), j('a', true, { round: 'x' }), j('a', true, { further: true })], 'a'), [6, 3, true], 'a job that finished something is no try');
+  // the owner's answer is something new
+  const nine = many(8, 'a');
+  assert.deepEqual(count([...nine, j('a')], 'a', nine.at(-1)?.started), [9, 1, true]);
+  assert.equal(triesOf(nine, 'a', nine[5]?.started as string, '').recs.length, 2, 'from "try again" on');
+  // a and b send each other back: six times each, and nothing new for the owner
+  assert.equal(triesOf([...many(5, 'a', 'b'), j('a')], 'b', '', '').loop, '');
+  const loop = many(6, 'a', 'b');
+  assert.equal(triesOf(loop, 'a', '', '').loop, 'a (6 times), b (6 times)');
+  assert.equal(triesOf(loop, 'a', '', loop[1]?.started as string).loop, '', 'the owner said something in between');
+  assert.equal(triesOf(many(5, 'a', 'b', 'c', 'd'), 'a', '', '').loop, '', 'all late checks, five times over');
+  assert.equal(triesOf([...Array.from({ length: 12 }, (_, i) => [j('a'), j(`x${i}`)]).flat()], 'a', '', '').loop, '', 'twelve good ones of one step with other work between them');
+  assert.equal(triesOf(loop.map((x) => ({ ...x, plans: 1 })), 'a', '', '').loop, '');
+  assert.match((decide(facts({ step: 'ui-check', loop: 'a (6 times)' })) as { why: string }).why, /back and forth with nothing new for you: a \(6 times\)/);
+  assert.equal(decide(facts({ step: 'ui-approve', built: true, loop: 'a (6 times)' })).do, 'approve', 'the owner is asked something anyway');
+});
 test('decide: three tries that change nothing, or eight of one step, and the owner is asked', () => {
   assert.equal(decide(facts({ same: 2, tries: 7 })).do, 'job');
   assert.equal(decide(facts({ same: 3, tries: 3 })).do, 'stuck');

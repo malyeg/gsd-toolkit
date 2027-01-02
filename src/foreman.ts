@@ -8,7 +8,7 @@ import { ownLabels } from './findings.ts';
 import { beforeOf, leaveKey } from './foreman-leave.ts';
 import type { Answer, Ask, Question } from './questions.ts';
 
-export const LIMITS = { same: 3, tries: 8, unsaid: 2, nothing: 2 };
+export const LIMITS = { same: 3, tries: 8, unsaid: 2, nothing: 2, /** this often the same kind of job, and this many of such jobs together, since the owner said something */ again: 6, loop: 12 };
 /** what comes after the build (docs/plan-foreman-part2.md); the order is gsdt-flow-next's, not this list's */
 export const LATE = ['summary-coverage', 'verifier', 'gaps', 'ui-check', 'ui-look', 'ux-audit', 'acceptance', 'verify-work', 'code-review', 'uat-refresh', 'ui-review', 'design-validate', 'ui-agree', 'ui-approve', 'validate', 'secure'];
 
@@ -114,6 +114,8 @@ export type Facts = {
   handBefore: boolean;
   /** tries in a row that changed nothing; tries of this step, without those that finished a plan */
   same: number; tries: number;
+  /** jobs that send each other back and forth (triesOf); '' = none */
+  loop?: string;
   /** of these, at the end: review rounds that did not say that the reviewer saw all plans (unsaid in src/foreman-rounds.ts) */
   unsaid?: number;
   /** of these, at the end: checks of the findings that say there is nothing to ask the owner */
@@ -138,6 +140,18 @@ export type Facts = {
 export type Next = { do: 'ask' | 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string };
 
 /** how many checks of the findings at the end of these jobs had nothing to ask the owner */
+type Ran = { kind: string; step: string; moved: boolean; started: string; plans?: number; round?: string; further?: boolean };
+/**
+ * How often a step was tried for nothing. `all` = the jobs of the phase that ran, in their order; `from` = when the owner said "try again" about this step; `word` = their last word about anything.
+ * `recs`: its jobs since another step moved the phase on, for then it did its work and is asked for anew. `tries`: of these the ones since `word` that finished nothing (a plan, a review round,
+ * a group of plans). `loop`: kinds of jobs that run again and again since `word`. Each of them moves something, so only their number shows that they send each other back.
+ */
+export function triesOf<T extends Ran>(all: T[], step: string, from: string, word: string): { recs: T[]; tries: number; loop: string } {
+  const open = (r: T): boolean => !((r.plans ?? 0) > 0) && r.round === undefined && r.further !== true, since = all.filter((r) => r.started > word && open(r));
+  const recs = all.slice(all.findLastIndex((r) => r.step !== step && r.moved) + 1).filter((r) => r.step === step && r.started > from);
+  const often = [...new Set(since.map((r) => r.kind))].map((kind) => ({ kind, n: since.filter((r) => r.kind === kind).length })).filter((x) => x.n >= LIMITS.again);
+  return { recs, tries: recs.filter((r) => since.includes(r)).length, loop: often.length < 2 || often.reduce((t, x) => t + x.n, 0) < LIMITS.loop ? '' : often.map((x) => `${x.kind} (${x.n} times)`).join(', ') };
+}
 export const nothingAsked = (jobs: { kind: string; result: string; moved: boolean }[]): number => jobs.length - 1 - jobs.findLastIndex((r) => r.moved || r.kind !== 'prepare' || r.result !== 'moved_on');
 
 export function decide(f: Facts): Next {
@@ -166,6 +180,7 @@ export function decide(f: Facts): Next {
   // ui-agree: only after a no to the joined question, which is about the built screens too
   if (f.step === 'ui-agree' && f.saidNo === true) return { do: 'mend', why: 'the owner said what is wrong with the screens or their words' };
   if (f.step === 'ui-approve') return f.saidNo === true ? { do: 'mend', why: 'the owner said what is wrong with the screens' } : { do: 'approve', why: 'the owner looks at the screens' };
+  if ((f.loop ?? '') !== '') return { do: 'stuck', why: `the work goes back and forth with nothing new for you: ${f.loop}` };
   if (needsYes && !said) return { do: 'prepare', why: 'the findings are checked and the questions written' };
   return f.step === 'review' ? { do: 'review', why: 'no review of these plans yet' } : { do: 'job', why: '' };
 }

@@ -970,21 +970,54 @@ it('a job that was refused something and changed nothing: the owner is asked aft
   assert.equal((await w.run('1', '--no-wait')).rc, 0, 'the answer starts a new try');
 });
 
+it('the count of tries: eight good jobs of a step with other work between them are none; two kinds of jobs that send each other back are stopped', async (w) => {
+  await answered(w);
+  w.ways({ execute: 'nothing!' });
+  const id = readdirSync(`${w.state()}/jobs`).sort().at(-1) as string, was = JSON.parse(readFileSync(`${w.state()}/jobs/${id}/record.json`, 'utf8')) as Record<string, unknown>;
+  const put = (...steps: string[]): void => steps.forEach((step, i) => { const n = `${String(Number(id.slice(0, 3)) + i + 1).padStart(3, '0')}-${step}`; mkdirSync(`${w.state()}/jobs/${n}`); writeFileSync(`${w.state()}/jobs/${n}/record.json`, JSON.stringify({ ...was, id: n, kind: step, step, moved: true, result: 'moved_on', started: new Date(Date.now() + i).toISOString(), said: `said ${i}` })); });
+  put(...Array.from({ length: 5 }, () => ['execute', 'gaps']).flat(), 'execute');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /stuck at execute: 3 tries changed nothing/, r.out + r.err);
+  for (const d of readdirSync(`${w.state()}/jobs`).filter((x) => x > id)) rmSync(`${w.state()}/jobs/${d}`, { recursive: true });
+  for (const d of ['questions', 'closed'].filter((x) => existsSync(`${w.state()}/${x}`))) for (const f of readdirSync(`${w.state()}/${d}`).filter((x) => /stuck/.test(x))) rmSync(`${w.state()}/${d}/${f}`);
+  put(...Array.from({ length: 6 }, () => ['gaps', 'verifier']).flat());
+  const s = await w.run('1', '--no-wait');
+  assert.match(s.out, /stuck at execute: the work goes back and forth with nothing new for you: gaps \(6 times\), verifier \(6 times\)\. Last words: said 11\./, s.out + s.err);
+  // "stop" is no word about the work
+  await w.run('answer', ID.exec(s.out)?.[1] ?? '', '2');
+  assert.match((await w.run('1', '--no-wait')).err, /stopped by the owner/);
+  const t = await w.run('1', '--no-wait');
+  assert.match(t.out, /back and forth with nothing new for you/, t.out + t.err);
+  await w.run('answer', ID.exec(t.out)?.[1] ?? '', '1');
+  assert.match((await w.run('1', '--no-wait')).out, /▶ execute…/);
+});
+
 for (const wrote of [false, true]) it(`a job that gave up, and Claude Code had refused something in it: the owner reads what${wrote ? '; it wrote something, so "Try again" is not recommended' : ', and "Try again" is recommended once, for nothing was written'}`, async (w) => {
   await answered(w);
   w.ways({ execute: wrote ? 'refusedwrote!' : 'refused!' });
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 3, r.out + r.err);
   assert.equal(kinds(w).filter((k) => k === 'execute').length, 1, 'never again without the owner');
-  assert.match(r.out, /stuck at execute: the job gave up[^\n]*I could not go on[\s\S]*Claude Code refused in it \(the last 3 of 4\):\s*\n\s*- Bash: "cd x; cat a\.md"\n\s*- Write: "\/far\/b\.md"\n\s*- WebFetch: "https:\/\/example\.invalid\/"\n[^\n]*(Git sees nothing new|It left something in the worktree)/);
+  assert.match(r.out, /stuck at execute: the job gave up[^\n]*I could not go on[\s\S]*Claude Code refused in it \(the last 3 of 4\):\s*\n\s*- Bash: "cd x; cat a\.md"\n\s*why: This Bash command contains multiple operations\. The following part requires approval: cat a\.md\n\s*- Write: "\/far\/b\.md"\n\s*why: \/far\/b\.md is outside the worktree; the setting blocks it\.\n\s*- WebFetch: "https:\/\/example\.invalid\/"\n[^\n]*(Git sees nothing new|It left something in the worktree)/);
   assert.match(r.out, wrote ? /left something in the worktree[\s\S]*2\. Stop \(recommended\)/ : /Git sees nothing new[\s\S]*1\. Try again \(recommended\)[^\n]*\n/);
   assert.match(r.out, /nothing more is allowed/);
   assert.doesNotMatch(r.out, /not committed/, 'it did commit');
   if (wrote) return;
   await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  // a job that a usage limit ended says nothing about the refusal: the next question still knows of the first one
+  w.ways({ execute: 'limit,refused!' });
   const two = await w.run('1', '--no-wait');
   assert.match(two.out, /stuck at execute[\s\S]*2\. Stop \(recommended\)/, two.out + two.err);
-  assert.equal(kinds(w).filter((k) => k === 'execute').length, 2);
+  const asks = w.calls().filter((c) => c.kind === 'execute').map((c) => c.ask);
+  assert.equal(asks.length, 3);
+  assert.doesNotMatch(asks[0] as string, /gave up/);
+  for (const a of asks.slice(1)) assert.match(a, /The job before you gave up[\s\S]*- Bash: "cd x; cat a\.md"\n\s*why: This Bash command[\s\S]*The owner read it and said: try again[\s\S]*Do not send the same command again/);
+  // once a job got on, that is an old story
+  await w.run('answer', ID.exec(two.out)?.[1] ?? '', '1');
+  w.ways({ execute: `${w.does('note', "if(!fs.existsSync(f('NOTES.md')))fs.appendFileSync(f('NOTES.md'),'x');done();say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'a note',questions:[]}});process.exit(0)")}!` });
+  const three = await w.run('1', '--no-wait');
+  const told = w.calls().filter((c) => c.kind === 'execute').slice(3).map((c) => /gave up/.test(c.ask));
+  assert.deepEqual(told.slice(0, 2), [true, false], three.out + three.err);
 });
 
 it('a plan that changes an agreed screen: the owner is asked, and only their yes starts the build', async (w) => {
