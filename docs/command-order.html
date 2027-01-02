@@ -333,7 +333,7 @@
 
         <div class="branch">
           <span class="dash"></span>
-          <span class="opt"><span class="n-cmd">/gsd-ui-review N → gsdt-ui approve N</span><span class="n-sub">if it has screens, after code fixes</span></span>
+          <span class="opt"><span class="n-cmd">/gsd-ui-review N</span><span class="n-sub">if it has screens, after code fixes</span></span>
         </div>
 
         <div class="node">
@@ -347,6 +347,11 @@
           <span class="n-sub">security — every phase</span>
         </div>
         <div class="link"></div>
+
+        <div class="branch">
+          <span class="dash"></span>
+          <span class="opt"><span class="n-cmd">one last check round → gsdt-ui approve N</span><span class="n-sub">if it has screens: the round only when code changed since the last one; then your yes, asked once</span></span>
+        </div>
 
         <div class="branch">
           <span class="dash"></span>
@@ -429,7 +434,7 @@
       <li class="step">
         <span class="num">11</span>
         <span class="cmd">/gsd-ui-review N<span class="tag tag-fe">screens only</span></span>
-        <span class="why">The visual reviewer compares the built screens with the chosen sketch. After any visual fixes, refresh the checks and review the final pictures. Show the owner that gallery with <code>gsdt-ui sheet N</code>. Record their yes with <code>gsdt-ui approve N</code>.</span>
+        <span class="why">The visual reviewer compares the built screens with the chosen sketch. After any visual fixes, refresh the checks and review the final pictures. Your yes comes later, after the tests and security (step 14).</span>
       </li>
 
       <li class="step">
@@ -446,12 +451,18 @@
 
       <li class="step">
         <span class="num">14</span>
+        <span class="cmd">One last check round → your yes<span class="tag tag-fe">screens only</span></span>
+        <span class="why">Steps 9 to 13 may mend code. Those mends wait for each other: after security the screens are checked <strong>once</strong> for all of them (the round of step 8; nothing changed = no round). Code that changed after its review or after the security check is looked at again first, only those files. Then you see the gallery (<code>gsdt-ui sheet N</code>) and are asked once; the yes is recorded with <code>gsdt-ui approve N</code>. On a no, your words are written down with <code>gsdt-ui repair N --by "&lt;who: their words&gt;"</code>, everything is mended in one go, and only what it touched is checked again. A check that failed, an open finding or a changed layout never waits: it comes first.</span>
+      </li>
+
+      <li class="step">
+        <span class="num">15</span>
         <span class="cmd">gsdt-film run N<span class="tag tag-fe">screens only</span></span>
         <span class="why">The last step before the finish, so no code changes after it: the phase's video for the client, played by the people of <code>.planning/PERSONAS.md</code> (<code>gsdt-personas init</code> once per project; nobody approves it). The agent writes the scenes in <code>&lt;P&gt;-FILM.md</code>, checks them with <code>gsdt-film check N</code>, and <code>gsdt-film run N</code> records them in a real browser and puts them together; the videos go to a folder outside the repo, the result file is committed. Named only while the phase was never filmed: scenes left out, or a run that could not film, are reported and never hold the phase — the finish only warns, <code>gsdt-doctor</code> lists it. <code>film = off</code> in <code>.gsd.conf</code> turns it off.</span>
       </li>
 
       <li class="step">
-        <span class="num">15</span>
+        <span class="num">16</span>
         <span class="cmd">gsdt-finish</span>
         <span class="why">Only after the engine reports done and the user explicitly requests landing. Validates, merges, revalidates combined code, pushes and removes the worktree. Final session action.</span>
       </li>

@@ -3,7 +3,7 @@
 // It is no gate: the finish still refuses an old check. Tests: tests/node/late-steps.test.ts.
 import { acceptStep } from './accept.ts';
 import { baseRefs, changedAfter } from './code-changes.ts';
-import { chomp, commitTime, findMain, git, isFile } from './common.ts';
+import { chomp, findMain, git, isFile } from './common.ts';
 import { inspectReview, reviewRequired } from './design-review.ts';
 import { savedBy } from './findings.ts';
 import { codeAfterReview, TEST_FILE } from './proof.ts';
@@ -52,6 +52,7 @@ export function lateReviews(main: string, checkout: string, pd: string, p: strin
 export function fixesOlder(checkout: string, pd: string, p: string): boolean {
   const review = `${pd}/${p}-REVIEW.md`, security = `${pd}/${p}-SECURITY.md`, at = (f: string, key: string): number => Date.parse(uiFm(f, key));
   if (!isFile(security) || !(at(review, 'reviewed') > at(`${pd}/${p}-REVIEW-FIX.md`, 'fixed_at'))) return false;
-  const r = commitTime(checkout, review), s = commitTime(checkout, security);
-  return s > 0n && (r === 0n || r > s);
+  // by git's order, not by the time: two commits can have one second
+  const r = savedBy(checkout, review), s = savedBy(checkout, security);
+  return s !== '' && (r === '' || (r !== s && git(checkout, ['merge-base', '--is-ancestor', s, r]).status === 0));
 }

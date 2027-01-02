@@ -113,12 +113,16 @@ Order:
   code-review  <P>-REVIEW.md; not clean → <P>-REVIEW-FIX  /gsd-code-review [--fix]
   uat-refresh  deferred local checks after review fixes   targeted checks and updated UAT
   ui-review    <P>-UI-REVIEW.md names the final capture  /gsd-ui-review
-  ui-approve   <P>-UI-APPROVAL.md names that capture      gsdt-ui sheet, gsdt-ui approve
   validate     <P>-VALIDATION.md nyquist_compliant: true,  /gsd-validate-phase
                or a "## Validation Audit" with its result
                under it (manual-only left)
                — not with workflow.nyquist_validation false
   secure       <P>-SECURITY.md, threats_open: 0           /gsd-secure-phase
+               (screens: when only code changed since the pages were judged,
+               verify-work to secure come first, then ui-check to
+               acceptance once for all of it. Files changed after their
+               review or after secure are named again, only those)
+  ui-approve   <P>-UI-APPROVAL.md names that capture      gsdt-ui sheet, gsdt-ui approve
   film         <P>-FILM.md and <P>-FILM-RESULT.md: the    the gsdt-film skill,
                phase's video for the client (screens;     gsdt-film run
                only while never filmed; the last step)
