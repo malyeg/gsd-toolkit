@@ -2257,6 +2257,82 @@ test('gsdt-plan --replan: "not real" does not close an open fault by itself: the
   assert.equal(plan1(v).split('— owner: "').length, 2, 'once');
 });
 
+/** a phase whose plan holds one fault that the owner left as it is: F105, "still an old name [app/prices.py:1] …" */
+const leftOne = (): { w: World; plan: () => string; run: (day: number, args: string[], answers: Any[]) => Any; review: (day: number, text: string) => void; line: string } => {
+  const w = reviewedTwo(), at = (d: number): Record<string, string> => ({ GIT_COMMITTER_DATE: `2030-01-0${d}T00:00:00Z` }), plan = (): string => readFileSync(path.join(w.pd, '02-01-PLAN.md'), 'utf8');
+  const run = (day: number, args: string[], answers: Any[]): Any => w.run(['2', '--replan', ...args], answers, at(day));
+  assert.equal(w.run(['2', '--replan'], lastBad(), LATER).rc, 3);
+  assert.equal(run(3, ['--decline', 'F105: we live with it'], [{ out: rev({ answers: [{ finding: 'F105', real: false, how: 'the owner lives with it', task: '' }] }) }]).rc, 0);
+  const line = /^- F105: .* — owner: "we live with it"$/m.exec(plan())?.[0] ?? '';
+  assert.notEqual(line, '', plan());
+  const review = (day: number, text: string): void => {
+    write(path.join(w.pd, '02-REVIEWS.md'), `---\nphase: 2\nreviewers: [codex]\n---\n\n## Codex Review\n\n- **HIGH**: ${text}\n\n${'The review reads the code and says what it found in it. '.repeat(20)}\n`);
+    sh(w.wt, 'git', ['add', '-A']);
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'again'], { cwd: w.wt, env: { ...process.env, ...at(day) } });
+  };
+  return { w, plan, run, review, line };
+};
+const mended1 = (finding: string, done: string): Any => ({ out: rev({ answers: [{ finding, real: true, how: 'done', task: '1.1' }], changes: [{ task: '1.1', done: [done] }] }) });
+/** its three readers find a fault twice, so the planner answers again and a fresh reader looks at that */
+const toLast = (finding: string, last: Any[]): Any[] => [mended1(finding, 'first'), { readers: { rules: [found('rules', 'one'), found('rules', 'two')], last } }, ...[1, 2, 3, 4].map((i) => mended1(`F${Number(finding.slice(1)) + i}`, `mend ${i}`))];
+
+test('gsdt-plan --replan: the owner takes a "leave it" back by its number: the planner mends it, and its line leaves the plan', () => {
+  const x = leftOne(), list = x.w.run(['2', '--findings'], []);
+  assert.doesNotMatch(list.out, /F105/, 'it is no finding that waits');
+  assert.match(list.err, /F105: .*still an old name/, 'but the owner reads how to take it back');
+  const r = x.run(4, ['--owner', 'F105: mend it after all'], [mended1('F105', 'an old name never wins'), noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.calls[0].stdin, /F105[^\n]*still an old name/);
+  assert.match(r.calls[0].stdin, /mend it after all/);
+  assert.match(x.plan(), /an old name never wins/);
+  assert.doesNotMatch(x.plan(), /Left as it is|we live with it/);
+  // beside a new review too, and a number that nobody left is still refused
+  const y = leftOne();
+  y.review(4, 'nobody tests ten');
+  assert.equal(y.run(5, ['--owner', 'F109: mend it'], []).rc, 64);
+  const both = y.run(5, ['--owner', 'F105: mend it after all'], [{ out: rev({ answers: ['F1', 'F105'].map((finding) => ({ finding, real: true, how: 'done', task: '1.1' })), changes: [{ task: '1.1', done: ['ten counts, and an old name never wins'] }] }) }, noFinding]);
+  assert.equal(both.rc, 0, both.err + both.out);
+  assert.doesNotMatch(y.plan(), /Left as it is/);
+  // left open again: it is open, and not left any more
+  const z = leftOne(), no = z.run(4, ['--owner', 'F105: mend it after all'], toLast('F105', Array(4).fill(lastSays('fault', 'still an old name'))));
+  assert.equal(no.rc, 3, no.err + no.out);
+  assert.doesNotMatch(z.plan(), /Left as it is/);
+  assert.match(z.plan(), /## Open: not ready to build[\s\S]*- F\d+: still an old name/);
+  // only the owner takes it back
+  const f = leftOne();
+  assert.equal(f.run(4, ['--foreman', 'F105: mend it'], []).rc, 64);
+});
+test('gsdt-plan --replan: a review that finds a left fault again in the same words: mended, its line goes; else the owner\'s word stays', () => {
+  const words = (l: string): string => l.replace(/^- F105: /, '').replace(/ — owner: ".*"$/, '');
+  const x = leftOne();
+  x.review(4, words(x.line));
+  const r = x.run(5, [], [mended1('F1', 'an old name never wins'), noFinding]);
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.doesNotMatch(x.plan(), /Left as it is/);
+  const y = leftOne();
+  y.review(4, words(y.line));
+  const no = y.run(5, [], [{ out: rev({ answers: [{ finding: 'F1', real: false, how: 'the owner lives with it', task: '' }] }) }, noFinding]);
+  assert.equal(no.rc, 0, no.err + no.out);
+  assert.ok(y.plan().includes(y.line));
+});
+test('gsdt-plan --replan: the last look finds the very fault that the owner left: no mend is paid, nothing is open, the owner\'s word stays once', () => {
+  const x = leftOne(), again = lastSays('fault', 'still an old name');
+  x.review(4, 'nobody tests ten');
+  const r = x.run(5, [], toLast('F1', [again, again]));
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual([r.calls.length, r.last.length], [3, 1], 'the last look, and no mend after it');
+  assert.match(r.out, /left as it is, as the owner said: .*still an old name/);
+  assert.equal(x.plan().split('still an old name').length, 2, x.plan());
+  assert.ok(x.plan().includes(x.line));
+  // one of other words is a fault like any other, and gets a number of its own
+  const y = leftOne();
+  y.review(4, 'nobody tests ten');
+  const s = y.run(5, [], toLast('F1', Array(4).fill(lastSays('fault', 'a'))));
+  assert.equal(s.rc, 3, s.err + s.out);
+  const ids = [...y.plan().matchAll(/^- (F\d+): /gm)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, ids.join());
+});
+
 test('gsdt-plan: a look at the last answer that is cut, unreadable or compared nothing is asked once more; twice is a failed run', () => {
   const bad: [string, Any][] = [['no JSON', { raw: 'cut' }], ['no findings', { session: 'last-1', out: { compared: [{ old: 'a', now: 'a', then: '' }] } }], ['compared nothing', { session: 'last-1', out: { compared: [], findings: [] } }], ['a kind that does not exist', lastSays('odd')],
     ['compared empty words', { session: 'last-1', out: { compared: [{ old: ' ', now: '', then: 'x' }], findings: [] } }], ['compared no thing', { session: 'last-1', out: { compared: [null], findings: [] } }], ['compared things that are no words', { session: 'last-1', out: { compared: [{ old: 'a', now: 'a', then: '' }, { old: {}, now: '', then: '' }], findings: [] } }], ['no list of what it compared', { session: 'last-1', out: { findings: [] } }]];

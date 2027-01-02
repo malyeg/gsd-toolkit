@@ -46,6 +46,33 @@ test('gsdt-plan --last-look: a fault that the owner left by code in a kept plan:
   assert.match(plan(), /g2 gives 0/);
   assert.match(plan(), LEFT1);
 });
+test('gsdt-plan, all plans together: a fault that the owner left is not raised again in the same words; taken back by its number, its own group mends it and the line goes', () => {
+  const plan = (w: World): string => text(w, '02-04-PLAN.md'), C = seam({ what: 'plan 4 still waits' }), forget = (w: World): void => { for (const f of readdirSync(w.stub).filter((x) => x.startsWith('call-'))) rmSync(path.join(w.stub, f)); };
+  const one = (): { w: World; id: string } => {
+    const w = seamWorld(), r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('look-1', 0, [seam()]), looked('look-2', 0, [C])] } }, mended('F460', 4, 'something else')], logs(w));
+    assert.equal(r.rc, 3, r.err + r.out);
+    const id = planOpen(w.pd, '02')[0]?.id as string;
+    write(path.join(w.pd, '02-04-PLAN.md'), leftText(plan(w), new Map(planOpen(w.pd, '02').map((x) => [x.id, 'leave it']))));
+    commit(w, '2030-01-05T00:00:00Z');
+    forget(w);
+    return { w, id };
+  };
+  const x = one(), q = x.w.run(['2', '--last-look'], [lastLooks([], [[C]])], logs(x.w));
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.match(q.out, /left as it is, as the owner said: .*plan 4 still waits/);
+  assert.equal(q.calls.length, 0, 'no mend is paid');
+  assert.equal(plan(x.w).split('plan 4 still waits').length, 2);
+  const z = one(), other = z.w.run(['2', '--last-look'], [lastLooks([SILENT], [[C], [seam()]]), mended('F460', 4, 'g2 gives 0')], logs(z.w));
+  assert.equal(other.rc, 0, other.err + other.out);
+  assert.match(other.calls[0].stdin, /plan 4 waits for a refusal/, 'the words of the other reader are heard');
+  assert.doesNotMatch(other.calls[0].stdin, /plan 4 still waits/);
+  const y = one(), back = y.w.run(['2', '--replan', '--owner', `${y.id}: mend it after all`], [mended(y.id, 4, 'it waits no more'), FITS], { ...logs(y.w), GIT_COMMITTER_DATE: '2030-01-06T00:00:00Z' });
+  assert.equal(back.rc, 0, back.err + back.out);
+  assert.equal(back.calls.length, 1, 'only its own group');
+  assert.match(back.calls[0].stdin, /mend it after all/);
+  assert.match(plan(y.w), /it waits no more/);
+  assert.doesNotMatch(plan(y.w), /Left as it is/);
+});
 test('gsdt-plan --last-look: a second "leave it" by code in a plan where the planner wrote the first one: still looked at as a whole, and both stand in one part', () => {
   const w = seamWorld(), plan = (): string => text(w, '02-04-PLAN.md'), C = seam({ what: 'plan 4 shows the wrong total' });
   const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('look-1', 0, [seam()]), looked('look-2', 0, [seam({ what: 'plan 4 still waits' }), seam({ what: 'plan 4 rounds down' })])] } }, mended('F460', 4, 'something else')], logs(w));

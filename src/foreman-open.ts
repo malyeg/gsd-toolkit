@@ -6,7 +6,7 @@ import path from 'node:path';
 import { PLAN_OPEN, PLAN_OPEN_SAYS, git, isFile, lf } from './common.ts';
 import { ownSaid } from './findings.ts';
 import { foldedIn } from './group-review.ts';
-import { flat, lastCommit, ledgerOf, OWNERS } from './planner.ts';
+import { flat, inPlan, lastCommit, ledgerOf, OWNERS } from './planner.ts';
 import type { Ask } from './questions.ts';
 
 export type Fault = { file: string; id: string; text: string };
@@ -62,6 +62,11 @@ export function leftLines(t: string): string[] {
 /** and the owner's words in them, by fault */
 export const leftWords = (t: string): Map<string, string> => new Map(leftLines(t).flatMap((l) => { const m = /^- (F\d+): .* — owner: "(.*)"$/.exec(l); return m === null ? [] : [[m[1] as string, m[2] as string]]; }));
 
+/** The faults that the owner left in this plan. */
+export const leftFaults = (file: string, t: string): Fault[] => leftLines(t).flatMap((l) => { const m = /^- (F\d+): (.*) — owner: ".*"$/.exec(l); return m === null ? [] : [{ file, id: m[1] as string, text: m[2] as string }]; });
+/** the words of a fault as a plan holds them, without what the program puts in front of them: the same words are the same fault */
+export const faultWords = (t: string): string => inPlan(t).replace(/^(?:\((?:left open by the last look at the plan|all plans together)\) )+/, '');
+
 /** The plan file with its open faults left by the owner (`words` by id). A fault that has no word stays open: then the text is as it was. */
 export function leftText(text: string, words: Map<string, string>): string {
   const eol = text.includes('\r\n') ? '\r\n' : '\n', ls = text.split(/\r?\n/), out: string[] = [];
@@ -112,10 +117,18 @@ export function withLeft(text: string, lines: string[]): string {
   else ls.splice(ls.includes(PLAN_OPEN) ? ls.indexOf(PLAN_OPEN) : ls.lastIndexOf('</tasks>') + 2, 0, LEFT, '', LEFT_SAYS, '', ...more, '');
   return ls.join('\n');
 }
+/** the plan without these lines of that part, and without the part when none is left in it */
+function withoutLeft(text: string, gone: (l: string) => boolean): string {
+  let on = false;
+  const ls = text.split('\n').filter((l) => { if (/^(#|<)/.test(l)) on = l.replace(/\r$/, '') === LEFT; return !on || !gone(l.replace(/\r$/, '')); }), t = ls.join('\n');
+  return leftLines(t).some((l) => /^- F\d+: /.test(l)) ? t : t.split(/^(?=[#<])/m).filter((p) => !/^.*/.exec(p)?.[0].startsWith(LEFT)).join('');
+}
 /** Into the plans as they are written now (`files`): what the owner left in the ones before (`was`), and what they said this time. One whose plan is no more goes into the first;
-    a no to the screens is no fault of a plan. */
-export function keepLeft(files: Map<string, string>, was: Map<string, string>, said: { fault: Fault; words: string }[]): void {
-  const left = [...[...was].flatMap(([file, t]) => leftLines(t).filter((l) => /^- F\d+: /.test(l)).map((l) => ({ file, l }))), ...said.filter((x) => was.has(x.fault.file)).map((x) => ({ file: x.fault.file, l: leftLine(x.fault, x.words) }))];
+    a no to the screens is no fault of a plan. `over`: this one is mended, or to be mended after all; its line goes, or the builder reads two orders. */
+export function keepLeft(files: Map<string, string>, was: Map<string, string>, said: { fault: Fault; words: string }[], over: (x: Fault) => boolean = () => false): void {
+  const gone = (l: string): boolean => leftFaults('', `${LEFT}\n${l}`).some(over);
+  for (const [f, t] of files) if (leftLines(t).some(gone)) files.set(f, withoutLeft(t, gone));
+  const left = [...[...was].flatMap(([file, t]) => leftLines(t).filter((l) => /^- F\d+: /.test(l) && !gone(l)).map((l) => ({ file, l }))), ...said.filter((x) => was.has(x.fault.file)).map((x) => ({ file: x.fault.file, l: leftLine(x.fault, x.words) }))];
   for (const [i, f] of [...files.keys()].entries()) files.set(f, withLeft(files.get(f) as string, left.filter((x) => (files.has(x.file) ? x.file === f : i === 0)).map((x) => x.l)));
 }
 /**
