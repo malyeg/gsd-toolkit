@@ -34,8 +34,8 @@ becomes its release notes.
   The same when the foreman is started for the first time in the middle of the build.
 - The foreman no longer says "stuck after 8 tries" about a step that did its work each time. Only tries one after the other count; when another step moved the phase on, or you answered
   something, the count begins anew. Two kinds of jobs that only send each other back are still stopped: when each ran six times or more, twelve in all, since you last said something.
-  The question then names them, with the last words of the last job. When each round changed the code, it says so, and "Try again" is the recommended choice. A check that adds a new plan
-  each time, which the build then makes, is such a circle too.
+  The question then names them, with the last words of the last job. When each round changed the code, it says so, and "Try again" is the recommended choice, once in a phase.
+  A check that adds a new plan each time, which the build then makes, is such a circle too. A build that goes on is none, however many groups it has.
 - "Try again" after a refused command now tells the next job which command that was and why it was refused. The question to you shows the reason too.
 - When a plan changes the agreed screens, one step writes the change into the screen words and has a fresh helper review it. Before, one job wrote it and ended, and a second one
   reviewed it. You are asked for your yes after that, as before.

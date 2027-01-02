@@ -175,7 +175,8 @@ uncommitted.
 progress. Three of those, or eight tries of one step one after the other, and the owner is
 asked. A build job that finished a plan is no such try. Two kinds of jobs that
 send each other back, six times each since the owner last said something, are
-asked about too (`triesOf` in `src/foreman.ts`).
+asked about too (`triesOf` in `src/foreman.ts`). That count begins anew whenever
+fewer plans are left to build than ever before.
 Waiting for a usage limit is no try.
 
 **Questions.** A record holds id, project, phase, step, text, options with the

@@ -986,6 +986,8 @@ it('the words of a build job: when to end between two plans, its orders to a bui
   assert.match(ask, /A line of a plan that has its SUMMARY is over: check it, mark it, and do not build it again/);
   const coded = (kind: string): unknown[] => readdirSync(`${w.state()}/jobs`).filter((d) => d.endsWith(kind)).map((d) => (JSON.parse(readFileSync(`${w.state()}/jobs/${d}/record.json`, 'utf8')) as { code?: true }).code);
   assert.deepEqual([coded('-execute'), coded('-replan')], [[true], [undefined]], 'only the build changed the code');
+  const open = (kind: string): unknown => (JSON.parse(readFileSync(`${w.state()}/jobs/${readdirSync(`${w.state()}/jobs`).find((d) => d.endsWith(kind))}/record.json`, 'utf8')) as { open?: number }).open;
+  assert.deepEqual([open('-replan'), open('-execute')], [1, 0], 'the plans still to build after it');
   assert.doesNotMatch(w.calls().find((c) => c.kind === 'replan')?.ask as string, /BUILD-NOTES|is ended at/);
 });
 it('a build job that only writes its notes has built nothing: three of them, and the owner is asked', async (w) => {
@@ -1025,16 +1027,26 @@ it('verify-work adds a gap plan, the build makes it, and so on: after six rounds
   await w.run('1', '--no-wait');
   // the rounds before the last one, as records: a round of stub jobs takes too long here
   const jobs = `${w.state()}/jobs`, id = readdirSync(jobs).sort().at(-1) as string, was = JSON.parse(readFileSync(`${jobs}/${id}/record.json`, 'utf8')) as Record<string, unknown>;
-  for (let i = 0; i < 12; i++) {
-    const kind = i % 2 === 0 ? 'verify-work' : 'execute', n = `${String(Number(id.slice(0, 3)) + i + 1).padStart(3, '0')}-${kind}`;
+  let nr = Number(id.slice(0, 3));
+  const rounds = (a = 'verify-work', b = 'execute', from = 0): void => { for (let i = from; i < 12; i++) {
+    const kind = i % 2 === 0 ? a : b, n = `${String(++nr).padStart(3, '0')}-${kind}`;
     mkdirSync(`${jobs}/${n}`);
-    writeFileSync(`${jobs}/${n}/record.json`, JSON.stringify({ ...was, id: n, kind, step: kind, moved: true, result: 'moved_on', started: new Date(Date.now() + i).toISOString(), said: `said ${i}`, ...(kind === 'execute' ? { plans: 1, code: true } : {}) }));
-  }
+    writeFileSync(`${jobs}/${n}/record.json`, JSON.stringify({ ...was, id: n, kind, step: kind, moved: true, result: 'moved_on', started: new Date(Date.now() + i).toISOString(), said: `said ${i}`, code: undefined, ...(kind === b ? { plans: 1, code: true } : {}), open: 1 }));
+  } };
+  rounds(undefined, undefined, -1); // the build first
   for (const d of ['questions', 'closed'].filter((x) => existsSync(`${w.state()}/${x}`))) for (const f of readdirSync(`${w.state()}/${d}`).filter((x) => /stuck/.test(x))) rmSync(`${w.state()}/${d}/${f}`);
   const paid = kinds(w).length, r = await w.run('1', '--no-wait');
   assert.match(r.out, /6 rounds of the same jobs since you last said something, and each of them changed the code: verify-work \(6 times\), execute \(6 times\)/, r.out + r.err);
   assert.match(r.out, /1\. Try again \(recommended\)/);
   assert.deepEqual(kinds(w).slice(paid), []);
+  // "Try again" is the better pick only once in a phase, also when the next circle stops at another step or is made of other jobs
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  const at = `${w.state()}/questions`, old = readdirSync(at).find((x) => /stuck-/.test(x)) as string;
+  writeFileSync(`${at}/${old}`, readFileSync(`${at}/${old}`, 'utf8').replace(/"step": *"stuck-[a-z-]+"/, '"step": "stuck-gaps"'));
+  rounds('ui-look', 'mend');
+  const two = await w.run('1', '--no-wait');
+  assert.match(two.out, /6 rounds of the same jobs[^\n]*ui-look \(6 times\), mend \(6 times\)[^\n]*This is stop 2 of this kind/, two.out + two.err);
+  assert.match(two.out, /2\. Stop \(recommended\)/);
 });
 
 for (const wrote of [false, true]) it(`a job that gave up, and Claude Code had refused something in it: the owner reads what${wrote ? '; it wrote something, so "Try again" is not recommended' : ', and "Try again" is recommended once, for nothing was written'}`, async (w) => {

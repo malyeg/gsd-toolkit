@@ -148,20 +148,22 @@ export type Facts = {
 export type Next = { do: 'ask' | 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string };
 
 /** how many checks of the findings at the end of these jobs had nothing to ask the owner */
-type Ran = { kind: string; step: string; moved: boolean; started: string; plans?: number; round?: string; further?: boolean; /** it changed files outside .planning */ code?: boolean };
+type Ran = { kind: string; step: string; moved: boolean; started: string; plans?: number; /** the plans that were still to build after it */ open?: number; round?: string; further?: boolean; /** it changed files outside .planning */ code?: boolean };
 /**
  * How often a step was tried for nothing. `all` = the jobs of the phase that ran, in their order; `from` = when the owner said "try again" about this step; `word` = their last word about anything.
  * `recs`: its jobs since another step moved the phase on, for then it did its work and is asked for anew. `tries`: of these the ones since `word` that finished nothing (a plan, a review round,
  * a group of plans).
- * `loop`: kinds of jobs that run again and again since `word`. Each of them moves something, so only their number shows that they send each other back. Up to the first check after the build a job
- * that finished a plan is left out: those plans stood there and come to an end. From that check on only what comes after it counts, and every job does: a check can add plans for ever. Rounds of
- * one review, or groups of plans, one after the other are one job here. `rounds`: how many rounds of it there were, when each of them changed the code; else 0.
+ * `loop`: kinds of jobs that run again and again since `word`. Each of them moves something, so only their number shows that they send each other back. The count begins anew whenever fewer plans are
+ * left to build than ever since the build began: that comes to an end by itself, and it is the work going on. A plan that a job adds and another one builds brings it no further, so each circle
+ * has an end, in the middle of a build too. Rounds of one review, or groups of plans, one after the other are one job here. `rounds`: how many rounds of it there were, when each of them changed the code; else 0.
  */
 export function triesOf<T extends Ran>(all: T[], step: string, from: string, word: string): { recs: T[]; tries: number; loop: string; rounds: number } {
   const built = (r: T): boolean => (r.plans ?? 0) > 0, part = (r: T | undefined): boolean => r !== undefined && (r.round !== undefined || r.further === true);
   const recs = all.slice(all.findLastIndex((r) => r.step !== step && r.moved) + 1).filter((r) => r.step === step && r.started > from);
-  const check = all.find((r) => isLate(r.step, false))?.started ?? '', since = all.filter((r) => r.started > word && r.started >= check);
-  const count = since.filter((r, i) => !(check === '' && built(r)) && !(part(r) && part(since[i - 1]) && since[i - 1]?.kind === r.kind));
+  let least = Infinity, on = '';
+  for (const r of all) if ((least < Infinity || built(r)) && (r.open ?? Infinity) < least) [least, on] = [r.open as number, r.started];
+  const since = all.filter((r) => r.started > word && r.started > on);
+  const count = since.filter((r, i) => !(part(r) && part(since[i - 1]) && since[i - 1]?.kind === r.kind));
   const often = [...new Set(count.map((r) => r.kind))].map((kind) => ({ kind, n: count.filter((r) => r.kind === kind).length })).filter((x) => x.n >= LIMITS.again);
   const loop = often.length < 2 || often.reduce((t, x) => t + x.n, 0) < LIMITS.loop ? '' : often.map((x) => `${x.kind} (${x.n} times)`).join(', ');
   const starts = count.flatMap((r, i) => (r.kind === often[0]?.kind ? [i] : [])), coded = starts.map((at, i) => count.slice(at, starts[i + 1]).some((r) => r.code === true));
