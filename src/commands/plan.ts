@@ -21,6 +21,7 @@ import type { AiAsk, AiRun, Finding, Item, Left, OwnerWord, PlanCtx, PlanData, R
 import { answeredRounds, readTwice, GROUPS_SCHEMA, GROUPS_SUFFIX, checkGroups, groupNote, homesOf, oneAnswer, openId, madeWhere, groupText, groupsFixPrompt, bigGroups, biggest, GROUP_IDS, groupsFrom, groupsOf, groupsPrompt, idsIn, joinParts, plannedGroups, readGroups, renderGroups, splitParts, goneHits, goneNames } from '../plan-groups.ts';
 import type { GoneHit, Group, InGroups, Problem } from '../plan-groups.ts';
 import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
+import { beforeLeft, keepLeft } from '../foreman-open.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
 import { compactEnv, compactResolve } from '../provider.ts';
 import { claudeHome, compactions } from '../compactions.ts';
@@ -277,7 +278,7 @@ function keptParts(top: string, pd: string, P: string, gs: Group[], /** null = a
     const all = splitParts(arrange(joinParts(k.parts)).data, k.parts.map((p) => ({ ...p, answers: [] })));
     return gs.map((g, i) => {
       const was = all[i] ?? null;
-      const same = (basis === null || k.basis === basis) && then[i] === JSON.stringify(g) && g.plans.length > 0 && g.plans.every((f) => k.files?.[f] !== undefined && hashOf(readText(`${pd}/${f}`)) === k.files[f]);
+      const same = (basis === null || k.basis === basis) && then[i] === JSON.stringify(g) && g.plans.length > 0 && g.plans.every((f) => k.files?.[f] !== undefined && [(t: string): string => t, beforeLeft].some((as) => hashOf(as(readText(`${pd}/${f}`))) === k.files?.[f]));
       return { was, part: same ? was : null };
     });
   } catch {
@@ -1722,6 +1723,12 @@ async function plan(a: Args): Promise<number> {
       made = { data: d, files: filesOf([d]), open: m.open, rounds: topOfLedger(m.left, d) ? renderLedgerFile(d, whole.meta) : '', threats: threatIds(d, P), groups: '' };
     } else made = await inGroups(groups);
     const { data, files, open } = made;
+    // the builder reads the plan, not the ledger: what the owner left stands in it, also when the plan was written anew
+    if (a.replan) {
+      const named = roundFindings(top, pd, P).open; // the same faults in the same order; of two groups one may have got another number
+      const said = planOpen(pd, P).flatMap((x, i) => { const id = named[i]?.id ?? x.id, o = a.owner.find((w) => w.declined && w.by === undefined && w.finding === id); return o === undefined ? [] : [{ fault: { ...x, id }, words: o.words }]; });
+      keepLeft(files, new Map(readdirSync(pd).filter((f) => PLAN_RE(P).test(f)).sort().map((f) => [f, readText(`${pd}/${f}`)])), said);
+    }
     record.plans = [...files.keys()];
     record.answers = data.answers;
     record.plan = data;

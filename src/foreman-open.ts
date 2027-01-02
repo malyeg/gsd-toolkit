@@ -3,13 +3,15 @@
 // that. docs/plan-foreman-part3.md, C. Tests: tests/ts/p22-foreman.test.ts, tests/node/foreman-2.test.ts.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { PLAN_OPEN, git, isFile, lf } from './common.ts';
+import { PLAN_OPEN, PLAN_OPEN_SAYS, git, isFile, lf } from './common.ts';
+import { ownSaid } from './findings.ts';
 import { foldedIn } from './group-review.ts';
 import { flat, lastCommit, ledgerOf, OWNERS } from './planner.ts';
 import type { Ask } from './questions.ts';
 
 export type Fault = { file: string; id: string; text: string };
 export const LEFT = '## Left as it is: the owner said so';
+export const LEFT_SAYS = 'The last look at this plan found these. The owner read them and lets them be: build the plan as it says, and do not mend them on the way.';
 /** one question for each fault, with its own words; they hold for these plan files only, so a number that is given anew takes no answer along */
 export const openAsks = (n: string, faults: Fault[]): Ask[] => faults.map((f, i) => ({
   text: `The plan of phase ${n} is written, but not ready to build${faults.length > 1 ? ` (${i + 1} of ${faults.length})` : ''}. ${OWNERS.test(f.text) ? 'The planner says that this is yours to decide:' : 'Its last look found this and could not close it:'}\n${f.id}: ${f.text}`,
@@ -68,7 +70,7 @@ export function leftText(text: string, words: Map<string, string>): string {
   for (const l of ls) {
     if (l === PLAN_OPEN) {
       on = true;
-      out.push(LEFT, '', 'The last look at this plan found these. The owner read them and lets them be: build the plan as it says, and do not mend them on the way.', '');
+      out.push(LEFT, '', LEFT_SAYS, '');
       continue;
     }
     if (/^(#|<)/.test(l)) {
@@ -86,6 +88,33 @@ export function leftText(text: string, words: Map<string, string>): string {
     out.push(`${l} — owner: "${flat(w).replace(/"/g, "'")}"`);
   }
   return `${out.join(eol).replace(/(\r?\n)+$/, '')}${eol}`;
+}
+/** The same plan as it was before leftText: the program kept it as data, and the owner's "leave it" is no change of what it says. */
+export function beforeLeft(text: string): string {
+  let on = false;
+  return text.split('\n').map((l) => {
+    const t = l.replace(/\r$/, ''), end = l.slice(t.length);
+    if (/^(#|<)/.test(t)) on = t === LEFT;
+    return !on ? l : `${t === LEFT ? PLAN_OPEN : t === LEFT_SAYS ? PLAN_OPEN_SAYS : t.replace(/^(- F\d+: .*) — owner: ".*"$/, '$1')}${end}`;
+  }).join('\n');
+}
+/** one line of that part; an example's id in a plan is read as its outcome (exampleCoverage), so it stands there without the dash */
+export const leftLine = (f: Fault, words: string): string => `- ${f.id}: ${f.text} — owner: "${planSaid(words)}"`;
+/** the owner's own words, as a plan holds them */
+export const planSaid = (words: string): string => ownSaid(words).join('. ').replace(/"/g, "'").replace(/\bEX-(?=\d)/g, 'EX ');
+/** A plan that is written anew keeps what the owner left in it: the lines that it does not have yet go into that part, which comes right after the tasks. */
+export function withLeft(text: string, lines: string[]): string {
+  const more = lines.filter((l) => !leftLines(text).includes(l)), ls = text.split('\n'), at = ls.indexOf(LEFT);
+  if (more.length === 0) return text;
+  if (at >= 0) ls.splice(at + 4, 0, ...more);
+  else ls.splice(ls.includes(PLAN_OPEN) ? ls.indexOf(PLAN_OPEN) : ls.lastIndexOf('</tasks>') + 2, 0, LEFT, '', LEFT_SAYS, '', ...more, '');
+  return ls.join('\n');
+}
+/** Into the plans as they are written now (`files`): what the owner left in the ones before (`was`), and what they said this time. One whose plan is no more goes into the first;
+    a no to the screens is no fault of a plan. */
+export function keepLeft(files: Map<string, string>, was: Map<string, string>, said: { fault: Fault; words: string }[]): void {
+  const left = [...[...was].flatMap(([file, t]) => leftLines(t).filter((l) => /^- F\d+: /.test(l)).map((l) => ({ file, l }))), ...said.filter((x) => was.has(x.fault.file)).map((x) => ({ file: x.fault.file, l: leftLine(x.fault, x.words) }))];
+  for (const [i, f] of [...files.keys()].entries()) files.set(f, withLeft(files.get(f) as string, left.filter((x) => (files.has(x.file) ? x.file === f : i === 0)).map((x) => x.l)));
 }
 /**
  * An open fault may only go when a planner closed it or the owner left it. `was` = the open ones before a job that is no planner: each that is open in

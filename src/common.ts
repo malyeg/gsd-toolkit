@@ -554,6 +554,8 @@ export function reviewReplanned(checkout: string, pd: string, p: string): boolea
 
 /** The heading under which gsdt-plan leaves what its last look still found wrong. */
 export const PLAN_OPEN = '## Open: not ready to build';
+/** what stands under it, above the faults, as gsdt-plan writes it */
+export const PLAN_OPEN_SAYS = 'The last look at this plan found what is not closed yet. Do not build it: fold these in first, and take this part out with them.';
 /** the part of a plan that says what it changes in the agreed screens; gsdt-ui agree keeps its hash */
 export const SCREEN_CHANGES = '## Changes to the agreed screens';
 /** <P>-UI-NO.md: each no to what the plans change in the agreed screens, for the planner. `plans` = the texts of the plans it is about,

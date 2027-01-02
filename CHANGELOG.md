@@ -31,6 +31,9 @@ becomes its release notes.
 - A review that you had worked in by hand stays worked in when the last look before the build mends a plan. Before, the foreman forgot it, paid up to three checks of old findings and asked about them.
 - When the check of the findings says twice that there is nothing to ask, the foreman stops with that reason. Before, it paid a third one.
 - With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
+  Its plans are also still looked at as a whole before the build. Before, that look was skipped, for the plan counted as changed by hand.
+- What you left as it is in a plan always stands in that plan, so its builder reads it: also when a planner mended another fault in the same run, and after each later
+  change by `gsdt-plan`. Before, it stood only in the list of answers, or was lost when the plan was written anew.
 - A planner job for a phase in groups may be silent for 40 minutes, and a group that it finished counts as progress when it is stopped.
 - `gsdt-plan --help` now says it as it is: a plan that is too long is cut in two, and only one that cannot be cut is saved whole, with a warning.
 - Still only for a made-up project, and no whole phase in groups has run this way yet.

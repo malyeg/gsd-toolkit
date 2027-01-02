@@ -17,8 +17,8 @@ import { renderGroups, type Group } from '../../src/plan-groups.ts';
 import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, yesesOf } from '../../src/foreman.ts';
 import { beforeGroup, withGroup, leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
-import { LEFT, leftText, openAsks, reviewIn, sinceAsked, twice, reopened } from '../../src/foreman-open.ts';
-import { PLAN_OPEN, planOpen } from '../../src/common.ts';
+import { LEFT, LEFT_SAYS, beforeLeft, keepLeft, leftLine, leftLines, leftText, withLeft, openAsks, reviewIn, sinceAsked, twice, reopened } from '../../src/foreman-open.ts';
+import { PLAN_OPEN, PLAN_OPEN_SAYS, planOpen } from '../../src/common.ts';
 import { findingsAnswers } from '../../src/findings.ts';
 import { uiLookState } from '../../src/ui.ts';
 import { handChecksChanged } from '../../src/uat.ts';
@@ -1645,6 +1645,10 @@ test('ownerFiles: a "declined" in the findings file is new under every other rev
   const w = leaves();
   try {
     const said = [{ sha: 'a986f5c1', id: 'F1', words: 'No' }];
+    // the same of a plan that gsdt-plan writes: what the owner answered, or had left in a plan before, and no other word
+    const left = (words: string, id = 'F104'): string => withLeft('</tasks>\n\n', [leftLine({ file: '', id, text: 'a bill is lost' }, words)]);
+    const inPlan = (is: string, mine: { sha: string; id: string; words: string }[]): boolean => { w.put('01-PLAN.md', ''); const before = ownerFiles(w.top); w.put('01-PLAN.md', is); return ownerFilesChanged(before, ownerFiles(w.top, mine)).length > 0; }, fine = [{ sha: '', id: 'F104', words: '[the choice says: it stays] leave "it"' }];
+    assert.deepEqual([inPlan(left('leave "it"'), fine), inPlan(left('leave "it"'), []), inPlan(left('leave that'), fine), inPlan(left('leave "it"', 'F105'), fine), inPlan(left(''), [{ sha: '', id: 'F104', words: '' }])], [false, true, true, true, true]);
     const caught = (is: string, was = '', mine: typeof said = []): boolean => { w.put('FINDINGS.md', was); const before = ownerFiles(w.top); w.put('FINDINGS.md', is); return ownerFilesChanged(before, ownerFiles(w.top, mine)).length > 0; };
     const plan = (l: string, sha = 'a986f5c'): string => `# Findings\n\n## Plan review — ${sha}\n${l}\n`;
     for (const l of ['- plan F3: fixed — task 1.2 tests zero', '- plan F3: wrong — refused already', '- plan F1: declined — owner: "No"', '- plan F1: declined — owner: No.']) assert.equal(caught(plan(l), '', said), false, l);
@@ -2149,6 +2153,22 @@ test('the open faults of a plan: one question for each; left by the owner they a
   const left = leftText(plan, new Map([['F104', 'Leave "it"'], ['F105', 'fine\nso']]));
   assert.ok(!left.includes(PLAN_OPEN) && !left.includes('Do not build it.'));
   assert.match(left, /- F104: two at once — owner: "Leave 'it'"\n- F105: the old table — owner: "fine so"\n\n## Every proof\n\n- F9: not one of them\n$/);
+  // a plan written anew gets the same part again, once, in its place; and the plan from before the owner's word is known byte for byte
+  const bare = '# one\n\n<tasks>\n</tasks>\n\n## Every proof\n\nx\n', f = { file: 'x', id: 'F104', text: 'EX 1 is lost' };
+  const line = leftLine(f, '[asked: may it stay?] leave "EX-1". Also: [the choice says: it stays] as it is');
+  assert.equal(line, '- F104: EX 1 is lost — owner: "leave \'EX 1\'. as it is"', 'only what the owner said, and no id of an example');
+  const one = withLeft(bare, [line]), other = leftLine({ ...f, id: 'F105' }, 'fine');
+  assert.equal(one, bare.replace('\n## Every', `\n${LEFT}\n\n${LEFT_SAYS}\n\n${line}\n\n## Every`));
+  assert.equal(withLeft(one, [line]), one);
+  assert.deepEqual(leftLines(withLeft(one, [line, other])), [LEFT, LEFT_SAYS, other, line]);
+  assert.equal(withLeft(bare, []), bare);
+  const plans = new Map([['a', bare], ['b', bare]]), at = (file: string, id: string): { fault: typeof f; words: string } => ({ fault: { ...f, file, id }, words: 'fine' });
+  keepLeft(plans, new Map([['b', one], ['gone', withLeft(bare, [other])]]), [at('b', 'F106'), at('gone', 'F107'), at('01-UI-NO.md', 'F201')]);
+  assert.deepEqual([...plans.values()].map((t) => leftLines(t).slice(2).map((l) => l.slice(2, 6))), [['F105', 'F107'], ['F104', 'F106']]);
+  const open = bare.replace('\n## Every', `\n${PLAN_OPEN}\n\n${PLAN_OPEN_SAYS}\n\n- F104: a — owner: "b" c\n- F105: d\n\n## Every`);
+  for (const t of [open, open.replace(/\n/g, '\r\n')]) assert.equal(beforeLeft(leftText(t, new Map([['F104', 'fine'], ['F105', 'so "be" it']]))), t);
+  assert.equal(beforeLeft(open), open);
+  assert.ok(withLeft(open, [line]).indexOf(LEFT) < withLeft(open, [line]).indexOf(PLAN_OPEN));
   assert.equal(leftText(plan, new Map([['F104', 'x']])), plan, 'one has no word: nothing changes');
   assert.equal(leftText(left, new Map([['F104', 'x']])), left);
   assert.equal(leftText('# two\n\n\n', new Map([['F104', 'x']])), '# two\n\n\n', 'a plan with no fault stays as it is, to the byte');

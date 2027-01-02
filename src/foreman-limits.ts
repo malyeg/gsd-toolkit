@@ -1,6 +1,6 @@
 // src/foreman-limits.ts — what a job of gsdt-foreman may do, the test that this really holds, and what is compared
 // after it. docs/plan-foreman-part1.md "Checked before building". Tests: tests/ts/p22-foreman.test.ts.
-import { leftLines } from './foreman-open.ts';
+import { LEFT, LEFT_SAYS, leftLines, leftWords, planSaid } from './foreman-open.ts';
 import { acceptParse, acceptSeen } from './accept.ts';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -243,7 +243,7 @@ export const exceptionRows = (t: string): string[] => lf(t).split('\n').filter((
 /** The bad lines of a look that he left as they are, each with its screen and what is asked there: moved to another one it is another line.
     gsdt-ui look moves an answer to a `was:` under it for new pictures: that is the same line, and a job may bring it back as it was. */
 const lookLines = (t: string): string[] => [...new Set(uiLookAll(t).filter((x) => x.verdict === 'bad' && ownersWord(x.text)).map((x) => `${x.page} at ${x.w}px | ${x.id} | ${x.asks} | ${x.text}`))];
-const FINDINGS = /-FINDINGS\.md$/i, NO_FILE = /-UI-NO\.md$/i;
+const PLAN = /-PLAN\.md$/i, FINDINGS = /-FINDINGS\.md$/i, NO_FILE = /-UI-NO\.md$/i;
 /** what gsdt-plan was told to leave out of the plan: the review (its commit from before the job) and the owner's words */
 export type Said = { sha: string; id: string; words: string };
 const declinedLine = (d: Declined): string => `${d.under} review — ${d.sha} | ${d.kind} ${d.id}: ${d.words}`;
@@ -258,7 +258,7 @@ const OWNER_LINES: [RegExp, (text: string) => string[]][] = [
   [/-UI-LOOK\.md$/i, lookLines],
   [/-(UX-AUDIT|DESIGN-REVIEW)\.md$/i, exceptionRows],
   [FINDINGS, (t) => findingsDeclined(t).map(declinedLine)],
-  [/-PLAN\.md$/i, leftLines],
+  [PLAN, leftLines],
   // the design review's no is written by the job of that step (gsdt-ui agree --review-no); every other one is the owner's
   [NO_FILE, (t) => lf(t).split(/^## /m).slice(1).filter((x) => /^by: *(.*)$/m.exec(x)?.[1]?.trim() !== 'the design review')],
   // a full phase has two readers, and a phase a study, unless the owner says no: that word is not a job's
@@ -277,9 +277,11 @@ export function ownerFiles(top: string, said: Said[] = []): Record<string, strin
     const hash = (t: string): string => createHash('sha256').update(t).digest('hex');
     if (OWNER_FILE.test(file)) out[`${where}:${file}`] = hash(text);
     const nth = new Map<string, number>(); // the same line once more is a new one
+    // what was left in a plan before the job, or by the answer it got, and nothing else
+    const inPlan = PLAN.test(file) ? leftWords(text) : new Map<string, string>(), its = (l: string): boolean => { const id = /^- (F\d+): /.exec(l)?.[1] ?? ''; return said.some((s) => l === LEFT || l === LEFT_SAYS || (s.id === id && planSaid(s.words) !== '' && planSaid(s.words) === inPlan.get(id))); };
     const told = FINDINGS.test(file) ? new Set(findingsDeclined(text).filter((d) => saidIt(d, said)).map(declinedLine)) : null;
     for (const l of OWNER_LINES.find(([f]) => f.test(file))?.[1](text) ?? []) {
-      if (told?.has(l) === true) continue;
+      if (told?.has(l) === true || (inPlan.size > 0 && its(l))) continue;
       const h = hash(l.trim()), i = nth.get(h) ?? 0;
       nth.set(h, i + 1);
       out[`${where}:${file}#${h}${i === 0 ? '' : `x${i}`}`] = 'line';

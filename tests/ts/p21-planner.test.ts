@@ -2234,6 +2234,27 @@ test('gsdt-plan --replan: "not real" does not close an open fault by itself: the
   assert.equal(said.rc, 0, said.err + said.out);
   assert.equal(said.last.length, 0);
   assert.match(readFileSync(path.join(v.pd, '02-PLAN-LEDGER.md'), 'utf8'), /Owner: we live with it/);
+  // the builder reads the plan, not the ledger: it stands there too, once, in the fault's own words and only the owner's
+  const plan1 = (x: World): string => readFileSync(path.join(x.pd, '02-01-PLAN.md'), 'utf8'), LEFT1 = /\n<\/tasks>\n\n## Left as it is: the owner said so\n\n[^\n]*do not mend them on the way\.\n\n- F105: [^\n]*still an old name[^\n]* — owner: "we live with it"\n\n/;
+  assert.match(plan1(v), LEFT1);
+  const yes = reviewedTwo();
+  assert.equal(yes.run(['2', '--replan'], lastBad(), LATER).rc, 3);
+  const does = yes.run(['2', '--replan', '--owner', 'F105: mend it'], [{ out: rev({ answers: [{ finding: 'F105', real: true, how: 'done', task: '1.1' }], changes: [{ task: '1.1', done: ['an old name never wins'] }] }) }, noFinding], at(3));
+  assert.equal(does.rc, 0, does.err + does.out);
+  assert.doesNotMatch(plan1(yes), /Left as it is/, 'only a no');
+  assert.doesNotMatch(plan1(f), /Left as it is/, 'what the foreman settled is not the owner\'s word');
+  // and it outlives the next review
+  const two = (x: World, day: number, ...args: string[]): Any => {
+    write(path.join(x.pd, '02-REVIEWS.md'), `${readFileSync(path.join(x.pd, '02-REVIEWS.md'), 'utf8')}\nOnce more, day ${day}.\n`);
+    sh(x.wt, 'git', ['add', '-A']);
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'again'], { cwd: x.wt, env: { ...process.env, ...at(day) } });
+    return x.run(['2', '--replan', ...args], [mend({ changes: [{ task: '1.1', edits: [], done: [`day ${day} counts`] }] })], at(day + 1));
+  };
+  const more = two(v, 5);
+  assert.equal(more.rc, 0, more.err + more.out);
+  assert.match(plan1(v), /day 5 counts/);
+  assert.match(plan1(v), LEFT1);
+  assert.equal(plan1(v).split('— owner: "').length, 2, 'once');
 });
 
 test('gsdt-plan: a look at the last answer that is cut, unreadable or compared nothing is asked once more; twice is a failed run', () => {

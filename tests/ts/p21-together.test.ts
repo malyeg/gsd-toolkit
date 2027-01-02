@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { sh, write } from './helpers.ts';
 import { changedFor, planNamed, plansTogether } from '../../src/planner.ts';
 import type { PlanData } from '../../src/planner.ts';
-import { plansHash } from '../../src/common.ts';
+import { planOpen, plansHash } from '../../src/common.ts';
+import { leftText } from '../../src/foreman-open.ts';
 import { lastLookText } from '../../src/last-look.ts';
 import type { Left } from '../../src/last-look.ts';
 import { madeWhere, goneHits, goneNames } from '../../src/plan-groups.ts';
@@ -29,6 +30,22 @@ const lastWorld = (): World => {
   for (const f of readdirSync(w.stub).filter((x) => x.startsWith('call-'))) rmSync(path.join(w.stub, f));
   return w;
 };
+test('gsdt-plan --last-look: a fault that the owner left by code in a kept plan: the plans are still looked at as a whole, and what the owner left stays in the plan that is mended', () => {
+  const w = seamWorld(), LEFT1 = /## Left as it is: the owner said so[\s\S]*- F\d+: [^\n]* — owner: "leave it"\n/, plan = (): string => text(w, '02-04-PLAN.md');
+  const r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('look-1', 0, [seam()]), looked('look-2', 0, [seam({ what: 'plan 4 still waits' })])] } }, mended('F460', 4, 'something else')], logs(w));
+  assert.equal(r.rc, 3, r.err + r.out);
+  const open = planOpen(w.pd, '02').filter((x) => x.file === '02-04-PLAN.md');
+  assert.ok(open.length > 0, plan());
+  for (const f of readdirSync(w.pd).filter((x) => x.endsWith('-PLAN.md'))) write(path.join(w.pd, f), leftText(text(w, f), new Map(planOpen(w.pd, '02').map((x) => [x.id, 'leave it']))));
+  commit(w, '2030-01-05T00:00:00Z');
+  assert.match(plan(), LEFT1);
+  for (const f of readdirSync(w.stub).filter((x) => x.startsWith('call-'))) rmSync(path.join(w.stub, f));
+  const q = w.run(['2', '--last-look'], [lastLooks([SILENT]), mended('F460', 4, 'g2 gives 0')], logs(w));
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.doesNotMatch(q.out, /nobody looked at all plans together/);
+  assert.match(plan(), /g2 gives 0/);
+  assert.match(plan(), LEFT1);
+});
 test('gsdt-plan --last-look: two fresh readers, none knows of the other, each asked for the rules in a session of its own; nothing found: build', () => {
   const w = lastWorld(), before = [1, 2, 3, 4].map((k) => text(w, `02-0${k}-PLAN.md`)), r = w.run(['2', '--last-look'], [{ readers: { together: two() } }], logs(w));
   assert.equal(r.rc, 0, r.err + r.out);
