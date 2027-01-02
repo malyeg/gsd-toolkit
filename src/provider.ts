@@ -784,6 +784,9 @@ export const COMPACT_ENV = 'CLAUDE_CODE_AUTO_COMPACT_WINDOW';
 const windowExported = (): boolean => Boolean(process.env[COMPACT_ENV]) && !process.env.CLAUDECODE;
 /** The compact point (compactResolve) in the environment of a Claude that a command starts by itself; undefined = the CLI's own. */
 export const compactEnv = (tokens: string): Record<string, string | undefined> => (windowExported() ? {} : { [COMPACT_ENV]: tokens || undefined });
+/** … of one that has to hold more than others, with a point of its own. What the foreman gives all its jobs is no word of the user either; Claude cuts a point that is above what the
+    model holds down to that (code.claude.com/docs/en/model-config, January 2027) */
+export const roomEnv = (tokens: string): Record<string, string | undefined> => ((process.env.GSDT_JOB ?? '') !== '' ? { [COMPACT_ENV]: tokens } : compactEnv(tokens));
 /** … and among the arguments of a Codex */
 export const compactCodex = (tokens: string): string[] => (tokens === '' ? [] : ['-c', `model_auto_compact_token_limit=${tokens}`]);
 

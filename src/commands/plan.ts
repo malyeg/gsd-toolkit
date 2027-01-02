@@ -24,7 +24,7 @@ import { FINDINGS_SUFFIX, findingsWith, planAnswerLines } from '../findings.ts';
 import { beforeLeft, faultWords, keepLeft, leftFaults } from '../foreman-open.ts';
 import type { Fault } from '../foreman-open.ts';
 import { matchingSummaries, roadmapPhaseTitle } from '../roadmap.ts';
-import { compactEnv, compactResolve } from '../provider.ts';
+import { COMPACT_ENV, compactEnv, compactResolve, roomEnv } from '../provider.ts';
 import { claudeHome, compactions } from '../compactions.ts';
 import { joinSaid, rulesLook } from '../plan-rules.ts';
 import type { Rules } from '../plan-rules.ts';
@@ -764,10 +764,13 @@ async function plan(a: Args): Promise<number> {
   process.on('SIGTERM', onSignal);
   process.on('SIGHUP', onSignal);
 
-  const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin' | 'dirs'> & { minutes?: number; /** it must hold all plans to the end: more room, and no old plans or records of other sessions */ wide?: boolean }): ReturnType<typeof askClaude> => {
+  const room = roomEnv(String(Math.max(LAST_ROOM, Number(compact.value || 0))));
+  /** the user exported a smaller point, and it wins: a fresh reader of all plans would hit the same wall */
+  const wall = room[COMPACT_ENV] === undefined && Number(process.env[COMPACT_ENV]) < LAST_ROOM ? `CLAUDE_CODE_AUTO_COMPACT_WINDOW is set to ${process.env[COMPACT_ENV]} here, and a fresh reader would hit the same wall` : '';
+  const start = (o: Pick<AiAsk, 'role' | 'prompt' | 'schema' | 'resume' | 'seen' | 'model' | 'system' | 'effort' | 'onBegin' | 'dirs'> & { minutes?: number; /** it must hold all plans to the end: more room */ room?: boolean; /** … and no old plans or records of other sessions */ wide?: boolean }): ReturnType<typeof askClaude> => {
     let mine: (() => void) | null = null;
     const minutes = o.minutes ?? a.minutes;
-    const wide = o.wide === true ? { refuse: ['Read', 'Grep', 'Glob'].flatMap((t) => OLD_WORDS(top).map((d) => `${t}(/${d}/**)`)), env: compactEnv(String(Math.max(LAST_ROOM, Number(compact.value || 0)))) } : { env: compactEnv(compact.value) };
+    const wide = o.wide === true ? { refuse: ['Read', 'Grep', 'Glob'].flatMap((t) => OLD_WORDS(top).map((d) => `${t}(/${d}/**)`)), env: room } : { env: o.room === true ? room : compactEnv(compact.value) };
     return askClaude({ ...o, cwd: top, ...wide, timeoutMs: minutes * 60_000 }, (k) => {
       if (mine !== null) kills.delete(mine);
       mine = k;
@@ -1392,7 +1395,7 @@ async function plan(a: Args): Promise<number> {
           const said = new Map<string, Json>();
           let prompt = text, on: { id: string; seen: Seen | null } | undefined = s, had: Json[] | null = null;
           for (const attempt of [1, 2] as const) {
-            const r = await start({ role: 'critic', prompt, schema: a.last && nr === 2 ? LAST_TOGETHER_SCHEMA : TOGETHER_SCHEMA, model: a.model, resume: on?.id ?? '', seen: on?.seen ?? null, wide: a.last });
+            const r = await start({ role: 'critic', prompt, schema: a.last && nr === 2 ? LAST_TOGETHER_SCHEMA : TOGETHER_SCHEMA, model: a.model, resume: on?.id ?? '', seen: on?.seen ?? null, room: true, wide: a.last });
             const d = r.data as Json | null, xs: unknown = had ?? d?.findings;
             Object.assign(r.run, { reader: 'together', look: nr, attempt });
             const bad: string = d === null || had !== null ? '' : !Array.isArray(xs) ? 'the answer has no list of findings' : !Array.isArray(d.pairs) || !d.pairs.some((x: Json | null) => [x?.name, x?.made, x?.used].every((t) => String(t ?? '').trim() !== '')) ? 'it compared nothing'
@@ -1429,6 +1432,11 @@ async function plan(a: Args): Promise<number> {
           squeezed = false;
           const out = await readAll(nr, ps);
           if (!squeezed) return out;
+          if (wall !== '') {
+            unsure = 'not looked at';
+            say(`⚠ the plans were not looked at as a whole: the reader's memory was cut down on the way. ${wall}. What it found counts; that the rest fits is not known`);
+            return out;
+          }
           say("  the reader's memory was full and was cut down on the way: a fresh one gets all plans once more…");
           [squeezed, sessions] = [false, []];
           let second: Said[] = [];
@@ -1481,6 +1489,11 @@ async function plan(a: Args): Promise<number> {
               }, prompt);
               tries.unshift(r.found.map((f) => ({ by: at, serious: f.serious, text: f.text, plans: [...new Set(f.tasks.map((x) => Number(x.split('.')[0])))], group: groupOf(f.tasks[0]?.split('.')[0] ?? '') })));
               if (!squeezed) break;
+              if (wall !== '') {
+                unsure = 'not looked at';
+                say(`⚠ the rules were not looked at as a whole: the reader's memory was cut down on the way. ${wall}`);
+                break;
+              }
               if (again) unsure = 'not looked at';
               say(again ? '⚠ the rules were not looked at as a whole: the memory of the second reader was cut down too' : "  the reader's memory was full and was cut down on the way: a fresh one gets all plans once more…");
             }

@@ -426,6 +426,38 @@ require('node:module').syncBuiltinESMExports();
   assert.match(w.flow(), /^step=execute$/m);
 });
 
+test('the readers of all plans have room for them under the foreman too; every other run keeps its compact point', () => {
+  const foreman = { GSDT_JOB: '001-last-look', CLAUDECODE: '', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000', GSD_COMPACT_AT: '' };
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [lastLooks([SILENT]), mended('F460', 4, 'g2 gives 0')], { ...logs(w), ...foreman });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.deepEqual([...new Set([...r.together, ...r.forgot].map((c: Any) => c.window))], ['600000']);
+  assert.deepEqual([...new Set(r.calls.map((c: Any) => c.window))], ['300000']);
+  // and so has the look after a replan
+  const v = seamWorld(), q = v.run(['2', '--replan'], [SHAPED, FITS], { ...logs(v), ...foreman });
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.deepEqual(q.together.map((c: Any) => c.window), ['600000']);
+  assert.ok(q.calls.every((c: Any) => c.window === '300000'));
+  // that one was given by the foreman, not by the user: a memory that was cut down is no wall, and a fresh reader is asked
+  const u = seamWorld(), t = u.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('look-1', 1), looked('look-2', 0)] } }], { ...logs(u), ...foreman });
+  assert.equal(t.rc, 0, t.err + t.out);
+  assert.equal(t.together.length, 2);
+});
+test('a point that the user exported wins; when it is too small for all plans, no fresh reader is paid that would hit the same wall', () => {
+  const small = { GSDT_JOB: '', CLAUDECODE: '', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000', GSD_COMPACT_AT: '' };
+  const v = seamWorld(), q = v.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('look-1', 1)] } }], { ...logs(v), ...small });
+  assert.equal(q.rc, 0, q.err + q.out);
+  assert.deepEqual(q.together.map((c: Any) => c.window), ['300000'], 'one reader, in the room the user gave');
+  assert.match(q.out, /not looked at as a whole[^\n]*300000/);
+  const w = lastWorld(), r = w.run(['2', '--last-look'], [{ readers: { together: [looked('a', 1), looked('b', 1)] } }], { ...logs(w), ...small });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.equal(r.together.length, 2, 'the two readers, and none a second time');
+  assert.match(lookText(w), /^whole: not looked at$/m);
+  // the reader of the rules is another session, with the same wall
+  const x = lastWorld(), its = (k: number): Any => ({ session: `f-${k}`, squeezed: 1, cost: 0.1, out: { rules: [] } }), t = x.run(['2', '--last-look'], [{ readers: { together: two(), forgot: [its(1), its(2), its(3), its(4)] } }], { ...logs(x), ...small });
+  assert.equal(t.rc, 0, t.err + t.out);
+  assert.equal(t.forgot.length, 2, 'one for each of the two readers');
+  assert.match(lookText(x), /^whole: not looked at$/m);
+});
 test('a squeezed reader of all plans is asked once more, in a fresh session with the whole text', () => {
   const w = seamWorld(), r = w.run(['2', '--replan'], [SHAPED, FITS, { readers: { together: [looked('one', 1), looked('two', 0)] } }], logs(w));
   assert.equal(r.rc, 0, r.err + r.out);
