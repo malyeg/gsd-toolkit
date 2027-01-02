@@ -220,9 +220,11 @@ only. The nets: the late round, the finish gate, the tests of the finish.
 mended after secure asks for a retest, with other steps in the layout for a full audit. A "no" and its mend ask code review and security for the changed files only.
 
 **How B is built.** `src/late.ts`: `lateScreens` (may the screens wait?) and `lateReviews` (which files changed after `<P>-REVIEW.md` and `<P>-SECURITY.md`: git's
-last commit of each is the commit it saw; tests and plain docs need no second look; only in phases with screens). `gsdt-flow-next` has the order, the guard asks
+last commit of each is the commit it saw; files with a test's name and plain docs, `plainFile`, need no second look; only in phases with screens). `gsdt-flow-next` has the order, the guard asks
 `lateScreens` for verify-work and the visual review, the foreman drops the old review when the flow asks for a late one, so it is one review and never two. The
-verifier's own check comes before the round and the yes too. After two late reviews the files nobody reviewed are named to the owner at the yes. A "no" is recorded with
+verifier's own check comes before the round and the yes too. After two late reviews the files nobody reviewed belong to the yes: the owner lets them go
+(`left:` in `<P>-UI-APPROVAL.md`, each file with its content) or has them reviewed once more, also when the yes to the pictures holds. A file counts as seen only when git
+shows it surely was: not in the report's own commit, not uncommitted. The finish names what is left before it merges, and refuses nothing for it. A "no" is recorded with
 `gsdt-ui repair <N> --by "<who: their words>"`.
 
 ## The owner's answer
