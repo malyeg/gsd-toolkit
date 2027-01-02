@@ -94,6 +94,7 @@ becomes its release notes.
   edge and its value at the other needs no colon, when nothing stands over the value. A currency alone on the line under a value means it is compared.
 - New setting `ui_reset`: a command that sets the test data back before the pictures. When it fails, the check could not run.
 - "Critical paths: all fine" in a visual review is no serious finding, and a waived line with another measure is no new point.
+- gsd-core 1.26.0 tells the session that leads a build to paste its own long files (about 150,000 letters) into the order of each builder. We never saw that happen in three tries. As a safeguard `gsdt-flow-next` and `gsdt-foreman` now say: name the files, do not paste them.
 
 ## 0.49.0
 

@@ -16,7 +16,7 @@
 import { lastLeft, lastLook, toAsk } from '../last-look.ts';
 import { FINDINGS_SUFFIX, unanswered } from '../findings.ts';
 import { mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, leftWords, lf, migrateRefuse, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, screensNo, validationPast, validationProblem, workflowFlag } from '../common.ts';
+import { chomp, commitTime, confGet, findMain, flowPlanner, git, GsdExit, isDir, isFile, leftWords, lf, migrateRefuse, NO_PASTE, phaseCompletionProblem, phaseDir, openNo, planOpen, planReviewPast, PLAN_OPEN, REVIEW_LOGIN_HELP, REVIEW_SIGNED_OUT, REVIEWS_NO_SECTION, reviewReplanned, reviewsProblem, SCREENS_NO, screensNo, validationPast, validationProblem, workflowFlag } from '../common.ts';
 import { matchingSummaries, roadmapPhaseTitle, titleSlug } from '../roadmap.ts';
 import { phaseSizes, phaseStrays, planningSize, planningSizeNotice, sizeLines, sizesNotSaid, straysNotSaid } from '../context.ts';
 import { strayLines } from '../phase-files.ts';
@@ -893,7 +893,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (lastLooked.state === 'missing' || lastLooked.state === 'part') emit('last-look', `gsdt-plan ${N} --last-look`, '', '', `${lastLooked.state === 'part' ? 'the last look was cut off: it goes on where it was, and a reader that is done is not paid again. ' : ''}two fresh readers hold all plans of the groups beside each other, once before the build, and what they find is mended on the spot: about 20 to 40 minutes. It never leads back to the review or to a replan`);
   // 7 execute
   const missing = plans.length - summaries.length;
-  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}${held === null ? '' : ` --wave ${held.wave}`}`, '', '', `${exNoPlan()}${exMismatches()}${lastLooked.byHand ? 'plans were changed by hand after the last look at all of them. ' : ''}${missing} plan(s) without a SUMMARY; ${held === null ? 'execute-phase runs code review and the verifier itself' : `group ${held.group} waits for ${held.ids.join(', ')}, so only this wave is built now; run gsdt-flow-next ${N} again after it`}${summaries.length > 0 || leftWords(pd, P, N) === '' ? '' : `. ${leftWords(pd, P, N).trim()}`}`);
+  if (missing !== 0) emit('execute', `/gsd-execute-phase ${N}${held === null ? '' : ` --wave ${held.wave}`}`, '', '', `${exNoPlan()}${exMismatches()}${lastLooked.byHand ? 'plans were changed by hand after the last look at all of them. ' : ''}${missing} plan(s) without a SUMMARY; ${held === null ? 'execute-phase runs code review and the verifier itself' : `group ${held.group} waits for ${held.ids.join(', ')}, so only this wave is built now; run gsdt-flow-next ${N} again after it`}${summaries.length > 0 || leftWords(pd, P, N) === '' ? '' : `. ${leftWords(pd, P, N).trim()}`}. ${NO_PASTE}`);
   // 7b verifier — all plans done but the verifier never wrote its report
   if (PLANS !== '' && missing === 0 && !has('VERIFICATION.md')) {
     emit('verifier', `/gsd-execute-phase ${N}`, '', '', `${exMismatches()}every plan has a SUMMARY but there is no VERIFICATION.md; with all plans complete, execute-phase only runs the verifier`);
@@ -901,7 +901,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   // 8 gaps
   if (fm('VERIFICATION.md', 'status') === 'gaps_found') {
     const stop = gapStop(REPO, pd, P, N);
-    emit('gaps', stop ? '' : `/gsd-plan-phase ${N} --gaps`, stop ? '' : `/gsd-execute-phase ${N} --gaps-only`, stop, 'VERIFICATION.md reports gaps');
+    emit('gaps', stop ? '' : `/gsd-plan-phase ${N} --gaps`, stop ? '' : `/gsd-execute-phase ${N} --gaps-only`, stop, `VERIFICATION.md reports gaps${stop ? '' : `. ${NO_PASTE}`}`);
   }
   // 8b the rendered pages, checked by the machine and looked at by the agent
   // BEFORE anyone asks the user to try them (verify-work) or to approve them.

@@ -290,6 +290,10 @@ Not agreed. Each needs a talk first.
 - "Try again" is recommended once after a refused command. A job that was killed in between (not one that met a usage limit) makes it recommended once more.
 - `gsdt-plan --findings` can show one number twice after the review is folded in: a finding of that review, and a line left by hand.
 - A review that only counts in words beside its numbered findings ("two HIGH and one MEDIUM concerns. The export is worse.") still passes as read, though its second sentence says something.
+- The session that leads a build reads about 110,000 tokens of gsd-core's steps before its first builder starts
+  (gsd-core 1.26.0, three tries with two tiny plans: 150,000 to 166,000 in use at the first order, 170,000 to 183,000 at
+  the end). Find out what of it is needed.
+- Say it when a new gsd-core tells the leader to paste more into the orders of its builders.
 - The check job of a big review: one job for each group above 40 findings, and the review only once in its prompt. Agreed, after the thin builder ([plan](plan-foreman-groups.md)).
 - The foreman counts "nothing to ask" twice for one step, also when a new review came between the two.
 - A question of the foreman shows the words that the owner agreed to before. A first try settled

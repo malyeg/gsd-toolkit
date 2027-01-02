@@ -982,6 +982,7 @@ it('the words of a build job: when to end between two plans, its orders to a bui
   assert.ok(at !== null, ask);
   const end = new Date(before + 90 * 60_000), off = (Number(at[1]) * 60 + Number(at[2]) - end.getHours() * 60 - end.getMinutes() + 1440) % 1440;
   assert.ok(off <= 2, `${at[0]}, and the limit is at ${end.toTimeString()}`);
+  assert.match(ask, /do not paste these files into the order, name them with their full path/);
   assert.match(ask, /start no new plan[\s\S]*result "moved_on"[\s\S]*01-BUILD-NOTES\.md[\s\S]*before that builder starts/);
   assert.match(ask, /only tidying up[^.]*go on/);
   // a limit under 40 minutes must not mean that nothing is ever built; and a line about a plan that is built is no order any more
