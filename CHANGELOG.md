@@ -81,11 +81,19 @@ becomes its release notes.
 - **Code that changed after its review, or after secure, is looked at again before the yes**, only those files. A file counts as seen only when git shows it surely was:
   code in the same commit as a report, or not committed, was not. Only files named like tests, and README, CHANGELOG, LICENSE, CONTRIBUTING and `docs/**/*.md`, need no second look.
 - **No file goes in unreviewed without a word.** After two late reviews you are asked about the files that are left, also when your yes to the screens still holds. Then only these
-  files are asked about: let them go (`gsdt-ui approve <N> --left "<who: their words>"`), or have them reviewed once more. `gsdt-finish` names them before it merges, and
+  files are asked about, each one by its name: let them go (`gsdt-ui approve <N> --left "<who: their words>"`), or have them reviewed once more. `gsdt-finish` names them before it merges, and
   the proof calls them "not reviewed, left by the owner".
-- What a late code review finds is no longer hidden by the fixes of an older review. Verify-work opens again only for an unclear line that the last walk did not have.
+- A file that git does not know yet is named first: commit it or take it out. No review and no question before that.
+- What a late code review finds is no longer hidden by the fixes of an older review, and a line added later to the list of fixes covers no new code. Verify-work opens again only for an unclear line that the last walk did not have.
 - Your no to the screens is written down in your words (`gsdt-ui repair <N> --by "<who: their words>"`) and counts as a repair round.
-- After secure, one full live audit is enough for a retest of the mends. A changed layout still asks for a full one.
+- After secure, one full live audit is enough for a retest of the mends. A changed layout still asks for a full one. Before secure too, when only code changed and the
+  pictures are the same.
+- **A change in only tests or plain docs (README, docs/) runs the machine check, and no more.** The live audit and the owner test of the same pictures hold. Only files
+  named like tests and plain texts count so, the same list as for the late reviews; a helper of the tests, and a test or text that the product names anywhere, is product.
+- A mark for a spot that changes by itself now says what it did: "2 places: 4711, 1200", or that it fitted nowhere and is compared. A row with its label at one
+  edge and its value at the other needs no colon, when nothing stands over the value. A currency alone on the line under a value means it is compared.
+- New setting `ui_reset`: a command that sets the test data back before the pictures. When it fails, the check could not run.
+- "Critical paths: all fine" in a visual review is no serious finding, and a waived line with another measure is no new point.
 
 ## 0.49.0
 

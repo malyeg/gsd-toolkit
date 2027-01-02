@@ -225,6 +225,9 @@ The fixes, the most valuable first:
   by themselves, drawing noise, and a change that no picture shows is said in words. Now: the yes moves to the end, after security. Later, not now: an
   icon before the label of a marked spot may pass; in a table the next cell is no text beside the value, and a footer, or a row whose first cell is
   another label, is left out.
+  Later too: a submodule that the owner let go never comes back (`sub@gone`); phase files that git ignores stop at "commit 05-REVIEW.md";
+  `gsdt-ui approve` does not warn when late reviews are still to come; code between a review and its first fix list counts as its fixes;
+  a file that git knows and that is changed but not committed is not named before the finish.
 
 Not tried in the run: the same pictures keep the owner's yes. Not to be traced: whether a
 finding of a review came from a memory lost in a squeeze.
