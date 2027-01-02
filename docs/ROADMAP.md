@@ -19,8 +19,8 @@ This file is public: no names of other projects.
 |---|---|---|---|
 | | **Now** | | |
 | 1 | [The foreman ready for a real project](#1-the-foreman-ready-for-a-real-project) | high | 1a to 1c released; 1e is being built; 1d waits |
-| 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | released in 0.48.0 and 0.49.0, but for the tests 2f and 2g; 2c-2 is parked |
-| 9 | [What the second whole run showed](#9-what-the-second-whole-run-showed) | high | released in 0.49.0; what is open stands at each step |
+| 2 | [Big phases, fewer tokens, and guards against files that grow too big](#2-big-phases-fewer-tokens-guards-against-big-files) | high | released in 0.48.0 and 0.49.0, but for the tests 2f (built, not merged) and 2g; 2c-2 is parked |
+| 9 | [What the second whole run showed](#9-what-the-second-whole-run-showed) | high | released in 0.49.0; 9r is merged, not released; what is open stands at each step |
 | | **Next** | | |
 | 3 | [Small jobs stay cheap](#3-small-jobs-stay-cheap) | medium | waits for a real run with the scope rule |
 | 4 | [No proof, no merge: the last parts](#4-no-proof-no-merge-the-last-parts) | medium | planned |
@@ -81,7 +81,8 @@ This file is public: no names of other projects.
 - **2e. A list of the files a phase may have** (feature): released in 0.48.0.
   [Plan](plan-big-phases.md), "A list of files for a phase". 117 kinds were counted in
   three projects.
-- **2f. A thin brief for the builder** (test): designed 2027-01-02, not built ([plan](plan-thin-builder.md)). Each builder reads
+- **2f. A thin brief for the builder** (test): built on its branch, not merged ([plan](plan-thin-builder.md)). Read twice;
+  three small mends are left before its test. Each builder reads
   about 75,000 tokens of gsd-core's text, 43,000 to 56,000 of them through its brief.
   One short brief of ours may save 8 to 18% of the builders' cost with their builder kept
   (a replay on paper). Test: one saved plan of the made-up project, three builds as today and
@@ -220,12 +221,11 @@ The fixes, the most valuable first:
   a small hole goes on a list the owner sees, and a replan may mend up to two times more at its end: [how](plan-big-phases.md#a-repair-keeps-the-agreed-screens). Open: a real run.
 - **9n. Two more faults from this run** (fix): released in 0.49.0. `gsdt-plan --groups` failed over the groups file of its own
   run, and "mend it after all" stopped the foreman when it changed an agreed screen.
-- **9r. Late fixes do not reopen the screens for nothing** (feature): approved 2027-01-01, being built. [Plan](plan-late-screens.md). In a real phase the owner
-  was asked 4 more times over a new time and number, and 14 check rounds ran. The first part is on `main` since 2027-01-02: marked spots that change
-  by themselves, drawing noise, and a change that no picture shows is said in words. Now: the yes moves to the end, after security. Later, not now: an
+- **9r. Late fixes do not reopen the screens for nothing** (feature): merged 2027-01-02, all three parts; it is under
+  [Finished](#finished-waits-for-a-release). [Plan](plan-late-screens.md). Open, for later: an
   icon before the label of a marked spot may pass; in a table the next cell is no text beside the value, and a footer, or a row whose first cell is
-  another label, is left out.
-  Later too: a submodule that the owner let go never comes back (`sub@gone`); phase files that git ignores stop at "commit 05-REVIEW.md";
+  another label, is left out;
+  a submodule that the owner let go never comes back (`sub@gone`); phase files that git ignores stop at "commit 05-REVIEW.md";
   `gsdt-ui approve` does not warn when late reviews are still to come; code between a review and its first fix list counts as its fixes;
   a file that git knows and that is changed but not committed is not named before the finish;
   a product that names a test by a name put together (``import(`./${n}.test.js`)``) is not seen; the film's seed script
@@ -313,7 +313,11 @@ Not agreed. Each needs a talk first.
 
 ## Finished, waits for a release
 
-Nothing now.
+- **9r. Late fixes do not reopen the screens for nothing** (feature): merged 2027-01-02. [Plan](plan-late-screens.md). In a real phase the owner
+  was asked 4 more times over a new time and number, and 14 check rounds ran. Now marked spots that change by themselves and drawing noise do not
+  count, and a change that no picture shows is said in words. The yes comes once, at the end, after security, and files that changed after
+  their review are reviewed again before it, or named. A change in only tests keeps the live audit and the owner test. `ui_reset` sets the test data
+  back. Not tried in a real phase. What is open stands at [number 9](#9-what-the-second-whole-run-showed).
 
 Numbers before 2026-12-27, for older notes: 1 to 5 are in this list; 6 is 1a, 7 is 2a to 2e,
 8 is 1b, 9 is 3a, 10 is 2g, 11 is 1d, 12 is 4a, 13 is 5a, 14 is 5b, 15 is 3b, 16 is 6a,
