@@ -881,6 +881,9 @@ export function uiInputsSame(checkout: string, pdir: string, p: string, had: str
   return now.some((h) => h !== '' && had === h + lay);
 }
 
+/** Was this `code:` line written for the LAYOUT of now? A line without the layout's hash cannot say it: no. */
+export const uiLayoutSame = (pdir: string, p: string, had: string, env?: NodeJS.ProcessEnv): boolean => had.includes('+') && had.slice(had.indexOf('+') + 1) === layoutHash(pdir, p, env);
+
 /** gsd_ui_exempt — true when the phase's UI review is already on the base branch */
 export function uiExempt(checkout: string, pdir: string, p: string, env?: NodeJS.ProcessEnv): boolean {
   if (uiFm(`${pdir}/${p}-UI-APPROVAL.md`, 'gallery')) return false;

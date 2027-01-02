@@ -18,6 +18,7 @@ import { automaticAudit } from './compact-audit.ts';
 import { unmarkedDone } from './roadmap.ts';
 import { inspectReview, openRow, reviewRequired } from './design-review.ts';
 import { uiAgree, uiAgreeState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiPhaseScreens, uiStepCmd } from './ui.ts';
+import { lateScreens } from './late.ts';
 import { domainGate, exampleCoverage } from './domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from './stack.ts';
 import { acceptStep } from './accept.ts';
@@ -460,7 +461,7 @@ export function guard(opts: GuardOpts): GuardResult {
       // and the agent looked at the pictures. The user's own yes (ui-approve) comes later.
       const gate = uiGate(dir, pdir, P, '', env);
       const step = gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined);
-      if (step === 'ui-check' || step === 'ui-look' || step === 'ux-audit') return uiBlock(`the pages checked first — ${gate.slice(gate.lastIndexOf('|') + 1)}`, uiStepCmd(step, N));
+      if ((step === 'ui-check' && !lateScreens(dir, pdir, P, main, env)) || step === 'ui-look' || step === 'ux-audit') return uiBlock(`the pages checked first — ${gate.slice(gate.lastIndexOf('|') + 1)}`, uiStepCmd(step, N));
     } else if (cmd === 'gsd-ui-review') {
       // Check and look precede review. Owner approval follows review. A phase
       // whose UI review is already on the base branch predates these steps.
@@ -468,7 +469,7 @@ export function guard(opts: GuardOpts): GuardResult {
       if (!uiExempt(dir, pdir, P, env)) {
         const gate = uiGate(dir, pdir, P, '', env);
         const step = gate.slice(0, gate.includes('|') ? gate.indexOf('|') : undefined);
-        if (step === 'ui-check' || step === 'ui-look' || step === 'ux-audit') {
+        if ((step === 'ui-check' && !lateScreens(dir, pdir, P, main, env)) || step === 'ui-look' || step === 'ux-audit') {
           return uiBlock(`the UI steps before it — ${gate.slice(gate.lastIndexOf('|') + 1)}`, uiStepCmd(step, N));
         }
       }
