@@ -52,6 +52,7 @@ export const PHASE_FILES: PhaseFile[] = [
   file('UX-AUDIT', 'findings of the live audit, and their retests', 'ux-audit ui-approve'),
   file('UI-ROUNDS', 'rounds of repairs', 'ui-look ux-audit'),
   file('UI-LOOK-ok', 'the look\'s ok lines, moved out of a big UI-LOOK', 'ux-audit ui-approve', false), // the plan's size guards
+  file('UI-CHANGES', 'what changed after the yes to the screens, and which picture shows it', 'ui-look ui-approve'),
   file('UI-REVIEW', 'the review of the built screens', 'ui-approve'),
   file('UI-APPROVAL', "the owner's yes to the built screens", 'ui-approve'),
   // the build and its checks

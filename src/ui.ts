@@ -26,6 +26,7 @@ import { domainHashFile, domainToday, fileKey, gitIgnored } from './domain.ts';
 import { frontmatterValues } from './planning.ts';
 // accept.ts imports ui.ts too: codexMcpNames is only called inside a function, so the cycle is safe
 import { galleryIsCurrent, galleryPicturesSame } from './gallery.ts';
+import { CHANGES_LOST, uiChanged, uiChangesProblem } from './ui-changes.ts';
 import { codexMcpNames } from './accept.ts';
 
 export const UI_STUB = '<!-- gsd:design-stub';
@@ -744,7 +745,7 @@ const CONF_APART = new Set([
 ]);
 
 /** The text of a .gsd.conf without the lines of CONF_APART; null = a line in it is no `key = value`, comment or empty line. */
-function confScreens(text: string): string | null {
+export function confScreens(text: string): string | null {
   const kept: string[] = [];
   const all = text.split('\n');
   if (all[all.length - 1] === '') all.pop();
@@ -860,6 +861,15 @@ export function uiInputsState(checkout: string, pdir: string, p: string, env?: N
 function layoutHash(pdir: string, p: string, env?: NodeJS.ProcessEnv): string {
   const r = run('git', ['hash-object', `${pdir}/${p}-LAYOUT.md`], { env }); // cwd = the caller's, like bash
   return (r.status === 0 ? r.stdout.replace(/\n+$/, '') : '') || 'none';
+}
+
+/** The `code:` line of a check for the audit: a `moves:` line in the LAYOUT says nothing about the design, so it counts as if it were not there. */
+export function codeForReview(pdir: string, p: string, code: string): string {
+  let t = '';
+  try { t = readFileSync(`${pdir}/${p}-LAYOUT.md`, 'utf8'); } catch { return code; }
+  const bare = t.split('\n').filter((l) => !/^moves:/.test(l)).join('\n');
+  if (bare === t || !code.includes('+')) return code;
+  return `${code.slice(0, code.indexOf('+'))}+${run('git', ['hash-object', '--stdin'], { input: bare }).stdout.trim()}`;
 }
 
 /** Is `had` (a check's or a film's `code:` line) about the code and the LAYOUT of now? true also when git cannot tell. */
@@ -1202,6 +1212,9 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
       default:
         return `ui-look|open|${p}-UI-LOOK.md has lines without an answer`;
     }
+    // only where the code is compared too: a phase that landed is not asked about newer code
+    const unsaid = noStale === '' || noStale === false ? uiChangesProblem(checkout, pdir, p) : '';
+    if (unsaid) return `ui-look|changes|${unsaid}`;
     if (reviewRequired(pdir, p)) {
       const audit = inspectReview(checkout, pdir, p, 'audit');
       if (audit.problem) return 'ux-audit|open|' + audit.problem;
@@ -1216,6 +1229,8 @@ export function uiGate(checkout: string, pdir: string, p: string, noStale: strin
   }
   switch (uiApprovalState(pdir, p)) {
     case 'ok':
+      // the commit it saw is not here any more (a rebase, another clone): what changed since cannot be said, so only a new yes helps
+      return (noStale === '' || noStale === false) && uiChanged(checkout, pdir, p) === null ? `ui-approve|stale|${CHANGES_LOST}` : '';
     case 'waived':
       return '';
     case 'stale': {
@@ -1490,6 +1505,8 @@ export function uiLayoutTemplate(file: string, n: string): void {
      - expect (optional): "/path = text that must be visible on that page".
      - waive (only with the user's yes), one line per accepted finding:
        "<check> | <page> | <width> | <target> | <reason>"  (* = any).
+     - moves (after the build): "<page> | <css selector> | <what>" — a clock or
+       a record number, not compared from check to check.
      - tasks: none <reason> — only when these screens have no job to do and
        the user agrees. -->
 

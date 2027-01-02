@@ -7,7 +7,7 @@ import { domainHash, domainHashFile, gitIgnored } from './domain.ts';
 import { GROUPS_SUFFIX, plannedGroups } from './plan-groups.ts';
 import { isGapPlan } from './planning.ts';
 import { matchingSummaries } from './roadmap.ts';
-import { uiField, uiFm, uiProbeDigest } from './ui.ts';
+import { codeForReview, uiField, uiFm, uiProbeDigest } from './ui.ts';
 
 export type ReviewKind = 'validate' | 'audit';
 export interface Review {
@@ -316,6 +316,15 @@ function recordNames(before: Entry[], now: Entry[], fulls: number): string {
   return parts.length ? `${parts.join('; ')}; ${built && fulls >= 2 ? 'retest' : FULL}` : '';
 }
 
+/** the layout without its `moves:` lines: which spots are not compared is found after the build, and says nothing about the design */
+function layoutHash(f: string): string {
+  try {
+    return domainHash(readFileSync(f, 'utf8').split('\n').filter((l) => !/^moves:/.test(l)).join('\n'));
+  } catch {
+    return '';
+  }
+}
+
 export function inspectReview(repo: string, dir: string, p: string, kind: ReviewKind): Review {
   const pre = kind === 'validate';
   const prefix = path.join(dir, p + '-');
@@ -339,10 +348,10 @@ export function inspectReview(repo: string, dir: string, p: string, kind: Review
   const fileLabel = ['layout', 'requirements', 'design-system'];
   const snapshot: Entry[] = sources.map((f, i) => ({
     label: fileLabel[i] ?? 'sketch',
-    value: [path.relative(repo, f).split(path.sep).join('/'), domainHashFile(f)],
+    value: [path.relative(repo, f).split(path.sep).join('/'), i === 0 ? layoutHash(f) : domainHashFile(f)],
   }));
   if (!pre) {
-    snapshot.push({ label: 'capture', value: capture }, { label: 'code', value: uiFm(check, 'code') });
+    snapshot.push({ label: 'capture', value: capture }, { label: 'code', value: codeForReview(dir, p, uiFm(check, 'code')) });
     if (probes) snapshot.push({ label: 'probes', value: probes });
   }
   const inputs = digest(snapshot);

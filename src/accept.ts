@@ -17,6 +17,7 @@ import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { acceptanceProblem, codeLines, commandOnPath, confGet, findMain, GAP_USAGE_LIMIT_RE, isDir, isFile, lf, phaseDir } from './common.ts';
 import { judgeBrief, sendBack, testsBrief } from './accept-text.ts';
+import { comparedFile } from './capture.ts';
 import { domainToday } from './domain.ts';
 import { PERSONAS_FILE, personasState } from './personas.ts';
 import { REVIEW_PROVIDER_AMBIGUOUS, reviewerRun, roomWallCheckArgv } from './provider.ts';
@@ -759,10 +760,10 @@ export function acceptWalkText(o: { capture: string; code?: string; width: numbe
 
 const HEX64 = /^[0-9a-f]{64}$/;
 
-/** the sha256 of a picture file as the walk left it ('' = it cannot be read) */
+/** the sha256 of a picture file as the walk left it, of its twin for comparing when it has one ('' = it cannot be read) */
 export function acceptPictureHash(file: string): string {
   try {
-    return createHash('sha256').update(readFileSync(file)).digest('hex');
+    return createHash('sha256').update(readFileSync(comparedFile(path.dirname(file), path.basename(file)))).digest('hex');
   } catch {
     return '';
   }

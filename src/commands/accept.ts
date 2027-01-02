@@ -17,6 +17,7 @@ import {
   checkPictures, layoutJobs, layoutPagesOf,
 } from '../accept.ts';
 import type { AcceptFiles, AcceptPaths, AcceptResult, AcceptWalker } from '../accept.ts';
+import { approvedPictures } from '../gallery.ts';
 import { DOMAIN_DIR, domainToday } from '../domain.ts';
 import { cli, phasePlace, place, Quit, readFromFile, readText, runCli, say } from '../domain-cli.ts';
 import type { PhasePlace } from '../domain-cli.ts';
@@ -24,7 +25,7 @@ import { GSD_GEMINI_GONE, providerGone, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGU
 import { relUnder } from '../spawn.ts';
 import { err, out } from '../stdio.ts';
 import { inspectReview, reviewRequired } from '../design-review.ts';
-import { uiCheckState, uiField, uiFm, uiGate, uiStepCmd, uiTasks } from '../ui.ts';
+import { uiCheckState, uiField, uiFields, uiFm, uiGate, uiStepCmd, uiTasks } from '../ui.ts';
 import { designReviewLate } from '../ui-loop.ts';
 import { acceptWalk, pagesWalk, resolveUrl } from './ui.ts';
 
@@ -202,7 +203,9 @@ function doRun(repo: string, n0: string, o: RunOpts): number {
       // the pictures stay local, like the check's
       mkdirSync(F.shots, { recursive: true });
       if (!isFile(`${F.shots}/.gitignore`)) writeFileSync(`${F.shots}/.gitignore`, '*\n');
+      const kept = approvedPictures(top, path.dirname(F.check), p);
       return acceptWalk({
+        moves: uiFields(F.layout, 'moves').filter(Boolean), approved: kept === '' ? '' : `${kept}/accept`,
         repoDir: top, url: u.url, signin: lay.signin, user: jobs.user, approot: uiField(F.layout, 'app'), approotFrom: `app: in ${path.basename(F.layout)}`,
         label: n, scenarios, width: w, outDir,
       });

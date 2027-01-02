@@ -28,6 +28,7 @@ import { GSD_GEMINI_GONE, REVIEWER_CHOICES, REVIEW_PROVIDER_AMBIGUOUS, providerG
 import { builtPlans, inspectReview, openRow, plansWait, reviewRequired } from '../design-review.ts';
 import { DESIGN_NO_LIMIT, noIsAbout, designNoHalf, designNoRounds, uiPlanDeviationProblem, uiSaidNo, uiAgree, uiAgreeState, uiPlanChangeWords, uiCheckState, uiDesignState, uiExempt, uiGate, uiGates, uiLayoutState, uiReviewProblem, uiScreensAnswer, uiTasks } from '../ui.ts';
 import { designPutOff, designReviewLate, gapStop, putOffItems, repairStop, uiAgreeLate } from '../ui-loop.ts';
+import { unseenChanges } from '../ui-changes.ts';
 import { domainBeforeDiscuss, domainGate, exampleCoverage } from '../domain.ts';
 import type { DomainStep, ExampleCoverage } from '../domain.ts';
 import { STACK_FILE, stackCarry, stackStep, stackWhat } from '../stack.ts';
@@ -935,6 +936,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
       if (auditWords !== '' && gstep === 'ui-look' && gstate === 'bad') {
         why = `${P}-UI-LOOK.md has a line marked bad — record the bad lines, finish the look and the live audit on this build, then fix the page and check again`;
       }
+      if (gstate === 'changes') why = `${gwhy}. For each open line: read git diff <the commit of its heading> -- <file>, and write what a user sees of it. Then a fresh helper that did not make the change holds the words against it and ends the line (how to start one: gsdt-rules helper); if no helper can run, tell the user and stop`;
       const badLine = auditWords === '' ? `A bad line means: gsdt-ui repair ${N} first (it counts the round, or says to stop), then fix the page and check again`
         : `A bad line means: record it, finish both reports, run gsdt-ui repair ${N} (it counts the round, or says to stop), then fix the page and check again. This phase also needs a live audit: after a passed check, collect this look and ${auditWords} before changing the build; for the audit, ${partLoadText('gsdt-design', 'audit')}`;
       emit('ui-look', `gsdt-ui look ${N}`, '', rstop, `${why}: ${uxLoad('review')}: open every picture in ${P}-SHOTS/ and answer each line of ${P}-UI-LOOK.md (ok / fixed / bad / n/a — what you saw), then commit it. A walked job has ease lines (E1…): judge them from its pictures in order; E1 comes from a fresh helper that saw only the user, the job and the pictures (the file says what it gets; how to start one: gsdt-rules helper), never from you: if no helper can run, tell the user and stop. ${badLine}`);
@@ -1035,8 +1037,10 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
   if (lookOpen || gstep === 'ui-approve') {
     const why = gstep === 'ui-approve' ? gwhy : 'after the look';
     const off = putOffItems(pd, P);
+    const unseen = unseenChanges(pd, P);
+    const unseenWords = unseen.length ? `. Changed since the last yes and in no picture, so say it in words: ${unseen.map((x) => x.words).join('; ')}` : '';
     const offWords = off.length ? `. Name these to the user too, in plain words: they were found and left out of this phase — ${off.join('; ')}` : '';
-    emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>" (only on the user's word; the reason says who said it)${offWords}`, why);
+    emit('ui-approve', `gsdt-ui sheet ${N}`, `gsdt-ui approve ${N}`, `show the user the sheet (the jobs come first, step by step, each with a link to try it) and ask for a yes BEFORE gsdt-ui approve; if the user does not want to look (or there are no pictures): gsdt-ui approve ${N} --waive "<reason>" (only on the user's word; the reason says who said it)${unseenWords}${offWords}`, why);
   }
   // 11b validate — every requirement gets a test (/gsd-validate-phase), after
   // all code fixes so the tests see the final code; before secure, the last

@@ -73,7 +73,9 @@ import {
 import type { LookState, TaskDef } from '../ui.ts';
 import { held, splitLook } from '../look-split.ts';
 import { agreeWaits, designPutOffDigest, openItems, putOffDigest, putOffItems, sheetListed, recordRepair, recordUnasked, recordYes, repairRecorded, repairsUsed, repairStop, repairWaits, ROUND_LIMIT } from '../ui-loop.ts';
-import { preserveApproval, saveGallery } from '../gallery.ts';
+import { approvedPictures, preserveApproval, saveGallery } from '../gallery.ts';
+import { COMPARE } from '../capture.ts';
+import { builtLines, CHANGES_SUFFIX, changesOnSheet, unseenChanges, uiChangesProblem, uiChangesWrite } from '../ui-changes.ts';
 import { acceptSheetApply, acceptSheetBlock } from '../accept.ts';
 
 class Quit extends Error {
@@ -220,6 +222,8 @@ export function jobText(o: {
   minFont: number; strict: boolean; code: string; sketch: string; budget: string; globalRoot: string;
   approot: string; approotFrom: string; axe: string; axeVer: string; pages: string[];
   mainButton: string[]; expect: string[]; waive: string[];
+  /** spots that change by themselves (src/spots.ts), and where the pictures of the yes are */
+  moves?: string[]; before?: string[];
   user?: string; tasks?: TaskDef[]; signin?: TaskDef | null; tasksNone?: string; mode?: string;
   /** `style_page:` of DESIGN.md: '' = the line is empty, null/undefined = there is no such line (check C11 is not run) */
   stylePage?: string | null;
@@ -235,6 +239,8 @@ export function jobText(o: {
     const v = k === 'page' ? o.pages : k === 'main_button' ? o.mainButton : k === 'expect' ? o.expect : o.waive;
     for (const x of v) t += `${k}\t${x}\n`;
   }
+  for (const x of o.moves ?? []) t += `moves\t${x}\n`;
+  for (const x of o.before ?? []) t += `before\t${x}\n`;
   // the jobs to walk (docs/plan-ux.md): one JSON object per line, no tab or newline inside
   if (o.mode !== undefined && o.mode !== '') t += `mode\t${o.mode}\n`;
   if (o.user !== undefined && o.user !== '') t += `user\t${oneLine(o.user)}\n`;
@@ -253,6 +259,13 @@ function removePictures(dir: string): void {
     return;
   }
   for (const e of ents) if (e.isFile() && (e.name.endsWith('.png') || e.name === 'index.html')) rmSync(`${dir}/${e.name}`, { force: true });
+  rmSync(`${dir}/${COMPARE}`, { recursive: true, force: true });
+}
+/** the pictures for comparing of a run, to where its pictures went */
+function moveCompared(run: string, dir: string): void {
+  if (!isDir(`${run}/${COMPARE}`)) return;
+  mkdirSync(`${dir}/${COMPARE}`, { recursive: true });
+  for (const f of readdirSync(`${run}/${COMPARE}`)) move(`${run}/${COMPARE}/${f}`, `${dir}/${COMPARE}/${f}`);
 }
 
 function move(from: string, to: string): void {
@@ -518,7 +531,7 @@ function run(argv: string[]): number {
   function approvalGallery(mode: 'show' | 'preview' | 'approve'): { sheet: string; record: string } {
     const sheet = path.join(SHOTS_DIR, 'index.html');
     const html = readFileSync(sheet, 'utf8');
-    const withAccept = acceptSheetApply(html, acceptSheetBlock(PD, P));
+    const withAccept = acceptSheetApply(changesOnSheet(html, PD, P), acceptSheetBlock(PD, P));
     if (withAccept !== html) writeFileSync(sheet, withAccept);
     const cap = uiFm(CHECK_MD, 'capture');
     const gallery = saveGallery(repoDir, PD, P, cap);
@@ -729,7 +742,8 @@ function run(argv: string[]): number {
         die(`could not open the capture gallery: ${(e as Error).message}`);
       }
       echo(sheet);
-      const off = putOffItems(PD, P);
+      const off = putOffItems(PD, P), unseen = unseenChanges(PD, P);
+      if (unseen.length > 0) err(`Changed since the last yes, and in no picture — tell the user at the yes:\n${unseen.map((x) => `  - ${x.words} (${x.file})\n`).join('')}`);
       if (off.length > 0) err(`Found and left out of this phase — tell the user at the yes:\n${off.map((x) => `  - ${x}\n`).join('')}`);
       if (process.stdout.isTTY) {
         const opener = WIN ? 'explorer' : commandOnPath('open') ? 'open' : commandOnPath('xdg-open') ? 'xdg-open' : '';
@@ -796,6 +810,7 @@ function run(argv: string[]): number {
         axe: axeOn ? axe : '',
         axeVer: axeOn ? (readTrim(`${pkg}/lib/vendor/axe-core/VERSION`) ?? '').replace(/[ \t\n\r\f\v]/g, '') : '',
         pages, mainButton: uiFields(LAYOUT, 'main_button'), expect: uiFields(LAYOUT, 'expect'), waive: uiFields(LAYOUT, 'waive'),
+        moves: uiFields(LAYOUT, 'moves').filter(Boolean), before: [approvedPictures(repoDir, PD, P)].filter(Boolean),
         user: uiField(LAYOUT, 'user'), tasks: jobs.tasks, signin: jobs.signin, tasksNone,
         stylePage: uiDesignKey(repoDir, 'style_page'),
       }),
@@ -815,6 +830,7 @@ function run(argv: string[]): number {
     for (const e of readdirSync(RUN, { withFileTypes: true })) {
       if (e.isFile() && (e.name.endsWith('.png') || e.name === 'index.html')) move(`${RUN}/${e.name}`, `${SHOTS_DIR}/${e.name}`);
     }
+    moveCompared(RUN, SHOTS_DIR);
     move(`${RUN}/UI-CHECK.md`, CHECK_MD);
     rmSync(RUN, { recursive: true, force: true });
     const fm = (k: string): string => uiFm(CHECK_MD, k);
@@ -848,6 +864,7 @@ function run(argv: string[]): number {
       default:
         die(`no passed check yet — run: gsdt-ui check ${N}`);
     }
+    sayChanges();
     const cap = uiFm(CHECK_MD, 'capture');
     const probes = uiProbeDigest(CHECK_MD);
     if (isFile(LOOK_MD) && uiFm(LOOK_MD, 'capture') === cap && uiFm(LOOK_MD, 'probes') === probes && !uiLookReused(CHECK_MD, LOOK_MD) && !uiLookRead(LOOK_MD).lost) {
@@ -956,6 +973,12 @@ function run(argv: string[]): number {
     return 0;
   }
 
+  // what changed in the code since the yes and stands in no picture is said in words (src/ui-changes.ts)
+  function sayChanges(): void {
+    const open = uiChangesWrite(repoDir, PD, P, N), why = uiChangesProblem(repoDir, PD, P);
+    if (why !== '') echo(`• ${open > 0 ? `${rel(`${PD}/${P}${CHANGES_SUFFIX}`)}: answer ${open} line(s), have a fresh reviewer check each, then commit it — ` : ''}${why}`);
+  }
+
   // A look that is all answered and over the size limit: its ok lines go to the side file. One with the same words on
   // many lines stays whole: those lines may have to be written again.
   function moveOkLines(state: LookState): void {
@@ -1033,10 +1056,11 @@ function run(argv: string[]): number {
     } catch (e) {
       die(`could not preserve capture ${cap}: ${(e as Error).message}`);
     }
+    const listed = sheetListed(PD, P); // read while the yes before is still there: its changes are on this sheet
     writeFileSync(
       APPROVAL_MD,
       // listed: every point that was on the sheet, so that a later one is known as new (uiApprovalState)
-      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n${laterLine}listed: ${sheetListed(PD, P)}\n---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
+      `---\nstatus: approved\ncapture: ${cap}\ngallery: ${gallery.record}\nby: ${who}\napproved: ${now()}\n${laterLine}listed: ${listed}\n${builtLines(repoDir)}---\n\n# Phase ${N} UI approval\n\nThe user looked at the sheet of capture ${cap} and said yes.\n`,
     );
     recordYes(PD, P);
     echo(`✔ ${rel(APPROVAL_MD)} records the approval of capture ${cap}\n  sheet: ${gallery.sheet}`);
@@ -1168,6 +1192,9 @@ export function acceptWalk(o: {
   scenarios: TaskDef[];
   width: number;
   outDir: string;
+  /** spots that change by themselves, and where the pictures of the yes are ('' = none) */
+  moves?: string[];
+  approved?: string;
 }): AcceptWalkRun {
   const pkg = gsdPkg();
   const fail = (error: string): AcceptWalkRun => ({ ok: false, error });
@@ -1194,6 +1221,7 @@ export function acceptWalk(o: {
       minFont: uiMinFont(o.repoDir), strict: false, code: '', sketch: '',
       budget: process.env.GSD_UI_BUDGET_MS ?? '', globalRoot: uiGlobalRoot(), approot, approotFrom,
       axe: '', axeVer: '', pages: [], mainButton: [], expect: [], waive: [],
+      moves: o.moves ?? [], before: o.approved ? [o.approved] : [],
       user: o.user,
       tasks: o.scenarios.map((s) => ({ ...s, budget: null, at: [o.width] })),
       signin: o.signin, mode: 'accept',
@@ -1211,11 +1239,12 @@ export function acceptWalk(o: {
   const mine = new Set(o.scenarios.map((s) => s.id.toLowerCase()));
   for (const e of readdirSync(o.outDir, { withFileTypes: true })) {
     const m = /^(a[0-9]+)-[0-9]+\.png$/.exec(e.name);
-    if (e.isFile() && m && mine.has(m[1] as string)) rmSync(`${o.outDir}/${e.name}`, { force: true });
+    if (e.isFile() && m && mine.has(m[1] as string)) for (const x of [e.name, `${COMPARE}/${e.name}`]) rmSync(`${o.outDir}/${x}`, { force: true });
   }
   for (const e of readdirSync(RUN, { withFileTypes: true })) {
     if (e.isFile() && e.name.endsWith('.png')) move(`${RUN}/${e.name}`, `${o.outDir}/${e.name}`);
   }
+  moveCompared(RUN, o.outDir);
   const report = readFileSync(`${RUN}/UI-CHECK.md`, 'utf8');
   rmSync(RUN, { recursive: true, force: true });
   return { ok: true, report };
