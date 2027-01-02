@@ -33,11 +33,8 @@ becomes its release notes.
 - A review that you had worked in by hand stays worked in when the last look before the build mends a plan. Before, the foreman forgot it, paid up to three checks of old findings and asked about them.
   The same when the foreman is started for the first time in the middle of the build.
 - Under `gsdt-foreman` the two readers of the last look could never hold all plans of a big phase: they got the compact point of the other jobs (300,000), not their own (600,000).
-  Now they get theirs, and so does the reader of all plans after a replan. Every other job keeps `compact_at`. When you exported a smaller point yourself, yours counts:
-  then no second reader is paid that would run into the same limit, and it says at once that the plans were not looked at as a whole.
-- When a job of the foreman ends because one command was refused for its form (often several commands in one line), and it wrote nothing, the foreman tries once more by itself and
-  tells the job to split that command. When it happens again you are asked, and "Try again" is recommended. Nothing more is allowed to a job than before, and a job that
-  wanted something it may not have is never tried again without you.
+  Now they get theirs, and so does the reader of all plans after a replan. Every other job keeps `compact_at`. When you run `gsdt-plan` by hand and exported a smaller point yourself, yours
+  counts: then no second reader is paid that would run into the same limit, and it says at once that the plans were not looked at as a whole. The foreman does not use an exported point.
 - When the check of the findings says twice that there is nothing to ask, the foreman stops with that reason. Before, it paid a third one.
 - With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
   Its plans are also still looked at as a whole before the build. Before, that look was skipped, for the plan counted as changed by hand.

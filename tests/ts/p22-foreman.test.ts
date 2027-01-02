@@ -10,7 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Awake, Tracker, childrenOf, endProcs, parsePs, parseStat, mayLive, orphansIn, procAlive, procOf, startProgram } from '../../src/ai-run.ts';
 import { aboutHash, answerQuestion, answersOf, closeSet, openSet, ownEdit, saveQuestions, stateDir, waiting, questionText } from '../../src/questions.ts';
 import type { Ask } from '../../src/questions.ts';
-import { formRefused, cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp, stampBack } from '../../src/foreman-limits.ts';
+import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, movedRefs, ownerFiles, ownerFilesChanged, probeProblem, projectSettingsProblem, secretFiles, keptChanged, plansAndStamp, stampBack } from '../../src/foreman-limits.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import { mayWait } from '../../src/design-review.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
@@ -2600,15 +2600,4 @@ test('before a group: code offers it only when the page of the finding is first 
   } finally {
     rmSync(pd, { recursive: true, force: true });
   }
-});
-
-test('a command refused for its form: only Bash, only the sentences that say so, and no place that is shut', () => {
-  const cd = "cat reads 'a.md' after a cd whose target cannot be resolved, and a deny rule names it", ask = 'Permission for this tool use was denied. It requires approval, and this session has no approval surface — nobody can answer';
-  const ev = (command: string, said: unknown = cd, tool = 'Bash'): Record<string, unknown>[] => [{ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', content: said }] } }, { type: 'result', permission_denials: [{ tool_name: tool, tool_use_id: 't', tool_input: { command } }] }];
-  const of = (e: Record<string, unknown>[]): string[] => formRefused(e, ['/home/u/.ssh', '/w/keys.txt'], '/home/u');
-  for (const e of [ev('cd x; cat a.md'), ev('npm test; echo $?', ask), ev('cat a', [{ type: 'text', text: ask }]), ev('cat docs/my.env-notes')]) assert.equal(of(e).length, 1, JSON.stringify(e));
-  for (const e of [
-    ev('cat a', 'Permission to use Bash has been denied.'), ev('cat a', `I was told: ${ask}`), ev('cat a', cd, 'Read'), ev('cat a', cd, 'Write'), ev('cat /w/keys.txt'), ev('cat ~/.ssh/id'), ev('cat $HOME/.ssh/id'), ev('cat "${HOME}/.ssh/id"'),
-    ev('cat .env'), ev('cat app/.env.local'), [{ type: 'result' }], [], [...ev('cat a').slice(0, 1), { type: 'result', permission_denials: [{ tool_name: 'Bash', tool_use_id: 't', tool_input: { command: 'cat a' } }, { tool_name: 'WebFetch', tool_use_id: 'u', tool_input: {} }] }],
-  ]) assert.deepEqual(of(e), [], JSON.stringify(e));
 });

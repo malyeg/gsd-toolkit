@@ -27,9 +27,6 @@ let out={result:'moved_on',said:'done',questions:[]};const w=way(kind);
 const ANY={text:'Which colour?',options:[{label:'Red',effect:'red'},{label:'Blue',effect:'blue'}],recommended:1};
 if(w==='limit'){say({type:'rate_limit_event',rate_limit_info:{status:'rejected',resetsAt:Math.floor(Date.now()/1000)+3}});say({type:'result',is_error:true,result:"You've hit your weekly limit",total_cost_usd:0});process.exit(1)}
 if(w==='hang'){fs.writeFileSync('half.txt','half');setInterval(()=>{},1000);return}
-if(/^(split|splitwrote|denied|splitsecret)$/.test(w)){const c=w==='splitsecret'?'cd x; cat ~/.ssh/id_ed25519':'cd .planning/phases/01*/; cat 01-01-PLAN.md; echo ====';if(w==='splitwrote')fs.writeFileSync('half.txt','x');
- say({type:'user',message:{content:[{type:'tool_result',tool_use_id:'t1',is_error:true,content:w==='denied'?'Permission to use Bash has been denied. IMPORTANT: You *may* attempt':"cat reads '01-01-PLAN.md' after a cd whose target cannot be resolved, and a deny rule names that file"}]}});
- say({type:'result',is_error:false,structured_output:{result:'blocked',said:'a command was refused',questions:[]},permission_denials:[{tool_name:'Bash',tool_use_id:'t1',tool_input:{command:c}}]});process.exit(0)}
 if(w==='blocked'){say({type:'result',is_error:false,structured_output:{result:'blocked',said:'no browser in here',questions:[]}});process.exit(0)}
 if(w==='check'){fs.writeFileSync('checked.txt',require('child_process').spawnSync(process.execPath,[${JSON.stringify(PKG)}+'/src/launch.mjs','foreman','check','one two'],{encoding:'utf8'}).stdout)}
 if(w==='nothing'){say({type:'result',is_error:false,structured_output:{result:'moved_on',said:'all good',questions:[]}});process.exit(0)}
