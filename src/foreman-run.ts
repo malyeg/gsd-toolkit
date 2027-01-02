@@ -620,6 +620,7 @@ async function runPhase(o: RunAsk): Promise<number> {
           ?? (duties.length === 0 ? null : await beforeBuild('last-look-left', `The last look at all plans found ${more ? `${duties.length} clashes` : 'a clash'} that its mends did not surely close. ${duties.map((x) => `${x.id}, plan ${x.plan}: ${x.what} ${x.test === '' ? `No test can show it, a person looks: ${x.hand}` : `The test for it: ${x.test}`}.`).join(' ')} Do we build now?`, { label: 'Build it with the test', effect: 'the plan has it as a must: the test is written first and has to go green; what no test shows stands in the list before the merge' }, `of ${duties.map((x) => x.id).join(', ')} in ${p}-LAST-LOOK.md`));
         if (go === 'ends') return 3;
         if (go === 'again') continue;
+        if (unsure === 'not known') say(`• the last look before the build: ${unsureWords(unsure)}. It is built; that stands in the list before the merge`);
       }
       if (kind === 'execute') tellHoles();
       const no = recs.at(-1)?.refused ?? '';

@@ -1397,6 +1397,7 @@ for (const [look, unsure, why] of [['skipped', '', /the plans are not kept as da
   const one = await w.run('1', '--no-wait'), ids = allIds(one.out);
   if (brave || why === null) {
     assert.equal(kinds(w)[0], 'execute', one.out + one.err);
+    assert.equal(one.out.split(/^• [^\n]*the log of a session could not be read[^\n]*$/m).length, brave ? 1 : 2, one.out);
     return assert.ok(!readdirSync(`${w.state()}/questions`).some((f) => f.includes('last-look')));
   }
   assert.deepEqual([one.rc, ids.length, kinds(w)], [3, 1, []], one.out + one.err);
