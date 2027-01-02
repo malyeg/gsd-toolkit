@@ -61,6 +61,8 @@ test('only code changed after a whole round: the screens wait until secure is do
   write(p.f('VALIDATION'), VALIDATION); p.save();
   assert.equal(step(p.wt), 'secure');
   late(p);
+  assert.equal(step(p.wt), 'code-review', 'the mend came after the review');
+  write(p.f('REVIEW'), '---\nstatus: clean\n---\nthe mend is fine\n'); p.save();
   assert.equal(step(p.wt), 'ui-check', 'never done, and never the yes, with an old check');
   assert.equal(uiFinishGate(p.main, 'phase-5-shop', p.wt).ok, true, 'ui_gates = warn only warns');
 });
@@ -113,4 +115,53 @@ test('a phase under way: a yes that holds is not asked again because the order c
   assert.deepEqual(all(p.wt).filter((x) => x !== 'done' && x !== 'film'), ['validate', 'secure']);
   late(p);
   assert.ok(!['ui-check', 'ui-approve'].includes(step(p.wt)), step(p.wt));
+});
+
+test('code changed after secure is reviewed again, only its files, before the next round and the yes', () => {
+  const p = phase('again');
+  late(p);
+  write(path.join(p.wt, 'app.js'), '3\n'); write(path.join(p.wt, 'tests/a.test.js'), '1\n'); write(path.join(p.wt, 'README.md'), '# Shop\n\nNew.\n'); p.save('a mend after secure');
+  let o = next(p.wt);
+  assert.equal(vals(o, 'step')[0], 'code-review', o);
+  assert.equal(vals(o, 'run')[0], '/gsd-code-review 5 --files=app.js', 'not the tests, not the docs');
+  write(p.f('REVIEW'), '---\nstatus: clean\nreviewed: 2027-01-02T10:00:00Z\n---\nthe change is fine\n'); p.save('reviewed again');
+  o = next(p.wt);
+  assert.equal(vals(o, 'step')[0], 'secure', o);
+  assert.match(vals(o, 'note')[0] ?? '', /app\.js/);
+  write(p.f('SECURITY'), '---\nthreats_open: 0\n---\nfine, also app.js\n'); p.save('secured again');
+  assert.equal(step(p.wt), 'ui-check', 'then one round');
+  p.look(); p.save('the round');
+  assert.equal(step(p.wt), 'ui-approve', 'the reports of the round are no code');
+});
+
+test('what a late review finds is mended although an older list of fixes is there', () => {
+  const p = phase('oldfix');
+  write(p.f('REVIEW'), '---\nstatus: issues_found\nreviewed: 2027-01-01T10:00:00Z\n---\nCR-01\n'); write(p.f('REVIEW-FIX'), '---\nfixed_at: 2027-01-01T11:00:00Z\n---\nfixed\n'); p.save('review and fix');
+  late(p);
+  assert.equal(step(p.wt), 'ui-approve', 'the fixes of that review count');
+  write(path.join(p.wt, 'app.js'), '3\n'); p.save('a mend after secure');
+  write(p.f('REVIEW'), '---\nstatus: issues_found\nreviewed: 2027-01-02T10:00:00Z\n---\nCR-01 a new one\n'); p.save('reviewed again');
+  assert.deepEqual([step(p.wt), vals(next(p.wt), 'run')[0]], ['code-review', '/gsd-code-review 5 --fix']);
+});
+
+test('after two late reviews the owner is asked, and told what nobody reviewed: no endless loop', () => {
+  const p = phase('twice');
+  late(p);
+  for (const i of [1, 2]) {
+    write(path.join(p.wt, 'app.js'), `mend ${i}\n`); p.save(`mend ${i}`);
+    assert.equal(step(p.wt), 'code-review', `round ${i}`);
+    write(p.f('REVIEW'), `---\nstatus: clean\n---\nfine ${i}\n`); p.save(`review ${i}`);
+    write(p.f('SECURITY'), `---\nthreats_open: 0\n---\nfine ${i}\n`); p.save(`security ${i}`);
+  }
+  write(path.join(p.wt, 'app.js'), 'mend 3\n'); p.save('mend 3'); p.look(); p.save('the round');
+  const o = next(p.wt);
+  assert.equal(vals(o, 'step')[0], 'ui-approve', o);
+  assert.match(o, /app\.js changed after the last review .*nobody reviewed/);
+  assert.match(o, /one more round, a to-do, or leave it/);
+});
+
+test('a no to the screens counts as a repair round', () => {
+  const p = phase('no');
+  late(p);
+  assert.match(next(p.wt), /gsdt-ui repair 5 --by "<who: their words>"/);
 });
