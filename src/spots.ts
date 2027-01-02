@@ -17,7 +17,7 @@
 export type SpotKind = 'digits' | 'record' | 'time' | 'date' | 'date and time';
 export interface Spot { page: string; sel: string; kind: SpotKind; n: number; after: string[]; also: string[]; /** the line as it was written, for the sheet */ text: string }
 /** one element as the page shows it */
-export interface SpotText { own: string; /** the text before it in the same block or right beside it on the line */ before: string; /** without such a text: the whole label above it */ above: string; /** the text right after it on the line */ after: string; lang: string }
+export interface SpotText { own: string; /** the label before it in the same block or right beside it on the line */ before: string; /** a text close over an element that holds its own label */ over: string; /** without a label before it: the whole one above it, or of its cell */ above: string; /** the text right after it on the line */ after: string; /** a sign that is no text stands beside it */ odd: boolean; lang: string }
 
 const LANGS = ['en', 'ar', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'tr', 'fa', 'he', 'ur', 'pl', 'ru', 'uk', 'sv', 'da', 'nb', 'fi', 'cs', 'el', 'hi', 'id', 'ja', 'ko', 'zh'];
 const BIDI = /[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g;
@@ -88,7 +88,7 @@ export function readSpot(line: string): Spot | string {
   if (kind === 'digits' || kind === 'record') {
     if (also.length > 0) return `moves: also "<words>" goes with a date or a time: ${line}`;
     const other = after.find((x) => !record(x));
-    if (other !== undefined) return `moves: "${other}" is no name of a record that gsdt knows (order, invoice, ticket, reference, number, code, id … in English, Arabic, German, French or Spanish), so what stands after it is compared as it is. Take it out of the mark: ${line}`;
+    if (other !== undefined) return `moves: "${other}" is no name of a record that gsdt knows (order, invoice, ticket, reference, number, id … in English, Arabic, German, French or Spanish), so what stands after it is compared as it is. Take it out of the mark: ${line}`;
   }
   const odd = also.find((x) => pastUnit(x) === undefined);
   if (odd !== undefined) return `moves: also "${odd}" is no time that was ("just now", "{n} minutes ago"): other words are always compared: ${line}`;
@@ -161,7 +161,7 @@ export interface SpotHit { from: number; to: number; put: string }
 /** Where the value of this mark stands in the element, and what is put there; null = nothing that fits, so it is compared as it is. */
 export function spotHit(s: Spot, t: SpotText, now = new Date()): SpotHit | null {
   const own = t.own;
-  if (own.trim() === '' || Array.from(flat(own)).length > 120) return null; // a row, a card or a table is no spot
+  if (t.odd || own.trim() === '' || Array.from(flat(own)).length > 120) return null; // a row, a card or a table is no spot
   const lang = t.lang;
   let hits: { from: number; to: number; put: string }[] = [];
   const add = (re: RegExp, put: (v: string) => string | null): void => {
@@ -192,7 +192,7 @@ export function spotHit(s: Spot, t: SpotText, now = new Date()): SpotHit | null 
 /** The words of the mark are the whole label: all that stands before the value, in its own text and beside it, or the whole label above it. */
 function labelled(s: Spot, t: SpotText, h: { from: number }): boolean {
   if (s.after.length === 0) return true;
-  const near = flat(`${t.before} ${t.own.slice(0, h.from)}`), label = near !== '' ? near : flat(t.above);
+  const near = flat(`${t.before} ${t.own.slice(0, h.from)}`), label = near !== '' ? flat(`${t.over} ${near}`) : flat(t.above);
   return s.after.some((l) => (/[:：]$/.test(l) ? [l] : [l, `${l}:`, `${l} :`, `${l}：`]).includes(label));
 }
 const UNIT = /^(?:x|h|m|s|d|g|kg|mg|l|ml|cl|cm|mm|km|w|k|q|min|sec|gb|mb|kb|tb)$/i;
@@ -208,7 +208,10 @@ declare const document: any;
 declare const window: any;
 declare const getComputedStyle: any;
 
-/** The elements of one mark: their text, what stands before and after. Their text nodes wait in the page for `putSpots`. */
+/**
+ * The elements of one mark: their text, and the label and the rest that stand around it. Where things stand on the SCREEN decides, never their order in the code.
+ * Any further text close to a label belongs to it, so the label is another one and the spot is compared. Their text nodes wait in the page for `putSpots`.
+ */
 export function readSpots(sel: string): SpotText[] | null {
   const w = window;
   let els: any[];
@@ -219,26 +222,103 @@ export function readSpots(sel: string): SpotText[] | null {
     return out;
   };
   const shown = (n: any): boolean => { const e = n.parentElement, r = e?.getBoundingClientRect(); return !!r && r.width > 1 && r.height > 1 && getComputedStyle(e).visibility === 'visible'; };
-  const block = (n: any): any => { let e = n.parentElement; while (e && e !== document.body && getComputedStyle(e).display === 'inline') e = e.parentElement; return e; };
-  const box = (n: any, last: boolean): any => { const r = document.createRange(); r.selectNodeContents(n); const l = [...r.getClientRects()]; return last ? l[l.length - 1] : l[0]; };
-  /** how far apart two texts are on one line; Infinity = not on one line */
-  const gap = (a: any, b: any): number => {
-    const x = box(a, true), y = box(b, false);
-    if (!x || !y || Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) < Math.min(x.height, y.height) / 2) return Infinity;
-    return Math.max(x.left, y.left) - Math.min(x.right, y.right);
+  const blocks = new Map<any, any>(), rects = new Map<any, any[]>();
+  const block = (n: any): any => {
+    let e = blocks.get(n);
+    if (e === undefined) { e = n.parentElement; while (e && e !== document.body && /^(?:inline|contents)/.test(getComputedStyle(e).display)) e = e.parentElement; blocks.set(n, e); }
+    return e;
   };
-  // one label: the texts of one block, also when it wraps, and what stands close beside it on the line
-  const together = (a: any, b: any): boolean => block(a) === block(b) || gap(a, b) <= 24;
+  /** the lines of a text, or the box of an element */
+  const lines = (n: any): any[] => {
+    let l = rects.get(n);
+    if (l === undefined) { if (n.nodeType === 1) l = [n.getBoundingClientRect()]; else { const r = document.createRange(); r.selectNodeContents(n); l = [...r.getClientRects()]; } l = l!.filter((x: any) => x.width > 0 && x.height > 0); rects.set(n, l); }
+    return l;
+  };
+  const least = (a: any, b: any, far: (x: any, y: any) => number): number => Math.min(Infinity, ...lines(a).flatMap((x) => lines(b).map((y) => far(x, y))));
+  /** how far apart two things are on one line; Infinity = not on one line */
+  const gap = (a: any, b: any): number => least(a, b, (x, y) => (Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) < Math.min(x.height, y.height) / 2 ? Infinity : Math.max(x.left, y.left) - Math.min(x.right, y.right)));
+  /** how far `a` stands directly over `b`; Infinity = it does not */
+  const over = (a: any, b: any): number => least(a, b, (x, y) => (Math.min(x.right, y.right) - Math.max(x.left, y.left) <= 0 || y.top - x.bottom <= -Math.min(x.height, y.height) / 2 ? Infinity : Math.max(0, y.top - x.bottom)));
   const all = els.length > 0 && document.body ? texts(document.body).filter((n: any) => /\S/.test(n.nodeValue) && shown(n)) : [];
+  const said = (ns: any[]): string => ns.sort((a, b) => all.indexOf(a) - all.indexOf(b)).map((n, i) => (i > 0 && gap(ns[i - 1], n) > 2 ? ' ' : '') + n.nodeValue).join('');
+  const row = (n: any): any => n.parentElement.closest('dt,dd,tr,li');
+  const apart = (a: any, b: any): boolean => row(a) !== null && row(b) !== null && row(a) !== row(b);
+  /** a row of its own, "State: open": it is no piece of the label under it */
+  const ownRow = (t: any): boolean => { const around = block(t)?.parentElement, l = said(all.filter((x) => block(x) === block(t) || (around?.contains(x) && gap(x, t) < Infinity))); return /[:：]\s*\S/.test(l) && !/[:：]\s*$/.test(l); };
+  /** the label with all that belongs to it: its blocks, what stands close beside it and what stands close over it (or over the value, `v`) */
+  const whole = (first: any[], from: any[], side: number, up: number, v: any[]): any[] => {
+    const got = new Set(first);
+    for (const p of got) for (const t of from) { // a Set walks what is added meanwhile too
+      if (got.has(t)) continue;
+      const named = p.parentElement.closest('dt,th,label,legend');
+      if (block(t) === block(p) || named?.contains(t) || gap(t, p) <= side || (Math.min(over(t, p), ...v.map((x) => over(t, x))) <= up && !apart(t, p) && !ownRow(t))) got.add(t);
+    }
+    return [...got];
+  };
+  /** the label of a cell or a dd, as the page itself says it */
+  const cellLabel = (cell: any, v: any): any[] => {
+    const inside = (e: any): any[] => all.filter((n) => e.contains(n));
+    if (cell.tagName === 'DD') {
+      const dt = cell.previousElementSibling, l = dt?.tagName === 'DT' && dt.previousElementSibling?.tagName !== 'DT' ? inside(dt) : [];
+      return l.some((n) => gap(n, v) < Infinity || over(n, v) <= 24) ? l : [];
+    }
+    const tr = cell.parentElement, table = cell.closest('table'), first = tr?.children[0];
+    if (!table || cell.tagName !== 'TD') return [];
+    const heads = [...table.querySelectorAll('th')].filter((h: any) => h.parentElement !== tr);
+    const up = heads.filter((h: any) => { const a = h.getBoundingClientRect(), b = cell.getBoundingClientRect(); return h.parentElement.children.length > 1 && a.width > 1 && a.bottom <= b.top + 2 && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2; });
+    const beside = tr.children.length === 2 && first !== cell && (first.tagName === 'TH' || /[:：]\s*$/.test(first.textContent)) ? inside(first) : [];
+    const column = tr.querySelector('th') === null && !heads.some((h: any) => h.parentElement.children.length === 1) ? up.flatMap(inside) : []; // a heading over the whole width may say more
+    const l = up.length === 0 ? beside : column, caption = table.querySelector('caption');
+    return l.length > 0 && caption ? [...inside(caption), ...l] : l;
+  };
+  /** a sign that is no text: drawn by the style, or a picture, close to the value or its label */
+  const PICTURES = 'img,svg,canvas,picture,video,object,embed,iframe,input,select,textarea';
+  const pictures = all.length > 0 ? [...document.querySelectorAll(PICTURES)].filter((e: any) => !['checkbox', 'radio', 'hidden'].includes(e.type)) : [];
+  const drawn = (ns: any[]): boolean => {
+    const high = 3 * Math.max(0, ...ns.flatMap(lines).map((r) => r.height));
+    const tops = new Set<any>(ns.map((n) => {
+      let e = n.parentElement;
+      while (!/^(?:TD|TH|DT|DD|LI|BODY)$/.test(e.tagName) && e.parentElement && e.parentElement !== document.body && (e !== block(n) && !e.contains(block(n)) || e.parentElement.getBoundingClientRect().height <= high)) e = e.parentElement;
+      return e;
+    }));
+    const byStyle = (e: any): boolean => ['::before', '::after'].some((x) => { const c = getComputedStyle(e, x); return !/^(?:none|normal|)$/.test(c.content) && (!/^(["'])\s*\1$/.test(c.content) || /url\(/.test(`${c.backgroundImage} ${c.maskImage}`)); });
+    if ([...tops].some((e) => [e, ...e.querySelectorAll('*')].some(byStyle))) return true;
+    return pictures.some((e: any) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && r.height <= 2 * high && ns.some((n) => gap(e, n) <= 24); });
+  };
   w.__gsdtRead = els.slice(0, 200).map((el) => texts(el));
   return els.slice(0, 200).map((el, i) => {
-    const mine = w.__gsdtRead[i].filter((n: any) => all.includes(n)), at = all.indexOf(mine[0]), end = all.indexOf(mine[mine.length - 1]);
-    const back = (i0: number): string => { const out: string[] = []; for (let k = i0; k > 0 && together(all[k - 1], all[k]); k--) out.unshift(all[k - 1].nodeValue, gap(all[k - 1], all[k]) > 2 ? ' ' : ''); return out.join(''); };
-    const before = at > 0 ? back(at) : '', next = end >= 0 ? all[end + 1] : undefined;
-    return {
-      own: w.__gsdtRead[i].map((n: any) => n.nodeValue).join(''), before, above: at > 0 && !/\S/.test(before) ? back(at - 1) + all[at - 1].nodeValue : '',
-      after: next && (block(next) === block(all[end]) || gap(all[end], next) <= 12) ? (gap(all[end], next) > 2 ? ' ' : '') + next.nodeValue : '', lang: el.closest('[lang]')?.getAttribute('lang') ?? '',
-    };
+    const own: any[] = w.__gsdtRead[i], mine = own.filter((n: any) => all.includes(n)), v = mine[0], last = mine[mine.length - 1];
+    const t: SpotText = { own: own.map((n: any) => n.nodeValue).join(''), before: '', over: '', above: '', after: '', odd: false, lang: el.closest('[lang]')?.getAttribute('lang') ?? '' };
+    if (!v) return t;
+    const at = all.indexOf(v), cell = el.closest('dd,td,th'), from = all.filter((n) => !mine.includes(n) && (!cell || cell.contains(n)));
+    const rtl = getComputedStyle(block(v)).direction === 'rtl', earlier = (n: any): boolean => all.indexOf(n) < at;
+    const ahead = (n: any): boolean => { const a = lines(n)[0], b = lines(v)[0]; return !!a && !!b && (rtl ? a.left >= b.right - 2 : a.right <= b.left + 2); };
+    let first = from.filter((n) => (earlier(n) && (block(n) === block(v) || gap(n, v) <= 24)) || (gap(n, v) <= 24 && ahead(n)));
+    if (first.length === 0 && !cell) { // a label with a colon at the other edge of a row that holds nothing else
+      const l = all[at - 1];
+      if (l && gap(l, v) < Infinity && ahead(l) && /[:：]\s*$/.test(l.nodeValue)) {
+        let r = v.parentElement;
+        while (!r.contains(l)) r = r.parentElement;
+        if (all.every((n) => !r.contains(n) || mine.includes(n) || block(n) === block(l))) first = [l];
+      }
+    }
+    let label: any[] = [];
+    if (first.length > 0) { label = whole(first, from.filter((n) => earlier(n) || over(n, v) < Infinity || (gap(n, v) < Infinity && ahead(n))), 24, first.every((n) => block(n) === block(v)) ? 12 : 24, mine); t.before = said(label); }
+    else {
+      const near = from.filter((n) => over(n, v) <= 12 && !apart(n, v) && !ownRow(n)); // counts when the label stands in the text of the element itself
+      if (near.length > 0) t.over = said(whole(near, from, 24, 12, []));
+      if (cell && !from.some(earlier)) label = cellLabel(cell, v);
+      else {
+        const top = from.reduce((a, n) => (over(n, v) < (a ? over(a, v) : Infinity) ? n : a), null), d = top ? over(top, v) : Infinity;
+        const below = Math.min(Infinity, ...from.map((n) => over(last, n)));
+        if (d <= 24 && !apart(top, v) && (below > d + 1 || top.parentElement.closest('label,legend'))) label = whole([top], from, 40, 24, [v]);
+      }
+      t.above = said(label);
+    }
+    t.odd = drawn([...mine, ...label]);
+    const next = all[all.indexOf(last) + 1];
+    if (next && (block(next) === block(last) || gap(last, next) <= 12)) t.after = (gap(last, next) > 2 ? ' ' : '') + next.nodeValue;
+    return t;
   });
 }
 /** All the text that is seen, without what the marks name. Another one after the second picture: a message came or went meanwhile, so that picture is not used. */

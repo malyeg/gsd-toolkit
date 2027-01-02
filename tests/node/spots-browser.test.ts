@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
@@ -11,6 +12,7 @@ import { acceptSheetApply, acceptSheetBlock, acceptStep } from '../../src/accept
 import { comparedFile } from '../../src/capture.ts';
 import { approvedPictures } from '../../src/gallery.ts';
 import { readPng } from '../../src/png.ts';
+import { readSpot, readSpots, spotHit, type Spot } from '../../src/spots.ts';
 import { uiApprovalState, uiCheckState, uiFm, uiLookState, uiNewSinceYes } from '../../src/ui.ts';
 import { baseEnv, gitOk, gsdt, initRepo, mkWork, pathWith, read, STUB_SANDBOX_JS, stubSh, w } from './g4-env.ts';
 
@@ -40,7 +42,7 @@ http.createServer((q, r) => {
   const m = JSON.parse(fs.readFileSync(f, 'utf8')), p = new URL(q.url, 'http://x').pathname;
   const head = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Shop</title><style>body{font:16px sans-serif;margin:20px;color:#111;background:#fff}button{font:16px sans-serif;padding:12px;color:#fff;background:' + m.color + '}</style>';
   r.setHeader('content-type', 'text/html');
-  if (p === '/shop') r.end(head + '<h1>Shop</h1><p class="no">Order: ' + m.no + '</p><p>Sent</p><p class="when">' + m.when + '</p><p><span>Summe</span> <span>Bestellung:</span> <b class="sum">' + m.sum + '</b></p><p>Price ' + m.price + '</p>' + (m.toast ? '<p class="toast">Saved</p><script>new MutationObserver(() => { document.querySelector(".toast").textContent = ""; }).observe(document.querySelector(".no"), { subtree: true, characterData: true })</script>' : '') + '<button onclick="o.textContent=\\'Bought\\'">' + m.word + '</button><p id="o"></p>');
+  if (p === '/shop') r.end(head + '<h1>Shop</h1><p class="no">Order: ' + m.no + '</p><dl><dt>Sent</dt><dd class="when">' + m.when + '</dd></dl><p><span>Summe</span> <span>Bestellung:</span> <b class="sum">' + m.sum + '</b></p><p>Price ' + m.price + '</p>' + (m.toast ? '<p class="toast">Saved</p><script>new MutationObserver(() => { document.querySelector(".toast").textContent = ""; }).observe(document.querySelector(".no"), { subtree: true, characterData: true })</script>' : '') + '<button onclick="o.textContent=\\'Bought\\'">' + m.word + '</button><p id="o"></p>');
   else if (p === '/ar') r.end(head.replace('lang="en"', 'lang="ar" dir="rtl"') + '<h1>المتجر</h1><p class="no">الطلب: ' + m.arNo + '</p><dl><dt>أُرسل</dt><dd class="when">' + m.arWhen + '</dd></dl><p>السعر ' + m.arPrice + '</p>');
   else if (p === '/orders') r.end(head + '<h1>Orders</h1><p class="ref">Ref ' + m.id + '</p>');
   else { r.statusCode = p === '/favicon.ico' ? 204 : 404; r.end(); }
@@ -75,6 +77,68 @@ const differs = (): string => {
 };
 const states = (): string => [uiCheckState(R, PD, '07'), uiLookState(R, PD, '07'), acceptStep(R, PD, '07').state, uiApprovalState(PD, '07')].join(' ');
 const holds = (why = ''): void => { const now = states(); if (now !== 'passed complete ok ok') assert.fail(`${why}: ${now}\n${differs()}`); };
+
+const LABEL = '4 digits after "Order" or "order" or "Order:" or "رقم الطلب" or "الطلب" or "Bestellung"';
+/** 1200 is an amount or a count here: the words of the mark are only a piece of its label, or belong to another value */
+const COMPARED: [string, string, string?][] = [
+  ['a dt of two blocks', '<dl><dt><div>Price per</div><div>order</div></dt><dd class=v>1200</dd></dl>'],
+  ['a small line over the heading', '<small style=display:block>Total of the</small><h4>Order</h4><p class=v>1200</p>'],
+  ['two lines over the value', '<div>Price per<br>order</div><div class=v>1200</div>'],
+  ['a card whose label stands under the value', '<div style="display:flex;gap:40px"><div><div>4711</div><div>Order</div></div><div><div class=v>1200</div><div>Seats left</div></div></div>'],
+  ['the same cards, one over the other', '<div><div>4711</div><div>Order</div></div><div><div class=v>1200</div><div>Seats left</div></div>'],
+  ['German in two blocks', '<div>Summe der</div><div>Bestellung</div><div class=v>1200</div>'],
+  ['Arabic in two blocks', '<div dir=rtl><div>سعر</div><div>الطلب</div><div class=v>١٢٠٠</div></div>', 'ar'],
+  ['inline-blocks that wrap', '<div style=width:90px><span style=display:inline-block>Price per</span> <span style=display:inline-block>order</span> <b class=v>1200</b></div>'],
+  ['a row that wraps', '<div style="display:flex;flex-wrap:wrap;gap:8px;width:110px"><span>Price per</span><span>order</span><b class=v>1200</b></div>'],
+  ['a line close over the line', '<div>Price per</div><div class=v>order 1200</div>'],
+  ['pieces far apart', '<div style="display:flex;gap:28px"><span>Seats per</span><span>order</span></div><div style=margin-left:95px class=v>1200</div>'],
+  ['a list in two columns', '<dl style="display:grid;grid-template-columns:1fr 1fr"><dt>Seats left</dt><dt>Order</dt><dd class=v>1200</dd><dd>4711</dd></dl>'],
+  ['a table whose last heading is Order', '<table style=width:100%><tr><th>Seats</th><th>Room</th><th>Order</th></tr><tr><td class=v>1200</td><td>A</td><td>4711</td></tr></table>'],
+  ['a cell beside, a price over it', '<table><tr><th>Kind</th><th>Price</th></tr><tr><td>Order</td><td class=v>1200</td></tr></table>'],
+  ['the same with no headings', '<table><tr><td>Kind</td><td>Price</td></tr><tr><td>Order</td><td class=v>1200</td></tr></table>'],
+  ['the same with no table', '<div style="display:grid;grid-template-columns:60px 60px;row-gap:16px"><b>Kind</b><b>Price</b><span>Order</span><span class=v>1200</span></div>'],
+  ['two headings over one column', '<table><tr><th colspan=2>Price</th></tr><tr><th>Order</th><th>Room</th></tr><tr><td class=v>1200</td><td>300</td></tr></table>'],
+  ['a table whose caption says the rest', '<table><caption>Price per</caption><tr><th>Order</th><td class=v>1200</td></tr></table>'],
+  ['a currency drawn by the style', '<style>.v::after{content:" €"}</style><p>Order: <b class=v>1200</b></p>'],
+  ['a currency drawn by the block around it', '<style>.m::after{content:" €"}</style><p>Order:</p><div class=m><div class=v>1200</div></div>'],
+  ['a word drawn by the style', '<style>.q::before{content:"Total "}</style><p><span class=q>Order</span> <b class=v>1200</b></p>'],
+  ['a word drawn over the value', '<style>.q::before{content:"Total "}</style><div class=q>Order</div><div class=v>1200</div>'],
+  ['a cell with its heading drawn', '<style>td{display:block}td::before{content:attr(data-l) " "}</style><table><tr><td data-l=Kind>Order</td><td class=v data-l=Price>1200</td></tr></table>'],
+  ['an empty sign between', '<style>.e::before{content:"€"}</style><div style="display:flex;gap:4px"><span>Order:</span><i class=e></i><b class=v>1200</b></div>'],
+  ['a sign drawn as a picture of the style', '<style>.e::before{content:"";background:url(data:image/gif;base64,R0lGODlhAQABAAAAACw=);display:inline-block;width:9px;height:9px}</style><p>Order: <i class=e></i><b class=v>1200</b></p>'],
+  ['a drawn sign before it', '<p>Order <svg width=12 height=12><rect width=12 height=12 /></svg> <b class=v>1200</b></p>'],
+  ['a picture after it', '<p>Order: <b class=v>1200</b> <img width=12 height=12 src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></p>'],
+  ['a choice of the currency after it', '<p>Order: <b class=v>1200</b> <select><option>EUR</select></p>'],
+];
+/** 4711 is a number of a record: its whole label is known */
+const MASKED: [string, string, string?][] = [
+  ['in one text', '<h1>Shop</h1><p class=v>Order: 4711</p>'],
+  ['in one line', '<h1>Shop</h1><p>Order: <b class=v>4711</b></p><p>Seats: 30</p>'],
+  ['a list', '<dl><dt>State</dt><dd>open</dd><dt>Order</dt><dd class=v>4711</dd><dt>Seats</dt><dd>30</dd></dl>'],
+  ['a list in rows', '<dl style="display:grid;grid-template-columns:1fr 1fr"><dt>State</dt><dd>open</dd><dt>Order</dt><dd class=v>4711</dd><dt>Seats</dt><dd>30</dd></dl>'],
+  ['a column', '<table style=width:100%><tr><th>Seats</th><th>Order</th></tr><tr><td>30</td><td>4700</td></tr><tr><td>31</td><td class=v>4711</td></tr></table>'],
+  ['a row with its heading', '<table style=width:100%><tr><th>State</th><td>open</td></tr><tr><th>Order</th><td class=v>4711</td></tr></table>'],
+  ['a heading over it', '<div>Order</div><div class=v>4711</div><p>Seats: 30</p>'],
+  ['a row from edge to edge', '<div style="display:flex;justify-content:space-between"><span>State:</span><span>open</span></div><div style="display:flex;justify-content:space-between"><span>Order:</span><span class=v>4711</span></div>'],
+  ['close rows', '<div>State: open</div><div class=v>Order: 4711</div><div>Seats: 30</div>'],
+  ['Arabic', '<p dir=rtl><span>رقم</span> <span>الطلب</span> <b class=v>٤٧١١</b></p>', 'ar'],
+  ['a clearfix draws nothing', '<style>.c::after{content:" ";display:table;clear:both}</style><p class=c>Order: <b class=v>4711</b></p>'],
+];
+test('the place on the screen says what the label of a value is; in doubt there is none', { skip }, async () => {
+  process.env.PLAYWRIGHT_BROWSERS_PATH = BROWSERS;
+  const browser = await createRequire(path.join(PWROOT, 'x.js'))('playwright').chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 375, height: 800 } }), spot = readSpot(`* | .v | ${LABEL}`) as Spot, wrong: string[] = [];
+    assert.equal(typeof spot, 'object', String(spot));
+    for (const [list, good] of [[COMPARED, false], [MASKED, true]] as const) for (const [name, html, lang] of list) {
+      await page.setContent(`<!doctype html><html lang="${lang ?? 'en'}"><style>body{font:16px sans-serif;margin:20px}*{box-sizing:border-box}</style>${html}`);
+      const got = (await page.evaluate(readSpots, '.v'))!;
+      assert.equal(got.length, 1, name);
+      if ((spotHit(spot, got[0]!) !== null) !== good) wrong.push(`${good ? 'asks for nothing' : 'hides a change'}: ${name} ${JSON.stringify(got[0])}`);
+    }
+    assert.deepEqual(wrong, []);
+  } finally { await browser.close(); }
+});
 
 test('setup: the shop, the phase, the first yes', { skip }, async () => {
   stubSh(STUBS, 'codex', `#!/bin/sh\nexec "${process.execPath}" "${STUBS}/codex.js" "$@"\n`);

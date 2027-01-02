@@ -11,7 +11,7 @@ const NOW = new Date('2026-12-30T20:00:00Z');
 type Around = { before?: string; above?: string; after?: string; lang?: string };
 /** the text with the value put out, or null = compared as it is */
 const out = (what: string, own: string, t: Around = {}, now = NOW): string | null => {
-  const h = spotHit(spot(what), { own, before: '', above: '', after: '', lang: 'en', ...t }, now);
+  const h = spotHit(spot(what), { own, before: '', over: '', above: '', after: '', odd: false, lang: 'en', ...t }, now);
   return h === null ? null : own.slice(0, h.from) + h.put + own.slice(h.to);
 };
 const refused = (what: string): void => assert.equal(typeof readSpot(`/ | .v | ${what}`), 'string', what);
@@ -33,7 +33,9 @@ test('the words of the mark are the whole label, not its end', () => {
   assert.equal(out(what, 'order: 1200', { before: 'Total for this' }), null);
   assert.equal(out(what, '1200', { before: 'Summe Bestellung:' }), null);
   assert.equal(out(what, '1200', { above: 'Price per order' }), null);
-  assert.equal(out(what, 'Bestellung: 1200', { above: 'Summe' }), 'Bestellung: 0000', 'a heading above says nothing about a value that has its own label');
+  assert.equal(out(what, 'Bestellung: 1200', { above: 'Summe' }), 'Bestellung: 0000', 'a heading further above says nothing about a value that has its own label');
+  assert.equal(out(what, 'Bestellung: 1200', { over: 'Summe' }), null, 'one close over it may be a piece of the label');
+  assert.equal(out(what, 'Order: 1200', { odd: true }), null, 'a sign that is no text may be a currency');
   assert.equal(out('date after "Sent"', '30 December 2026', { before: 'To be sent' }), null);
   assert.equal(out('time after "Updated"', 'Price 12 Updated 19:42'), null);
 });

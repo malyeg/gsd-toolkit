@@ -132,14 +132,23 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
   Good is: the words of the mark are the whole label before the value, not its end ("Price per order: 1200" is none); the label of a number is made of words that
   name one record (English, Arabic, German, French, Spanish), any other word stops the check with a message; nothing stands right after a number, no
   currency, unit or word; a date or a time can be read and lies close before the check, in the zone of this computer or in UTC: a day and a half back, a time
-  alone one hour. A due date, a date to come, "in 3 days": compared.
+  alone one hour; "{n} days ago" the same day and a half, and only as one language says it whole. A due date, a date to come, "in 3 days": compared.
+- **Where things stand on the screen says what the label is**, never their order in the code: what stands before the value on its line or in its block, else
+  what stands directly over it; in a list its `<dt>`, in a table the heading of its column or its row. Any further text close above or beside the label belongs
+  to it ("Price per" over "order"). In doubt there is no label: a text just as close under the value, two `<dt>`, a cell with headings on both sides. A text
+  that the style draws (`::before`, `::after`), a picture, an svg or a field beside the value or its label: compared. So a heading close over a label costs
+  a question; `Order: 4711` in one text, a `<dl>` or a table does not.
 - Only the value goes; its words stay compared. A message that came or went between the two pictures: the second one is not used.
 - The second picture is `<P>-SHOTS/compare/<same name>` (the owner test's: `accept/compare/`), only where it differs from the real one. The capture id,
   `Picture hashes`, `WALK.md` and the yes are about it; the sheet, the look and the reviewer's room have the real one.
 - Noise, in every phase: a picture that differs by at most 2 of 255 in each colour from the one of the yes takes that one's bytes for comparing. Always
   held against the yes, so small steps never add up. No yes, or its picture cannot be read: byte for byte.
 - `UI-CHECK.md` lists the marks under `## Not compared`; each is a point on the sheet, so a new one asks. A `moves:` line in the LAYOUT does not by itself
-  make the design review or the audit old. A new mark does change the picture for comparing once, and then the audit gets one retest.
+  make the design review or the audit old. A new mark does change the picture for comparing once, and then the audit is asked
+  again: a full one until two `full:` lines exist, a retest after that.
+
+- **Known limits:** "Invoice: 1200" or "No 120" may be an amount; the owner sees the mark on the sheet. A submodule that is moved a second time needs no
+  new line in `<P>-UI-CHANGES.md`.
 
 **Changes that no picture shows** (`src/ui-changes.ts`, a new file `<P>-UI-CHANGES.md`):
 
