@@ -128,12 +128,14 @@ export type Facts = {
   faults?: 'new' | 'asked' | 'answered';
   /** step replan because of a no to what the plan changes in the agreed screens: the words are there, nobody is asked */
   refused?: boolean;
+  /** `blocked` by a command that was refused for its form only, also after it was told to split it */
+  form?: boolean;
   /** the build is over: every plan has its SUMMARY, but for one that closes a gap. false between two groups of a phase */
   built?: boolean;
   /** the sheet of the requirements holds the owner's answers, committed: only the yes is open */
   sheetReady?: boolean;
 };
-export type Next = { do: 'ask' | 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string };
+export type Next = { do: 'ask' | 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string; /** stuck: nothing was lost, so another try is the better pick */ again?: true };
 
 /** how many checks of the findings at the end of these jobs had nothing to ask the owner */
 export const nothingAsked = (jobs: { kind: string; result: string; moved: boolean }[]): number => jobs.length - 1 - jobs.findLastIndex((r) => r.moved || r.kind !== 'prepare' || r.result !== 'moved_on');
@@ -154,6 +156,7 @@ export function decide(f: Facts): Next {
   if (f.faults === 'asked') return { do: 'wait', why: 'the owner has not answered yet' };
   const said = f.answered || f.faults === 'answered' || (f.faults === undefined && f.refused === true);
   if (needsYes && !said && f.asked) return { do: 'wait', why: 'the owner has not answered yet' };
+  if (f.blocked === true && f.faults === undefined && f.form === true) return { do: 'stuck', why: 'a command was refused for its form, twice: also after the job was told to split it. Nothing was written', again: true };
   if (f.blocked === true && f.faults === undefined) return { do: 'stuck', why: 'the job was refused something it needs, and another try would be too' };
   if ((f.unsaid ?? 0) >= LIMITS.unsaid) return { do: 'stuck', why: 'the reviewer was asked twice, and does not say of each plan that it read it and what it found there' };
   if (needsYes && !said && (f.nothing ?? 0) >= LIMITS.nothing) return { do: 'stuck', why: 'the findings were checked twice, and both times there was nothing to ask you. But no answer to this review is known here, and without one nothing is built. You can say in your words what you want: for example "ask me about every finding", or what you decided before; the next check gets them and asks you' };

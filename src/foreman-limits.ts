@@ -200,6 +200,25 @@ export function movedRefs(top: string, own: string, before: Record<string, strin
   return { stop: stop.map((s) => { const ref = s.split(' ')[0] as string; return / moved back /.test(` ${s} `) && mine.has(after[ref] ?? '') ? `${ref} now holds a commit of this phase` : s; }), note };
 }
 
+/**
+ * The commands over which a job ended, when each was refused for its form alone; [] = any other refusal, or none. Every command of a job may run (the sandbox is the wall), so a
+ * string of them that Claude Code cannot take apart is refused, and its parts are not. Only the two sentences that say so count. A deny rule, another tool, or a command that
+ * names a place that is shut is something the job may not have: that one is for the owner.
+ */
+export function formRefused(ev: Record<string, unknown>[], shut: string[] = homeSecrets(), home = process.env.HOME ?? ''): string[] {
+  const no = ev.findLast((e) => e.type === 'result')?.permission_denials, all = (Array.isArray(no) ? no : []) as { tool_name?: string; tool_use_id?: string; tool_input?: { command?: unknown } }[];
+  const words = (id: string | undefined): string => {
+    const c = ev.flatMap((e) => (e.message as { content?: unknown } | undefined)?.content ?? []).find((x) => (x as { tool_use_id?: string }).tool_use_id === id) as { content?: unknown } | undefined;
+    return typeof c?.content === 'string' ? c.content : (Array.isArray(c?.content) ? c.content : []).map((x) => String((x as { text?: unknown }).text ?? '')).join(' ');
+  };
+  const names = shut.flatMap((f) => (home !== '' && f.startsWith(`${home}/`) ? [f, `~${f.slice(home.length)}`, `$HOME${f.slice(home.length)}`, `\${HOME}${f.slice(home.length)}`] : [f]));
+  const ok = all.every((x) => {
+    const cmd = x.tool_input?.command;
+    return x.tool_name === 'Bash' && typeof cmd === 'string' && !names.some((f) => cmd.includes(f)) && !/(?:^|[\s/'"=])\.env(?![\w-])/.test(cmd)
+      && /^\S+ reads '[^'\n]*' after a cd whose target cannot be resolved\b|^Permission for this tool use was denied\. It requires approval, and this session has no approval surface\b/.test(words(x.tool_use_id));
+  });
+  return ok ? all.map((x) => String(x.tool_input?.command)) : [];
+}
 /** Everything git sees in the worktree: the commit, what is staged or changed, and the new files. */
 export function treeState(top: string): string {
   const h = createHash('sha256');

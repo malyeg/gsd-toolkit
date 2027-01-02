@@ -32,6 +32,9 @@ becomes its release notes.
   unless the changed plan needs a new review first: then the fault is asked about once more, with what that review found.
 - A review that you had worked in by hand stays worked in when the last look before the build mends a plan. Before, the foreman forgot it, paid up to three checks of old findings and asked about them.
   The same when the foreman is started for the first time in the middle of the build.
+- When a job of the foreman ends because one command was refused for its form (often several commands in one line), and it wrote nothing, the foreman tries once more by itself and
+  tells the job to split that command. When it happens again you are asked, and "Try again" is recommended. Nothing more is allowed to a job than before, and a job that
+  wanted something it may not have is never tried again without you.
 - When the check of the findings says twice that there is nothing to ask, the foreman stops with that reason. Before, it paid a third one.
 - With "leave it as it is" for a fault of a plan, a phase in groups keeps its review. Before, that part had to be reviewed again.
   Its plans are also still looked at as a whole before the build. Before, that look was skipped, for the plan counted as changed by hand.

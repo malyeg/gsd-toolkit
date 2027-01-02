@@ -969,6 +969,33 @@ it('a job that was refused something and changed nothing: the owner is asked aft
   assert.equal((await w.run('1', '--no-wait')).rc, 0, 'the answer starts a new try');
 });
 
+it('a job that ended over a command refused for its form, and wrote nothing: one more try by itself, that names the command; the second time the owner is asked', async (w) => {
+  await answered(w);
+  w.ways({ execute: 'split' });
+  const r = await w.run('1', '--no-wait'), builds = (): { kind: string; ask: string }[] => (w.calls() as { kind: string; ask: string }[]).filter((c) => c.kind === 'execute');
+  assert.equal(r.rc, 0, r.out + r.err);
+  assert.match(r.out, /a command was refused for its form[^\n]*one more try/);
+  assert.equal(builds().length, 2, 'paid once more, not twice');
+  assert.doesNotMatch(builds()[0]?.ask ?? '', /refused for its form/);
+  assert.match(builds()[1]?.ask ?? '', /refused for its form[\s\S]*cat 01-01-PLAN\.md; echo ====[\s\S]*each part as a command of its own[\s\S]*Read or Grep/);
+});
+it('the same twice: the owner is asked, and "Try again" is recommended, for nothing was written', async (w) => {
+  await answered(w);
+  w.ways({ execute: 'split!' });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /stuck at execute: a command was refused for its form, twice[\s\S]*1\. Try again \(recommended\)/);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 2);
+});
+for (const [way, what] of [['denied', 'a rule forbids the command'], ['splitsecret', 'the command names a place that is shut'], ['splitwrote', 'the job wrote something']] as const) it(`a job that ended over a refused command, and ${what}: never tried again in silence`, async (w) => {
+  await answered(w);
+  w.ways({ execute: `${way}!` });
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(r.out, /stuck at execute: the job was refused something it needs[\s\S]*2\. Stop \(recommended\)/);
+  assert.equal(kinds(w).filter((k) => k === 'execute').length, 1);
+});
+
 it('a plan that changes an agreed screen: the owner is asked, and only their yes starts the build', async (w) => {
   const pd = `${w.wt}/.planning/phases/01-x`;
   writeFileSync(`${pd}/01-SCREENS.md`, 'screens: yes\nby: test\n');
