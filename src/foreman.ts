@@ -26,10 +26,14 @@ export function leftItem(x: string): string {
  */
 export function leftWords(off: string[], yours: string[]): string {
   const todos = new Set<string>();
-  const later = off.map((x) => {
+  // a serious one in a row of small ones is not seen
+  const serious: string[] = [], later = off.flatMap((x) => {
     const todo = /\bto-do: ([^\s|]+)/.exec(x)?.[1];
     if (todo !== undefined) todos.add(todo);
-    return `  - ${leftItem(x)}`;
+    const c = x.split('|').map((y) => y.trim());
+    if (c.length < 9 || !/^(?:high|critical)$/i.test(c[1] as string)) return [`  - ${leftItem(x)}`];
+    serious.push(`  - ${c[0]} (${c[1]}), on ${c[2]}: ${short(c[5] as string, 240)}`);
+    return [];
   });
   const kept = yours.map((x) => {
     const said = /\bowner:[^:]*:\s*(.*?)[\s|]*$/i.exec(x)?.[1] ?? '';
@@ -40,7 +44,9 @@ export function leftWords(off: string[], yours: string[]): string {
     return `  - ${what}${/[.…]$/.test(what) ? '' : '.'} You said: ${short(said)}`;
   });
   return [
-    ...(later.length === 0 ? [] : ['Found, and left for later:', ...later, ...(todos.size === 0 ? [] : [`  Saved in ${[...todos].join(', ')}`])]),
+    ...(serious.length === 0 ? [] : ['Serious, and left for later:', ...serious]),
+    ...(later.length === 0 ? [] : ['Found, and left for later:', ...later]),
+    ...(todos.size === 0 ? [] : [`  Saved in ${[...todos].join(', ')}`]),
     ...(kept.length === 0 ? [] : ['Left as it is, on your word:', ...kept]),
   ].join('\n');
 }

@@ -15,7 +15,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mayWait } from '../../src/design-review.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
 import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, triesOf, yesesOf } from '../../src/foreman.ts';
-import { beforeGroup, withGroup, leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
+import { beforeGroup, withGroup, leftNamed, plainWord, onlyLeaves, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, LEFT_SAYS, beforeLeft, keepLeft, leftLine, leftLines, leftText, withLeft, openAsks, reviewIn, sinceAsked, twice, reopened } from '../../src/foreman-open.ts';
 import { PLAN_OPEN, PLAN_OPEN_SAYS, planOpen } from '../../src/common.ts';
@@ -1524,6 +1524,26 @@ test('a review commit is named with 7 signs or more, whatever git is set to', ()
   }
 });
 
+test('plainWord: only a known short form about one finding is an answer; in doubt the owner is asked', () => {
+  const f: Finding = { file: '01-UX-AUDIT.md', key: 'UX-6', text: 'x' }, look: Finding = { file: '01-UI-LOOK.md', key: 'R4 /visits 375', text: 'x' };
+  for (const t of ['leave UX-6 as it is', 'Leave ux-6.', 'Please leave UX-6 alone!', 'UX-6 stays as it is', 'UX-6 can stay', 'keep UX-6 as it is', 'The pages are right. Leave UX-6 as it is; the title is too small', 'Leave UX-6 as I said\nMake the title bigger']) assert.equal(plainWord(t, f, true), 'leave', t);
+  for (const t of ['mend UX-6', 'Mend UX-6 after all.', 'please fix UX-6 now', 'The title is too small. Mend UX-6 too']) assert.equal(plainWord(t, f, true), 'mend', t);
+  for (const t of [
+    'leave UX-6 as it is, mend UX-1 now', 'mend UX-1 and UX-6', 'leave UX-6 as it is, but make the title bigger', 'leave UX-6 as it is unless it is quick', 'leave UX-6 until the next phase', 'Leave UX-6 as it is?', 'Shall I leave it? Leave UX-6 as it is',
+    'Leave UX-6 as it is. No, mend it', 'Leave UX-6 as it is. But the total is wrong', 'Leave UX-6 as it is. Mend UX-6', 'Leave UX-6 as it is. UX-6 hurts', 'Mend UX-6. Wait', 'Mend UX-6. Leave them all', 'UX-6 is fine', 'do not mend UX-6', "don't leave UX-6 as it is", 'UX-6', 'mend UX-66', 'the rest waits',
+    'اترك UX-6 كما هو', 'Leave UX-6 as it is. لا', 'leave UX-6 as it is for now', 'If you can, mend UX-6', 'Mend UX-6. Except on the phone',
+  ]) assert.equal(plainWord(t, f, true), '', t);
+  // a rule that is bad on more than one page: only with its place
+  assert.equal(plainWord('mend R4', look, false), '');
+  assert.equal(plainWord('mend R4', look, true), 'mend');
+  assert.equal(plainWord('mend R4 /visits 375px', look, false), 'mend');
+  assert.equal(plainWord('Leave R4 /visits 375 as it is', look, false), 'leave');
+  assert.equal(onlyLeaves('Leave UX-6 as it is. R4 stays', [{ f, alone: true }, { f: look, alone: true }]), true);
+  assert.equal(onlyLeaves('Leave UX-6 as it is. The title is too small', [{ f, alone: true }]), false);
+  assert.equal(onlyLeaves('Mend UX-6', [{ f, alone: true }]), false);
+  assert.equal(onlyLeaves(' . ', [{ f, alone: true }]), false);
+});
+
 test('mendChoices: a choice for each finding that stands as left, by report, number and text; only that one is taken back, Windows line ends stay', () => {
   const w = leaves();
   try {
@@ -1589,7 +1609,11 @@ test('leftWords: what is left as it is, one short line each, never a row of a ta
   assert.match(t, /^ {2}- The name can be emptied, but a group stays; no way to delete it \(T2 375 E6\)$/m);
   assert.match(t, /^ {2}- No warning \(T2 1440 E7\)$/m);
   assert.match(t, /^ {2}- The list jumps \(\/rooms 375 R3\)$/m);
-  assert.match(t, /^ {2}- The guest pays twice \(UX-2, high\)$/m);
+  // a serious one has its own line, above the others, with what goes wrong for the user
+  assert.match(t, /^Serious, and left for later:\n {2}- UX-2 \(high\), on Rooms: The guest pays twice\nFound, and left for later:\n {2}- The name/);
+  assert.equal(t.split('The guest pays twice').length, 2);
+  assert.match(leftWords([(off[3] as string).replace('high', 'Critical')], []), /^Serious, and left for later:\n {2}- UX-2 \(Critical\)[^\n]*\n {2}Saved in [^\n]*b\.md$/);
+  assert.match(leftWords([(off[3] as string).replace('high', 'medium')], []), /^Found, and left for later:\n {2}- The guest pays twice \(UX-2, medium\)$/m);
   assert.match(t, /pending\/b\.md/);
   assert.equal(t.split('.planning/todos/pending/a.md').length, 2, 'the to-do once');
   assert.match(t, /^ {2}- UX-14: Omar cannot add up the last month\..*… You said: Leave the date out$/m);

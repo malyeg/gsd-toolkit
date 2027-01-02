@@ -79,11 +79,13 @@ it('the screens: words that name a finding left before: the owner is asked about
   const jobs = w.calls().length;
   const r = await w.run('1', '--no-wait'), id = ID.exec(r.out)?.[1] ?? '';
   assert.equal(r.rc, 3, r.out + r.err);
-  assert.match(r.out, /UX-1[\s\S]*Mend it after all[\s\S]*Leave it as it is/);
+  // unclear words: both sentences of the owner stand there, and nothing is recommended against the first one
+  assert.match(r.out, /You said first: "Leave it[^"]*"\. And now: "Not yet\. ux-1: mend it after all, and make the title bigger"/);
+  assert.match(r.out, /1\. Leave it, as you said \(recommended\)[\s\S]*2\. Mend it after all/);
   assert.match(r.out, new RegExp(`as it is written:[\\s\\S]*${DATE}`));
   assert.equal(w.calls().slice(jobs).filter((c) => c.kind !== 'probe').length, 0, 'no job before the owner has settled it');
   assert.equal(ownersOf(w, AUDIT).length, 1);
-  await w.run('answer', id, '1');
+  await w.run('answer', id, '2');
   w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
   const two = await w.run('1', '--no-wait');
   assert.match(two.out, /written down: that UX-1 .*is mended after all/, two.out + two.err);
@@ -103,12 +105,12 @@ it('the screens: two findings that were left are named: the owner is asked about
   writeFileSync(`${w.state()}/edits/${set.id}@hand.json`, JSON.stringify({ from: set.about, to: aboutHash(set.pd, set.over) }));
   const jobs = w.calls().length, one = await w.run('1', '--no-wait');
   assert.match(one.out, /name UX-1/, one.out + one.err);
-  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '2');
   looks(w, {}); // the next step is another one now, as an opened finding does it in a whole audit
   const two = await w.run('1', '--no-wait');
   assert.match(two.out, /name UX-2/, two.out + two.err);
   assert.equal(w.calls().slice(jobs).filter((c) => c.kind !== 'probe').length, 0);
-  await w.run('answer', ID.exec(two.out)?.[1] ?? '', '1');
+  await w.run('answer', ID.exec(two.out)?.[1] ?? '', '2');
   w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
   await w.run('1', '--no-wait');
   assert.equal(ownersOf(w, AUDIT).length, 0);
@@ -200,7 +202,7 @@ it('the screens: killed before the old question was closed: after the yes to the
 });
 
 it('the screens: words that name a left finding, about a sheet that was replaced since: "what holds now?" is asked before any job all the same', async (w) => {
-  await w.run('answer', await askedScreens(w), 'mend UX-1');
+  await w.run('answer', await askedScreens(w), 'mend UX-1, the date');
   sheetMoves(w);
   const jobs = realCalls(w), r = await w.run('1', '--no-wait');
   assert.match(r.out, /name UX-1[\s\S]*What holds now\?/, r.out + r.err);
@@ -211,13 +213,72 @@ it('the screens: words that name a left finding, about a sheet that was replaced
 it('the screens: a finding that was left is named, and stays left: the line stands, the job gets the words', async (w) => {
   await w.run('answer', await askedScreens(w), 'UX-1 is fine. The title is too small');
   const r = await w.run('1', '--no-wait'), id = ID.exec(r.out)?.[1] ?? '';
-  assert.match(r.out, /name UX-1[\s\S]*Leave it as it is/);
+  assert.match(r.out, /name UX-1[\s\S]*Leave it, as you said/);
+  assert.match(r.out, /And now: "UX-1 is fine"\./, 'only what is about it: the question is told to later jobs too, and the rest is for one job');
   assert.equal(kinds(w).filter((k) => k === 'mend').length, 0);
-  await w.run('answer', id, '2');
+  await w.run('answer', id, '1');
   w.ways({ mend: w.does('title', "fs.writeFileSync('title.txt','x');git('add .');git('commit -qm title')") });
   await w.run('1', '--no-wait');
   assert.equal(ownersOf(w, AUDIT).length, 1);
   assert.match(w.calls().find((c) => c.kind === 'mend')?.ask ?? '', /What the owner said is wrong with them: UX-1 is fine\. The title is too small/);
+});
+
+it('the screens: words that plainly leave it again are an answer: nobody asks, the line stands, the rest goes to the job', async (w) => {
+  await w.run('answer', await askedScreens(w), 'The pages are right. Leave UX-1 as it is. Make the title bigger');
+  w.ways({ mend: w.does('title', "fs.writeFileSync('title.txt','x');git('add .');git('commit -qm title')") });
+  const line = ownersOf(w, AUDIT), r = await w.run('1', '--no-wait');
+  assert.doesNotMatch(r.out, /What holds now/, r.out + r.err);
+  assert.equal(r.out.split('you leave UX-1 as it is, again').length, 2, 'said once');
+  assert.deepEqual(ownersOf(w, AUDIT), line);
+  assert.equal(setsOf(w).filter((x) => x.step.startsWith('job-left-')).length, 0);
+  assert.equal(kinds(w).filter((k) => k === 'mend').length, 1);
+  assert.match(w.calls().find((c) => c.kind === 'mend')?.ask ?? '', /Make the title bigger/);
+});
+
+it('the screens: words that only leave it again: no job is paid, and the yes is asked for anew', async (w) => {
+  const id = await askedScreens(w), jobs = realCalls(w);
+  await w.run('answer', id, 'leave UX-1 as it is');
+  const r = await w.run('1', '--no-wait'), next = ID.exec(r.out)?.[1] ?? '';
+  assert.match(r.out, /The screens of phase 1 are built and checked/, r.out + r.err);
+  assert.notEqual(next, id);
+  assert.equal(realCalls(w), jobs);
+  assert.ok(!existsSync(`${w.wt}/${APPROVED}`));
+  // killed right before the old question was closed: the same
+  rmSync(`${w.state()}/closed`, { recursive: true, force: true });
+  await w.run('1', '--no-wait');
+  assert.equal(realCalls(w), jobs);
+  // and the words come back to no job later, also when the line is gone
+  await w.run('answer', next, '3');
+  w.ways({ mend: w.does('fixes', FIXES), ux: w.does('fixes', FIXES) });
+  await w.run('1', '--no-wait');
+  for (const c of w.calls().filter((x) => x.kind === 'mend' || x.kind === 'ux').slice(-1)) assert.doesNotMatch(c.ask, /leave UX-1 as it is/);
+});
+
+it('the screens: words that plainly ask for the mend: nobody asks, the word goes off the list, also when the foreman was killed in between', async (w) => {
+  const id = await askedScreens(w), n = commitsOf(w, AUDIT);
+  await w.run('answer', id, 'Please mend UX-1 now. The title is too small');
+  w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
+  const r = await w.run('1', '--no-wait');
+  assert.doesNotMatch(r.out, /What holds now/, r.out + r.err);
+  assert.match(r.out, /written down: that UX-1 .*is mended after all/, r.out + r.err);
+  assert.equal(has(w, AUDIT), audit(DATE), 'the row is open again');
+  assert.match(w.calls().filter((c) => c.kind !== 'probe').map((c) => c.ask).join(''), /Please mend UX-1 now\. The title is too small/);
+  for (const d of readdirSync(`${w.state()}/stands`)) rmSync(`${w.state()}/stands/${d}`);
+  const two = await w.run('1', '--no-wait');
+  assert.equal(commitsOf(w, AUDIT), n + 1, 'taken out once');
+  assert.equal(two.out.split('The job changed nothing').length, 2, `the words stand there once: ${two.out}`);
+});
+
+it('the screens: a plain "mend it" that could not be written down is asked about, not lost', async (w) => {
+  const id = await askedScreens(w);
+  await w.run('answer', id, 'mend UX-1');
+  const shows = setsOf(w).find((x) => x.over?.[0]?.endsWith('#UX-1'))?.questions[0]?.shows ?? '', f = { file: '01-UX-AUDIT.md', key: 'UX-1', text: shows };
+  const name = `${id}-${createHash('sha256').update(JSON.stringify([f.file, f.key, f.text])).digest('hex').slice(0, 12)}`, set = setsOf(w).find((x) => x.questions.some((q) => q.id === id))?.id;
+  for (const d of ['plain', 'stands']) mkdirSync(`${w.state()}/${d}`, { recursive: true });
+  writeFileSync(`${w.state()}/plain/${name}.json`, JSON.stringify({ set, answer: id, f }));
+  writeFileSync(`${w.state()}/stands/${name}@over.json`, '{}');
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /What holds now\?/, r.out + r.err);
 });
 
 it('the screens: the job that mends may ask about a finding that was left', async (w) => {
@@ -460,7 +521,7 @@ it('the screens: own words at "one more?" that name a left finding are asked abo
   await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', 'UX-2 too, and make the title bigger');
   const r = await w.run('1', '--no-wait');
   assert.match(r.out, /name UX-2[\s\S]*What holds now/, r.out + r.err);
-  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '2');
   w.ways({ mend: 'nothing!', ux: 'nothing!', ui: 'nothing!' });
   await w.run('1', '--no-wait');
   assert.equal(ownersOf(w, AUDIT).length, 0);
@@ -592,7 +653,7 @@ it('the screens: a report changed after "mend it after all": a newer "leave it" 
 
 for (const last of ['mend', 'leave']) it(`the screens: a report changed after "what holds now?" was answered with "mend it after all": ${last === 'mend' ? 'the mend runs, once' : 'a newer "leave it" still wins'}`, async (w) => {
   await w.run('answer', await askedScreens(w), 'UX-1: mend it after all');
-  await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', '1');
+  await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', '2');
   reportMoves(w);
   w.ways({ mend: last === 'mend' ? 'nothing!' : w.does('ask', asks(leave('UX-1', 'It costs a week. Really?'))) });
   let r = await w.run('1', '--no-wait');

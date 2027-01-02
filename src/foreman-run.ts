@@ -28,7 +28,7 @@ import { darkRests, foldedIn, groupReview, readRounds, roundMark, roundsProblem,
 import type { GroupReview } from './group-review.ts';
 import { madeRounds, nothingFound, nthOf, partOf, roundFault, roundPrompt, roundRun, roundsSoFar, unsaid } from './foreman-rounds.ts';
 import { planSteps, plansInOne } from './commands/plan.ts';
-import { beforeOf, withGroup, findFinding, findingIn, halfOf, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
+import { aboutIt, beforeOf, withGroup, findFinding, findingIn, halfOf, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, onlyLeaves, plainWord, put as putText, reviewAt, takeBack, wordOn } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
 import { leftWords as leftIn1, aboutThese, backInto, goneAsks, leftText, openAsks, planFile, reopened, reviewIn, sinceAsked, stillGone, twice } from './foreman-open.ts';
 import type { Fault } from './foreman-open.ts';
@@ -190,6 +190,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   // the answers that were there when the last round wrote down what the owner said: with one more, nothing is done before that is too
   const answers = (): string => (existsSync(`${dir}/answers`) ? readdirSync(`${dir}/answers`).filter((x) => x.endsWith('.json')).sort().join() : '');
   let heard = '';
+  const saidLeft = new Set<string>();
 
   // ── the lock, or the job of a foreman that died ───────────────────────────
   const jobs = (): string[] => readdirSync(`${dir}/jobs`).sort();
@@ -347,15 +348,24 @@ async function runPhase(o: RunAsk): Promise<number> {
         if (said.at < begun) continue;
         halt('stopped by the owner before the screens were agreed: start again when you want to look');
       }
-      // Their words may name a finding that stands as left on their word. Code cannot tell "mend it" from "it is fine", so they are
+      // Their words may name a finding that stands as left on their word. When they say plainly what holds (plainWord), nobody asks: "leave it"
+      // changes nothing, "mend it" is written down here and goes the way of the choice. Else code cannot tell "mend it" from "it is fine", so they are
       // asked; the answer goes the way of every other one about a finding (recordLeaves). Before each step, so that a kill between two
       // of these questions, or a first answer that makes another step the next one, loses none. A finding asked about since is settled.
       // Nor is one with a newer answer. "Mend it after all" is a choice too (mendChoices): then nothing is read out of words.
       const more = shownTo === null ? [] : sets(dir).filter((s) => s.step.startsWith(moreOf(shownTo))), noes = (wrong === null ? [] : [shownTo as QuestionSet, ...more]).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a === null || !isNo(s, a) ? [] : [{ s, a, pick: s.questions[0]?.options[a.choice - 1]?.mends }]; });
       const newer = (f: Finding, at: string): boolean => wordsSaid().some((x) => aboutOne(x.f, f) && x.a.at > at);
-      const [name, from] = noes.filter((x) => x.pick === undefined).flatMap(({ a }) => leftNamed(pd, p, a.words).filter((f) => !newer(f, a.at) && !sets(dir).some((s) => s.asked > a.at && s.over?.[0] === `${f.file}#${f.key}`)).map((f): [Finding, string] => [f, a.id]))[0] ?? [];
-      if (name !== undefined) {
-        save(`job-left-${createHash('sha256').update(`${from}#${name.file}#${name.key}`).digest('hex').slice(0, 12)}`, [{ text: `Your words about the screens name ${name.key}, and you left it as it is before. What holds now?`, options: [{ label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }, { label: 'Leave it as it is', effect: 'your word stays; the rest of what you said is done', records: `leave:${name.key}` }], recommended: 1, shows: name.text }], overFinding(name));
+      const named = noes.filter((x) => x.pick === undefined).flatMap(({ s, a }) => leftNamed(pd, p, a.words).filter((f) => !newer(f, a.at) && !sets(dir).some((y) => y.asked > a.at && y.over?.[0] === `${f.file}#${f.key}`)).map((f) => ({ f, s, a, word: plainWord(a.words, f, alone(f)) })));
+      const mend = named.find((x) => x.word === 'mend' && !isFile(plainFile(x.a, x.f)));
+      if (mend !== undefined) {
+        publish(plainFile(mend.a, mend.f), { set: mend.s.id, answer: mend.a.id, f: mend.f });
+        continue; // written into the report as the choice would be
+      }
+      for (const x of named.filter((y) => y.word === 'leave')) if (!saidLeft.has(`${x.a.id} ${x.f.key}`)) saidLeft.add(`${x.a.id} ${x.f.key}`), say(`• you leave ${x.f.key} as it is, again: nothing is asked about it`);
+      const { f: name, a: nameIn } = named.find((x) => x.word !== 'leave') ?? {};
+      if (name !== undefined && nameIn !== undefined) {
+        const from = nameIn.id, before = wordOn(pd, name);
+        save(`job-left-${createHash('sha256').update(`${from}#${name.file}#${name.key}`).digest('hex').slice(0, 12)}`, [{ text: `Your words about the screens name ${name.key}, and you left it as it is before. You said first: "${before}". And now: "${aboutIt(nameIn.words, name).replace(/\s+/g, ' ')}". What holds now?`, options: [{ label: 'Leave it, as you said', effect: 'your first word stays; the rest of what you said is done', records: `leave:${name.key}` }, { label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }], recommended: 1, shows: name.text }], overFinding(name));
         continue; // the next one, or asked below with the questions of the jobs
       }
       if (answers() !== heard) continue; // an answer that is not written down yet: what is left is looked at after that
@@ -371,7 +381,9 @@ async function runPhase(o: RunAsk): Promise<number> {
         }
       }
       // every finding they picked is left again by a newer answer: nothing is to be mended. That is no yes: they are asked anew
-      if (wrong !== null && noes.every((x) => x.pick !== undefined && wordsSaid().some((y) => y.left && aboutOne(y.f, x.pick as Finding) && y.a.at > x.a.at))) {
+      // Nor is anything in words that only leave it again. That is kept for good: once its line is gone, nobody could read it out of them
+      if (wrong !== null) for (const { a, pick: one } of noes) if (one === undefined && !leavesOnly(a) && onlyLeaves(a.words, leftNamed(pd, p, a.words).map((f) => ({ f, alone: alone(f) })))) publish(`${dir}/plain/${a.id}-leaves.json`, {});
+      if (wrong !== null && noes.every((x) => leavesOnly(x.a) || (x.pick !== undefined && wordsSaid().some((y) => y.left && aboutOne(y.f, x.pick as Finding) && y.a.at > x.a.at)))) {
         if (both && step === 'ui-agree') bothAgain(''); // first the new one, as below
         closeSet(dir, (shownTo as QuestionSet).id, 'your newer answer leaves it as it is');
         continue;
@@ -1012,7 +1024,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   function ownWords(): { s: QuestionSet; words: string[]; by: JobRecord | undefined } | null {
     const s = sets(dir).filter((x) => x.step === 'ui-approve').at(-1), first = s === undefined ? null : answerOf(dir, s.questions[0]?.id ?? '');
     if (s === undefined || first === null || !isNo(s, first)) return null;
-    const own = [s, ...sets(dir).filter((x) => x.step.startsWith(moreOf(s)))].flatMap((x) => answerOf(dir, x.questions[0]?.id ?? '') ?? []).filter((a) => a.choice === 0 && !yesSince(a.at) && !nos().some((x) => x.ids.includes(a.id)));
+    const own = [s, ...sets(dir).filter((x) => x.step.startsWith(moreOf(s)))].flatMap((x) => answerOf(dir, x.questions[0]?.id ?? '') ?? []).filter((a) => a.choice === 0 && !yesSince(a.at) && !leavesOnly(a) && !nos().some((x) => x.ids.includes(a.id)));
     return own.length === 0 ? null : { s, words: own.map((a) => a.words), by: mendedAfter(own.map((a) => a.at).sort().at(-1) as string) };
   }
   /** Is the yes to the screens in the file, or the waiver, newer than this? By the time it says itself, in whole seconds: in the same second the words count. */
@@ -1027,9 +1039,15 @@ async function runPhase(o: RunAsk): Promise<number> {
     return words.filter((x) => !x.left && standsOpen(x.f) && !words.some((y) => aboutOne(y.f, x.f) && y.a.at > x.a.at)).map((x) => ({ x, by: mendedAfter(x.a.at) }));
   }
   /** said with the next question about the screens: a mend of such a one that changed nothing */
-  function unmended(): string { return [ownUnmended(), ...toMend().map(({ x, by }) => (by === undefined || by.moved ? '' : `You said${x.pick ? '' : ` about ${x.f.key}`}: "${x.words}". The job changed nothing: ${by.said}`))].filter((x) => x !== '').join('\n'); }
+  function unmended(): string { return [ownUnmended(), ...toMend().map(({ x, by }) => (x.plain === true /* ownUnmended says it */ || by === undefined || by.moved ? '' : `You said${x.pick ? '' : ` about ${x.f.key}`}: "${x.words}". The job changed nothing: ${by.said}`))].filter((x) => x !== '').join('\n'); }
   /** the steps of the questions "another one too?" after an answer to this one */
   function moreOf(s: QuestionSet): string { return `job-more-${createHash('sha256').update(s.id).digest('hex').slice(0, 12)}-`; }
+  /** "mend it" in the owner's plain words about this finding, kept as soon as it is read */
+  function plainFile(a: Answer, f: Finding): string { return `${dir}/plain/${a.id}-${createHash('sha256').update(JSON.stringify([f.file, f.key, f.text])).digest('hex').slice(0, 12)}.json`; }
+  /** the owner only said there that findings stay as they are */
+  function leavesOnly(a: Answer): boolean { return isFile(`${dir}/plain/${a.id}-leaves.json`); }
+  /** its number alone, without the place, means this one: no other line or row of the two reports has it */
+  function alone(f: Finding): boolean { const x = findFinding(pd, p, f.key.split(' ')[0] as string, 'ui-look'); return typeof x !== 'string' && aboutOne(x, f); }
   function aboutOne(a: Finding, b: Finding): boolean { return a.file === b.file && a.key === b.key && a.text === b.text; }
   /** Is this very finding there, and not fixed? */
   function standsOpen(f: Finding): boolean { const now = findingIn(`${pd}/${f.file}`, f.key); return typeof now !== 'string' && now.text === f.text; }
@@ -1201,8 +1219,13 @@ async function runPhase(o: RunAsk): Promise<number> {
 
   /** Each answer about a finding that was or is left as it is, in the order they were said: to a question about that one, or picked at the
       screens (`pick`; only the foreman's own questions have such a choice). */
-  type Word = { s: QuestionSet; a: Answer; words: string; left: boolean; /** mended before this group */ group?: { nr: number; title: string }; pick: boolean; over: string; f: Finding; says: string };
+  type Word = { s: QuestionSet; a: Answer; words: string; left: boolean; /** mended before this group */ group?: { nr: number; title: string }; pick: boolean; /** read out of plain words, not a choice */ plain?: boolean; over: string; f: Finding; says: string };
   function wordsSaid(): Word[] {
+    const plain = (existsSync(`${dir}/plain`) ? readdirSync(`${dir}/plain`).filter((x) => /-[0-9a-f]{12}\.json$/.test(x)).sort() : []).flatMap((x): Word[] => {
+      const k = readJson<{ set: string; answer: string; f: Finding }>(`${dir}/plain/${x}`), s = sets(dir).find((y) => y.id === k?.set), a = k === null ? null : answerOf(dir, k.answer);
+      // its own id: one answer may name more than one
+      return k === null || s === undefined || a === null || held.includes(s.id) ? [] : [{ s, a: { ...a, id: x.replace('.json', '') }, words: a.words.replace(/\s+/g, ' '), left: false, pick: true, plain: true, over: `${k.f.file}#${k.f.key}`, f: k.f, says: `that ${k.f.key} (${k.f.file}) is mended after all` }];
+    });
     return sets(dir).flatMap((s) => s.questions.flatMap((q): Word[] => {
       const a = answerOf(dir, q.id), over = s.over?.[0] ?? '', at = over.indexOf('#');
       if (a === null || held.includes(s.id)) return []; // held: recordNo takes it, together with the answers still to come
@@ -1212,7 +1235,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const o = q.options[a.choice - 1], nr = beforeOf(o?.records);
       if (nr > 0) return [{ s, a, words, left: true, group: { nr, title: /\("(.+?)"\)/.exec(o?.effect ?? '')?.[1] ?? '' }, pick: false, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows }, says: `that ${leaveOf(q)} (${over.slice(0, at)}) is mended before group ${nr} is built` }];
       return [{ s, a, words, left, pick: false, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows }, says: `that ${leaveOf(q)} (${over.slice(0, at)}) ${left ? 'stays as it is' : 'is mended after all'}` }];
-    })).sort((x, y) => x.a.at.localeCompare(y.a.at));
+    })).concat(plain).sort((x, y) => x.a.at.localeCompare(y.a.at));
   }
   /** "Leave it" and "mend it after all", in the order they were said: the last word stands in the file. After every other yes:
       these change a file that a yes may be about. Killed at any place: the next start does what is missing, and nothing twice. */
