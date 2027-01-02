@@ -46,7 +46,10 @@ import { codexReviewArgs, codexSandboxArgs, reviewPrompt, saveReview, wallHolds 
 import { JOB_ENV, aboutHash, aboutSet, answerOf, answersOf, closeSet, closedWhy, finishInto, goesOn, openSet, ownEdit, publish, questionText, readJson, saveQuestions, sets, stands, stateDir, textless, textsOf, waiting } from './questions.ts';
 import type { Answer, Ask, QuestionSet } from './questions.ts';
 import { recoverReview, reviewRunDirectory } from './review-recovery.ts';
-import { agreeWaits, openItems, putOffItems, seriousInReview } from './ui-loop.ts';
+import { LEAVE_GAP, agreeWaits, gapStop, openItems, putOffItems, seriousInReview } from './ui-loop.ts';
+import { GAP_LIMIT, gapCount, lookNow, looksOf, openGaps } from './gap-rounds.ts';
+import type { Look } from './gap-rounds.ts';
+import { plainFile as noApp } from './code-changes.ts';
 import { handChecksChanged, uatHow } from './uat.ts';
 import { relUnder, selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
@@ -413,6 +416,12 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       if (answers() !== heard) continue; // said meanwhile: written down before the next step, or the end. No question of a job is open here
+      // the rounds of mending a gap are used: one question, and no job before the answer
+      const spent = gapsSpent(step);
+      if (spent !== null) {
+        if (!(await owner(save(`job-gap-rounds-${sets(dir).filter((s) => s.step.startsWith(GAP_SET)).length + 1}`, [spent], [`${p}-VERIFICATION.md`])))) return 3;
+        continue;
+      }
       // before any end, and so before any merge: what the owner said is wrong with a point the foreman settled
       const back = openBack();
       if (back !== null) {
@@ -651,7 +660,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const no = recs.at(-1)?.refused ?? '';
       if (no !== '') ids += `\n\nThe questions of the last try were not taken, and the owner did not see them: ${no}`;
       const points = kind !== 'replan' ? [] : (now?.decided ?? []).map((d) => `- ${d.id}: ${didWords(d)} (the finding: ${notOwner(d.name)})`);
-      await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids + againWords(ran.filter((r) => r.step === step), again) + (kind === 'execute' ? buildWords(p, minutes('foreman_job_minutes', main, 150)) : '') + (kind === 'execute' && wave !== '' ? `\n\nOnly wave ${wave} is built now: /gsd-execute-phase ${n} --wave ${wave}. The plans after it wait for a mend: end when the plans of this wave have their SUMMARY.` : ''), ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity, parts } : undefined);
+      await job(kind, step, { holds: hold, decided: kind === 'replan' ? along(now?.decided ?? [], now?.decided ?? []) : {}, cmd: 'claude', args: [...claude(confGet(main, 'foreman_model'), kind === 'prepare' ? readSettings : settings), '--json-schema', JSON.stringify(brave ? BRAVE_FORM : FORM)], env, input: prompt(kind, told, check !== undefined && builds ? check.cmd : '', points) + ids + againWords(ran.filter((r) => r.step === step), again) + (kind === 'execute' ? buildWords(p, minutes('foreman_job_minutes', main, 150)) : '') + gapWords(kind) + (kind === 'execute' && wave !== '' ? `\n\nOnly wave ${wave} is built now: /gsd-execute-phase ${n} --wave ${wave}. The plans after it wait for a mend: end when the plans of this wave have their SUMMARY.` : ''), ...(check !== undefined && builds ? { check } : {}) }, '', about, findings, undefined, brave ? { review, severity, parts } : undefined);
     }
   }
 
@@ -1564,7 +1573,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     mkdirSync(jd, { mode: 0o700 });
     publish(`${jd}/before.json`, { ...(inGroups ? { steps: planSteps(top, p) } : {}), kind, step, done: builtPlans(pd, p).done, started: new Date().toISOString(), mark: mark(), about: aboutHash(pd), tree: treeState(top), refs: allRefs(top), owner: ownerFiles(top), kept: plansAndStamp(pd, p, kind), open: planOpen(pd, p).filter((x) => planFile(p, x.file)), ...(heldRows().length > 0 ? { holds: readFileSync(designFile, 'utf8') } : {}), ...(isFile(designFile) ? { design: hashOf(readFileSync(designFile, 'utf8')) } : {}), ...(said === undefined && !gsdt ? {} : { said: [...(said ?? []), ...(gsdt ? leftBefore() : [])] }), remote: far, run, handed, level: studyLevel(), agreed: builtPlans(pd, p).total === 0 && approvedSpec(), env: envFiles(top), ...(['study', 'draft', 'gap-review', 'approve'].includes(step) ? { past: pastOwner() } : {}), ...(findings === undefined ? {} : { findings }), ...(brave === undefined ? {} : { brave }), ...(back === undefined ? {} : { back }), ...(x.round === undefined ? {} : { round: x.round }), ...(Object.keys(x.decided ?? {}).length === 0 ? {} : { decided: x.decided }) } satisfies Before);
     say(`▶ ${kind}…`);
-    await startJob(jd, { ...x, id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, inGroups ? 40 : 30), graceMs: 10_000 });
+    await startJob(jd, { ...x, ...(kind === 'gaps' && built() ? { gaps: { p, before: gapLooks(false).looks, limit: gapLimit(), graceMs: GAP_GRACE } } : {}), id, step, top, pd, ...(only === '' ? {} : { about: only }), token, env: { ...x.env, [JOB_ENV]: id }, limitMs: minutes('foreman_job_minutes', main, 150), idleMs: minutes('foreman_silent_minutes', main, inGroups ? 40 : 30), graceMs: 10_000 });
     return finish(id, await waitJob(jd));
   }
 
@@ -1642,7 +1651,10 @@ async function runPhase(o: RunAsk): Promise<number> {
       if (put.length > 0 && openSet(dir, 'replan', aboutHash(pd)) === null) save('replan', put);
       asked = true;
     } else if (result === 'question' && asks.length > 0) {
-      saveAsks(id, was.kind, asks);
+      // its rounds are used: what it would ask goes into the one question about that (gapsSpent)
+      const fold = was.kind === 'gaps' && gapCount(gapLooks(true, id).looks, gapLimit()).stop !== '' ? asks.filter((q) => q.options.every((o) => o.records === undefined)) : [], rest = asks.filter((q) => !fold.includes(q));
+      if (fold.length > 0) publish(`${jd}/folded.json`, fold.map((q) => `${q.text} (${q.options.map((o) => o.label).join(' / ')})`));
+      if (rest.length > 0) saveAsks(id, was.kind, rest);
       asked = true;
     }
     const went = mark() !== was.mark && !(plan !== null && result === 'blocked'), goodRound = was.round !== undefined && result === 'moved_on' ? was.round.label : '', further = was.steps !== undefined && planSteps(top, p) > was.steps, moved = asked || went || goodRound !== '' || further;
@@ -1677,6 +1689,70 @@ async function runPhase(o: RunAsk): Promise<number> {
     say(`  ${was.kind}: ${result}, ${mins(rec.ms)}${end.how === 'ended' ? '' : ` (${end.how})`}${end.helpers > 0 ? `, ${end.helpers} helper(s) had to be ended` : ''}`);
     unresolved();
     return rec;
+  }
+
+  /** the owner's last answer about the rounds of a gap; null = none yet */
+  function gapWord(): { s: QuestionSet; a: Answer } | null {
+    return sets(dir).filter((s) => s.step.startsWith(GAP_SET)).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a === null ? [] : [{ s, a }]; }).at(-1) ?? null;
+  }
+  /** "one more round" is one */
+  function gapLimit(): number { return gapWord()?.a.choice === 1 ? 1 : GAP_LIMIT; }
+  /** The looks of the gaps jobs since that answer, one after the other: a job that was cut gives no new rounds, and a round that a gap plan
+      made is there as the first look of the next job. A gap that was closed is over: the next one is counted anew. `now` = with the
+      last of them, `upTo` = that job, whose record is not written yet. */
+  function gapLooks(now: boolean, upTo = ''): { looks: Look[]; jobs: string[] } {
+    const since = gapWord()?.a.at ?? '', ids = jobs().filter((j) => /^\d+-gaps$/.test(j) && (upTo === '' || j <= upTo) && (readJson<Before>(`${dir}/jobs/${j}/before.json`)?.started ?? '') > since);
+    let looks: Look[] = [], mine: string[] = [];
+    for (const [i, j] of ids.entries()) {
+      [looks, mine] = [[...looks, ...looksOf(`${dir}/jobs/${j}`)], [...mine, j]];
+      if ((i < ids.length - 1 || !now) && looks.at(-1)?.status !== 'gaps_found' && gapCount(looks, gapLimit()).stop === '') [looks, mine] = [[], []];
+    }
+    return { looks, jobs: mine };
+  }
+  /** The question when the rounds of mending a gap are used; null = they are not. Also what gapStop (src/ui-loop.ts) says of the rounds
+      before the foreman, so that no job runs only to ask it. */
+  function gapsSpent(step: string): Ask | null {
+    if (!built()) return null;
+    const report = `${pd}/${p}-VERIFICATION.md`, { looks, jobs: mine } = gapLooks(true), here = step === 'gaps' ? lookNow(top, pd, p) : null, word = gapWord();
+    // somebody checked it again since, by hand or in another step: what those jobs saw last is over
+    if (here === null && looks.length > 0 && lookNow(top, pd, p)?.report !== looks.at(-1)?.report) return null;
+    const over = looks.at(-1)?.status !== 'gaps_found' && gapCount(looks, gapLimit()).stop === ''; // closed: what is open now is a new one
+    const count = gapCount(here === null ? looks : over ? [] : [...looks, here], gapLimit());
+    const byPlans = step === 'gaps' && count.stop === '' && !(word !== null && goesOn(dir, word.s)) && gapStop(top, pd, p, n) !== '';
+    if (count.stop === '' && !byPlans) return null;
+    const second = count.stop === 'mend', rounds = byPlans ? Math.max(GAP_LIMIT, count.rounds) : count.rounds, times = `${rounds} ${rounds === 1 ? 'round' : 'rounds'} of mending`;
+    const one = (x: string): string => notOwner(x).replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 300), some = (xs: string[], max = 10): string => `${xs.slice(0, max).map((x) => `\n  - ${x}`).join('')}${xs.length > max ? `\n  … and ${xs.length - max} more` : ''}`;
+    const from = mine.length === 0 ? '' : (readJson<Before>(`${dir}/jobs/${mine[0]}/before.json`)?.refs[`refs/heads/${branch}`] ?? '');
+    const mended = from === '' ? [] : chomp(git(top, ['log', '--reverse', '--no-merges', '--format=%s', `${from}..HEAD`, '--', '.', ':(exclude).planning']).stdout).split('\n').filter((x) => x !== '').map(one);
+    const text = isFile(report) ? readFileSync(report, 'utf8') : '', open = openGaps(text).map(one), said = mine.length === 0 ? '' : one(records().findLast((r) => mine.includes(r.id))?.said ?? '');
+    const left = git(top, ['status', '--porcelain', '-z', '--no-renames']).stdout.split('\0').filter((x) => x !== '').map((x) => x.slice(3));
+    const folded = mine.flatMap((j) => readJson<string[]>(`${dir}/jobs/${j}/folded.json`) ?? []).map(one);
+    const at = second ? looks.findIndex((_x, i) => gapCount(looks.slice(0, i + 1), gapLimit()).rounds >= gapLimit()) : -1, since = second ? changedSince(from, looks[at]) : [];
+    const what = second ? `The check of phase ${n} after ${times} found no gap. But the job went on and changed the app once more, and nobody checked that.\nChanged after that check: ${since.length === 0 ? 'the app' : since.slice(0, 10).join(', ')}${since.length > 10 ? ` and ${since.length - 10} more` : ''}`
+      : `The check of phase ${n} still finds a gap after ${times}. Each mend can open the next small hole, so you decide.`;
+    return {
+      text: `${what}${mended.length === 0 ? '' : `\nMended:${some(mended)}`}${second ? '' : `\nStill open:${open.length > 0 ? some(open) : ` ${p}-VERIFICATION.md says it`}`}${said === '' ? '' : `\nThe job's last words: ${said}`}\nNot committed: ${left.length === 0 ? 'nothing' : `${left.slice(0, 10).join(', ')}${left.length > 10 ? ` and ${left.length - 10} more` : ''}. It stays there as it is`}${folded.length === 0 ? '' : `\nThe job asks too (answer in your words):${some(folded)}`}`,
+      options: [{ label: 'One more round', effect: second ? 'that change is checked, and a gap it makes is mended once more' : 'the gap is mended and checked once more; if it is still there, you are asked again' },
+        { label: 'Leave it out of this phase', effect: second ? 'that last change is taken out again, and what it was for becomes a to-do' : 'your decision is written into the plan, a to-do is saved, and the phase is checked again' }],
+      recommended: 1,
+    };
+  }
+  /** the files of the app that are others now than at that look */
+  function changedSince(from: string, at: Look | undefined): string[] {
+    const files = from === '' || at === undefined ? [] : chomp(git(top, ['log', '--name-only', '--format=', `--since=${at.at}`, `${from}..HEAD`, '--', '.', ':(exclude).planning']).stdout).split('\n');
+    const open = git(top, ['status', '--porcelain', '-z', '--no-renames', '--', '.', ':(exclude).planning']).stdout.split('\0').map((x) => x.slice(3));
+    return [...new Set([...files, ...open])].filter((x) => x !== '' && !noApp(x)).sort();
+  }
+  /** what a job that mends a gap is told of the rounds, and the next job of "leave it out" */
+  function gapWords(kind: string): string {
+    if (!built()) return '';
+    const word = gapWord(), out = word?.a.choice === 2 && goesOn(dir, word.s), second = /found no gap\. But the job went on/.test(word?.s.questions[0]?.text ?? '');
+    const first = word === null || !(existsSync(`${dir}/taken`) ? readdirSync(`${dir}/taken`) : []).some((x) => x.startsWith(`${word.s.id}@`));
+    if (out && second) return first ? '\n\nThe owner wants the last change of the app taken out again (their answer to the question about the rounds is above, with its files). Do that first, save what it was for as a to-do, commit, then do this step.' : '';
+    if (kind !== 'gaps') return '';
+    if (out) return `\n\nThe owner leaves this gap out of the phase. So mend nothing: ${LEAVE_GAP}. Nobody edits the report's status.`;
+    const used = gapCount(gapLooks(false).looks, gapLimit()).rounds, last = gapLimit();
+    return `\n\nA round is: mend the gap, then check again, with a new ${p}-VERIFICATION.md each time. ${last === 1 ? 'The owner gave one more round. After this round' : `There are ${last} rounds for a gap, over all jobs${used === 0 ? '' : `, and ${used} of them ${used === 1 ? 'is' : 'are'} used`}. After round ${last}`} mend nothing more, whatever the check says: a small hole that it still finds is a gap of the report (status: gaps_found) or a to-do, never one more mend. Commit what is whole, leave what is half done where it is and name its files, and end with result "moved_on": say in plain words what a person still loses. Do not ask for one more round: the foreman does that. A job that goes on is ended after ${GAP_GRACE / 60_000} minutes.`;
   }
 
   /** "One more round of mending?" beside the findings it would mend: when the owner left each of them as it is, there is nothing to ask. */
@@ -1917,6 +1993,10 @@ async function runPhase(o: RunAsk): Promise<number> {
   }
 }
 
+/** the questions about the rounds of a gap: src/gap-rounds.ts */
+const GAP_SET = 'job-gap-rounds-';
+/** for a job that goes on after its last round: to commit, or to name what is half done */
+const GAP_GRACE = 5 * 60_000;
 /** where the second part of the joined question starts */
 const PART2 = '\n\n2. ';
 const LEVEL_WORDS: Record<Level, string> = {

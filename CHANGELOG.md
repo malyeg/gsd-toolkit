@@ -7,6 +7,12 @@ optional). Up to 0.10.x each release is a GitHub release `vX.Y.Z` with `gsd-tool
 `SHA256SUMS`. Install or update: see the README. The section for a version
 becomes its release notes.
 
+## Next
+
+- `gsdt-foreman`: mending a gap has two rounds, also inside one job. Before, only new gap plans counted, and one job could mend and check again until its time was over.
+  After the second round you get one question: what was mended, what is still open, what is not committed, and whether there is one more round or the gap is left out.
+  A job that goes on all the same is ended after five minutes; nothing it left is thrown away or committed.
+
 ## 0.50.0
 
 **Not proven yet.** The new late steps have not run in a real phase, and no whole phase in groups has run through the foreman. `gsdt-foreman` is still for a

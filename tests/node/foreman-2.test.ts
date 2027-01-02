@@ -1502,20 +1502,109 @@ it('two gap rounds are used: the owner is asked, and "one more round" goes on to
   commit('folded');
   const conf = `${w.root}/main/.gsd.conf`;
   writeFileSync(conf, readFileSync(conf, 'utf8').replace('foreman_until = execute\n', ''));
-  // each build finds a gap, each gap gets a plan as gsd-core's template writes it; when gsdt-flow-next says stop, the job asks the owner
+  // each build finds a gap, each gap gets a plan as gsd-core's template writes it
   const n = "const all=fs.readdirSync(pd).filter(x=>/-PLAN/.test(x)).length,id='01-0'+(all+1);";
   w.ways({
-    gaps: `${w.does('gap', `${n}const next=require('child_process').spawnSync(process.execPath,[${JSON.stringify(`${PKG}/src/launch.mjs`)},'flow-next','1'],{encoding:'utf8'}).stdout;if(/^stop=.*gap rounds are used/m.test(next)&&!/answer: One more round/.test(ask))q({text:'One more round?',options:[{label:'One more round',effect:'planned and built'},{label:'Leave it out',effect:'a to-do'}],recommended:1});else{fs.writeFileSync(pd+id+'-PLAN.md','---\\nphase: 01\\nplan: 0'+(all+1)+'\\ngap_closure: true     # Flag for tracking\\n---\\n# gap\\n');git('add .');git('commit -qm gap')}`)}!`,
+    gaps: `${w.does('gap', `${n}fs.writeFileSync(pd+id+'-PLAN.md','---\\nphase: 01\\nplan: 0'+(all+1)+'\\ngap_closure: true     # Flag for tracking\\n---\\n# gap\\n');git('add .');git('commit -qm gap')`)}!`,
     execute: `${w.does('built', "const all=fs.readdirSync(pd).filter(x=>/-PLAN/.test(x)).length;fs.writeFileSync(pd+'01-0'+all+'-SUMMARY.md','---\\nphase: 01\\nplan: 0'+all+'\\n---\\ndone\\n');fs.writeFileSync(pd+'01-VERIFICATION.md','---\\nstatus: '+(all>3?'passed':'gaps_found')+'\\n---\\n'+all+'\\n');fs.writeFileSync('round.txt',String(all));git('add .');git('commit -qm round');fs.writeFileSync('round.txt',all+'x')")}!`,
   });
   const one = await w.run('1', '--no-wait'), part = (): string[] => kinds(w).filter((k) => ['gaps', 'prepare', 'execute'].includes(k));
-  assert.match(one.out, /One more round\?/, one.out + one.err);
-  assert.deepEqual(part(), ['execute', 'gaps', 'execute', 'gaps', 'execute', 'gaps'], 'two rounds, then the owner');
-  assert.match(w.calls().at(-1)?.ask ?? '', /gsdt-foreman job: gaps/);
+  assert.match(one.out, /after 2 rounds of mending[\s\S]*1\. One more round[\s\S]*2\. Leave it out/, one.out + one.err);
+  assert.equal(allIds(one.out).length, 1, 'one question');
+  assert.deepEqual(part(), ['execute', 'gaps', 'execute', 'gaps', 'execute'], 'two rounds, then the owner; no job only to ask');
   await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
   const two = await w.run('1', '--no-wait');
-  assert.deepEqual(part().slice(6), ['gaps', 'execute'], two.out + two.err);
+  assert.deepEqual(part().slice(5), ['gaps', 'execute'], two.out + two.err);
   assert.equal(existsSync(`${pd}/01-04-SUMMARY.md`), true);
+});
+
+/** a built phase whose check found a gap; the gaps job mends by itself, without a plan: `js` per call, `k` = which call it is */
+function gapPhase(w: World, js: string): { pd: string; gaps: () => string[] } {
+  const pd = `${w.wt}/.planning/phases/01-x`, put = (f: string, x: string): void => writeFileSync(`${pd}/${f}`, x), commit = (m: string): void => { w.git(w.wt, 'add', '.'); w.git(w.wt, 'commit', '-qm', m); };
+  put('01-REVIEWS.md', '# Review\n\n## Codex Review\n\n- HIGH: no test for zero, and that is long enough to be a review of its own\n');
+  commit('review');
+  put('01-01-PLAN.md', `${w.plan()}\nfolded in\n`);
+  commit('folded');
+  put('01-01-SUMMARY.md', '---\nphase: 01\nplan: 01\n---\ndone\n');
+  writeFileSync(`${w.wt}/app.js`, '0\n');
+  put('01-VERIFICATION.md', GAP('0'));
+  commit('built');
+  const conf = `${w.root}/main/.gsd.conf`;
+  writeFileSync(conf, readFileSync(conf, 'utf8').replace('foreman_until = execute\n', ''));
+  w.ways({ gaps: `${w.does('mends', `const V=pd+'01-VERIFICATION.md',say=(s,x)=>fs.writeFileSync(V,'---\\nstatus: '+s+'\\ngaps:\\n  - truth: "Save waits"\\n    reason: "'+x+'"\\n---\\n'+x+'\\n'),round=(x,s='gaps_found')=>{fs.writeFileSync('app.js',x+'\\n');git('add .');git('commit -qm "fix(01): mend '+x+'"');say(s,x);git('add .');git('commit -qm "docs(01): verify '+x+'"');execSync('sleep 4')};${js}`)}!` });
+  return { pd, gaps: () => w.calls().filter((c) => c.kind === 'gaps').map((c) => c.ask) };
+}
+const GAP = (x: string): string => `---\nstatus: gaps_found\ngaps:\n  - truth: "Save waits"\n    reason: "${x}"\n---\n${x}\n`;
+
+it('a gaps job mends twice by itself and the check still finds a gap: the owner reads what was mended, what is open and what is not committed', async (w) => {
+  const { gaps } = gapPhase(w, "if(!/answer: One more round/.test(ask)){round('1');round('2');fs.writeFileSync('half.js','half')}else{round('3','passed')}");
+  const r = await w.run('1', '--no-wait');
+  assert.equal(r.rc, 3, r.out + r.err);
+  assert.match(gaps()[0] ?? '', /After round 2[\s\S]*mend nothing more/, 'the rule is told at the start');
+  assert.match(r.out, /after 2 rounds of mending[\s\S]*Mended:[\s\S]*fix\(01\): mend 1[\s\S]*fix\(01\): mend 2[\s\S]*Still open:[\s\S]*Save waits: 2[\s\S]*Not committed: half\.js/);
+  assert.match(r.out, /1\. One more round \(recommended\)[\s\S]*2\. Leave it out of this phase/);
+  assert.equal(allIds(r.out).length, 1);
+  assert.equal(gaps().length, 1);
+  await w.run('1', '--no-wait');
+  assert.equal(gaps().length, 1, 'no job before the answer');
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '1');
+  const two = await w.run('1', '--no-wait');
+  assert.equal(gaps().length, 2, two.out + two.err);
+  assert.match(gaps()[1] ?? '', /After this round[\s\S]*mend nothing more/, 'one more round is one');
+  assert.doesNotMatch(two.out, /rounds? of mending/);
+});
+
+it('rounds count over several gaps jobs: a job that was cut gives no new ones; "leave it out" goes to the job with its rules', async (w) => {
+  const { gaps } = gapPhase(w, "if(/answer: Leave it out/.test(ask)){say('passed','left');git('commit -qam left')}else round(String(fs.readFileSync('app.js','utf8').trim()*1+1))");
+  const r = await w.run('1', '--no-wait');
+  assert.equal(gaps().length, 2, r.out + r.err);
+  assert.match(r.out, /after 2 rounds of mending/);
+  await w.run('answer', ID.exec(r.out)?.[1] ?? '', '2');
+  await w.run('1', '--no-wait');
+  assert.match(gaps()[2] ?? '', /write the owner's decision into the promise of the plan that made it, save a to-do/);
+});
+
+it('a gap that closes in round 2 is asked about by nobody; a third mend after that is, and the question claims no open gap', async (w) => {
+  const { gaps } = gapPhase(w, "round('1');round('2','passed')");
+  const r = await w.run('1', '--no-wait');
+  assert.equal(gaps().length, 1, r.out + r.err);
+  assert.doesNotMatch(r.out, /rounds? of mending/);
+});
+
+it('a job that asks for one more round itself: its question goes into the one of the foreman, a yes of the owner stays a question of its own', async (w) => {
+  gapPhase(w, "round('1');round('2');q({text:'Shall I mend the last hole?',options:[{label:'Mend it',effect:'mended'},{label:'Do not',effect:'stays'}],recommended:1})");
+  const r = await w.run('1', '--no-wait');
+  assert.equal(allIds(r.out).length, 1, r.out + r.err);
+  assert.match(r.out, /after 2 rounds of mending[\s\S]*The job asks too[\s\S]*Shall I mend the last hole\? \(Mend it \/ Do not\)[\s\S]*1\. One more round/);
+});
+
+it('the rounds are used, and somebody mended the gap by hand since: nobody is asked', async (w) => {
+  const { pd, gaps } = gapPhase(w, "round('1');round('2')");
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /after 2 rounds of mending/, r.out + r.err);
+  writeFileSync(`${pd}/01-VERIFICATION.md`, '---\nstatus: passed\n---\nby hand\n');
+  byHand(w, 'app.js', 'by hand\n');
+  const two = await w.run('1', '--no-wait');
+  assert.doesNotMatch(two.out, /rounds? of mending/, two.out + two.err);
+  assert.equal(gaps().length, 1);
+});
+
+it('a gap that was closed is over: a new one later has its own two rounds', async (w) => {
+  const { pd, gaps } = gapPhase(w, "const k=fs.readFileSync('app.js','utf8').trim();if(k==='0')round('1','passed');else if(k==='late')round('5');else round('6','passed')");
+  await w.run('1', '--no-wait');
+  assert.equal(gaps().length, 1);
+  writeFileSync(`${pd}/01-VERIFICATION.md`, GAP('late'));
+  byHand(w, 'app.js', 'late\n');
+  const r = await w.run('1', '--no-wait');
+  assert.equal(gaps().length, 3, r.out + r.err);
+  assert.doesNotMatch(r.out, /rounds? of mending/);
+});
+
+it('a third mend after a check that passed: the question says that it passed, and what changed since', async (w) => {
+  gapPhase(w, "round('1');round('2','passed');fs.writeFileSync('app.js','3\\n');git('commit -qam three')");
+  const r = await w.run('1', '--no-wait');
+  assert.match(r.out, /after 2 rounds of mending[^\n]*found no gap[\s\S]*Changed after that check: app\.js/, r.out + r.err);
+  assert.doesNotMatch(r.out, /Still open:/);
 });
 
 for (const hand of [false, true]) it(`a gap plan that the owner test wrote does not open the plan review again (${hand ? 'folded in by hand' : 'answered here'})`, async (w) => {

@@ -252,6 +252,8 @@ finding of a review came from a memory lost in a squeeze.
   when a file is too long. The size of planning files went to number 2. Branch `task/guard-plan-1219` (local, not pushed).
 - The tech stack step in the foreman.
 - The last look before the build: the steps of an `--add` that were kept after a stop are paid again when `--as-is` stood beside it.
+- The limit of two rounds for a gap holds for the jobs of `gaps` only. A `verifier` or a mending job that mends and checks again by itself is not counted;
+  it was not seen in a run.
 - The last look before the build: when the head of `<P>-LAST-LOOK.md` is damaged and a question is open, two messages contradict each
   other ("answer L1" and "asks nothing about L1").
 - Measure real phases: where time, money and the owner's minutes go. The first
