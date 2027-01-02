@@ -1,6 +1,11 @@
 // src/builder-count.ts: what a builder read, and whether its build was THIN at all (docs/thin-builder-test.md)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { countBuild } from '../../src/builder-count.ts';
 
 type Any = Record<string, unknown>;
@@ -20,7 +25,7 @@ const thin = (more: Any[] = []): Any[] => [order('Execute plan 10'.padEnd(5000))
 test('a THIN build: our builder, a short order, and the sheet read before the first file', () => {
   const r = countBuild(thin(), 'gsdt-builder');
   assert.equal(r.thin, true, r.why);
-  assert.deepEqual([r.order, r.before, r.papers, r.papersAfter, r.cut, r.cutBefore, r.minutesToFirst], [5000, 300 + SHEET.length + 500 + 70, 1000, 0, 0, 0, 1]);
+  assert.deepEqual([r.order, r.before, r.papers, r.papersRead, r.cut, r.cutBefore, r.minutesToFirst], [5000, 300 + SHEET.length + 500 + 70, 1000, 0, 0, 0, 1]);
   assert.equal(r.weighted, 10 + 10 + 50 + 10);
 });
 
@@ -35,16 +40,80 @@ test('what is no THIN build, each with its reason', () => {
   assert.match(why([order('x')]), /wrote no file/);
 });
 
-test('papers and rules opened after the sheet are counted by letters and named, by Read and by the shell; the own plan and SUMMARY are none', () => {
-  const r = countBuild(thin([...use('Read', { file_path: `${P}11-SPEC.md` }, 'x'.repeat(400), 5), ...use('Bash', { command: 'sed -n 1,9p .planning/phases/11-x/11-UI-SPEC.md' }, 'x'.repeat(50), 6),
-    ...use('Read', { file_path: `${P}11-10-PLAN.md` }, 'x'.repeat(99), 7), ...use('Read', { file_path: `${P}11-10-SUMMARY.md` }, 'x'.repeat(99), 7), ...use('Read', { file_path: '/h/.claude/gsd-core/references/tdd.md' }, 'x'.repeat(30), 8)]), 'gsdt-builder');
-  assert.equal(r.papersAfter, 450);
-  const ev = thin(), early = countBuild([ev[0] as object, ...use('Read', { file_path: `${P}11-SPEC.md` }, 'x'.repeat(400), 1), ...ev.slice(1)], 'gsdt-builder');
-  assert.equal(early.papersAfter, 0, 'read before the sheet: in "before", not in "after"');
-  assert.equal(r.rulesAfter, 30);
-  assert.deepEqual(r.opened, [{ path: '11-SPEC.md', letters: 400 }, { path: '11-UI-SPEC.md', letters: 50 }, { path: 'tdd.md', letters: 30 }]);
-  assert.equal(r.half, false);
-  assert.equal(countBuild(thin(use('Read', { file_path: `${P}11-SPEC.md` }, 'x'.repeat(501), 5)), 'gsdt-builder').half, true);
+const PART5 = '# Sheet of plan 11-10\n\n- .planning/phases/11-x/11-SPEC.md (400 letters): A, B\n- .planning/phases/11-x/11-UI-SPEC.md (500 letters): C\n- .planning/phases/11-x/11-01-SUMMARY.md (100 letters): D\n';
+const real = (before: Any[], after: Any[]): Any[] => [order('Execute plan 10. Read .planning/phases/11-x/11-10-PLAN.md'), ...before, ...use('Bash', { command: 'gsdt-sheet 11-10' }, SHEET, 2),
+  ...use('Read', { file_path: '/m/.git/worktrees/a/gsdt-sheets/11-10.md' }, PART5.split('\n').map((l, i) => `${i + 1}\t${l}`).join('\n'), 3), ...after, ...use('Write', { file_path: '/w/server/b.ts' }, 'ok', 60)];
+const of = (before: Any[], after: Any[] = []): ReturnType<typeof countBuild> => countBuild(real(before, after), 'gsdt-builder');
+const sh = (command: string, letters: number): Any[] => use('Bash', { command }, 'x'.repeat(letters), 5);
+
+test('papers are counted over the whole session, against the very list that the sheet stands in for', () => {
+  // before the sheet too, and SUMMARYs: they are in the number that gsdt-sheet says
+  const r = of(use('Read', { file_path: `${P}11-SPEC.md` }, 'x'.repeat(400), 1), use('Read', { file_path: `${P}11-01-SUMMARY.md` }, 'x'.repeat(100), 5));
+  assert.deepEqual([r.papers, r.papersRead, r.half], [1000, 500, false]);
+  assert.deepEqual(r.opened, [{ path: '11-SPEC.md', letters: 400 }, { path: '11-01-SUMMARY.md', letters: 100 }]);
+  assert.equal(of([], [...sh('cat .planning/phases/11-x/11-UI-SPEC.md', 500), ...sh('sed -n 1,2p .planning/phases/11-x/11-SPEC.md', 1)]).half, true);
+  // the own plan and SUMMARY are none of them; a paper that the plan does not list is told apart
+  const o = of([], [...use('Read', { file_path: `${P}11-10-PLAN.md` }, 'x'.repeat(99)), ...use('Read', { file_path: `${P}11-10-SUMMARY.md` }, 'x'.repeat(98)), ...use('Read', { file_path: '/w/.planning/ROADMAP.md' }, 'x'.repeat(97))]);
+  assert.deepEqual([o.papersRead, o.others, o.opened], [0, 97, [{ path: 'ROADMAP.md', letters: 97 }]]);
+});
+
+test('a paper is found wherever its name stands in a command: after cd, as the second file, in a loop, in braces, by a star, in a search', () => {
+  const read = (c: string, n: number): number => of([], sh(c, n)).papersRead;
+  assert.equal(read('cd /w/.planning/phases/11-x && cat 11-SPEC.md', 400), 400);
+  // the plan and two papers in one answer: no more than these two have
+  assert.equal(read('cat .planning/phases/11-x/11-10-PLAN.md .planning/phases/11-x/11-SPEC.md .planning/phases/11-x/11-UI-SPEC.md', 5000), 900);
+  assert.equal(read('cd .planning/phases/11-x; for f in 11-SPEC 11-UI-SPEC; do cat $f.md; done', 900), 900);
+  assert.equal(read('cat .planning/phases/11-x/11-{SPEC,UI-SPEC}.md', 900), 900);
+  assert.equal(read('cat .planning/phases/11-x/*-SUMMARY.md', 100), 100);
+  assert.equal(read('cat .planning/phases/11-x/*.md', 1000), 1000);
+  assert.equal(read('grep -rn "price" .planning/phases/11-x', 70), 70);
+  assert.equal(of([], use('Grep', { pattern: 'price', path: '/w/.planning' }, 'x'.repeat(70))).papersRead, 70);
+  assert.equal(of([], use('Grep', { pattern: 'x', path: '/w/.planning/phases/11-x', glob: '11-SPEC.md' }, 'x'.repeat(60))).opened[0]?.path, '11-SPEC.md');
+  // these read none
+  for (const c of ['npm test', 'git log --oneline -- .planning', 'ls .planning/phases/11-x', 'cat server/a.ts', 'cat 11-SPEC.mdx']) assert.equal(read(c, 300), 0, c);
+});
+
+test('a sheet that is printed by the same command that makes it is read too', () => {
+  const r = countBuild([order('x'), ...use('Bash', { command: 'f=$(gsdt-sheet 11-10 | sed -n "s/^Sheet: //p"); cat "$f"; gsdt-sheet 11-10' }, PART5 + SHEET), ...sh('cat 11-SPEC.md', 400), ...use('Write', { file_path: '/w/server/b.ts' }, 'ok', 60)], 'gsdt-builder');
+  assert.deepEqual([r.thin, r.papersRead], [true, 400], r.why);
+});
+
+test('rules of gsd-core: counted over the whole session; a few are fine, the long files are no THIN build', () => {
+  const few = of(use('Read', { file_path: '/h/.claude/gsd-core/references/tdd.md' }, 'x'.repeat(20_000), 1), sh("sed -n '/<a>/,/<.a>/p' ~/.claude/agents/gsd-executor.md", 10_000));
+  assert.deepEqual([few.rulesRead, few.thin], [30_000, true], few.why);
+  const many = of(sh('cd ~/.claude/gsd-core && cat workflows/execute-plan.md', 30_001));
+  assert.equal(many.thin, false);
+  assert.match(many.why, /it read 30001 letters of gsd-core's rules/);
+  // a rule and a paper in one answer
+  const both = of([], sh('cat ~/.claude/gsd-core/templates/summary.md .planning/phases/11-x/11-SPEC.md', 1400));
+  assert.deepEqual([both.papersRead, both.rulesRead], [400, 1000]);
+  assert.equal(of([], sh('node ~/.claude/gsd-core/bin/gsd-tools.cjs query x', 500)).rulesRead, 0);
+});
+
+test('a file that the order points to is part of the order; a long one is a pasted order, for FULL too', () => {
+  const run = (n: number, type = 'gsdt-builder'): ReturnType<typeof countBuild> => { const ev = real(use('Read', { file_path: '/tmp/x/brief-02.md' }, 'x'.repeat(n), 1), []); (ev[0] as { message: Any }).message.content = 'Plan 10. First read /tmp/x/brief-02.md and follow it. Read .planning/phases/11-x/11-10-PLAN.md, CLAUDE.md.'; return countBuild(ev, type); };
+  const r = run(40_000);
+  assert.deepEqual([r.thin, r.pasted, r.brief], [false, true, 40_000]);
+  assert.match(r.why, /its order has \d+ letters, 40000 of them in a file that it points to/);
+  assert.deepEqual([run(500).thin, run(500).pasted], [true, false]);
+  assert.equal(run(40_000, 'gsd-executor').pasted, true);
+  assert.equal(of(use('Read', { file_path: '/w/CLAUDE.md' }, 'x'.repeat(40_000), 1)).brief, 0);
+});
+
+test('tools/builder-count.ts: names the builder and its model, and says when a build is void', () => {
+  const d = mkdtempSync(path.join(os.tmpdir(), 'count-')), put = (name: string, type: string, ev: Any[]): void => {
+    writeFileSync(path.join(d, `agent-${name}.jsonl`), ev.map((e) => JSON.stringify(e)).join('\n'));
+    writeFileSync(path.join(d, `agent-${name}.meta.json`), JSON.stringify({ agentType: type, description: name, model: 'sonnet' }));
+  };
+  put('one', 'gsdt-builder', real([], []));
+  put('two', 'gsd-executor', [order('x'.repeat(40_000)), ...use('Write', { file_path: '/w/a.ts' }, 'ok', 9)]);
+  put('reader', 'gsd-verifier', [order('x')]);
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../../tools/builder-count.ts', import.meta.url)), d], { encoding: 'utf8' }).stdout;
+  assert.match(out, /^one \(gsdt-builder, sonnet = claude-x\): THIN$/m);
+  assert.match(out, /^two \(gsd-executor, sonnet = claude-x\): not THIN: gsd-executor built it$/m);
+  assert.equal(out.match(/PASTED ORDER/g)?.length, 1);
+  assert.doesNotMatch(out, /reader/);
+  rmSync(d, { recursive: true, force: true });
 });
 
 test('a session that was cut: how often, and how often before the first file; a file of .planning is no first file', () => {
