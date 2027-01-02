@@ -1734,6 +1734,20 @@ test('decide: no building without the owner answer to this review, whatever the 
   assert.equal(decide(facts({ answered: false, review: '' })).do, 'stop', 'no review at all');
 });
 
+test('triesOf: the late steps of one phase with two late reviews, a round, a no and its round are no circle', () => {
+  let t = 10;
+  const run = (...x: [step: string, kind: string, code?: boolean][]) => x.map(([step, kind, code]) => ({ step, kind, moved: true, started: `2027-01-01T00:${t++}`, code: code === true }));
+  const round = [['ui-check', 'ui'], ['ui-look', 'ui'], ['ux-audit', 'ux'], ['acceptance', 'acceptance']] as [string, string][];
+  const again: [string, string, boolean?][] = [['code-review', 'code'], ['code-review', 'code', true], ['secure', 'secure']]; // the review, its fixes, security
+  const before = run(...round, ['verify-work', 'uat'], ['code-review', 'code'], ['code-review', 'code', true], ['validate', 'validate'], ['secure', 'secure', true], ...again, ...again, ...round);
+  const no = `2027-01-01T00:${t++}`, after = run(['ui-approve', 'mend', true], ...again, ...again, ...round);
+  for (const step of ['code-review', 'secure', 'acceptance']) {
+    assert.equal(triesOf(before, step, '', '').loop, '', `before the no, ${step}`);
+    const r = triesOf([...before, ...after], step, '', no);
+    assert.deepEqual([r.loop, r.tries < LIMITS.same], ['', true], `after the no, ${step}`);
+  }
+});
+
 test('triesOf: a step that moved the phase on begins anew; only tries one after the other count, and so does one step that sends the work to the other and back', () => {
   let at = 0;
   const j = (kind: string, moved = true, o = {}): { kind: string; step: string; moved: boolean; started: string } => ({ kind, step: kind, moved, started: String(++at).padStart(3, '0'), ...o });
