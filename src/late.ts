@@ -51,8 +51,8 @@ export function lateReviews(main: string, checkout: string, pd: string, p: strin
 /** <P>-REVIEW-FIX.md holds the fixes of an older review: a late one came after it, and what that one found is open. */
 export function fixesOlder(checkout: string, pd: string, p: string): boolean {
   const review = `${pd}/${p}-REVIEW.md`, security = `${pd}/${p}-SECURITY.md`, at = (f: string, key: string): number => Date.parse(uiFm(f, key));
-  if (!isFile(security) || !(at(review, 'reviewed') > at(`${pd}/${p}-REVIEW-FIX.md`, 'fixed_at'))) return false;
+  if (!(at(review, 'reviewed') > at(`${pd}/${p}-REVIEW-FIX.md`, 'fixed_at'))) return false;
   // by git's order, not by the time: two commits can have one second
   const r = savedBy(checkout, review), s = savedBy(checkout, security);
-  return s !== '' && (r === '' || (r !== s && git(checkout, ['merge-base', '--is-ancestor', s, r]).status === 0));
+  return s !== '' && r !== '' && r !== s && git(checkout, ['merge-base', '--is-ancestor', s, r]).status === 0;
 }

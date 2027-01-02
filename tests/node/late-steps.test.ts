@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { lateScreens } from '../../src/late.ts';
 import { uiFinishGate, uiGate, uiInputsState } from '../../src/ui.ts';
 import { git, gsdt, tmp, touch, vals, write } from './g1-helpers.ts';
 import { uiFixAccept, uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
@@ -95,6 +96,12 @@ test('what does not wait: a check that failed, an open look, a changed layout, c
   p.look(); old('code');
   write(p.f('UAT'), '---\nstatus: complete\n---\nwalked again\n'); p.save();
   assert.equal(step(p.wt), 'validate', 'only code');
+  assert.equal(lateScreens(p.wt, p.pd, '05'), true);
+  p.look();
+  assert.equal(lateScreens(p.wt, p.pd, '05'), false, 'a check that is current waits for nothing');
+  write(p.f('LAYOUT'), 'design-review: required\nuser: staff\nsketch: skip x\npages: /\ntasks: none owner agreed\n'); p.look(); old('audit');
+  assert.equal(lateScreens(p.wt, p.pd, '05'), false, 'a live audit that is missing');
+  write(p.f('LAYOUT'), 'user: staff\nsketch: skip x\npages: /\ntasks: none owner agreed\n');
   rmSync(p.f('UI-CHECK')); p.save();
   assert.equal(step(p.wt), 'ui-check', 'no check');
 });
@@ -127,7 +134,7 @@ test('code changed after secure is reviewed again, only its files, before the ne
   write(p.f('REVIEW'), '---\nstatus: clean\nreviewed: 2027-01-02T10:00:00Z\n---\nthe change is fine\n'); p.save('reviewed again');
   o = next(p.wt);
   assert.equal(vals(o, 'step')[0], 'secure', o);
-  assert.match(vals(o, 'note')[0] ?? '', /app\.js/);
+  assert.match(vals(o, 'note')[0] ?? '', /look only at app\.js and say/, 'not the tests');
   write(p.f('SECURITY'), '---\nthreats_open: 0\n---\nfine, also app.js\n'); p.save('secured again');
   assert.equal(step(p.wt), 'ui-check', 'then one round');
   p.look(); p.save('the round');
@@ -142,6 +149,52 @@ test('what a late review finds is mended although an older list of fixes is ther
   write(path.join(p.wt, 'app.js'), '3\n'); p.save('a mend after secure');
   write(p.f('REVIEW'), '---\nstatus: issues_found\nreviewed: 2027-01-02T10:00:00Z\n---\nCR-01 a new one\n'); p.save('reviewed again');
   assert.deepEqual([step(p.wt), vals(next(p.wt), 'run')[0]], ['code-review', '/gsd-code-review 5 --fix']);
+  write(p.f('REVIEW-FIX'), '---\nfixed_at: 2027-01-02T11:00:00Z\n---\nfixed too\n'); p.save('its fixes');
+  assert.equal(step(p.wt), 'secure', 'mended: on to security');
+});
+
+test('the first pass stays as it was: a review newer than its list of fixes, before secure, asks for nothing new', () => {
+  const p = phase('firstpass');
+  write(p.f('REVIEW-FIX'), '---\nfixed_at: 2027-01-01T10:00:00Z\n---\nfixed\n'); p.save('fix');
+  write(p.f('REVIEW'), '---\nstatus: issues_found\nreviewed: 2027-01-01T11:00:00Z\n---\nCR-01\n'); p.save('a second review');
+  late(p);
+  assert.equal(step(p.wt), 'ui-approve');
+});
+
+test('a report of security that is not committed yet, or is gone: no late review before it is there', () => {
+  const p = phase('loose');
+  write(path.join(p.wt, 'app.js'), '2\n'); write(p.f('VALIDATION'), VALIDATION); p.save('mend');
+  write(p.f('SECURITY'), '---\nthreats_open: 0\n---\nfine\n');
+  assert.equal(step(p.wt), 'ui-check', 'git does not know yet what it saw');
+  p.save('secured');
+  assert.equal(step(p.wt), 'code-review', 'now it does');
+  rmSync(p.f('SECURITY')); p.save('taken out');
+  const steps = all(p.wt);
+  assert.deepEqual([steps.filter((x) => x === 'secure').length, steps.includes('code-review')], [1, false], steps.join(' '));
+});
+
+test('only a phase whose screens are checked has late reviews', () => {
+  const p = phase('none');
+  late(p);
+  write(path.join(p.wt, 'app.js'), '3\n'); p.save('a mend after secure');
+  assert.equal(step(p.wt), 'code-review');
+  const quiet = (why: string, ...a: string[]): void => { const s = vals(next(p.wt, '--all', ...a), 'step'); assert.ok(!s.includes('code-review') && !s.includes('secure'), `${why}: ${s.join(' ')}`); };
+  write(path.join(p.wt, '.gsd.conf'), 'base = develop\ninstall = none\nui_gates = off\n'); write(path.join(p.main, '.gsd.conf'), 'base = develop\ninstall = none\nui_gates = off\n');
+  quiet('ui_gates = off');
+  for (const d of [p.wt, p.main]) write(path.join(d, '.gsd.conf'), 'base = develop\ninstall = none\n');
+  assert.equal(step(p.wt), 'code-review');
+  git(p.main, 'merge', '-q', '--no-edit', 'phase-5-shop');
+  write(path.join(p.wt, 'app.js'), '4\n'); p.save('more work on a landed phase');
+  quiet('its visual review is on the base branch');
+});
+
+test('no screens: no late reviews', () => {
+  const p = phase('plain');
+  for (const x of ['UI-SPEC', 'LAYOUT', 'UI-CHECK', 'UI-LOOK', 'UI-REVIEW', 'ACCEPTANCE', 'ACCEPTANCE-TESTS']) rmSync(p.f(x), { force: true });
+  write(p.f('SCREENS'), 'screens: no\nby: test\n'); late(p);
+  write(path.join(p.wt, 'app.js'), '3\n'); p.save('a mend after secure');
+  const s = all(p.wt);
+  assert.ok(!s.includes('code-review') && !s.includes('secure'), s.join(' '));
 });
 
 test('after two late reviews the owner is asked, and told what nobody reviewed: no endless loop', () => {
@@ -150,6 +203,7 @@ test('after two late reviews the owner is asked, and told what nobody reviewed: 
   for (const i of [1, 2]) {
     write(path.join(p.wt, 'app.js'), `mend ${i}\n`); p.save(`mend ${i}`);
     assert.equal(step(p.wt), 'code-review', `round ${i}`);
+    rmSync(p.f('REVIEW')); p.save('the foreman takes the old one away: no review');
     write(p.f('REVIEW'), `---\nstatus: clean\n---\nfine ${i}\n`); p.save(`review ${i}`);
     write(p.f('SECURITY'), `---\nthreats_open: 0\n---\nfine ${i}\n`); p.save(`security ${i}`);
   }
@@ -158,6 +212,8 @@ test('after two late reviews the owner is asked, and told what nobody reviewed: 
   assert.equal(vals(o, 'step')[0], 'ui-approve', o);
   assert.match(o, /app\.js changed after the last review .*nobody reviewed/);
   assert.match(o, /one more round, a to-do, or leave it/);
+  assert.equal(gsdt('ui', ['repair', '5', '--repo', p.wt, '--by', 'Mona: look at it once more']).status, 0); p.save('the owner spoke');
+  assert.equal(step(p.wt), 'code-review', 'the count starts again');
 });
 
 test('a no to the screens counts as a repair round', () => {

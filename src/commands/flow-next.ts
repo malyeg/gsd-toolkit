@@ -1056,7 +1056,7 @@ function flowNextRun(argv: string[], env: NodeJS.ProcessEnv, cwd: string, so: st
     if ((o === '' ? '0' : o) !== '0') emit('secure', `/gsd-secure-phase ${N}`, '', '', `${o} open threat(s)`);
   }
   // 12a code that changed after its review or after secure: both see these files again, before the round and the yes (src/late.ts)
-  const late = UI === 'yes' && GATES !== 'off' && !uiExempt(REPO, pd, P) && valBad === null ? lateReviews(findMain(REPO, env) || REPO, REPO, pd, P) : { review: [], secure: [], left: [] };
+  const late = UI === 'yes' && GATES !== 'off' && !uiExempt(REPO, pd, P) ? lateReviews(findMain(REPO, env) || REPO, REPO, pd, P) : { review: [], secure: [], left: [] };
   const some = (files: string[]): string => `${files.slice(0, 6).join(', ')}${files.length > 6 ? ` and ${files.length - 6} more` : ''}`;
   if (late.review.length > 0) {
     const there = late.review.filter((x) => isFile(`${REPO}/${x}`) && /^[\w./@+-]+$/.test(x)), rest = late.review.filter((x) => !there.includes(x));

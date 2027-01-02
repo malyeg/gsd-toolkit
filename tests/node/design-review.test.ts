@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, rmSync } from 'node:fs';
 import { test } from 'node:test';
 import { gsdt, git, tmp, write } from './g1-helpers.ts';
 import { uiFixCheck, uiFixLook } from './ui-fixture.ts';
@@ -456,7 +456,9 @@ test('after secure one full audit is enough for a retest; a changed job in the l
   const problem = (): string => inspectReview(repo, dir, '05', 'audit').problem;
   check('cap1'); call('audit'); complete(file('UX-AUDIT'));
   check('cap2');
+  write(file('SECURITY'), '---\nthreats_open: 0\n---\n');
   assert.match(problem(), /full review/, 'no full audit is named');
+  rmSync(file('SECURITY'));
   write(file('UX-AUDIT'), readFileSync(file('UX-AUDIT'), 'utf8').replace(/^capture: .*$/m, (l) => `${l}\nfull: cap1`));
   assert.match(problem(), /full review/, 'before secure: as ever');
   write(file('SECURITY'), '---\nthreats_open: 0\n---\n');
