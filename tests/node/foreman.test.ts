@@ -1668,9 +1668,12 @@ it('a mend after the owner looked at the screens: the code review comes before t
   w.git(w.wt, 'commit', '-qm', 'the first fixes');
   byHand(w, 'app.js', 'mended once more\n');
   pictures(w, 'cap3');
+  w.does('secured', "put('SECURITY.md','---\\nstatus: verified\\nthreats_open: 0\\n---\\napp.js too\\n');done();");
+  w.ways({ secure: 'run:secured!' });
   const r = await w.run('1', '--no-wait');
   assert.equal(r.rc, 3, r.out + r.err);
-  assert.equal(reviewJobs(w).length, 1);
+  assert.equal(reviewJobs(w).length, 1, 'one review: the flow asks for it, and the foreman has no second one');
+  assert.equal(w.calls().filter((c) => c.kind === 'secure').length, 1, 'security sees the changed file too');
   assert.ok(after(w, lastOf(w, REVIEW_FILE), lastOf(w, 'app.js')));
   assert.equal(existsSync(`${pd}/01-REVIEW-FIX.md`), false, 'those fixes were of the older review');
   assert.match(r.out, /screens/);
@@ -1776,10 +1779,6 @@ it('a check by hand that GSD Core still holds the phase for opens nothing: no fi
 
 it('the screens: the same pictures keep the yes, the finish says so, and a new point is asked by itself', async (w) => {
   const pd = shown(w);
-  writeFileSync(`${pd}/01-SECURITY.md`, '---\nstatus: verified\nthreats_open: 0\n---\n');
-  writeFileSync(`${pd}/01-VALIDATION.md`, '---\nstatus: complete\nnyquist_compliant: true\n---\n');
-  w.git(w.wt, 'add', '.');
-  w.git(w.wt, 'commit', '-qm', 'checked');
   const one = await w.run('1', '--no-wait');
   assert.match(one.out, /The screens of phase 1 are built and checked/, one.out + one.err);
   await w.run('answer', ID.exec(one.out)?.[1] ?? '', '1');
