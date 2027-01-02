@@ -221,7 +221,10 @@ The fixes, the most valuable first:
 - **9n. Two more faults from this run** (fix): released in 0.49.0. `gsdt-plan --groups` failed over the groups file of its own
   run, and "mend it after all" stopped the foreman when it changed an agreed screen.
 - **9r. Late fixes do not reopen the screens for nothing** (feature): approved 2027-01-01, being built. [Plan](plan-late-screens.md). In a real phase the owner
-  was asked 4 more times over a new time and number, and 14 check rounds ran. Open, for the owner: does the yes move to the end, after security?
+  was asked 4 more times over a new time and number, and 14 check rounds ran. The first part is on `main` since 2027-01-02: marked spots that change
+  by themselves, drawing noise, and a change that no picture shows is said in words. Now: the yes moves to the end, after security. Later, not now: an
+  icon before the label of a marked spot may pass; in a table the next cell is no text beside the value, and a footer, or a row whose first cell is
+  another label, is left out.
 
 Not tried in the run: the same pictures keep the owner's yes. Not to be traced: whether a
 finding of a review came from a memory lost in a squeeze.

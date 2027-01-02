@@ -1,6 +1,6 @@
 # Plan: late fixes do not reopen the screens for nothing
 
-**Status: approved 2027-01-01, being built** (A, then B, then C). Checked against 0.49.0 (`5d0d20e2`).
+**Status: approved 2027-01-01, being built.** A is on `main` since 2027-01-02, B is being built, then C. Checked against 0.49.0 (`5d0d20e2`).
 
 Late in a real phase each small fix made the screen checks old: check, look, live retest, owner test and visual review ran again, and the owner was
 asked again. 14 rounds after the first yes, 4 more yeses, about 50 to 75 minutes for a round. 7 rounds came from tests only, 4 from product code with
@@ -93,6 +93,10 @@ First test: one `full:` line and a change of code ask for a retest. A changed pi
 before the pictures; the film's own seed script does not count as code of the screens. Each with its own test first; a reset that fails is "could not
 run", never a pass.
 
+From the reader of part A, in this order: (1) each mark says what it did: the sheet shows the places and the real values ("2 places: 4711, 1200"), or "fitted
+nowhere, so compared"; today such a mark still stands under `## Not compared`, which is not true. (2) A row with exactly one label and one value at its two
+ends counts also without a colon. (3) A currency alone on the line right under a value means compare.
+
 ## Rejected
 
 - **Freeze the browser's clock, seed its random numbers.** A time made by the server still differs (ran), and the page may ask for the wrong day.
@@ -147,7 +151,8 @@ Estimates from the counts of one real phase. They overlap, and the order of its 
   make the design review or the audit old. A new mark does change the picture for comparing once, and then the audit is asked
   again: a full one until two `full:` lines exist, a retest after that.
 
-- **Known limits:** "Invoice: 1200" or "No 120" may be an amount; the owner sees the mark on the sheet. A submodule that is moved a second time needs no
+- **Known limits:** "Invoice: 1200" or "No 120" may be an amount; the owner sees the mark on the sheet. `Order 1200` in one text, with the currency alone
+  on the line under it, is masked. A submodule that is moved a second time needs no
   new line in `<P>-UI-CHANGES.md`.
 
 **Changes that no picture shows** (`src/ui-changes.ts`, a new file `<P>-UI-CHANGES.md`):
