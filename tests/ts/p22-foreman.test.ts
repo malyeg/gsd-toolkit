@@ -14,8 +14,8 @@ import { cleanEnv, envFiles, envShut, homeSecrets, jobSettings, managedProblem, 
 import { spawn, spawnSync } from 'node:child_process';
 import { mayWait } from '../../src/design-review.ts';
 import { renderGroups, type Group } from '../../src/plan-groups.ts';
-import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, triesOf, yesesOf } from '../../src/foreman.ts';
-import { beforeGroup, withGroup, leftNamed, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
+import { JOB_RECORDS, sheetScreens, browses, EARLY, LATE, LIMITS, leftItem, leftWords, recordsProblem, untested, decide, nothingAsked, planEnd, namedNo, planWords, findingsProblem, recordOf, spentOf, triesOf, yesesOf } from '../../src/foreman.ts';
+import { beforeGroup, withGroup, leftNamed, plainWord, leansLeave, onlyLeaves, mendChoices, findFinding, findingIn, leaveIt, leaveProblem, takeBack } from '../../src/foreman-leave.ts';
 import type { Finding } from '../../src/foreman-leave.ts';
 import { LEFT, LEFT_SAYS, beforeLeft, keepLeft, leftLine, leftLines, leftText, withLeft, openAsks, reviewIn, sinceAsked, twice, reopened } from '../../src/foreman-open.ts';
 import { PLAN_OPEN, PLAN_OPEN_SAYS, planOpen } from '../../src/common.ts';
@@ -36,7 +36,7 @@ import { acceptBoxed } from '../../src/foreman-accept.ts';
 import { toolOf } from '../../src/foreman-tools.ts';
 import { readJson } from '../../src/questions.ts';
 import { numbers } from '../../src/foreman-run.ts';
-import { PART, UNREAD, approvalLevel, didWords, dangerIn, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
+import { PART, UNREAD, approvalLevel, didWords, dangerIn, dangerWords, findingRoute, joinsScreens, keptAsIs, levelOf, listedFindings, plannedFiles, serious, sortFindings } from '../../src/foreman-level.ts';
 import type { JobRecord } from '../../src/foreman-run.ts';
 import type { JobAsk } from '../../src/foreman-job.ts';
 import { adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter } from '../../src/writer-lock.ts';
@@ -817,6 +817,27 @@ test('the numbers: a limit is waited for until its reset, not until the foreman 
   assert.match(t, /002-review \| 2 \|/, 'which try of its kind');
 });
 
+test('the price of a job that was cut: guessed from what its stream shows and what finished jobs of the same model cost; else it stays unknown', () => {
+  const say = (id: string, model: string, usage: object): object => ({ type: 'assistant', message: { id, model, usage } });
+  const use = { input_tokens: 1000, cache_read_input_tokens: 100_000, cache_creation_input_tokens: 30_000, cache_creation: { ephemeral_1h_input_tokens: 10_000 }, output_tokens: 3 };
+  // 1000 + a tenth of the reads + the writes: 1.25, and 2 for those kept an hour
+  const end = { type: 'result', total_cost_usd: 0.184, modelUsage: { 'm-big[1m]': { costUSD: 0.184 } } };
+  const ev = [say('a', 'm-big', { input_tokens: 5 }), say('a', 'm-big', use), { type: 'user' }];
+  assert.deepEqual(spentOf([...ev, end], end), { rates: { 'm-big': 0.184 / 56_000 } });
+  assert.deepEqual(spentOf(ev, undefined), { used: { 'm-big': 56_000 } }, 'each message once, as it was said last');
+  assert.deepEqual(spentOf([], undefined), {});
+  assert.deepEqual(spentOf([say('a', 'm-big', { input_tokens: 500 }), end], end), {}, 'too little to tell a price from');
+  const rec = (o: object): JobRecord => ({ id: '001-execute', kind: 'execute', step: 'execute', started: '2026-12-01T10:00:00.000Z', ms: 60_000, how: 'ended', result: 'moved_on', said: '', moved: true, limitUntil: 0, cost: 1, tokens: 5, helpers: 0, left: [], caught: [], ...o });
+  const done = [1, 2, 9].map((x, i) => rec({ id: `00${i}-execute`, rates: { big: x / 1e6 } })), cut = rec({ id: '004-execute', how: 'time', cost: null, tokens: null, used: { big: 10e6 } });
+  const t = numbers('/nowhere', [...done, cut]);
+  assert.match(t, /004-execute \|.*\| about \$20\.00 \(cut\) \|/, 'the price in the middle');
+  assert.match(t, /cost about \$23\.00 \(estimate\)/);
+  assert.match(numbers('/nowhere', [...done, { ...cut, used: { big: 10e6, '<synthetic>': 0 } }]), /about \$20\.00 \(cut\)/, 'a message of no model costs nothing');
+  assert.match(numbers('/nowhere', [cut]), /\| unknown \| unknown \|[\s\S]*cost at least \$0\.00/, 'no finished job tells a price');
+  assert.match(numbers('/nowhere', [...done, { ...cut, used: { big: 10e6, other: 1 } }]), /004-execute \|.*\| unknown \| unknown/, 'nor for a part of it');
+  assert.match(numbers('/nowhere', [...done, cut, rec({ id: '005-review', cost: null })]), /005-review.*unknown[\s\S]*cost at least about \$23\.00/);
+});
+
 // ── the plan review, run by code (src/foreman-review.ts) ────────────────────
 
 test('the review: its prompt and report are what the recovery accepts; a report that skips a plan is not', () => {
@@ -1524,6 +1545,31 @@ test('a review commit is named with 7 signs or more, whatever git is set to', ()
   }
 });
 
+test('plainWord: every sentence of the answer is a known short form, or the owner is asked', () => {
+  const f: Finding = { file: '01-UX-AUDIT.md', key: 'UX-6', text: 'x' }, look: Finding = { file: '01-UI-LOOK.md', key: 'R4 /visits 375', text: 'x' };
+  for (const t of ['leave UX-6 as it is', 'Leave ux-6.', 'Please leave UX-6 alone!', 'UX-6 stays as it is', 'UX-6 can stay', 'keep UX-6 as it is', 'The pages are right. Leave UX-6 as it is. Mend UX-1 now', 'Ok. Leave UX-6 as I said.\nThanks', 'The screens are fine; leave UX-6\nas it is']) assert.equal(plainWord(t, f, true), 'leave', t);
+  for (const t of ['mend UX-6', 'Mend UX-6 after all.', 'please fix UX-6 now', 'Leave UX-1 as it is. Mend UX-6 too']) assert.equal(plainWord(t, f, true), 'mend', t);
+  const unsure = [
+    'the pages are right, leave UX-6 as it is, mend UX-1 now, the rest waits', 'Leave UX-6 as it is. Nope, mend', 'Leave UX-6 as it is. On second thought, mend', 'Leave UX-6 as it is. Just kidding, please fix', 'Leave UX-6 as it is. Correction: mend', 'Dont\nleave UX-6 as it is', 'I refuse to\nleave UX-6 as it is',
+    'You asked:\nUX-6 stays as it is\nI disagree, the date is hidden', 'UX-6 stays. Nobody mended the date', 'Leave UX-6 as it is. la2, salla7', 'Mend UX-6. Nope, leave', 'Leave UX-6 as it is. Leave UX-6 as it is', 'Leave UX-6 as it is. Make the title bigger',
+    'mend UX-1 and UX-6', 'leave UX-6 as it is, but make the title bigger', 'leave UX-6 until the next phase', 'Leave UX-6 as it is?', 'Leave UX-6 as it is. Mend UX-6', 'Mend UX-6. Wait', 'UX-6 is fine', 'do not mend UX-6', "don't leave UX-6 as it is", 'UX-6', 'mend UX-66', 'Ok', '', ' . ', 'اترك UX-6 كما هو', 'Leave UX-6 as it is. لا', 'mend UX-6 in 2', 'If you can, mend UX-6',
+  ];
+  for (const t of unsure) assert.equal(plainWord(t, f, true), '', t);
+  // a number that more than one line has: only with its place
+  assert.equal(plainWord('mend UX-6', f, false), '');
+  assert.equal(plainWord('mend R4', look, false), '');
+  assert.equal(plainWord('mend R4', look, true), 'mend');
+  assert.equal(plainWord('mend R4 /visits 375px', look, false), 'mend');
+  assert.equal(plainWord('Leave R4 /visits 375 as it is', look, false), 'leave');
+  assert.equal(plainWord('Leave R4 /visits 1440 as it is', look, true), '');
+  const both = [{ f, alone: true }, { f: look, alone: true }];
+  assert.equal(onlyLeaves('Leave UX-6 as it is. R4 stays. Thanks', both), true);
+  for (const t of ['Leave UX-6 as it is. Make the title bigger', 'Mend UX-6', 'Leave UX-6. Mend R4', 'Leave UX-6. Leave UX-7', 'Ok', '']) assert.equal(onlyLeaves(t, both), false, t);
+  // what is recommended when it asks: only the part that names it counts
+  for (const t of [unsure[0] as string, 'leave UX-6 as it is, but make the title bigger', 'UX-6 stays. Nobody mended the date', 'Mend UX-1 and leave UX-6']) assert.equal(leansLeave(t, f), true, t);
+  for (const t of ['mend UX-1 and UX-6', 'Not yet. ux-6: mend it after all', "don't leave UX-6 as it is", 'Dont\nleave UX-6 as it is', 'UX-6 is fine', 'do not keep UX-6', 'Leave UX-6. Mend UX-6', 'leave UX-66, UX-6 hurts']) assert.equal(leansLeave(t, f), false, t);
+});
+
 test('mendChoices: a choice for each finding that stands as left, by report, number and text; only that one is taken back, Windows line ends stay', () => {
   const w = leaves();
   try {
@@ -1589,7 +1635,11 @@ test('leftWords: what is left as it is, one short line each, never a row of a ta
   assert.match(t, /^ {2}- The name can be emptied, but a group stays; no way to delete it \(T2 375 E6\)$/m);
   assert.match(t, /^ {2}- No warning \(T2 1440 E7\)$/m);
   assert.match(t, /^ {2}- The list jumps \(\/rooms 375 R3\)$/m);
-  assert.match(t, /^ {2}- The guest pays twice \(UX-2, high\)$/m);
+  // a serious one has its own line, above the others, with what goes wrong for the user
+  assert.match(t, /^Serious, and left for later:\n {2}- UX-2 \(high\), on Rooms: The guest pays twice\nFound, and left for later:\n {2}- The name/);
+  assert.equal(t.split('The guest pays twice').length, 2);
+  assert.match(leftWords([(off[3] as string).replace('high', 'Critical')], []), /^Serious, and left for later:\n {2}- UX-2 \(Critical\)[^\n]*\n {2}Saved in [^\n]*b\.md$/);
+  assert.match(leftWords([(off[3] as string).replace('high', 'medium')], []), /^Found, and left for later:\n {2}- The guest pays twice \(UX-2, medium\)$/m);
   assert.match(t, /pending\/b\.md/);
   assert.equal(t.split('.planning/todos/pending/a.md').length, 2, 'the to-do once');
   assert.match(t, /^ {2}- UX-14: Omar cannot add up the last month\..*… You said: Leave the date out$/m);
@@ -1768,24 +1818,26 @@ test('triesOf: a step that moved the phase on begins anew; only tries one after 
   assert.equal(triesOf(loop, 'a', '', loop[1]?.started as string).loop, '', 'the owner said something in between');
   assert.equal(triesOf(many(5, 'a', 'b', 'c', 'd'), 'a', '', '').loop, '', 'all late checks, five times over');
   assert.equal(triesOf([...Array.from({ length: 12 }, (_, i) => [j('a'), j(`x${i}`)]).flat()], 'a', '', '').loop, '', 'twelve good ones of one step with other work between them');
-  assert.equal(triesOf(loop.map((x) => ({ ...x, plans: 1 })), 'a', '', '').loop, '');
-  // each circle ends, whatever its jobs finish: `*` = a plan, `+` = a review round or a group of plans. How many jobs are paid at most
-  const paid = (circle: string[], before: string[] = []): number => {
-    const all: ReturnType<typeof j>[] = [], put = (x: string): void => { const k = x.replace(/[*+]$/, ''); all.push(j(k, true, x.endsWith('*') ? { plans: 1 } : x.endsWith('+') ? { round: 'r' } : {})); };
-    before.forEach(put);
-    for (let i = 0; i < 200; i++) {
-      const step = (circle[i % circle.length] as string).replace(/[*+]$/, ''), t = triesOf(all, step, '', '');
+  // each circle ends, whatever its jobs finish: `*` = a plan is built, `^` = a plan more, `+` = a review round or a group of plans. `open` = plans to build. How many jobs are paid at most
+  const paid = (circle: string, open = 0): number => {
+    const all: ReturnType<typeof j>[] = [], jobs = circle.split(' ');
+    for (let i = 0; i < 300; i++) {
+      const x = jobs[i % jobs.length] as string, step = x.replace(/[*+^]+$/, ''), t = triesOf(all, step, '', ''), built = Math.min(open, x.split('*').length - 1);
       if (t.loop !== '' || t.tries >= LIMITS.tries) return i;
-      put(circle[i % circle.length] as string);
+      open += (x.endsWith('^') ? 1 : 0) - built;
+      all.push(j(step, true, { open, ...(built > 0 ? { plans: built } : {}), ...(x.endsWith('+') ? { round: 'r' } : {}) }));
     }
     return Infinity;
   };
-  const table: [string, number][] = [['verify-work', 8], ['verify-work execute*', 12], ['ui-look mend', 12], ['verify-work gaps execute*', 17], ['verify-work gaps execute* execute* verifier', 26], ['ui-check ui-look ux-audit acceptance code-review', 27], ['prepare replan+ replan+ review+ review+ review+', 32]];
-  for (const [circle, most] of table) assert.equal(paid(circle.split(' ')), most, circle);
-  // a phase built in groups: the design review before each of them is no circle, however many there are. The plans stood there before the first check
-  assert.equal(paid(['design-validate', 'execute*']), Infinity);
-  assert.equal(triesOf([...Array.from({ length: 9 }, () => [j('design-validate'), j('execute', true, { plans: 2 })]).flat(), ...many(1, 'verifier', 'ui-check', 'ui-look', 'verify-work'), j('execute', true, { plans: 1 })], 'verifier', '', '').loop, '', 'and the first gap after it');
-  assert.equal(paid(['verify-work', 'execute*'], Array.from({ length: 9 }, () => ['design-validate', 'execute*']).flat()), 12);
+  const table: [string, number, number][] = [
+    // all is built, and a check adds plans
+    ['verify-work', 0, 8], ['verify-work^ execute*', 0, 14], ['ui-look mend', 0, 12], ['verify-work gaps^ execute*', 0, 20], ['verify-work gaps^ execute execute* verifier', 0, 30], ['ui-check ui-look ux-audit acceptance code-review', 0, 27], ['prepare replan+ replan+ review+ review+ review+', 0, 32],
+    // in the middle of a build: a circle that gets no further ends too
+    ['gaps^ execute*', 5, 14], ['summary-coverage execute', 5, 12], ['design-validate gaps^ execute*', 5, 20],
+    // each of these builds on, in groups: no question before all is built, however many groups there are
+    ['design-validate execute*', 20, 40 + 12], ['design-validate gaps^ execute**', 20, 60 + 17], ['summary-coverage execute*', 20, 40 + 12],
+  ];
+  for (const [circle, open, most] of table) assert.equal(paid(circle, open), most, `${circle}, ${open} plans open`);
   // what the owner reads: whether each round changed the code
   const rounds = (...code: boolean[]): number => triesOf(code.flatMap((c) => [j('a'), j('b', true, c ? { code: true } : {})]), 'a', '', '').rounds;
   assert.equal(rounds(true, true, true, true, true, true), 6);
@@ -2446,6 +2498,12 @@ test('up later: a short list of paths makes a phase careful, each with a near mi
 });
 
 const V = { finding: 'F1', verdict: 'real', reason: 'no test for zero', adds: false, changes: false, sure: true };
+test('why a phase became careful: what the path says, and no more', () => {
+  const why = (file: string): string => dangerWords(dangerIn([file], []) as { cls: 'Payments'; file: string });
+  for (const f of ['db/migrations/001.js', 'a/b.sql', 'alembic/v.py']) assert.equal(why(f), 'a step that changes the database, and your yes to the requirements named none', f);
+  for (const f of ['src/schema.ts', 'server/store.ts', 'src/database.ts', 'prisma/schema.prisma']) assert.equal(why(f), 'how data is stored, and your yes to the requirements did not name it', f);
+  assert.equal(why('src/payment.ts'), 'payments, and your yes to the requirements did not name it');
+});
 test('routine findings: each condition of the rule flipped alone', () => {
   assert.equal(findingRoute(V, false), 'mend');
   assert.equal(findingRoute(V, true), 'mend', 'a serious one that adds nothing is mended');

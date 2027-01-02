@@ -34,11 +34,18 @@ becomes its release notes.
   The same when the foreman is started for the first time in the middle of the build.
 - The foreman no longer says "stuck after 8 tries" about a step that did its work each time. Only tries one after the other count; when another step moved the phase on, or you answered
   something, the count begins anew. Two kinds of jobs that only send each other back are still stopped: when each ran six times or more, twelve in all, since you last said something.
-  The question then names them, with the last words of the last job. When each round changed the code, it says so, and "Try again" is the recommended choice. A check that adds a new plan
-  each time, which the build then makes, is such a circle too.
+  The question then names them, with the last words of the last job. When each round changed the code, it says so, and "Try again" is the recommended choice, once in a phase.
+  A check that adds a new plan each time, which the build then makes, is such a circle too. A build that goes on is none, however many groups it has.
 - "Try again" after a refused command now tells the next job which command that was and why it was refused. The question to you shows the reason too.
 - When a plan changes the agreed screens, one step writes the change into the screen words and has a fresh helper review it. Before, one job wrote it and ended, and a second one
   reviewed it. You are asked for your yes after that, as before.
+- When your own words about the screens plainly leave a finding again that you left before ("leave UX-6 as it is"), the foreman no longer asks what holds now: your word stands. "Mend UX-6" is
+  done without a question too. Only an answer made of such short sentences counts; with anything else beside them it asks, shows both of your answers, and recommends what your newest
+  sentence about that finding says. Before, it always recommended to mend it.
+- The question about the screens names a serious fault that was left for later on a line of its own, above the small ones, with what goes wrong for the user.
+- A job of the foreman that was cut off no longer stands there with the price "unknown": it is guessed from what the job read and what finished jobs of the same model cost, and says so
+  ("about $29.00 (cut)"). Codex tells no price, so that one stays unknown.
+- When a file makes a phase careful, the foreman says what the path shows: "a step that changes the database". Before, it said "deleting or moving stored data" also when a step only added a column.
 - `gsdt-foreman check --help` prints the help. Before, it ran all the browser tests, and that counted as a full run.
 - A build job of the foreman knows when its time is over and ends between two plans, not in the middle of one. What it ordered a builder beyond the plan stands in `<P>-BUILD-NOTES.md`,
   so the next job sees to it. Its first plan it always starts, also with a small `foreman_job_minutes`. And a refused clean-up (its own pictures, a throwaway file) no longer stops a builder half way.

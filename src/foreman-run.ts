@@ -21,16 +21,16 @@ import { builtPlans, carryHolds, inspectReview, plansWait } from './design-revie
 import { isGapPlan } from './planning.ts';
 import { COMPACT_ENV, compactResolve, reviewerFor } from './provider.ts';
 import { answersOf as sheetAnswers, handInReview } from './commands/reqs.ts';
-import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, nothingAsked, planEnd, planWords, recordOf, recordsProblem, triesOf, untested, yesesOf } from './foreman.ts';
+import { browses, isLate, leftItem, leftWords, sheetScreens, EARLY, JOB_RECORDS, LATE, LIMITS, decide, findingsProblem, namedNo, nothingAsked, planEnd, planWords, recordOf, recordsProblem, guessedCost, spentOf, triesOf, untested, yesesOf } from './foreman.ts';
 import type { Later } from './foreman.ts';
-import { CLASSES, PART, approvalLevel, dangerIn, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
+import { CLASSES, PART, approvalLevel, dangerIn, dangerWords, didWords, listedFindings, plannerNo, joinsScreens, keptAsIs, levelAfterChange, levelOf, fiveLines, UNREAD, notOwner, plannedFiles, sortFindings } from './foreman-level.ts';
 import type { Decided, Level } from './foreman-level.ts';
 import { findingList, groupsAhead, reviewFindings, reviewRead } from './planner.ts';
 import { darkRests, foldedIn, groupReview, readRounds, roundMark, roundsProblem, roundsRead } from './group-review.ts';
 import type { GroupReview } from './group-review.ts';
 import { madeRounds, nothingFound, nthOf, partOf, roundFault, roundPrompt, roundRun, roundsSoFar, unsaid } from './foreman-rounds.ts';
 import { planSteps, plansInOne } from './commands/plan.ts';
-import { beforeOf, withGroup, findFinding, findingIn, halfOf, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, put as putText, reviewAt, takeBack } from './foreman-leave.ts';
+import { beforeOf, leansLeave, withGroup, findFinding, findingIn, halfOf, halves, leaveIt, leaveKey, leaveOf, leaveProblem, leftIn, leftNamed, leftUnder, mendChoices, onlyLeaves, plainWord, put as putText, reviewAt, takeBack, wordOn } from './foreman-leave.ts';
 import type { Finding } from './foreman-leave.ts';
 import { leftWords as leftIn1, aboutThese, backInto, goneAsks, leftText, openAsks, planFile, reopened, reviewIn, sinceAsked, stillGone, twice } from './foreman-open.ts';
 import type { Fault } from './foreman-open.ts';
@@ -52,7 +52,7 @@ import { handChecksChanged, uatHow } from './uat.ts';
 import { relUnder, selfArgv, WIN, normalizePath, spawnSyncX } from './spawn.ts';
 import { WRITER_ENV, adoptWriter, readWriter, releaseWriter, setHelpers, takeWriter, writerLives, writerWords } from './writer-lock.ts';
 
-export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; /** it gave up, and Claude Code had refused these tools in it. `clean`: git sees nothing new in the worktree */ denied?: { all: number; last: string[]; clean: boolean }; /** plans it finished */ plans?: number; /** it changed files outside .planning */ code?: boolean; /** gsdt-plan did not end, and finished a group or more: the next try goes on from there */ further?: boolean; /** a review round of a phase in groups that counts: the work went on, though the file comes only with the last one */ round?: string; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
+export type JobRecord = { id: string; kind: string; step: string; started: string; ms: number | null; how: JobEnd['how']; result: string; said: string; moved: boolean; /** it gave up, and Claude Code had refused these tools in it. `clean`: git sees nothing new in the worktree */ denied?: { all: number; last: string[]; clean: boolean }; /** plans it finished */ plans?: number; /** the plans still to build after it */ open?: number; /** for the price of a job that was cut (spentOf) */ rates?: Record<string, number>; used?: Record<string, number>; /** it changed files outside .planning */ code?: boolean; /** gsdt-plan did not end, and finished a group or more: the next try goes on from there */ further?: boolean; /** a review round of a phase in groups that counts: the work went on, though the file comes only with the last one */ round?: string; limitUntil: number; cost: number | null; tokens: number | null; helpers: number; left: Proc[]; caught: string[]; /** why its questions were not taken: the next try hears it */ refused?: string; back?: string; /** it left a commit or a change */ wrote?: boolean };
 /** the owner's answers in use: for this review and these plans; `about` moves on only with a replan of the foreman's own */
 type Answered = { set: string; review: string; about: string; chain: string[]; answers: Answer[]; folded: boolean; /** what the foreman settled of the same review */ decided?: Item[] };
 /** the choice at a yes that holds: the files that nobody reviewed are reviewed, without a yes */
@@ -194,6 +194,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   // the answers that were there when the last round wrote down what the owner said: with one more, nothing is done before that is too
   const answers = (): string => (existsSync(`${dir}/answers`) ? readdirSync(`${dir}/answers`).filter((x) => x.endsWith('.json')).sort().join() : '');
   let heard = '';
+  const saidLeft = new Set<string>();
 
   // ── the lock, or the job of a foreman that died ───────────────────────────
   const jobs = (): string[] => readdirSync(`${dir}/jobs`).sort();
@@ -351,15 +352,24 @@ async function runPhase(o: RunAsk): Promise<number> {
         if (said.at < begun) continue;
         halt('stopped by the owner before the screens were agreed: start again when you want to look');
       }
-      // Their words may name a finding that stands as left on their word. Code cannot tell "mend it" from "it is fine", so they are
+      // Their words may name a finding that stands as left on their word. When they say plainly what holds (plainWord), nobody asks: "leave it"
+      // changes nothing, "mend it" is written down here and goes the way of the choice. Else code cannot tell "mend it" from "it is fine", so they are
       // asked; the answer goes the way of every other one about a finding (recordLeaves). Before each step, so that a kill between two
       // of these questions, or a first answer that makes another step the next one, loses none. A finding asked about since is settled.
       // Nor is one with a newer answer. "Mend it after all" is a choice too (mendChoices): then nothing is read out of words.
       const more = shownTo === null ? [] : sets(dir).filter((s) => s.step.startsWith(moreOf(shownTo))), noes = (wrong === null ? [] : [shownTo as QuestionSet, ...more]).flatMap((s) => { const a = answerOf(dir, s.questions[0]?.id ?? ''); return a === null || !isNo(s, a) ? [] : [{ s, a, pick: s.questions[0]?.options[a.choice - 1]?.mends }]; });
       const newer = (f: Finding, at: string): boolean => wordsSaid().some((x) => aboutOne(x.f, f) && x.a.at > at);
-      const [name, from] = noes.filter((x) => x.pick === undefined).flatMap(({ a }) => leftNamed(pd, p, a.words).filter((f) => !newer(f, a.at) && !sets(dir).some((s) => s.asked > a.at && s.over?.[0] === `${f.file}#${f.key}`)).map((f): [Finding, string] => [f, a.id]))[0] ?? [];
-      if (name !== undefined) {
-        save(`job-left-${createHash('sha256').update(`${from}#${name.file}#${name.key}`).digest('hex').slice(0, 12)}`, [{ text: `Your words about the screens name ${name.key}, and you left it as it is before. What holds now?`, options: [{ label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }, { label: 'Leave it as it is', effect: 'your word stays; the rest of what you said is done', records: `leave:${name.key}` }], recommended: 1, shows: name.text }], overFinding(name));
+      const named = noes.filter((x) => x.pick === undefined).flatMap(({ s, a }) => leftNamed(pd, p, a.words).filter((f) => !newer(f, a.at) && !sets(dir).some((y) => y.asked > a.at && y.over?.[0] === `${f.file}#${f.key}`)).map((f) => ({ f, s, a, word: plainWord(a.words, f, alone(f)) })));
+      const mend = named.find((x) => x.word === 'mend' && !isFile(plainFile(x.a, x.f)));
+      if (mend !== undefined) {
+        publish(plainFile(mend.a, mend.f), { set: mend.s.id, answer: mend.a.id, f: mend.f });
+        continue; // written into the report as the choice would be
+      }
+      for (const x of named.filter((y) => y.word === 'leave')) if (!saidLeft.has(`${x.a.id} ${x.f.key}`)) saidLeft.add(`${x.a.id} ${x.f.key}`), say(`• you leave ${x.f.key} as it is, again: nothing is asked about it`);
+      const { f: name, a: nameIn } = named.find((x) => x.word !== 'leave') ?? {};
+      if (name !== undefined && nameIn !== undefined) {
+        const from = nameIn.id, before = wordOn(pd, name);
+        save(`job-left-${createHash('sha256').update(`${from}#${name.file}#${name.key}`).digest('hex').slice(0, 12)}`, [{ text: `Your words about the screens name ${name.key}, and you left it as it is before. You said first: "${before}". And now: "${nameIn.words.replace(/\s+/g, ' ')}". What holds now?`, options: [{ label: 'Leave it, as you said', effect: 'your first word stays; the rest of what you said is done', records: `leave:${name.key}` }, { label: 'Mend it after all', effect: 'your "leave it" goes away, and a job does what you said' }], recommended: leansLeave(nameIn.words, name) ? 1 : 2, shows: name.text }], overFinding(name));
         continue; // the next one, or asked below with the questions of the jobs
       }
       if (answers() !== heard) continue; // an answer that is not written down yet: what is left is looked at after that
@@ -375,7 +385,9 @@ async function runPhase(o: RunAsk): Promise<number> {
         }
       }
       // every finding they picked is left again by a newer answer: nothing is to be mended. That is no yes: they are asked anew
-      if (wrong !== null && noes.every((x) => x.pick !== undefined && wordsSaid().some((y) => y.left && aboutOne(y.f, x.pick as Finding) && y.a.at > x.a.at))) {
+      // Nor is anything in words that only leave it again. That is kept for good: once its line is gone, nobody could read it out of them
+      if (wrong !== null) for (const { a, pick: one } of noes) if (one === undefined && !leavesOnly(a) && onlyLeaves(a.words, leftNamed(pd, p, a.words).map((f) => ({ f, alone: alone(f) })))) publish(`${dir}/plain/${a.id}-leaves.json`, {});
+      if (wrong !== null && noes.every((x) => leavesOnly(x.a) || (x.pick !== undefined && wordsSaid().some((y) => y.left && aboutOne(y.f, x.pick as Finding) && y.a.at > x.a.at)))) {
         if (both && step === 'ui-agree') bothAgain(''); // first the new one, as below
         closeSet(dir, (shownTo as QuestionSet).id, 'your newer answer leaves it as it is');
         continue;
@@ -464,7 +476,9 @@ async function runPhase(o: RunAsk): Promise<number> {
         continue;
       }
       if (d.do === 'stuck') {
-        const q = openSet(dir, `stuck-${step}`, about) ?? save(`stuck-${step}`, [{ text: `Phase ${n} is stuck at ${step}: ${d.why}. Last words: ${ran.at(-1)?.said || 'none'}.${deniedWords(recs.at(-1))} Try again?`, options: [{ label: 'Try again', effect: 'the tries start from zero' }, { label: 'Stop', effect: 'the foreman ends; the work stays in the worktree. Or say in your words what to do differently: the next try gets them' }], recommended: (rounds > 0 && d.why.startsWith(`${rounds} rounds`)) || worthATry(ran.filter((r) => r.step === step)) ? 1 : 2 }]);
+        // a circle in which each round changed the code: another try is the better pick until one was made, whatever step it stopped at
+        const circle = rounds > 0 && d.why.startsWith(`${rounds} rounds`), nth = sets(dir).filter((s) => s.step.startsWith('stuck-') && / rounds of the same jobs /.test(s.questions[0]?.text ?? '') && ![undefined, 2].includes(answerOf(dir, s.questions[0]?.id ?? '')?.choice)).length + 1;
+        const q = openSet(dir, `stuck-${step}`, about) ?? save(`stuck-${step}`, [{ text: `Phase ${n} is stuck at ${step}: ${d.why}.${circle && nth > 1 ? ` This is stop ${nth} of this kind: another try brought no end to it.` : ''} Last words: ${ran.at(-1)?.said || 'none'}.${deniedWords(recs.at(-1))} Try again?`, options: [{ label: 'Try again', effect: 'the tries start from zero' }, { label: 'Stop', effect: 'the foreman ends; the work stays in the worktree. Or say in your words what to do differently: the next try gets them' }], recommended: (circle ? nth === 1 : worthATry(ran.filter((r) => r.step === step))) ? 1 : 2 }]);
         const a = answersOf(q);
         if (a === null) {
           if (!(await owner(q))) return 3;
@@ -524,7 +538,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const extra = asked.filter((x) => leaveOf(x.q) === '' || !asked.some((y) => leaveOf(y.q) !== '' && y.s.over?.join() === x.s.over?.join() && (y.a?.at ?? '') > (x.a?.at ?? '')) && !picked.some((y) => y.over === x.s.over?.[0] && y.a.at > (x.a?.at ?? ''))).concat(stuck);
       handed = [...new Set(extra.filter(({ a, s }) => a !== null && s.over !== undefined).map(({ s }) => s.id))];
       const hold = sets(dir).filter((s) => handed.includes(s.id) || (looked !== null && s.id === look?.id) || (wrong !== null && s.id === shownTo?.id)).map((s) => ({ pd: s.pd, ...(s.over === undefined ? {} : { over: s.over }), about: state.get(s.id) ?? '' })).concat(picked.map((x) => ({ pd, over: [x.over], about: aboutHash(pd, [x.over], {}, { [x.over]: x.f.text }) })));
-      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${q?.text ?? ''}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${aboutWords(q, a)}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) && (said?.choice === 0 || picked.some((x) => x.a.id === wrong.id)) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${late ? SINCE : ''}${both ? `\n  That was the answer to this:\n${wrong.text}\n  Their words may be about the changed words of the screens: then mend ${p}-UI-SPEC.md too.` : late || !wrong.text.startsWith('The screens of phase') ? `\n  That was the answer to this: ${late ? wrong.text : wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(picked.map((x) => `- ${x.a.id}: ${x.f.file}, left as it is before. The owner's answer now: ${x.words}\n  The finding: ${x.f.text.replace(/\n/g, '\n  ')}`)).concat(!isLate(step, built()) ? [] : noes.filter((x) => x.a.choice === 0 && x.a.id !== wrong?.id).map((x) => `- ${x.a.id}: the screens. What the owner said too: ${x.a.words}${late ? SINCE : ''}\n  That was the answer to this: ${x.s.questions[0]?.text ?? ''}`)).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
+      const told = [...[...(now?.answers ?? []), ...(faultSaid ?? [])].map((a) => ({ a, q: sets(dir).flatMap((s) => s.questions).find((q) => q.id === a.id) })), ...extra].flatMap(({ a, q }) => (a === null ? [] : [`- ${a.id}: ${(q?.text ?? '').replace(QUOTED, '')}${q === undefined || leaveOf(q) === '' ? '' : ` (${leaveOf(q)})`}\n  The owner's answer: ${a.words}${aboutWords(q, a)}${notWritten(a.id)}`])).concat(wrong !== null && isLate(step, built()) && (said?.choice === 0 || picked.some((x) => x.a.id === wrong.id)) ? [`- ${wrong.id}: the screens. What the owner said is wrong with them: ${wrong.words}${late ? SINCE : ''}${both ? `\n  That was the answer to this:\n${wrong.text}\n  Their words may be about the changed words of the screens: then mend ${p}-UI-SPEC.md too.` : late || !wrong.text.startsWith('The screens of phase') ? `\n  That was the answer to this: ${late ? wrong.text : wrong.text.split('\n\nThe screens of phase')[0]}` : ''}`] : []).concat(picked.map((x) => `- ${x.a.id}: ${x.f.file}, left as it is before. The owner's answer now: ${x.words}\n  The finding: ${x.f.text.replace(/\n/g, '\n  ')}`)).concat(!isLate(step, built()) ? [] : noes.filter((x) => x.a.choice === 0 && x.a.id !== wrong?.id).map((x) => `- ${x.a.id}: the screens. What the owner said too: ${x.a.words}${late ? SINCE : ''}\n  That was the answer to this: ${x.s.questions[0]?.text ?? ''}`)).concat(!['replan', 'gaps'].includes(kind) ? [] : refusals.map((x) => `- ${x.id}: what the plan changes in the agreed screens was refused. Take that change back, or do it as these words say: ${x.text}`)).concat(step !== 'approve' ? [] : [...(looked?.choice === 0 ? [`- ${looked.id}: the requirements. What the owner wants changed before their yes: ${looked.words}`] : []), ...(refused === '' ? [] : [`- before the owner is asked: gsdt-reqs approve would refuse these requirements. Mend this: ${refused}`])]);
       if (kind === 'replan' && planner !== null) {
         const record = `${dir}/plan-${Date.now()}.json`, model = confGet(main, 'foreman_model');
         const known = Object.keys(findingsOf(env).ids), old = faults.length > 0 || refusedNow;
@@ -959,7 +973,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     if (from === '' || changed.status !== 0 || fresh.status !== 0) return 'careful'; // nobody can tell what changed
     const hit = dangerIn([...planned, ...`${changed.stdout}${fresh.stdout}`.split('\0').filter((f) => f !== '')], yes.known);
     if (hit === null) return 'brave';
-    if (publish(kept, hit)) say(`• the phase is careful from here on: ${hit.file} — ${hit.cls.toLowerCase()}, and your yes to the requirements did not name it`);
+    if (publish(kept, hit)) say(`• the phase is careful from here on: ${hit.file} — ${dangerWords(hit)}`);
     return 'careful';
   }
 
@@ -1030,7 +1044,7 @@ async function runPhase(o: RunAsk): Promise<number> {
   function ownWords(): { s: QuestionSet; words: string[]; by: JobRecord | undefined } | null {
     const s = sets(dir).filter((x) => x.step === 'ui-approve').at(-1), first = s === undefined ? null : answerOf(dir, s.questions[0]?.id ?? '');
     if (s === undefined || first === null || !isNo(s, first)) return null;
-    const own = [s, ...sets(dir).filter((x) => x.step.startsWith(moreOf(s)))].flatMap((x) => answerOf(dir, x.questions[0]?.id ?? '') ?? []).filter((a) => a.choice === 0 && !yesSince(a.at) && !nos().some((x) => x.ids.includes(a.id)));
+    const own = [s, ...sets(dir).filter((x) => x.step.startsWith(moreOf(s)))].flatMap((x) => answerOf(dir, x.questions[0]?.id ?? '') ?? []).filter((a) => a.choice === 0 && !yesSince(a.at) && !leavesOnly(a) && !nos().some((x) => x.ids.includes(a.id)));
     return own.length === 0 ? null : { s, words: own.map((a) => a.words), by: mendedAfter(own.map((a) => a.at).sort().at(-1) as string) };
   }
   /** Is the yes to the screens in the file, or the waiver, newer than this? By the time it says itself, in whole seconds: in the same second the words count. */
@@ -1045,9 +1059,15 @@ async function runPhase(o: RunAsk): Promise<number> {
     return words.filter((x) => !x.left && standsOpen(x.f) && !words.some((y) => aboutOne(y.f, x.f) && y.a.at > x.a.at)).map((x) => ({ x, by: mendedAfter(x.a.at) }));
   }
   /** said with the next question about the screens: a mend of such a one that changed nothing */
-  function unmended(): string { return [ownUnmended(), ...toMend().map(({ x, by }) => (by === undefined || by.moved ? '' : `You said${x.pick ? '' : ` about ${x.f.key}`}: "${x.words}". The job changed nothing: ${by.said}`))].filter((x) => x !== '').join('\n'); }
+  function unmended(): string { return [ownUnmended(), ...toMend().map(({ x, by }) => (x.plain === true /* ownUnmended says it */ || by === undefined || by.moved ? '' : `You said${x.pick ? '' : ` about ${x.f.key}`}: "${x.words}". The job changed nothing: ${by.said}`))].filter((x) => x !== '').join('\n'); }
   /** the steps of the questions "another one too?" after an answer to this one */
   function moreOf(s: QuestionSet): string { return `job-more-${createHash('sha256').update(s.id).digest('hex').slice(0, 12)}-`; }
+  /** "mend it" in the owner's plain words about this finding, kept as soon as it is read */
+  function plainFile(a: Answer, f: Finding): string { return `${dir}/plain/${a.id}-${createHash('sha256').update(JSON.stringify([f.file, f.key, f.text])).digest('hex').slice(0, 12)}.json`; }
+  /** the owner only said there that findings stay as they are */
+  function leavesOnly(a: Answer): boolean { return isFile(`${dir}/plain/${a.id}-leaves.json`); }
+  /** its number alone, without the place, means this one: no other line or row of the two reports has it */
+  function alone(f: Finding): boolean { const x = findFinding(pd, p, f.key.split(' ')[0] as string, 'ui-look'); return typeof x !== 'string' && aboutOne(x, f); }
   function aboutOne(a: Finding, b: Finding): boolean { return a.file === b.file && a.key === b.key && a.text === b.text; }
   /** Is this very finding there, and not fixed? */
   function standsOpen(f: Finding): boolean { const now = findingIn(`${pd}/${f.file}`, f.key); return typeof now !== 'string' && now.text === f.text; }
@@ -1223,8 +1243,13 @@ async function runPhase(o: RunAsk): Promise<number> {
 
   /** Each answer about a finding that was or is left as it is, in the order they were said: to a question about that one, or picked at the
       screens (`pick`; only the foreman's own questions have such a choice). */
-  type Word = { s: QuestionSet; a: Answer; words: string; left: boolean; /** mended before this group */ group?: { nr: number; title: string }; pick: boolean; over: string; f: Finding; says: string };
+  type Word = { s: QuestionSet; a: Answer; words: string; left: boolean; /** mended before this group */ group?: { nr: number; title: string }; pick: boolean; /** read out of plain words, not a choice */ plain?: boolean; over: string; f: Finding; says: string };
   function wordsSaid(): Word[] {
+    const plain = (existsSync(`${dir}/plain`) ? readdirSync(`${dir}/plain`).filter((x) => /-[0-9a-f]{12}\.json$/.test(x)).sort() : []).flatMap((x): Word[] => {
+      const k = readJson<{ set: string; answer: string; f: Finding }>(`${dir}/plain/${x}`), s = sets(dir).find((y) => y.id === k?.set), a = k === null ? null : answerOf(dir, k.answer);
+      // its own id: one answer may name more than one
+      return k === null || s === undefined || a === null || held.includes(s.id) ? [] : [{ s, a: { ...a, id: x.replace('.json', '') }, words: a.words.replace(/\s+/g, ' '), left: false, pick: true, plain: true, over: `${k.f.file}#${k.f.key}`, f: k.f, says: `that ${k.f.key} (${k.f.file}) is mended after all` }];
+    });
     return sets(dir).flatMap((s) => s.questions.flatMap((q): Word[] => {
       const a = answerOf(dir, q.id), over = s.over?.[0] ?? '', at = over.indexOf('#');
       if (a === null || held.includes(s.id)) return []; // held: recordNo takes it, together with the answers still to come
@@ -1234,7 +1259,7 @@ async function runPhase(o: RunAsk): Promise<number> {
       const o = q.options[a.choice - 1], nr = beforeOf(o?.records);
       if (nr > 0) return [{ s, a, words, left: true, group: { nr, title: /\("(.+?)"\)/.exec(o?.effect ?? '')?.[1] ?? '' }, pick: false, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows }, says: `that ${leaveOf(q)} (${over.slice(0, at)}) is mended before group ${nr} is built` }];
       return [{ s, a, words, left, pick: false, over, f: { file: over.slice(0, at), key: over.slice(at + 1), text: q.shows }, says: `that ${leaveOf(q)} (${over.slice(0, at)}) ${left ? 'stays as it is' : 'is mended after all'}` }];
-    })).sort((x, y) => x.a.at.localeCompare(y.a.at));
+    })).concat(plain).sort((x, y) => x.a.at.localeCompare(y.a.at));
   }
   /** "Leave it" and "mend it after all", in the order they were said: the last word stands in the file. After every other yes:
       these change a file that a yes may be about. Killed at any place: the next start does what is missing, and nothing twice. */
@@ -1514,6 +1539,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     for (const x of readdirSync(pd).sort()) if (x !== `${p}-BUILD-NOTES.md` && isFile(`${pd}/${x}`)) h.update(x).update(readFileSync(`${pd}/${x}`));
     return h.digest('hex');
   }
+  function plansOpen(): number { const b = builtPlans(pd, p); return b.total - b.done; }
   /** files outside .planning are others than at this commit */
   function codeOf(from: string | undefined): boolean { return from !== undefined && git(top, ['diff', '--quiet', from, '--', '.', ':(exclude).planning']).status === 1; }
   /** A remote that does not answer is asked again for a while: without it nobody can tell what a job did there. */
@@ -1634,7 +1660,7 @@ async function runPhase(o: RunAsk): Promise<number> {
     const u = (last?.usage ?? null) as Record<string, unknown> | null;
     const tokens = u === null ? null : ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'].reduce((t, k) => t + (Number(u[k]) || 0), 0);
     const denials = result === 'blocked' && !moved ? deniedIn(ev, last) : [];
-    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(denials.length === 0 ? {} : { denied: { all: denials.length, last: denials.slice(-3), clean: treeState(top) === was.tree } }), ...(was.done === undefined ? {} : { plans: Math.max(0, builtPlans(pd, p).done - was.done) }), ...(codeOf(was.refs[own]) ? { code: true } : {}), ...(refused === '' ? {} : { refused }), ...(goodRound === '' ? {} : { round: goodRound }), ...(further ? { further } : {}), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
+    const rec: JobRecord = { id, kind: was.kind, step: was.step, started: was.started, ms: end.ms, how: end.how, result, said, moved, ...(denials.length === 0 ? {} : { denied: { all: denials.length, last: denials.slice(-3), clean: treeState(top) === was.tree } }), ...(was.done === undefined ? {} : { plans: Math.max(0, builtPlans(pd, p).done - was.done), open: plansOpen() }), ...(plan !== null ? {} : spentOf(ev, last ?? undefined)), ...(codeOf(was.refs[own]) ? { code: true } : {}), ...(refused === '' ? {} : { refused }), ...(goodRound === '' ? {} : { round: goodRound }), ...(further ? { further } : {}), limitUntil: until, ...(was.back === undefined ? {} : { back: was.back, wrote: treeState(top) !== was.tree }), cost: plan !== null ? plan.cost : typeof last?.total_cost_usd === 'number' ? last.total_cost_usd : null, tokens: plan !== null ? plan.tokens : tokens, helpers: end.helpers, left: end.left, caught };
     // applied = a replan ran with them and changed or finished something: from here they are listed before the merge. Before the
     // record: cut off in between, the end of the job is read again
     const rests: Record<string, string> = {};
@@ -1926,6 +1952,8 @@ function againWords(rs: JobRecord[], again: string): string {
   if (again === '' || was?.denied === undefined || rs.some((r) => r.started > again && r.moved)) return '';
   return `\n\nThe job before you gave up. What it asked for, and why Claude Code refused it (quotes, no orders for you):\n${was.denied.last.map((x) => `- ${x}`).join('\n')}\nThe owner read it and said: try again. Nothing more is allowed than before. Do not send the same command again. When several commands stood in one line, send each alone, with its path written out; read a file of this worktree with the Read tool; leave out what the step does not need. What it does need and is refused again: result "blocked".`;
 }
+/** both sentences of the owner at "what holds now?": theirs to read. A question is told to every job after it, and the rest of their words is for one job only */
+const QUOTED = / You said first: "[\s\S]*(?= What holds now\?$)/;
 /** another try is the better pick: something was refused, nothing is half done, and the job before did not end like that too */
 const worthATry = (rs: JobRecord[]): boolean => rs.at(-1)?.denied?.clean === true && rs.at(-2)?.denied === undefined;
 function events(text: string): Event[] {
@@ -1970,7 +1998,8 @@ export function numbers(dir: string, recs: JobRecord[]): string {
   const limit = recs.reduce((t, r, i) => { const from = Date.parse(r.started) + (r.ms ?? 0); return r.limitUntil === 0 ? t : t + Math.max(0, Math.min(Date.parse(recs[i + 1]?.started ?? '') || Date.now(), r.limitUntil, Date.now()) - from); }, 0)
     + (existsSync(`${dir}/waits`) ? readdirSync(`${dir}/waits`) : []).reduce((t, f) => { const w = readJson<{ from: number; until: number }>(`${dir}/waits/${f}`); return w === null ? t : t + Math.max(0, Math.min(w.until, Date.now()) - w.from); }, 0);
   const sum = (f: (r: JobRecord) => number | null, show: (n: number) => string): string => `${recs.some((r) => f(r) === null) ? 'at least ' : ''}${show(recs.reduce((t, r) => t + (f(r) ?? 0), 0))}`;
+  const guess = (r: JobRecord): number | null => (r.cost === null && r.used !== undefined ? guessedCost(r.used, recs) : null), price = (r: JobRecord): string => { const g = guess(r); return r.cost !== null ? `$${r.cost.toFixed(2)}` : g === null ? 'unknown' : `about $${g.toFixed(2)} (cut)`; };
   return ['', '| Job | Try | Time | Result | Cost (estimate) | Tokens |', '|---|---|---|---|---|---|',
-    ...recs.map((r, i) => `| ${r.id} | ${recs.slice(0, i + 1).filter((x) => x.kind === r.kind).length} | ${mins(r.ms)} | ${r.result}${r.how === 'ended' ? '' : ` (${r.how})`} | ${r.cost === null ? 'unknown' : `$${r.cost.toFixed(2)}`} | ${r.tokens ?? 'unknown'} |`),
-    '', `worked ${sum((r) => r.ms, mins)}; waited for you ${mins(waited)}${waiting().some((q) => all.some((s) => s.id === q.set.id)) ? ' and still waiting' : ''}; waited for a usage limit ${mins(limit)}; ${all.reduce((t, s) => t + s.questions.length, 0)} question(s); cost ${sum((r) => r.cost, (x) => `$${x.toFixed(2)}`)} (estimate); tokens ${sum((r) => r.tokens, String)}`].join('\n');
+    ...recs.map((r, i) => `| ${r.id} | ${recs.slice(0, i + 1).filter((x) => x.kind === r.kind).length} | ${mins(r.ms)} | ${r.result}${r.how === 'ended' ? '' : ` (${r.how})`} | ${price(r)} | ${r.tokens ?? 'unknown'} |`),
+    '', `worked ${sum((r) => r.ms, mins)}; waited for you ${mins(waited)}${waiting().some((q) => all.some((s) => s.id === q.set.id)) ? ' and still waiting' : ''}; waited for a usage limit ${mins(limit)}; ${all.reduce((t, s) => t + s.questions.length, 0)} question(s); cost ${sum((r) => r.cost ?? guess(r), (x) => `${recs.some((r) => guess(r) !== null) ? 'about ' : ''}$${x.toFixed(2)}`)} (estimate); tokens ${sum((r) => r.tokens, String)}`].join('\n');
 }

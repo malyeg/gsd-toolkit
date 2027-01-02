@@ -202,6 +202,42 @@ export function leftNamed(pd: string, p: string, words?: string): Finding[] {
   return [...lines.map((x) => findingOf(path.basename(look), t, keyOf(x))),
     ...exceptionRows(rows).map((l) => cellsOf(l)[0] as string).filter((k) => !CODE.test(k) && says(k)).map((k) => findingOf(path.basename(audit), rows, k))].filter((f) => typeof f !== 'string');
 }
+// a line without a stop at its end goes on in the next one: "Dont", and "leave UX-6" below it, are one sentence
+const sentences = (words: string): string[] => words.replace(/([^.!;\s])[^\S\n]*\n\s*/g, '$1 ').split(/[.!;]+(?=\s|$)/).map((x) => x.trim()).filter((x) => x !== '');
+// the only sentences code understands. Nothing is added here for a word more: what is not known is asked about
+const NAME = '([A-Z]+-?\\d+)(?: (\\S+ \\d+)(?:px)?)?';
+const LEAVE = new RegExp(`^(?:(?:please )?leave ${NAME}(?: (?:as it is|as is|alone|as I said))?|(?:please )?keep ${NAME} (?:as it is|as is)|${NAME} (?:stays|can stay|may stay)(?: (?:as it is|as is))?)$`, 'i');
+const MEND = new RegExp(`^(?:please )?(?:mend|fix) ${NAME}(?: (?:now|too|after all))?$`, 'i');
+const NOTHING = /^(?:yes|ok|thanks|the (?:pages|screens) are (?:right|fine))$/i; // says nothing about a finding
+type Plain = { word: 'leave' | 'mend'; id: string; place: string };
+/** What an answer in the owner's words says, when each of its sentences is a known one and no finding stands in two of them; else null. */
+function plainly(words: string): Plain[] | null {
+  const all = sentences(words).filter((x) => !NOTHING.test(x)).map((x): Plain | null => {
+    const word = LEAVE.test(x) ? 'leave' : 'mend', m = (LEAVE.exec(x) ?? MEND.exec(x))?.slice(1).filter((y) => y !== undefined);
+    return m === undefined ? null : { word, id: (m[0] as string).toUpperCase(), place: m[1] ?? '' };
+  });
+  return all.includes(null) || new Set(all.map((x) => x?.id)).size < all.length ? null : (all as Plain[]);
+}
+/**
+ * What the owner's own words say of a finding they left before, when they say it plainly; '' = not sure, so they are asked: a question too
+ * many is better than a "mend it" that nobody hears. `alone`: its number without the place means this finding and no other one (the caller looks).
+ */
+export function plainWord(words: string, f: Finding, alone: boolean): 'leave' | 'mend' | '' {
+  const [id, ...place] = f.key.split(' '), x = plainly(words)?.find((y) => y.id === id);
+  return x === undefined || (x.place === '' ? !alone : x.place.toLowerCase() !== place.join(' ').toLowerCase()) ? '' : x.word;
+}
+/** These words say nothing but that findings stay as they are. */
+export const onlyLeaves = (words: string, left: { f: Finding; alone: boolean }[]): boolean => { const all = plainly(words) ?? []; return all.length > 0 && all.every((x) => left.some((y) => y.f.key.split(' ')[0] === x.id && plainWord(words, y.f, y.alone) === 'leave')); };
+/** What to recommend when they are asked: does each part of a sentence that names the finding speak of leaving it? Else their newest words win: mend it. */
+export function leansLeave(words: string, f: Finding): boolean {
+  const id = new RegExp(`(?<![\\w-])${(f.key.split(' ')[0] as string)}(?![\\w-])`, 'i'), parts = sentences(words).flatMap((x) => x.split(/,|\b(?:and|but)\b/i)).filter((x) => id.test(x));
+  return parts.length > 0 && parts.every((x) => /\b(?:leave|keep|stays?)\b/i.test(x) && !/\b(?:mend|fix|repair|not\b)|n['’]t\b|\bdont\b/i.test(x));
+}
+/** The owner's word that stands on this finding now; '' = none. */
+export function wordOn(pd: string, f: Finding): string {
+  const line = leftIn(`${pd}/${f.file}`).find((l) => (/-UI-LOOK\.md$/i.test(f.file) ? badOf(lf(raw(`${pd}/${f.file}`))).some((x) => keyOf(x) === f.key && l.includes(x.text)) : cellsOf(l)[0] === f.key)) ?? '';
+  return (/\bowner:[^:]*:\s*(.*?)[\s|]*$/i.exec(line)?.[1] ?? '').trim();
+}
 /** "Mend it after all" as a choice of its own for each of these: report, number and text go with it, so nobody reads them out of words. */
 export const mendChoices = (left: Finding[]): Option[] => left.map((f) => {
   const what = f.text.split('\n')[0] as string;

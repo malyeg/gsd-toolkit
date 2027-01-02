@@ -26,10 +26,14 @@ export function leftItem(x: string): string {
  */
 export function leftWords(off: string[], yours: string[]): string {
   const todos = new Set<string>();
-  const later = off.map((x) => {
+  // a serious one in a row of small ones is not seen
+  const serious: string[] = [], later = off.flatMap((x) => {
     const todo = /\bto-do: ([^\s|]+)/.exec(x)?.[1];
     if (todo !== undefined) todos.add(todo);
-    return `  - ${leftItem(x)}`;
+    const c = x.split('|').map((y) => y.trim());
+    if (c.length < 9 || !/^(?:high|critical)$/i.test(c[1] as string)) return [`  - ${leftItem(x)}`];
+    serious.push(`  - ${c[0]} (${c[1]}), on ${c[2]}: ${short(c[5] as string, 240)}`);
+    return [];
   });
   const kept = yours.map((x) => {
     const said = /\bowner:[^:]*:\s*(.*?)[\s|]*$/i.exec(x)?.[1] ?? '';
@@ -40,7 +44,9 @@ export function leftWords(off: string[], yours: string[]): string {
     return `  - ${what}${/[.…]$/.test(what) ? '' : '.'} You said: ${short(said)}`;
   });
   return [
-    ...(later.length === 0 ? [] : ['Found, and left for later:', ...later, ...(todos.size === 0 ? [] : [`  Saved in ${[...todos].join(', ')}`])]),
+    ...(serious.length === 0 ? [] : ['Serious, and left for later:', ...serious]),
+    ...(later.length === 0 ? [] : ['Found, and left for later:', ...later]),
+    ...(todos.size === 0 ? [] : [`  Saved in ${[...todos].join(', ')}`]),
     ...(kept.length === 0 ? [] : ['Left as it is, on your word:', ...kept]),
   ].join('\n');
 }
@@ -144,20 +150,22 @@ export type Facts = {
 export type Next = { do: 'ask' | 'review' | 'prepare' | 'wait' | 'job' | 'approve' | 'mend' | 'stuck' | 'stop' | 'finish'; why: string };
 
 /** how many checks of the findings at the end of these jobs had nothing to ask the owner */
-type Ran = { kind: string; step: string; moved: boolean; started: string; plans?: number; round?: string; further?: boolean; /** it changed files outside .planning */ code?: boolean };
+type Ran = { kind: string; step: string; moved: boolean; started: string; plans?: number; /** the plans that were still to build after it */ open?: number; round?: string; further?: boolean; /** it changed files outside .planning */ code?: boolean };
 /**
  * How often a step was tried for nothing. `all` = the jobs of the phase that ran, in their order; `from` = when the owner said "try again" about this step; `word` = their last word about anything.
  * `recs`: its jobs since another step moved the phase on, for then it did its work and is asked for anew. `tries`: of these the ones since `word` that finished nothing (a plan, a review round,
  * a group of plans).
- * `loop`: kinds of jobs that run again and again since `word`. Each of them moves something, so only their number shows that they send each other back. Up to the first check after the build a job
- * that finished a plan is left out: those plans stood there and come to an end. From that check on only what comes after it counts, and every job does: a check can add plans for ever. Rounds of
- * one review, or groups of plans, one after the other are one job here. `rounds`: how many rounds of it there were, when each of them changed the code; else 0.
+ * `loop`: kinds of jobs that run again and again since `word`. Each of them moves something, so only their number shows that they send each other back. The count begins anew whenever fewer plans are
+ * left to build than ever since the build began: that comes to an end by itself, and it is the work going on. A plan that a job adds and another one builds brings it no further, so each circle
+ * has an end, in the middle of a build too. Rounds of one review, or groups of plans, one after the other are one job here. `rounds`: how many rounds of it there were, when each of them changed the code; else 0.
  */
 export function triesOf<T extends Ran>(all: T[], step: string, from: string, word: string): { recs: T[]; tries: number; loop: string; rounds: number } {
   const built = (r: T): boolean => (r.plans ?? 0) > 0, part = (r: T | undefined): boolean => r !== undefined && (r.round !== undefined || r.further === true);
   const recs = all.slice(all.findLastIndex((r) => r.step !== step && r.moved) + 1).filter((r) => r.step === step && r.started > from);
-  const check = all.find((r) => isLate(r.step, false))?.started ?? '', since = all.filter((r) => r.started > word && r.started >= check);
-  const count = since.filter((r, i) => !(check === '' && built(r)) && !(part(r) && part(since[i - 1]) && since[i - 1]?.kind === r.kind));
+  let least = Infinity, on = '';
+  for (const r of all) if ((least < Infinity || built(r)) && (r.open ?? Infinity) < least) [least, on] = [r.open as number, r.started];
+  const since = all.filter((r) => r.started > word && r.started > on);
+  const count = since.filter((r, i) => !(part(r) && part(since[i - 1]) && since[i - 1]?.kind === r.kind));
   const often = [...new Set(count.map((r) => r.kind))].map((kind) => ({ kind, n: count.filter((r) => r.kind === kind).length })).filter((x) => x.n >= LIMITS.again);
   const loop = often.length < 2 || often.reduce((t, x) => t + x.n, 0) < LIMITS.loop ? '' : often.map((x) => `${x.kind} (${x.n} times)`).join(', ');
   const starts = count.flatMap((r, i) => (r.kind === often[0]?.kind ? [i] : [])), coded = starts.map((at, i) => count.slice(at, starts[i + 1]).some((r) => r.code === true));
@@ -274,4 +282,31 @@ export function planEnd(code: number | null, text: string, record: unknown, now 
 /** The checks of the phase's UAT files that nobody passed: skipped, pending, blocked, or with no result. */
 export function untested(pd: string, p: string): string[] {
   return uatResults(pd, p).filter((x) => !['pass', 'passed', 'issue'].includes(x.result)).map((x) => `${x.title} (${x.result || 'no result'})`);
+}
+
+/** what a job's stream shows of its price: dollars for one weighted token of each model, when it ended with a price; else the weighted tokens */
+export type Spent = { rates?: Record<string, number>; used?: Record<string, number> };
+/**
+ * Claude tells the price only at the end, so a job that was cut tells none. But each message tells what it read, and a model's price for reading
+ * (new 1, from the cache a tenth, into it 1.25, or 2 when it is kept an hour) is nearly all of a long job. What it wrote is not told rightly in the stream: it is in
+ * the rate, which comes from finished jobs of the same model. Tried on 118 finished jobs over $1: from 0.7 to 1.2 of the real price, more than half of them within 7 %.
+ */
+export function spentOf(ev: object[], last: object | undefined): Spent {
+  const seen = new Map<string, { model: string; n: number }>(), used: Record<string, number> = {};
+  for (const e of ev) {
+    const m = (e as { type?: unknown; message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> } }).message;
+    if ((e as { type?: unknown }).type !== 'assistant' || m?.usage === undefined || m.usage === null) continue;
+    const u = m.usage, num = (x: unknown): number => (typeof x === 'number' ? x : 0), hour = num((u.cache_creation as Record<string, unknown> | undefined)?.ephemeral_1h_input_tokens);
+    seen.set(String(m.id), { model: String(m.model), n: num(u.input_tokens) + 0.1 * num(u.cache_read_input_tokens) + 1.25 * (num(u.cache_creation_input_tokens) - hour) + 2 * hour });
+  }
+  for (const { model, n } of seen.values()) used[model] = (used[model] ?? 0) + n;
+  const end = last as { total_cost_usd?: unknown; modelUsage?: Record<string, { costUSD?: unknown }> } | undefined;
+  if (typeof end?.total_cost_usd !== 'number') return Object.keys(used).length === 0 ? {} : { used };
+  const rates = Object.fromEntries(Object.entries(end.modelUsage ?? {}).flatMap(([name, x]) => { const model = name.replace(/\[.*$/, ''), n = used[model] ?? 0; return n > 20_000 && typeof x?.costUSD === 'number' ? [[model, x.costUSD / n]] : []; }));
+  return Object.keys(rates).length === 0 ? {} : { rates };
+}
+/** The price of a cut job, from the rate in the middle of each model; null = a model in it has none. */
+export function guessedCost(used: Record<string, number>, jobs: Spent[]): number | null {
+  const parts = Object.entries(used).filter(([, n]) => n > 0).map(([model, n]) => { const all = jobs.flatMap((j) => j.rates?.[model] ?? []).sort((a, b) => a - b); return all.length === 0 ? null : n * (all[Math.floor((all.length - 1) / 2)] as number); });
+  return parts.includes(null) ? null : (parts as number[]).reduce((t, x) => t + x, 0);
 }
