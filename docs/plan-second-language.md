@@ -5,7 +5,7 @@
 ## The problem
 
 A product has English and Arabic screens. Five phases passed all checks. Then the owner, a native speaker, said the Arabic "feels odd".
-About 1,200 lines were rewritten in one change that touched 36 files. Most of the work was saved test rows that held the exact old words.
+About 1,200 lines were rewritten in one change that touched 36 files. About half of the changed lines were in code and tests, most of them saved test rows that held the exact old words.
 
 - The Arabic stood in the UI-SPEC of each phase, 65 to 371 lines each. No step judged how it reads.
 - Two outside AIs, asked apart, named the same cause: the very simple English was copied word by word. There was no word list.
@@ -61,7 +61,7 @@ Not measured. Only new lines are sent, so the cost grows with the new text, not 
 
 - **One outside reader or two?** Proposal: one by default, the configured `review_provider`, because a phase already has many checks. Two when a word list is first made.
 - **Does a missing review stop the phase, or only warn?** Proposal: stop before the UI-SPEC is agreed, only in projects that set a second language.
-- **How does it fit the rule that the owner may leave screen words to the builder?** (The flow resolves routine UX choices itself, also visible ones.)
+- **How does it fit a project whose owner leaves the screen words to the builder?** (The flow resolves routine UX choices itself, also visible ones.)
   Proposal: that stays. The review replaces no question and adds none, besides the one about sending text outside.
 
 ## Done when
