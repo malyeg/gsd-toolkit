@@ -2017,6 +2017,23 @@ it('a yes to the screens that holds: only the files that nobody reviewed are ask
   assert.match(readFileSync(`${w.wt}/${APPROVED}`, 'utf8'), /^left: \["app\.js@[0-9a-f]{12}"\]\nleft_by: .*Leave them/m);
   assert.equal(reviewJobs(w).length, 0, 'let go: not reviewed again before the merge');
 });
+it('... the owner did not look at the screens, and the file changes while the question is open: the answer was about another file', async (w) => {
+  const pd = shown(w), ui = (...a: string[]): void => { const r = spawnSync(process.execPath, [`${PKG}/src/launch.mjs`, 'ui', ...a], { cwd: w.wt, env: w.env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stdout + r.stderr); };
+  ui('check', '1', '--skip', 'the owner: no browser here');
+  ui('approve', '1', '--waive', 'the owner: no need');
+  w.git(w.wt, 'add', '.'); w.git(w.wt, 'commit', '-qm', 'waived');
+  for (const i of [1, 2, 3]) {
+    byHand(w, 'app.js', `mend ${i}\n`);
+    if (i < 3) for (const [f, t] of [['REVIEW', `status: clean\n---\nmend ${i}`], ['SECURITY', `status: verified\nthreats_open: 0\n---\nmend ${i}`]]) byHand(w, `.planning/phases/01-x/01-${f}.md`, `---\n${t}\n`);
+  }
+  const one = await w.run('1', '--no-wait');
+  assert.match(one.out, /nobody reviewed: app\.js\./, one.out + one.err);
+  byHand(w, 'app.js', 'mend 4\n');
+  await w.run('answer', ID.exec(one.out)?.[1] ?? '', '2');
+  const two = await w.run('1', '--no-wait');
+  assert.doesNotMatch(readFileSync(`${pd}/01-UI-APPROVAL.md`, 'utf8'), /^left:/m);
+  assert.match(two.out, /nobody reviewed: app\.js\./, two.out + two.err);
+});
 it('... and "one more review" reviews only them, and the phase goes on', async (w) => {
   await thirdMend(w);
   await w.run('answer', ID.exec((await w.run('1', '--no-wait')).out)?.[1] ?? '', '1');

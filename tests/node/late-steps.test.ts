@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { lateScreens } from '../../src/late.ts';
+import { lateScreens, lateWords } from '../../src/late.ts';
 import { uiFinishGate, uiGate, uiInputsState } from '../../src/ui.ts';
 import { LAUNCH, git, gitAt, gsdt, tmp, touch, vals, write } from './g1-helpers.ts';
 import { uiFixAccept, uiFixAll, uiFixApproval, uiFixCheck, uiFixLook } from './ui-fixture.ts';
@@ -250,8 +250,30 @@ test('a yes that holds does not hide files that nobody reviewed: the owner is as
   assert.equal(now.replace(/^left(_by)?: .*\n/gm, ''), was, 'only the files let go are added');
   p.save('let go');
   assert.ok(!['code-review', 'secure', 'ui-approve'].includes(step(p.wt)), step(p.wt));
+  const words = (): string[] => lateWords(p.main, p.wt, p.pd, '05');
+  assert.deepEqual(words(), ['not reviewed, left by the owner: app.js']);
   mend(p, '4');
+  assert.ok(!words().some((x) => x.includes('left by the owner')), `another app.js than the one let go: ${words().join()}`);
   assert.equal(step(p.wt), 'code-review', 'changed again: not that file any more');
+});
+
+test('files let go before stay let go when others are', () => {
+  const p = phase('more');
+  late(p); uiFixApproval(p.pd, '05', 'cap1'); p.save('the yes');
+  const leave = (): void => { p.look(); p.save('round'); const r = gsdt('ui', ['approve', '5', '--repo', p.wt, '--left', 'Mona: leave it']); assert.equal(r.status, 0, r.out); p.save('let go'); };
+  for (const i of ['1', '2']) { mend(p, `m${i}`); review(p, i); secure(p, i); }
+  mend(p, 'm3'); leave();
+  for (const i of ['3', '4']) { mend(p, `n${i}`, 'pay.js'); review(p, i); secure(p, i); }
+  mend(p, 'n5', 'pay.js'); leave();
+  assert.match(readFileSync(p.f('UI-APPROVAL'), 'utf8'), /^left: \["app\.js@[0-9a-f]{12}","pay\.js@[0-9a-f]{12}"\]$/m);
+});
+
+test('a phase without screens has no late words at its finish', () => {
+  const p = phase('noscreens');
+  late(p); mend(p, 'm1');
+  assert.match(lateWords(p.main, p.wt, p.pd, '05').join(), /app\.js/);
+  for (const x of ['UI-SPEC', 'LAYOUT']) rmSync(p.f(x));
+  assert.deepEqual(lateWords(p.main, p.wt, p.pd, '05'), []);
 });
 
 test('the files left at a yes stay left until they change', () => {
