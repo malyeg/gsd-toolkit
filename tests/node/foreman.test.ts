@@ -970,6 +970,19 @@ it('a job that was refused something and changed nothing: the owner is asked aft
   assert.equal((await w.run('1', '--no-wait')).rc, 0, 'the answer starts a new try');
 });
 
+it('the words of a build job: when to end between two plans, its orders to a builder in a file, and no stop over a clean-up that is refused', async (w) => {
+  await answered(w);
+  w.conf('foreman_job_minutes = 90');
+  const before = Date.now();
+  await w.run('1', '--no-wait');
+  const ask = w.calls().find((c) => c.kind === 'execute')?.ask as string, at = /this job is ended at (\d\d):(\d\d)/i.exec(ask);
+  assert.ok(at !== null, ask);
+  const end = new Date(before + 90 * 60_000), off = (Number(at[1]) * 60 + Number(at[2]) - end.getHours() * 60 - end.getMinutes() + 1440) % 1440;
+  assert.ok(off <= 2, `${at[0]}, and the limit is at ${end.toTimeString()}`);
+  assert.match(ask, /start no new plan[\s\S]*result "moved_on"[\s\S]*01-BUILD-NOTES\.md[\s\S]*before that builder starts/);
+  assert.match(ask, /only tidying up[^.]*go on/);
+  assert.doesNotMatch(w.calls().find((c) => c.kind === 'replan')?.ask as string, /BUILD-NOTES|is ended at/);
+});
 it('the count of tries: eight good jobs of a step with other work between them are none; two kinds of jobs that send each other back are stopped', async (w) => {
   await answered(w);
   w.ways({ execute: 'nothing!' });

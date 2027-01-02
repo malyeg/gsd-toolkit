@@ -565,11 +565,13 @@ test('a gap plan changes the agreed screens while a plan is built: the yes and t
   assert.match(p.next(), /^step=design-validate$/m);
   assert.match(p.next(), /^run=gsdt-screens validate 5$/m);
   assert.match(p.next(), /^note=.*First write into 05-UI-SPEC\.md what the plan changes in the screens, nothing else/m);
+  assert.match(p.next(), /^note=.*a fresh helper that did not write it \(gsdt-rules helper\) reviews that change.*Under comparison: say what was changed, from which plan, who wrote it, and that the user has not agreed to it yet/m);
   write(spec, agreed + 'Now a page\n');
   assert.match(p.next(), /^step=design-validate$/m, 'written, and not looked at yet');
   write(f, read(f).replace(/^spec: .*$/m, inspectReview(p.repo, p.dir, '05', 'validate').template.match(/^spec: .*$/m)![0]));
   save();
   assert.match(p.next(), /^then=gsdt-ui agree 5 --by .*--no "/m, 'both answers are named');
+  assert.match(p.next(), /^step=ui-agree\nnote=.*nobody agreed to it yet.*A dialog before, now a page|^note=.*nobody agreed to it yet.*A dialog before, now a page/m, 'written into the spec is no yes');
   assert.equal(p.ui('agree', '--no', 'owner: keep the dialog').status, 0, p.ui('agree', '--no', 'owner: keep the dialog').out);
   save();
   assert.equal(read(spec), agreed);
